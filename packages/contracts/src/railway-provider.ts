@@ -16,7 +16,7 @@ import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.
 import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
-import { bindingCallback, successorIdentityInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
+import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, readRailwayProjectPlacement } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
@@ -1417,17 +1417,18 @@ export class RailwayInfraProvider implements InfraProvider {
   async configureIdentitySuccessor(input: Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0], 'variables'> & (
     { checkOnly: true; verifyOnly?: never; variables?: never; expectedDeploymentId?: never } |
     { checkOnly?: never; verifyOnly: true; variables?: never; expectedDeploymentId?: never } |
-    { checkOnly?: never; verifyOnly?: never; variables: SuccessorIdentityInputs; expectedDeploymentId: string }
+    { checkOnly?: never; verifyOnly?: never; variables: SuccessorIdentityInputs; expectedDeploymentId: string; activate?: never } |
+    { checkOnly?: never; verifyOnly?: never; variables: IdentityActivationInputs; expectedDeploymentId: string; activate: true }
   )): Promise<string> {
     if (!input.checkOnly && !input.verifyOnly && (!input.variables || !input.expectedDeploymentId)) {
       throw new Error('Review the hosted deployment before placing a successor');
     }
-    return this.placeIdentity(input, true);
+    return this.placeIdentity(input, 'activate' in input && input.activate ? 'activate' : 'prepare');
   }
 
-  private async placeIdentity(input: Parameters<RailwayInfraProvider['configureIdentityClient']>[0] & { expectedDeploymentId?: string }, successor = false) {
-    const activeNames = ['OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_CLIENT_ID', 'OIDC_REDIRECT_URI', 'OIDC_CLIENT_SECRET'];
-    const names: readonly string[] = successor ? successorIdentityInputs : activeNames;
+  private async placeIdentity(input: Parameters<RailwayInfraProvider['configureIdentityClient']>[0] & { expectedDeploymentId?: string }, successor?: 'prepare' | 'activate') {
+    const names: readonly string[] = successor === 'activate' ? [...activeIdentityInputs, ...successorIdentityInputs]
+      : successor === 'prepare' ? successorIdentityInputs : activeIdentityInputs;
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!this.project || this.project.instanceId !== input.instanceId || !project || !this.ownsBoundProject(project) ||
         (input.projectId ? project.id !== input.projectId : project.description !== this.projectDescription(input.planHash))) {
@@ -1450,7 +1451,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
     if (successor) {
       const present = await readNames();
-      if (!['OIDC_APP_ACCOUNTS', ...activeNames].every((name) => present.includes(name))) {
+      if (!['OIDC_APP_ACCOUNTS', ...activeIdentityInputs].every((name) => present.includes(name))) {
         throw new Error('Configure the live application account policy before preparing a successor');
       }
     }
@@ -1463,9 +1464,10 @@ export class RailwayInfraProvider implements InfraProvider {
     if (!this.registryCredentials?.(input.image)) throw new Error('The pinned image needs a renewed registry grant');
     if (input.variables) {
       const keys = Object.keys(input.variables);
-      const required = successor ? names : activeNames.slice(0, 4);
+      const required = successor ? names : activeIdentityInputs.slice(0, 4);
       if (!required.every((name) => input.variables?.[name]) || keys.some((name) => !names.includes(name) || !input.variables?.[name]) ||
-          !successor && input.variables.OIDC_REDIRECT_URI !== input.callback) throw new Error('Invalid OIDC placement');
+          successor !== 'prepare' && input.variables.OIDC_REDIRECT_URI !== input.callback ||
+          successor === 'activate' && input.variables.OIDC_SUCCESSOR_CLIENT !== '{}') throw new Error('Invalid OIDC placement');
       await writeRailwayServiceVariables({ transport: this.transport, credential }, scope, input.variables);
     } else {
       const existing = await readNames();

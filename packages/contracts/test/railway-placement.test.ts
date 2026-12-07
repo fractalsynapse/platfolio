@@ -878,6 +878,17 @@ test('identity delivery and revocation only change the approved web service and 
   assert.ok(Object.keys({ ...variables, ...candidate }).every((key) => staging.variables.has(key)));
   assert.ok(Object.keys(candidate).every((key) => !production.variables.has(key)));
   assert.deepEqual(mock.writtenVariables.slice(writesBefore).map(({ name }) => name).sort(), Object.keys(candidate).sort());
+  const activation = { ...variables, OIDC_CLIENT_ID: 'fixture-next', OIDC_CLIENT_SECRET: 'issued-for-successor',
+    OIDC_SUCCESSOR_CHECK: 'private-active-challenge', OIDC_SUCCESSOR_CLIENT: '{}' };
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, activate: true, variables: activation, expectedDeploymentId: previous }), /pinned deployment/);
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, activate: true,
+    variables: { ...activation, OIDC_SUCCESSOR_CLIENT: 'still-staging' }, expectedDeploymentId: staged }), /Invalid OIDC/);
+  const switchAt = mock.writtenVariables.length;
+  const activated = await provider.configureIdentitySuccessor({ ...scope, activate: true, variables: activation, expectedDeploymentId: staged });
+  assert.notEqual(activated, staged);
+  assert.deepEqual(mock.writtenVariables.slice(switchAt).map(({ name }) => name).sort(), Object.keys(activation).sort());
+  assert.ok(mock.writtenVariables.slice(switchAt).every(({ skipDeploys }) => skipDeploys));
+  assert.ok(Object.keys(candidate).every((key) => !production.variables.has(key)));
   await provider.configureIdentityClient(scope);
   assert.ok(Object.keys(variables).every((key) => !staging.variables.has(key)));
   assert.ok(staging.variables.has('DATABASE_URL'));

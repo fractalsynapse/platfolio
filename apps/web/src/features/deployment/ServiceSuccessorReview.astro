@@ -7,18 +7,24 @@ interface Props {
   plan: components['schemas']['Plan'];
   app: string;
   environment: string;
+  cutover?: boolean;
 }
-const { plan, app, environment } = Astro.props;
+const { plan, app, environment, cutover } = Astro.props;
 const detail = (label: string) => plan.changes.find((line) => line.startsWith(label + ' · '))?.slice(label.length + 3);
-const checks = [
+const checks = cutover ? [
+  { title: 'Switch the active sign-in connection', description: 'Use the verified client on the same reviewed app image.' },
+  { title: 'Verify active sign-in', description: 'Sign in again to confirm the app grants the expected account and role.' },
+  { title: 'Revoke the previous client', description: 'Confirm provider revocation and remove its credential from the private Vault.' },
+] : [
   { title: 'Reach the approved issuer', description: 'Check that the private workspace can reach the approved provider.' },
   { title: 'Verify sign-in and return', description: 'Check the exact registered callback and app access.' },
   { title: 'Check existing account access', description: 'Verify the account mapping and app role on the successor.' },
 ];
 ---
 <p class="workspace-notice">
-  <strong>Verify the successor before switching sign-in</strong><br />
-  Prepare a new client for the approved successor. Keep the current binding until the callback and an existing app user’s role are verified.
+  <strong>{cutover ? 'Switch sign-in to the verified successor' : 'Verify the successor before switching sign-in'}</strong><br />
+  {cutover ? 'Platfolio will keep the previous client available until the new active sign-in has passed the account and role checks.'
+    : 'Prepare a new client for the approved successor. Keep the current binding until the callback and an existing app user’s role are verified.'}
 </p>
 <div class="workspace-launch-layout successor-review">
   <section>

@@ -13,7 +13,7 @@ import type { IdentityHostingTarget } from '../../../packages/contracts/src/cust
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { workerReportGrants, workerReportVariables } from '../../../packages/contracts/src/worker-report-grant.ts';
-import type { SuccessorIdentityInputs } from '../../../packages/contracts/src/service-binding-peer.ts';
+import type { IdentityActivationInputs, SuccessorIdentityInputs } from '../../../packages/contracts/src/service-binding-peer.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -34,7 +34,8 @@ type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote
 type VolumeCheck = Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body'];
 type VolumeChoices = Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body'];
 type IdentityPlacement = Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0], 'variables' | 'checkOnly' | 'verifyOnly'>;
-type SuccessorPlacement = { mode: 'inspect' | 'verify' } | { mode: 'place'; variables: SuccessorIdentityInputs; expectedDeploymentId: string };
+type SuccessorPlacement = { mode: 'inspect' | 'verify' } | { mode: 'place'; variables: SuccessorIdentityInputs; expectedDeploymentId: string } |
+  { mode: 'activate'; variables: IdentityActivationInputs; expectedDeploymentId: string };
 
 export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
   command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' | 'hosting-stage-build' | 'hosting-rollback-images' }>) {
@@ -360,8 +361,9 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           ...(variables === 'check' ? { checkOnly: true } : variables === 'verify' ? { verifyOnly: true } : variables ? { variables } : {}) }));
     },
     async configureIdentitySuccessor(target, environment, callback, placement) {
-      return withIdentityDeployment(target, environment, callback, placement.mode === 'place', (driver, input) =>
-        driver.configureIdentitySuccessor({ ...input, ...(placement.mode === 'place'
+      return withIdentityDeployment(target, environment, callback, 'variables' in placement, (driver, input) =>
+        driver.configureIdentitySuccessor({ ...input, ...(placement.mode === 'activate'
+          ? { activate: true, variables: placement.variables, expectedDeploymentId: placement.expectedDeploymentId } : placement.mode === 'place'
           ? { variables: placement.variables, expectedDeploymentId: placement.expectedDeploymentId }
           : placement.mode === 'inspect' ? { checkOnly: true } : { verifyOnly: true }) }));
     },

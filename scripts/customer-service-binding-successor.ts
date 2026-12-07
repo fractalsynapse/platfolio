@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { ServiceBindingSuccessorCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { ServiceBindingCredentialSchema, type ServiceBindingSuccessorResult } from '../packages/contracts/src/service-binding-peer.ts';
-import { makeIdentitySuccessorCheck, readIdentitySuccessorProof, type IdentitySuccessorCheck } from '../packages/workspaces/src/identity-successor.ts';
+import { makeIdentitySuccessorCheck, readIdentitySuccessorProof } from '../packages/workspaces/src/identity-successor.ts';
 import type { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerBindingScope, type BindingCheckpoint, type customerBindingTransport } from './customer-binding-transport.ts';
+import { activateServiceBinding, type SuccessorJournal } from './customer-service-binding-activation.ts';
 
-type Journal = { scope: string; planId: string; check: IdentitySuccessorCheck; previousDeployment: string; hostedDeployment?: string };
-type Vault = Pick<ReturnType<typeof customerOpenBao>['identity'], 'read' | 'write'>;
+type Vault = ReturnType<typeof customerOpenBao>['identity'];
 type Network = ReturnType<typeof customerBindingTransport>;
 type Deliver = ReturnType<typeof privateRailwayExecution>['configureIdentitySuccessor'];
 const conflict = { status: 409 } as const;
@@ -32,9 +32,17 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
     if (busy.has(slot)) return conflict;
     busy.add(slot);
     try {
-      const known = await vault.read<Journal>('state', id, environment);
-      const prior = known.grant;
-      if (prior && prior.scope !== scope || mode === 'observe' && (!prior || prior.planId !== planId)) return conflict;
+      const known = await vault.read<SuccessorJournal>('state', id, environment);
+      const prior = known.grant?.scope === scope ? known.grant : undefined;
+      if (known.grant && !prior && (mode !== 'stage' || !known.grant.activation?.retiredAt)) return conflict;
+      let version = known.version;
+      const save = async (next: SuccessorJournal) => {
+        await vault.write('state', id, environment, next, version);
+        version++;
+      };
+      if (mode === 'activate' || mode === 'retire') return prior && input.preparationPlanId
+        ? await activateServiceBinding({ ...input, preparationPlanId: input.preparationPlanId }, prior, proofTarget, save, vault, deliver, network, now) : conflict;
+      if (prior?.activation || mode === 'observe' && (!prior || prior.planId !== planId)) return conflict;
       const expired = prior && Date.parse(prior.check.expiresAt) <= now();
       if (prior && prior.planId !== planId && !expired) return conflict;
       if (expired && (mode === 'observe' || prior.planId === planId)) return result({ state: 'expired', expiresAt: prior.check.expiresAt });
@@ -50,8 +58,7 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
       await live();
       const newAttempt = !prior || expired;
       const journal = newAttempt ? { scope, planId, check: makeIdentitySuccessorCheck(proofTarget, now()), previousDeployment: hosted } : prior;
-      if (newAttempt) await vault.write('state', id, environment, journal, known.version);
-      const version = known.version + Number(newAttempt);
+      if (newAttempt) await save(journal);
       const readProof = () => readIdentitySuccessorProof(proofTarget, journal.check, network.request, now);
 
       async function observe(expected?: string) {
@@ -60,7 +67,7 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
         const current = await deliver(target, environment, callback, { mode: 'verify' });
         if (current === journal.previousDeployment || expected && current !== expected) return conflict;
         await live();
-        if (!journal.hostedDeployment) await vault.write('state', id, environment, { ...journal, hostedDeployment: current }, version);
+        if (!journal.hostedDeployment) await save({ ...journal, hostedDeployment: current });
         return result({ state: proof.verdict, observedAt: proof.observedAt, expiresAt: journal.check.expiresAt });
       }
 

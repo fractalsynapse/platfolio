@@ -55,7 +55,8 @@ const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
 const retirement = operation.action === 'retire_service';
-const successor = operation.action === 'verify_service_successor';
+const cutover = operation.action === 'switch_service_successor';
+const successor = cutover || operation.action === 'verify_service_successor';
 const binding = successor || operation.action === 'bind_service' || operation.action === 'revoke_service_binding';
 const revokingBinding = operation.action === 'revoke_service_binding';
 const backupPolicy = operation.action === 'set_backup_policy';
@@ -93,7 +94,7 @@ const update = operation.action === 'update_private_workspace';
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
-const title = successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+const title = cutover ? ready ? 'Identity switch verified' : 'Verify active sign-in' : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
 const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
@@ -180,6 +181,10 @@ if (handover && (!handoverRecord?.data || !team || !environmentPage || !routes))
   return handoverRecord?.response.status === 404 || handoverRecord?.response.status === 403 ? Astro.rewrite('/404') : sessionUnavailable();
 }
 const handoverData = handoverRecord?.data;
+const reviewCutoverLink = !cutover && ready && operation.evidence.find(({ link }) => link?.rel === 'review_cutover')?.link;
+const cutoverContext = reviewCutoverLink && new URL(reviewCutoverLink.href);
+const predecessorId = cutoverContext && cutoverContext.searchParams.get('binding');
+const replacementServiceId = cutoverContext && cutoverContext.searchParams.get('replacement');
 const nextOperator = handoverData && await client.GET('/teams/{teamId}/members/{memberId}', {
   params: { path: { teamId: handoverAddress!.teamId, memberId: handoverData.details.recipientId } },
 }).catch(() => null);
@@ -202,7 +207,16 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 } else if (team && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
-  if (form?.get('action') === 'reconnect') {
+  if (form?.get('action') === 'review-cutover') {
+    if (predecessorId && replacementServiceId && operation.scope.appId && operation.scope.environment) {
+      const requested = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+        params: { path: { teamId: team.id, appId: operation.scope.appId, environment: operation.scope.environment }, header },
+        body: { action: 'replace', bindingId: predecessorId, replacementServiceId },
+      }).catch(() => null);
+      if (requested?.data?.action === 'switch_service_successor') return redirect('/dashboard/changes/' + encodeURIComponent(requested.data.id));
+      error = requested?.error?.detail ?? 'The successor check expired or changed. Return to Dependencies to review it again.';
+    } else error = 'The successor must pass verification before you can review the switch.';
+  } else if (form?.get('action') === 'reconnect') {
     const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header },
       body: { integrationId: 'railway', label: 'Railway', continuation: 'resume-' + operation.id } }).catch(() => null);
     const handoff = openProviderFlow(consent?.data?.href);
@@ -241,10 +255,12 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
 if (retirement && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) return Astro.rewrite('/404');
 const retirementTitle = ready ? 'Service retirement verified' : 'Service retirement awaiting confirmation';
-const dependencyLink = binding && reviewed && reviewed.data?.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link;
+const dependencyLink = binding && (operation.evidence.find(({ link }) => link?.rel === 'dependencies')?.link ??
+  (reviewed && reviewed.data?.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link));
 const dependencyLocation = dependencyLink && new URL(dependencyLink.href);
 const testSignIn = binding && ready && operation.evidence.find(({ link }) => link?.rel === 'application_sign_in')?.link?.href;
 const testSuccessor = successor && working && operation.evidence.find(({ link }) => link?.rel === 'test_successor')?.link?.href;
+const cutoverProgress = successor && operation.evidence.find(({ link }) => link?.rel === 'successor_cutover')?.link;
 const publicationDetails = publication && reviewed && reviewed.data ? reviewed.data.changes.filter((line) => /^(Contract|Availability|Audience) · /.test(line)) : [];
 const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
@@ -326,15 +342,20 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
-    : successor ? <ServiceSuccessorProgress {operation} />
+    : successor ? <ServiceSuccessorProgress {operation} {cutover} />
     : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
     {!restore && !successor && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
       {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
       {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">
-        {successorBlocked ? 'Retry successor verification ↗' : 'Test ' + (app && app.data?.displayName || 'app') + ' sign-in ↗'}</a>}
-      {binding && dependencyLocation && <a href={dependencyLocation.pathname + dependencyLocation.search}>{successorBlocked ? 'Back to active binding' : 'Back to Dependencies'}</a>}
+        {successorBlocked ? 'Retry successor verification ↗' : cutover ? 'Test active sign-in ↗' : 'Test ' + (app && app.data?.displayName || 'app') + ' sign-in ↗'}</a>}
+      {reviewCutoverLink && team?.role === 'owner' && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" name="action" value="review-cutover">Review identity switch</button>
+      </form>}
+      {cutoverProgress && <a class="button primary" href={new URL(cutoverProgress.href).pathname}>View sign-in switch</a>}
+      {binding && dependencyLocation && <a href={dependencyLocation.pathname + dependencyLocation.search}>{successorBlocked && !cutover ? 'Back to active binding' : 'Back to Dependencies'}</a>}
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
         {connectionId ? 'Back to connection' : 'Back to connections'}
       </a>}

@@ -32,12 +32,14 @@ function binding(record: SpokeServiceRequest, siteOrigin: string): Types['Bindin
   const { id, consumer, serviceId, decision, receipt, deliveryFailedAt, consumerWork, bindingCallback } = record;
   const work = consumerWork?.revoke ?? consumerWork?.bind;
   if (work) {
-    const ready = !consumerWork?.revoke && work.state === 'succeeded';
-    const state = work.state === 'uncertain' ? 'failed' : work.state === 'queued' ? 'verifying' : ready ? 'ready' : 'revoked';
+    const cutover = record.successorCutover;
+    const switching = cutover && cutover.state !== 'succeeded';
+    const ready = !switching && !consumerWork?.revoke && work.state === 'succeeded';
+    const state = switching ? 'verifying' : work.state === 'uncertain' ? 'failed' : work.state === 'queued' ? 'verifying' : ready ? 'ready' : 'revoked';
     const evidence = { source: 'worker' as const, freshness: 'current' as const, observedAt: work.observedAt ?? work.startedAt,
       result: work.state === 'queued' ? 'pending' as const : work.state === 'uncertain' ? 'failed' as const : 'verified' as const,
       reference: work.planId };
-    const successor = record.successorWork;
+    const successor = cutover ?? record.successorWork;
     const progress: Types['Observation'][] = !successor ? [] : [{ source: 'worker', freshness: 'unknown',
       observedAt: successor.observedAt ?? successor.startedAt,
       link: { rel: 'successor_operation', href: new URL('/dashboard/operations/' + successor.planId, siteOrigin).href } }];

@@ -2,8 +2,8 @@
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../account/StatusChip.astro';
 
-interface Props { operation: components['schemas']['Operation']; }
-const { operation } = Astro.props;
+interface Props { operation: components['schemas']['Operation']; cutover?: boolean; }
+const { operation, cutover } = Astro.props;
 const callback = operation.evidence.find(({ link }) => link?.rel === 'application_callback')?.link?.href;
 const proof = operation.evidence.find(({ source }) => source === 'application');
 const placed = Boolean(callback);
@@ -11,22 +11,29 @@ const verified = proof?.result === 'verified';
 const mismatch = proof?.result === 'failed';
 const stopped = operation.state === 'failed' || operation.state === 'uncertain';
 const issue = operation.blockers[0]?.message;
+const retired = Boolean(cutover && operation.state === 'succeeded');
+const switched = operation.evidence.some(({ link }) => link?.rel === 'successor_cutover');
 const mismatchTitle = proof?.reference === 'role_mismatch' ? 'The successor sign-in returned without the expected role'
   : 'The successor sign-in returned a different app account';
 const checks = [
   { title: 'Issuer discovery', description: 'Reach the approved successor issuer from the private workspace.', status: placed ? 'Verified' : 'Waiting' },
   { title: 'Client and callback', description: callback ?? 'Register the exact redirect URL for this environment.', status: placed ? 'Verified' : 'Waiting' },
-  { title: 'Credential placement', description: 'Check the candidate inputs through the private workspace.', status: placed ? 'Verified' : 'Waiting' },
+  { title: 'Credential placement', description: cutover ? 'Check the active client inputs on the reviewed web service.'
+    : 'Check the candidate inputs through the private workspace.', status: placed ? 'Verified' : 'Waiting' },
   { title: 'Sign-in and app role', description: verified ? 'The existing app account and its role matched.' : 'Complete sign-in from the app to check the account and role.',
     status: verified ? 'Verified' : mismatch ? 'Failed' : placed ? 'Needs test' : 'Waiting' },
+  ...(cutover ? [{ title: 'Previous client', description: retired ? 'The provider revoked this client and Platfolio removed its Vault credential.'
+    : 'Revocation waits for verified sign-in on the active connection.', status: retired ? 'Verified' : 'Waiting' }] : []),
 ];
 ---
 <p class:list={['workspace-notice', (mismatch || stopped) && 'verification-blocked']} role="status">
-  <strong>{verified ? 'Successor sign-in verified' : mismatch ? mismatchTitle : stopped ? 'Successor verification needs attention' : placed ? 'Test sign-in before switching the binding' : 'Preparing the successor connection'}</strong><br />
-  {issue ?? (verified ? 'The successor passed the app account and role checks. The current service still handles sign-in.'
-    : placed ? 'Sign in as an existing app user on the successor. Return here to see the result.'
+  <strong>{retired ? 'Previous client revoked' : verified ? 'Successor sign-in verified' : mismatch ? mismatchTitle : stopped ? 'Successor verification needs attention'
+    : placed ? cutover ? 'Confirm the active connection' : 'Test sign-in before switching the binding' : cutover ? 'Checking the identity switch' : 'Preparing the successor connection'}</strong><br />
+  {issue ?? (retired ? 'The successor handles sign-in on the same app release.' : switched ? 'This preparation was verified. Open the sign-in switch for the current status.' : verified ? cutover ? 'The active app account and role passed. Platfolio is confirming revocation.'
+    : 'The successor passed the app account and role checks. The current service still handles sign-in.'
+    : placed ? 'Sign in as an existing app user on the successor. Return here to see the result.' : cutover ? 'Platfolio is checking the approved deployment and the successor client.'
     : 'Platfolio is checking the approved client and the exact web deployment. Normal sign-in uses the current binding.')}
-  {(stopped || mismatch) && <> Normal sign-in uses the current binding.</>}
+  {(stopped || mismatch) && (cutover ? <> Platfolio requires a confirmed successor sign-in before starting revocation.</> : <> Normal sign-in uses the current binding.</>)}
 </p>
 <h2>Binding checks</h2>
 <ul class="panel workspace-list successor-checks" aria-label="Binding checks">

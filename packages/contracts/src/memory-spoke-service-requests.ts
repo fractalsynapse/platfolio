@@ -1,6 +1,6 @@
 import type { Store } from './persistence.ts';
 import { sameServiceEnvironment } from './service-drafts.ts';
-import type { SpokeServiceRequest, SpokeServiceRequests } from './spoke-service-requests.ts';
+import { completeConsumerCutover, type SpokeServiceRequest, type SpokeServiceRequests } from './spoke-service-requests.ts';
 
 export function memorySpokeServiceRequests(store: Pick<Store, 'getTeamMember' | 'listAppEnvironments'>): SpokeServiceRequests {
   const rows = new Map<string, SpokeServiceRequest>();
@@ -23,8 +23,8 @@ export function memorySpokeServiceRequests(store: Pick<Store, 'getTeamMember' | 
     async get({ installationId, id }) { return structuredClone(rows.get(address(installationId, id))); },
     async pendingBindings(installationId, limit) {
       return structuredClone([...rows.values()].filter((row) => row.scope.installationId === installationId && row.direction === 'outgoing' &&
-        ((row.consumerWork?.revoke ?? row.consumerWork?.bind)?.state === 'queued' || row.successorWork?.state === 'queued'))
-        .sort((a, b) => (a.successorWork?.observedAt ?? '').localeCompare(b.successorWork?.observedAt ?? '')).slice(0, limit));
+        ((row.consumerWork?.revoke ?? row.consumerWork?.bind)?.state === 'queued' || row.successorWork?.state === 'queued' || row.successorCutover?.state === 'queued'))
+        .sort((a, b) => ((a.successorCutover ?? a.successorWork)?.observedAt ?? '').localeCompare((b.successorCutover ?? b.successorWork)?.observedAt ?? '')).slice(0, limit));
     },
     async hasPlacement(appId, environment) {
       return [...rows.values()].some((row) => row.scope.appId === appId && row.scope.environment === environment &&
@@ -58,6 +58,17 @@ export function memorySpokeServiceRequests(store: Pick<Store, 'getTeamMember' | 
         if (!next) return;
         rows.set(address(installationId, id), structuredClone(next));
         return next;
+      });
+    },
+    completeCutover(intent) {
+      return write(async () => {
+        const previous = address(intent.installationId, intent.id);
+        const successor = address(intent.installationId, intent.successorId);
+        const done = completeConsumerCutover(rows.get(previous), rows.get(successor), intent);
+        if (!done) return false;
+        rows.set(previous, done[0]);
+        rows.set(successor, done[1]);
+        return true;
       });
     },
   };

@@ -34,14 +34,16 @@ export const ServiceBindingPeerResultSchema = z.strictObject({
 export const ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
 export type ServiceBindingConsumerResult = z.infer<typeof ServiceBindingConsumerResultSchema>;
 export const ServiceBindingSuccessorResultSchema = z.strictObject({
-  state: z.enum(['pending', 'verified', 'account_mismatch', 'role_mismatch', 'expired']),
+  state: z.enum(['pending', 'verified', 'account_mismatch', 'role_mismatch', 'expired', 'retired']),
   observedAt: z.iso.datetime({ offset: true }).optional(),
   expiresAt: z.iso.datetime({ offset: true }),
 }).refine(({ state, expiresAt, observedAt }) => state === 'expired' ||
-  observedAt !== undefined && Date.parse(observedAt) <= Date.parse(expiresAt));
+  observedAt !== undefined && (state === 'retired' || Date.parse(observedAt) <= Date.parse(expiresAt)));
 export type ServiceBindingSuccessorResult = z.infer<typeof ServiceBindingSuccessorResultSchema>;
+export const activeIdentityInputs = ['OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_CLIENT_ID', 'OIDC_REDIRECT_URI', 'OIDC_CLIENT_SECRET'] as const;
 export const successorIdentityInputs = ['OIDC_SUCCESSOR_CLIENT', 'OIDC_SUCCESSOR_CHECK'] as const;
 export type SuccessorIdentityInputs = Readonly<Record<typeof successorIdentityInputs[number], string>>;
+export type IdentityActivationInputs = SuccessorIdentityInputs & Readonly<Record<typeof activeIdentityInputs[number], string>>;
 export type ServiceBindingPeerIntent = z.infer<typeof ServiceBindingPeerIntentSchema>;
 export type ServiceBindingPeerResult = z.infer<typeof ServiceBindingPeerResultSchema>;
 export type ServiceBindingAccess = z.infer<typeof ServiceBindingAccessSchema>;

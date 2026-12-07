@@ -75,10 +75,23 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   await captureLayout(page, info, 'shared-identity-successor-role-mismatch', { widths: [360] });
   await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'verified');
   await expect(page.getByText('Successor sign-in verified', { exact: true })).toBeVisible({ timeout: 20_000 });
-  const back = page.getByRole('link', { name: 'Back to Dependencies', exact: true });
-  await back.click();
+  await page.getByRole('link', { name: 'Back to Dependencies', exact: true }).click();
   await expect(page.getByText('Identity connection verified', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'View successor verification', exact: true })).toBeVisible();
-  assert.equal((await store.latestAppDeployment(scope))?.id, deployment.id);
+  await page.getByRole('link', { name: 'View successor verification', exact: true }).click();
+  await page.getByRole('button', { name: 'Review identity switch', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review identity switch', exact: true })).toBeVisible();
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
+  await page.getByRole('button', { name: 'Switch sign-in', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Test active sign-in/ })).toHaveAttribute('href', new URL('/auth/verify-successor', fixtureCallback).href, { timeout: 20_000 });
   assert.equal((await store.serviceRequests.get({ installationId, id: activeId }))?.placement, 'placed');
+  await captureLayout(page, info, 'shared-identity-cutover-pending');
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'verified');
+  await expect(page.getByRole('heading', { name: 'Identity switch verified', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Previous client revoked', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Dependencies', exact: true }).click();
+  await expect(page.getByText('Identity connection verified', { exact: true })).toBeVisible();
+  await expect(page.getByText('Shared Identity Next', { exact: true })).toBeVisible();
+  assert.equal((await store.latestAppDeployment(scope))?.id, deployment.id);
+  assert.equal((await store.serviceRequests.get({ installationId, id: activeId }))?.placement, 'revoked');
 }

@@ -15,7 +15,8 @@ globalThis.fetch = async (input, init) => {
       assert.equal(command.action, 'service-binding-successor');
       assert.equal(command.body.target.name, 'starter-web-identity');
       assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
-      const state = (await readFile(statusFile, 'utf8')).trim();
+      const verdict = (await readFile(statusFile, 'utf8')).trim();
+      const state = command.body.mode === 'retire' && verdict === 'verified' ? 'retired' : verdict;
       const observedAt = new Date().toISOString();
       return Response.json(ServiceBindingSuccessorResultSchema.parse({ state, observedAt,
         expiresAt: new Date(Date.now() + 600_000).toISOString() }));

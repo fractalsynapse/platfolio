@@ -105,7 +105,7 @@ export function serviceBindingChanges(store: BindingReviewStore, installationId:
     pending ??= (async () => {
       const queued = await records.pendingBindings(installationId, 16);
       const settled = await Promise.allSettled(queued.map((row) =>
-        row.successorWork?.state === 'queued' && executeSuccessor ? executeSuccessor(row) : execute(row)));
+        (row.successorWork?.state === 'queued' || row.successorCutover?.state === 'queued') && executeSuccessor ? executeSuccessor(row) : execute(row)));
       const failure = settled.find((result) => result.status === 'rejected');
       if (failure) throw failure.reason;
     })().finally(() => { pending = undefined; });

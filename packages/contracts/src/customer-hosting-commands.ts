@@ -44,9 +44,10 @@ export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSch
 });
 export type ServiceBindingConsumerCommand = z.infer<typeof ServiceBindingConsumerCommandSchema>;
 export const ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
-  mode: z.enum(['stage', 'observe']), planId: z.uuid(), deploymentId: z.uuid(),
+  mode: z.enum(['stage', 'observe', 'activate', 'retire']), planId: z.uuid(), deploymentId: z.uuid(), preparationPlanId: z.uuid().optional(),
   previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true }),
-}).refine(({ requestId, previous }) => requestId !== previous.requestId);
+}).strict().refine((value) => value.requestId !== value.previous.requestId &&
+  (value.mode === 'activate' || value.mode === 'retire' ? value.preparationPlanId && value.preparationPlanId !== value.planId : !value.preparationPlanId));
 export type ServiceBindingSuccessorCommand = z.infer<typeof ServiceBindingSuccessorCommandSchema>;
 
 const selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };

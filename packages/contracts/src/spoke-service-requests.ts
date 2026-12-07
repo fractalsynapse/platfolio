@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { ServiceEnvironment } from './service-drafts.ts';
+import { sameServiceEnvironment, type ServiceEnvironment } from './service-drafts.ts';
 import type { PreparedServiceRelaySchema, ServiceConsumerScopeSchema } from './service-relay-crypto.ts';
 import type { ServiceRelayKey, ServiceRelayReceipt } from './service-relay.ts';
 import type { ServiceBindingAccess, ServiceBindingSuccessorResult } from './service-binding-peer.ts';
@@ -27,6 +27,7 @@ export type SpokeServiceRequest = {
   placementKeys?: { place?: string; revoke?: string };
   consumerWork?: Partial<Record<ConsumerBindingAction, ConsumerBindingWork>>;
   successorWork?: ConsumerSuccessorWork;
+  successorCutover?: ConsumerSuccessorWork;
   acceptedMessage?: string;
   appName: string;
   teamName: string;
@@ -42,6 +43,23 @@ export type SpokeServiceRequest = {
 
 type Select = { installationId: string; id: string };
 type Scope = ServiceEnvironment & { direction: SpokeServiceRequest['direction']; serviceId?: string };
+export type CompletedServiceCutover = Select & { successorId: string; planId: string; proof: ServiceBindingSuccessorResult; observedAt: string };
+
+export function completeConsumerCutover(previous: SpokeServiceRequest | undefined, successor: SpokeServiceRequest | undefined,
+  intent: CompletedServiceCutover): [SpokeServiceRequest, SpokeServiceRequest] | undefined {
+  const work = previous?.successorCutover;
+  if (!previous || !successor || previous.scope.installationId !== intent.installationId || previous.id !== intent.id ||
+      previous.id === successor.id || successor.id !== intent.successorId || !sameServiceEnvironment(previous.scope, successor.scope) ||
+      previous.direction !== 'outgoing' || successor.direction !== 'outgoing' || work?.state !== 'queued' || work.planId !== intent.planId ||
+      work.successorId !== successor.id || previous.placement !== 'placed' || successor.placement || intent.proof.state !== 'retired') return;
+  const { planId, actorId, approvalId, startedAt } = work;
+  const completed = { planId, actorId, approvalId, startedAt, state: 'succeeded', observedAt: intent.observedAt } as const;
+  return [
+    { ...previous, placement: 'revoked', consumerWork: { ...previous.consumerWork, revoke: completed },
+      successorCutover: { ...work, ...completed, proof: intent.proof } },
+    { ...successor, placement: 'placed', consumerWork: { bind: completed } },
+  ];
+}
 
 export interface SpokeServiceRequests {
   get(selector: Select): Promise<SpokeServiceRequest | undefined>;
@@ -52,4 +70,5 @@ export interface SpokeServiceRequests {
   hasPlacement(appId: string, environment: string): Promise<boolean>;
   reserve(record: SpokeServiceRequest, owner?: string): Promise<SpokeServiceRequest | undefined>;
   update(selector: Select, owner: string | undefined, write: (record: SpokeServiceRequest) => SpokeServiceRequest | undefined): Promise<SpokeServiceRequest | undefined>;
+  completeCutover(intent: CompletedServiceCutover): Promise<boolean>;
 }

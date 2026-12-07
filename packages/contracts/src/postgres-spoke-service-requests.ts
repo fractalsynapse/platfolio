@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { activityTransaction } from './postgres-team-activity.ts';
-import type { SpokeServiceRequest, SpokeServiceRequests } from './spoke-service-requests.ts';
+import { completeConsumerCutover, type SpokeServiceRequest, type SpokeServiceRequests } from './spoke-service-requests.ts';
 
 export function postgresSpokeServiceRequests(pool: Pool, tables: { requests: string; members: string; apps: string; environments: string }): SpokeServiceRequests {
   type Row = { document: SpokeServiceRequest };
@@ -18,8 +18,8 @@ export function postgresSpokeServiceRequests(pool: Pool, tables: { requests: str
     async pendingBindings(installationId, limit) {
       const { rows } = await pool.query<Row>(`SELECT document FROM ${tables.requests} WHERE installation_id = $1 AND direction = 'outgoing'
         AND (COALESCE(document #>> '{consumerWork,revoke,state}', document #>> '{consumerWork,bind,state}') = 'queued'
-          OR document #>> '{successorWork,state}' = 'queued')
-        ORDER BY COALESCE(document #>> '{successorWork,observedAt}', ''), id LIMIT $2`, [installationId, limit]);
+          OR document #>> '{successorWork,state}' = 'queued' OR document #>> '{successorCutover,state}' = 'queued')
+        ORDER BY COALESCE(document #>> '{successorCutover,observedAt}', document #>> '{successorWork,observedAt}', ''), id LIMIT $2`, [installationId, limit]);
       return rows.map(({ document }) => document);
     },
     async hasPlacement(appId, environment) {
@@ -70,6 +70,19 @@ export function postgresSpokeServiceRequests(pool: Pool, tables: { requests: str
         if (!next) return;
         await client.query(`UPDATE ${tables.requests} SET document = $3 WHERE installation_id = $1 AND id = $2`, [installationId, id, next]);
         return next;
+      });
+    },
+    completeCutover(intent) {
+      return activityTransaction(pool, async (client) => {
+        const { installationId, id, successorId } = intent;
+        const { rows } = await client.query<Row>(`SELECT document FROM ${tables.requests} WHERE installation_id = $1 AND id = ANY($2::text[])
+          ORDER BY id FOR UPDATE`, [installationId, [id, successorId]]);
+        const done = completeConsumerCutover(rows.find(({ document }) => document.id === id)?.document,
+          rows.find(({ document }) => document.id === successorId)?.document, intent);
+        if (!done) return false;
+        for (const item of done) await client.query(`UPDATE ${tables.requests} SET document = $3 WHERE installation_id = $1 AND id = $2`,
+          [installationId, item.id, item]);
+        return true;
       });
     },
   };

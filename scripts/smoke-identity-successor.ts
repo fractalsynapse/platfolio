@@ -68,17 +68,20 @@ try {
   const app = 'http://127.0.0.1:' + port;
   const callback = app + '/auth/callback';
   await ready(identityOrigin + '/realms/master');
-  const grant = await request(identityOrigin + '/realms/master/protocol/openid-connect/token', {
-    method: 'POST', body: new URLSearchParams({ client_id: 'admin-cli', grant_type: 'password', username: 'local-admin', password: admin }),
-  });
-  assert.equal(grant.status, 200);
-  const token = (await grant.json() as { access_token: string }).access_token;
+  async function adminHeaders() {
+    const grant = await request(identityOrigin + '/realms/master/protocol/openid-connect/token', {
+      method: 'POST', body: new URLSearchParams({ client_id: 'admin-cli', grant_type: 'password', username: 'local-admin', password: admin }),
+    });
+    assert.equal(grant.status, 200);
+    return { authorization: 'Bearer ' + (await grant.json() as { access_token: string }).access_token, 'content-type': 'application/json' };
+  }
+  const headers = await adminHeaders();
   async function addRealm(name: string, users: Array<typeof previous>) {
     const issuer = identityOrigin + '/realms/' + name;
     const clientId = 'starter-' + name;
     const password = secret();
     const response = await request(identityOrigin + '/admin/realms', { method: 'POST',
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(realm(name, clientId, callback, password, users)) });
+      headers, body: JSON.stringify(realm(name, clientId, callback, password, users)) });
     assert.equal(response.status, 201, 'Import the isolated application realm');
     return { issuer, clientId, secret: password, callback, jwks: issuer + '/protocol/openid-connect/certs' };
   }
@@ -103,6 +106,7 @@ try {
   assert.equal(await readIdentitySuccessorProof({ ...target, environment: 'production' }, check, request), undefined);
   const browser = await chromium.launch();
   try {
+    let previousSignIn: string | undefined;
     async function enter(page: Page, expectedIssuer: string, user: typeof previous, nextPage: (url: URL) => boolean) {
       assert.ok(page.url().startsWith(expectedIssuer + '/protocol/openid-connect/auth?'));
       assert.equal(new URL(page.url()).searchParams.get('redirect_uri'), callback);
@@ -116,6 +120,7 @@ try {
       try {
         const page = await context.newPage();
         await page.goto(app + '/login');
+        previousSignIn = page.url();
         await enter(page, before.issuer, previous, (url) => url.href === app + '/');
         assert.equal((await context.request.get(app + '/api/session')).status(), 200);
         await page.goto(app + '/auth/verify-successor');
@@ -128,8 +133,59 @@ try {
         console.log('Verified successor result ' + verdict + ' while the original app user still has access.');
       } finally { await context.close(); }
     }
+    const preparedPolicy = (await read())?.policyTag;
+    docker(['stop', appContainer]);
+    containers.pop();
+    const activation = { ...target, activation: { planId: randomUUID(), hostedDeploymentId: appContainer, issuer: next.issuer, clientId: next.clientId } };
+    const activeCheck = makeIdentitySuccessorCheck(activation, Date.now(), check.policyKey);
+    const switched = { ...env, OIDC_ISSUER: next.issuer, OIDC_CLIENT_ID: next.clientId, OIDC_CLIENT_SECRET: next.secret, OIDC_JWKS_URI: next.jwks,
+      OIDC_SUCCESSOR_CLIENT: '{}', OIDC_SUCCESSOR_CHECK: JSON.stringify(activeCheck) };
+    containers.push(docker(['run', '--detach', '--rm', '--network', 'host', ...Object.keys(switched).flatMap((key) => ['-e', key]), image], switched));
+    await ready(app + '/healthz');
+    const readActive = () => readIdentitySuccessorProof(activation, activeCheck, request);
+    assert.equal(await read(), undefined);
+    assert.equal((await readActive())?.verdict, 'pending');
+    assert.ok(preparedPolicy);
+    assert.equal((await readActive())?.policyTag, preparedPolicy);
+    for (const [user, verdict] of [[unrelated, 'account_mismatch'], [wrongRole, 'role_mismatch'], [successor, 'verified']] as const) {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        await page.goto(app + '/auth/verify-successor');
+        const verified = verdict === 'verified';
+        await enter(page, next.issuer, user, (url) => url.origin === app && url.pathname === (verified ? '/' : '/auth/callback'));
+        assert.equal((await readActive())?.verdict, verdict);
+        const active = await context.request.get(app + '/api/session');
+        assert.equal(active.status(), verified ? 200 : 401);
+        if (verified) assert.deepEqual(await active.json(), { signedIn: true, subject: successor.subject });
+      } finally { await context.close(); }
+    }
+    assert.equal((await readActive())?.verdict, 'verified');
+    assert.ok(previousSignIn);
+    const previousClients = identityOrigin + '/admin/realms/prior-identity/clients';
+    const revokeHeaders = await adminHeaders();
+    const list = await request(previousClients + '?clientId=' + before.clientId, { headers: revokeHeaders });
+    assert.equal(list.status, 200);
+    const matches = await list.json() as { id: string; clientId: string; enabled: boolean }[];
+    const originalClient = matches.find((entry) => entry.clientId === before.clientId);
+    assert.ok(originalClient?.enabled);
+    const clientEndpoint = previousClients + '/' + encodeURIComponent(originalClient.id);
+    assert.equal((await request(clientEndpoint, { method: 'PUT', headers: revokeHeaders, body: JSON.stringify({ enabled: false }) })).status, 204);
+    const observedClient = await request(clientEndpoint, { headers: revokeHeaders });
+    assert.equal(observedClient.status, 200);
+    assert.equal((await observedClient.json() as { enabled: boolean }).enabled, false);
+    const rejected = await request(previousSignIn, { redirect: 'manual' });
+    assert.equal(rejected.status, 400);
+    assert.match(await rejected.text(), /Client disabled/i);
+    const context = await browser.newContext();
+    try {
+      const page = await context.newPage();
+      await page.goto(app + '/login');
+      await enter(page, next.issuer, successor, (url) => url.href === app + '/');
+      assert.deepEqual(await (await context.request.get(app + '/api/session')).json(), { signedIn: true, subject: successor.subject });
+    } finally { await context.close(); }
   } finally { await browser.close(); }
-  console.log('Starter Web verified the linked successor and app role through Keycloak and Chromium while preserving the original session.');
+  console.log('Starter Web verified the linked successor on the active path. Keycloak refused the disabled former client, and the successor still signed in.');
 } finally {
   for (const id of containers.reverse()) try { docker(['stop', id]); } catch {}
   try { docker(['image', 'rm', image]); } catch {}

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "45.6.0";
+var CONTRACT_VERSION = "45.7.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26092,10 +26092,11 @@ var ServiceBindingPeerResultSchema = external_exports.strictObject({
 });
 var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
 var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
-  state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired"]),
+  state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired", "retired"]),
   observedAt: external_exports.iso.datetime({ offset: true }).optional(),
   expiresAt: external_exports.iso.datetime({ offset: true })
-}).refine(({ state, expiresAt, observedAt }) => state === "expired" || observedAt !== void 0 && Date.parse(observedAt) <= Date.parse(expiresAt));
+}).refine(({ state, expiresAt, observedAt }) => state === "expired" || observedAt !== void 0 && (state === "retired" || Date.parse(observedAt) <= Date.parse(expiresAt)));
+var activeIdentityInputs = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
 var successorIdentityInputs = ["OIDC_SUCCESSOR_CLIENT", "OIDC_SUCCESSOR_CHECK"];
 var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
   providerApiOrigin: ServiceBindingApiOriginSchema,
@@ -28180,11 +28181,10 @@ var RailwayInfraProvider = class {
     if (!input2.checkOnly && !input2.verifyOnly && (!input2.variables || !input2.expectedDeploymentId)) {
       throw new Error("Review the hosted deployment before placing a successor");
     }
-    return this.placeIdentity(input2, true);
+    return this.placeIdentity(input2, "activate" in input2 && input2.activate ? "activate" : "prepare");
   }
-  async placeIdentity(input2, successor = false) {
-    const activeNames = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
-    const names = successor ? successorIdentityInputs : activeNames;
+  async placeIdentity(input2, successor) {
+    const names = successor === "activate" ? [...activeIdentityInputs, ...successorIdentityInputs] : successor === "prepare" ? successorIdentityInputs : activeIdentityInputs;
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!this.project || this.project.instanceId !== input2.instanceId || !project || !this.ownsBoundProject(project) || (input2.projectId ? project.id !== input2.projectId : project.description !== this.projectDescription(input2.planHash))) {
       throw new Error("Apply the pinned plan before changing identity configuration");
@@ -28204,7 +28204,7 @@ var RailwayInfraProvider = class {
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
     if (successor) {
       const present2 = await readNames();
-      if (!["OIDC_APP_ACCOUNTS", ...activeNames].every((name2) => present2.includes(name2))) {
+      if (!["OIDC_APP_ACCOUNTS", ...activeIdentityInputs].every((name2) => present2.includes(name2))) {
         throw new Error("Configure the live application account policy before preparing a successor");
       }
     }
@@ -28217,8 +28217,8 @@ var RailwayInfraProvider = class {
     if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
-      const required2 = successor ? names : activeNames.slice(0, 4);
-      if (!required2.every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || !successor && input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
+      const required2 = successor ? names : activeIdentityInputs.slice(0, 4);
+      if (!required2.every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || successor !== "prepare" && input2.variables.OIDC_REDIRECT_URI !== input2.callback || successor === "activate" && input2.variables.OIDC_SUCCESSOR_CLIENT !== "{}") throw new Error("Invalid OIDC placement");
       await writeRailwayServiceVariables({ transport: this.transport, credential }, scope, input2.variables);
     } else {
       const existing = await readNames();
@@ -30701,11 +30701,12 @@ var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.exten
   target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
 });
 var ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
-  mode: external_exports.enum(["stage", "observe"]),
+  mode: external_exports.enum(["stage", "observe", "activate", "retire"]),
   planId: external_exports.uuid(),
   deploymentId: external_exports.uuid(),
+  preparationPlanId: external_exports.uuid().optional(),
   previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true })
-}).refine(({ requestId, previous }) => requestId !== previous.requestId);
+}).strict().refine((value) => value.requestId !== value.previous.requestId && (value.mode === "activate" || value.mode === "retire" ? value.preparationPlanId && value.preparationPlanId !== value.planId : !value.preparationPlanId));
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
 var target = external_exports.object({ projectId: external_exports.string().min(1), deploymentId: external_exports.string().min(1) }).strict();
