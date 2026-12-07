@@ -8,6 +8,7 @@ authorization:
   verification: Record checks from the recipient against the approved package digest and destination.
 package:
   format: Deterministic ZIP with SHA-256 checksums for each file and the complete archive.
+  verifyArchive: The recipient supplies the archive digest from the approved record. Compare it before opening the ZIP, then require the exact supported file layout and the complete matching checksum manifest before any destination files are written.
   source: Original Compose bytes from the exact applied source or acquired release and an overlay with its verified OCI pins.
   standalone: Enable the reviewed workloads. Keep other Compose services outside the default run.
     Preserve startup dependencies between included workloads. List dependencies on excluded

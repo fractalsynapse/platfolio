@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { strToU8, zipSync } from 'fflate';
 import type { components } from '@platfolio/api-contract/product-types';
 import { appBackupScopes, redactCredentialShaped, type InfraPlan } from '@platfolio/contracts';
 import type { AppCheckpointJob } from '../../contracts/src/app-checkpoint-journal.ts';
@@ -7,6 +5,7 @@ import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { SpokeAcquiredReleaseSchema, type SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { inspectComposeSource, marketplaceBundleManifest, renderProdOverlay } from '@platfolio/manifest';
 import { safeConfigurationValue } from './configuration-inputs.ts';
+import { createAppHandoverArchive, handoverSha256 } from './handover-archive.ts';
 
 type Pin = components['schemas']['Pin'];
 type Domain = components['schemas']['Domain'];
@@ -25,12 +24,10 @@ export type AppHandoverPackageInput = {
   now: number;
 };
 
-const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const json = (data: unknown) => JSON.stringify(data, null, 2) + '\n';
 const imageTag = /^([A-Za-z0-9][A-Za-z0-9._:/-]*):([A-Za-z0-9_][A-Za-z0-9_.-]*)$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 const inputName = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-const archiveTime = new Date(1980, 0, 1);
 const instructions = `# App handover
 
 1. Verify the archive digest against the approved handover record. Unpack it and verify the files with \`sha256sum --check SHA256SUMS\`.
@@ -51,7 +48,7 @@ function nonsecretText(value: string) {
 export function handoverSource(app: AppDraft, pin: Pin, acquisition?: SpokeAcquiredRelease): HandoverSource {
   if (pin.kind === 'source' && app.compose) {
     const { text, digest: composeDigest, repositorySource } = app.compose;
-    if (composeDigest !== pin.composeDigest || 'sha256:' + sha256(text) !== composeDigest) {
+    if (composeDigest !== pin.composeDigest || 'sha256:' + handoverSha256(text) !== composeDigest) {
       throw new Error('The saved Compose file differs from the applied source.');
     }
     return { compose: text, details: { pin, ...(repositorySource ? {
@@ -146,11 +143,6 @@ export function assembleAppHandover(input: AppHandoverPackageInput) {
     '.env.example': secretNames.map((name) => name + '=').join('\n') + (secretNames.length ? '\n' : ''),
     ...(source.publisherSettings ? { 'publisher-hosting.yaml': source.publisherSettings } : {}),
   };
-  const contents = Object.entries(files).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  for (const [, text] of contents) nonsecretText(text);
-  const checksums = contents.map(([name, text]) => sha256(text) + '  ' + name).join('\n') + '\n';
-  const archive = zipSync(Object.fromEntries([...contents, ['SHA256SUMS', checksums]].map(([name, text]) =>
-    [name!, strToU8(text!)])), { level: 1, mtime: archiveTime });
-  return { archive, digest: 'sha256:' + sha256(archive), filename: app.slug + '-' + recipe.name + '-handover.zip',
-    files: contents.map(([name]) => name), cutoff: backups.cutoff };
+  for (const text of Object.values(files)) nonsecretText(text);
+  return { ...createAppHandoverArchive(files), filename: app.slug + '-' + recipe.name + '-handover.zip', cutoff: backups.cutoff };
 }

@@ -60,10 +60,12 @@ Starter Web that contains the approved recovery-probe source.
 pnpm exec tsx packages/deployments/test/fixtures/stateful-handover.ts /path/to/platfolio-starter-web
 ```
 
-The rehearsal pins the Starter Web image, saves a known record in PostgreSQL,
-and verifies the generated handover ZIP. It restores the database backup
-separately into a fresh Compose project with new credentials. Both apps must
-report the same saved record and the destination must run the reviewed image.
+The rehearsal pins the Starter Web image and saves a known record in PostgreSQL.
+It reads the transferred ZIP back from disk, checks the approved SHA-256 digest,
+and validates the complete file manifest before unpacking destination inputs.
+It restores the database backup separately into a fresh Compose project with
+new credentials. Both apps must report the same saved record and the
+destination must run the reviewed image.
 The fixture removes its two projects, volumes, and loopback registry. It uses
 PostgreSQL's custom archive format for the local transfer. [PostgreSQL backup and restore](https://www.postgresql.org/docs/17/app-pgdump.html)
 

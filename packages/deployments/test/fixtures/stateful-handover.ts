@@ -5,11 +5,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { renderProdOverlay } from '@platfolio/manifest';
 import type { AppDraft } from '../../../contracts/src/app-draft.ts';
 import type { AppCheckpointJob } from '../../../contracts/src/app-checkpoint-journal.ts';
 import { assembleAppHandover, handoverSource } from '../../src/handover-package.ts';
+import { verifyAppHandoverArchive } from '../../src/handover-archive.ts';
 
 // The approved recovery-probe source and original schema from Starter Web PR #5.
 const sourceCommit = 'd627037c2c09cfa3893c5a2bfd632a80678bfb66';
@@ -17,6 +18,13 @@ const execute = promisify(execFile);
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const dockerEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('COMPOSE_')));
 const docker = async (...args: string[]) => (await execute('docker', args, { env: dockerEnv, maxBuffer: 2 ** 21 })).stdout.trim();
+const interruption = new AbortController();
+const interrupt = () => interruption.abort(new Error('Handover rehearsal interrupted.'));
+function runDocker(...args: string[]) {
+  // Let an in-progress Docker request settle so its resources can be removed by name.
+  interruption.signal.throwIfAborted();
+  return docker(...args);
+}
 const start = ['up', '-d', '--wait', '--wait-timeout', '60', '--no-build'];
 type Compose = (...command: string[]) => Promise<string>;
 type Probe = { schema: string; recordDigest: string };
@@ -36,9 +44,10 @@ async function fixtureProject(directory: string, project: string) {
     },
     volumes: { 'app-data': {} },
   }), { mode: 0o600 });
-  const compose: Compose = (...command) => docker('compose', '--env-file', '/dev/null', '--project-name', project,
-    '-f', join(directory, 'compose.yaml'), '-f', join(directory, 'compose.pinned.yaml'), '-f', overlay, ...command);
-  return { compose, password };
+  const args = ['compose', '--env-file', '/dev/null', '--project-name', project,
+    '-f', join(directory, 'compose.yaml'), '-f', join(directory, 'compose.pinned.yaml'), '-f', overlay];
+  const compose: Compose = (...command) => runDocker(...args, ...command);
+  return { compose, password, cleanup: () => docker(...args, 'down', '--volumes') };
 }
 
 async function probe(compose: Compose, method: 'GET' | 'POST'): Promise<Probe> {
@@ -81,8 +90,9 @@ async function writeHandover(source: string, destination: string, tag: string, d
       }],
     },
   });
-  assert.equal(bundle.digest, 'sha256:' + sha256(bundle.archive));
-  const files = unzipSync(bundle.archive);
+  const transfer = join(destination, bundle.filename);
+  await writeFile(transfer, bundle.archive, { flag: 'wx', mode: 0o600 });
+  const files = verifyAppHandoverArchive(await readFile(transfer), bundle.digest);
   assert.equal(strFromU8(files['compose.yaml']!), text);
   assert.equal(strFromU8(files['.env.example']!), 'DATABASE_URL=\n');
   const backup = JSON.parse(strFromU8(files['backup.json']!));
@@ -90,14 +100,11 @@ async function writeHandover(source: string, destination: string, tag: string, d
   assert.equal(backup.cutoff, capturedAt);
   assert.deepEqual(backup.backups.map((item: { backupId: string }) => item.backupId), [backupId]);
   assert.equal(files['handover.dump'], undefined);
-  for (const line of strFromU8(files.SHA256SUMS!).trim().split('\n')) {
-    const [hash, name] = line.split('  ');
-    assert.equal(sha256(files[name!]!), hash);
-  }
+  assert.equal(JSON.parse(strFromU8(files['hosting.json']!)).destination, 'local-compose-handover');
   assert.deepEqual(Object.keys(files).sort(), [...bundle.files, 'SHA256SUMS'].sort());
   for (const [name, bytes] of Object.entries(files)) {
     assert.ok(privateValues.every((value) => !strFromU8(bytes).includes(value)), 'Keep database credentials outside the handover');
-    await writeFile(join(destination, name), bytes, { mode: 0o600 });
+    await writeFile(join(destination, name), bytes, { flag: 'wx', mode: 0o600 });
   }
 }
 
@@ -111,24 +118,25 @@ async function rehearse(repository: string) {
   const registry = prefix + '-registry';
   const transfer = '/tmp/handover.dump';
   const cleanup: (() => Promise<unknown>)[] = [];
+  console.log('Running local handover rehearsal ' + prefix);
   try {
     await Promise.all([mkdir(source), mkdir(destination)]);
     await execute('git', ['-C', repository, 'archive', '--output', join(root, 'starter.tar'), sourceCommit]);
     await execute('tar', ['-xf', join(root, 'starter.tar'), '-C', source]);
-    await docker('run', '-d', '--name', registry, '-p', '127.0.0.1::5000', 'registry:3');
+    await runDocker('run', '-d', '--name', registry, '-p', '127.0.0.1::5000', 'registry:3');
     cleanup.push(() => docker('rm', '-f', '-v', registry));
-    const tag = (await docker('port', registry, '5000/tcp')) + '/starter-web:handover';
-    await docker('build', '--build-arg', 'RECOVERY_SCHEMA=1', '--tag', tag, source);
+    const tag = (await runDocker('port', registry, '5000/tcp')) + '/starter-web:handover';
+    await runDocker('build', '--build-arg', 'RECOVERY_SCHEMA=1', '--tag', tag, source);
     cleanup.push(() => docker('image', 'rm', tag));
-    await docker('push', tag);
-    const digest = (await docker('image', 'inspect', tag, '--format', '{{index .RepoDigests 0}}')).split('@')[1]!;
+    await runDocker('push', tag);
+    const digest = (await runDocker('image', 'inspect', tag, '--format', '{{index .RepoDigests 0}}')).split('@')[1]!;
     assert.match(digest, /^sha256:[a-f0-9]{64}$/);
     const text = await readFile(join(source, 'compose.yaml'), 'utf8');
     await writeFile(join(source, 'compose.pinned.yaml'), renderProdOverlay(text, {
       web: { image: tag.slice(0, -':handover'.length), tag: 'handover', digest },
     }));
     const origin = await fixtureProject(source, prefix + '-source');
-    cleanup.push(() => origin.compose('down', '--volumes'));
+    cleanup.push(origin.cleanup);
     await origin.compose(...start, 'app-db');
     await origin.compose(...start, 'web');
     const saved = await probe(origin.compose, 'POST');
@@ -136,11 +144,11 @@ async function rehearse(repository: string) {
     await origin.compose('exec', '-T', 'app-db', 'pg_dump', '-U', 'starter', '-Fc', '-f', transfer, 'starter');
     const sourceDatabase = await origin.compose('ps', '-q', 'app-db');
     const dump = join(root, 'handover.dump');
-    await docker('cp', sourceDatabase + ':' + transfer, dump);
+    await runDocker('cp', sourceDatabase + ':' + transfer, dump);
     const backupId = 'sha256:' + sha256(await readFile(dump));
     const target = await fixtureProject(destination, prefix + '-destination');
     await writeHandover(source, destination, tag, digest, saved, backupId, capturedAt, [origin.password, target.password]);
-    cleanup.push(() => target.compose('down', '--volumes'));
+    cleanup.push(target.cleanup);
     const expectedImage = tag + '@' + digest;
     assert.ok((await target.compose('config', '--images')).split('\n').includes(expectedImage));
     await target.compose(...start, 'app-db');
@@ -149,11 +157,11 @@ async function rehearse(repository: string) {
     assert.equal(await target.compose('exec', '-T', 'app-db', 'psql', '-U', 'starter', '-At', '-c',
       "SELECT to_regclass('starter_web_recovery_probe') IS NULL"), 't');
     assert.equal('sha256:' + sha256(await readFile(dump)), backupId);
-    await docker('cp', dump, targetDatabase + ':' + transfer);
+    await runDocker('cp', dump, targetDatabase + ':' + transfer);
     await target.compose('exec', '-T', 'app-db', 'pg_restore', '-U', 'starter', '--no-owner', '--no-privileges', '--exit-on-error', '-d', 'starter', transfer);
     await target.compose('pull', 'web');
     await target.compose(...start, 'web');
-    assert.equal(await docker('inspect', await target.compose('ps', '-q', 'web'), '--format', '{{.Config.Image}}'), expectedImage);
+    assert.equal(await runDocker('inspect', await target.compose('ps', '-q', 'web'), '--format', '{{.Config.Image}}'), expectedImage);
     assert.deepEqual(await probe(target.compose, 'GET'), saved);
     assert.deepEqual(await probe(origin.compose, 'GET'), saved);
     console.log('Starter Web restored the same saved record in a fresh Compose project and the original app still serves it.');
@@ -162,11 +170,17 @@ async function rehearse(repository: string) {
     for (const clean of cleanup.reverse()) {
       try { await clean(); } catch { failedCleanup = true; }
     }
+    if (failedCleanup) throw new Error('Check cleanup for local rehearsal resources named ' + prefix + ' using ' + root);
     await rm(root, { recursive: true, force: true });
-    if (failedCleanup) throw new Error('Check cleanup for local rehearsal resources named ' + prefix);
   }
 }
 
 const repository = process.argv[2];
 if (!repository) throw new Error('Pass the path to a local Starter Web checkout.');
-await rehearse(repository);
+process.on('SIGINT', interrupt);
+process.on('SIGTERM', interrupt);
+try { await rehearse(repository); }
+finally {
+  process.off('SIGINT', interrupt);
+  process.off('SIGTERM', interrupt);
+}
