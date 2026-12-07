@@ -1,0 +1,45 @@
+# Package contract for workflows 7.2 and 7.3. Product routes, policies, and schemas live in docs.
+appBackups:
+  http: getBackupStatus, setBackupPolicy, listRestorePoints, getRestorePoint, requestCheckpoint
+  mcp: platfolio_get_backup_status, platfolio_list_restore_points, platfolio_get_restore_point
+  custody: The spoke holds the policy, recovery journal, immutable release evidence, and scoped
+    references to provider backups. Only the worker needs provider credentials. Public gateway
+    results identify application scopes and evidence without provider credentials or backup contents.
+  policy: Record the requested cadence, retention, coverage, and settings revision. Verify the
+    effective schedule and whether it satisfies the policy before reporting protection. A provider
+    policy that cannot meet the requested settings produces a coverage gap. Preserve existing
+    schedules that Platfolio does not manage. A simulated, missing, or stale provider response
+    cannot establish verified coverage.
+  checkpoints: A checkpoint identifies one app environment and its verified deployment, exact
+    retained artifacts, compatible data probe when required, and selected storage placements.
+    Create each selected provider backup with a stable checkpoint label. Reconcile requests whose
+    responses are lost against that same label and target. Report only provider-confirmed backups
+    with current evidence for the requested coverage as verified.
+  status: List available and incomplete points with capture time, retention, pin, and covered data.
+    Show overdue protection separately from whether a previous verified point still exists.
+  provider: Railway native backups are scoped to one project and environment and depend on a
+    surviving volume. Scheduled retention is provider-defined. External stores, object buckets,
+    and data outside the selected attachments require separate verified protection.
+appRestore:
+  http: getRestorePoint, planEnvironmentChange, approvePlan, applyPlan, getOperation, checkEnvironment
+  mcp: platfolio_get_restore_point, platfolio_plan_deployment, platfolio_apply_approved_change
+  review: Bind the restore point, retained release, target environment and storage placement,
+    current pin, and write cutoff into the exact plan. Show the last captured state, expected
+    downtime, possible data loss, and any missing artifacts or credentials.
+  verify: Check the approved target, writer state, backup availability, and retained image
+    evidence in the spoke. Confirm restored placement before restarting the exact pin.
+    Record success only after the provider, application health, and expected data agree.
+  retry: Reuse the saved target and operation. Read the provider placement and data before
+    considering another provider action after an interrupted restore.
+wholeSpokeBoundary:
+  http: getSpokeBackupStatus, setSpokeBackupPolicy, listSpokeRestorePoints, planSpokeRestore
+  offline: The owner needs the recovery manifest and instructions outside the failed workspace.
+    An independent restore requires customer-controlled backup material, compatible installer
+    images, and the separate owner key and vault recovery material. Verify recovery on the new
+    address before DNS cutover. A native app snapshot proves coverage for its Railway volume only.
+  coverage: Verify workspace state, local identity, vault, and retained artifacts independently.
+    Report external data and missing prerequisites as gaps. Keep whole-spoke recovery evidence
+    distinct from app checkpoint evidence.
+references:
+  railwayBackupPolicy: https://docs.railway.com/volumes/backups
+  railwayBackupAPI: https://docs.railway.com/integrations/api/manage-volumes
