@@ -12,6 +12,7 @@ import { configuredIdentityMail, customerLaunch, type BootConfig } from '@platfo
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { sessionReader } from './operator-session.ts';
 import { accountEmailRoutes } from './account-emails.ts';
 import { accountProfileRoutes } from './account-profiles.ts';
@@ -64,6 +65,7 @@ import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppHandover } from './app-handover.ts';
 import { bindServiceDrafts } from './service-drafts.ts';
 import { bindSharedServiceBridge } from './shared-service-bridge.ts';
+import { bindServiceRelayBridge, startServiceRelayExpiry } from './service-relay-bridge.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindAppHealth } from './app-health.ts';
 import { bindAppCheckpoints } from './app-checkpoints.ts';
@@ -300,6 +302,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const sharedServiceBridge = role === 'hub' && sharedServicesEnabled && config.hubBootstrapKey
         ? bindSharedServiceBridge(contract, context, config.hubBootstrapKey, apiOrigin) : undefined;
+      const serviceRelay = sharedServiceBridge && config.hubBootstrapKey
+        ? bindServiceRelayBridge(contract, context, config.hubBootstrapKey, apiOrigin) : [];
+      const stopRelayExpiry = serviceRelay.length ? startServiceRelayExpiry(context.store.serviceRelay,
+        () => context.logger.warn('Could not clear expired service relay payloads. Will retry.')) : undefined;
       const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
       const registry = bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal);
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
@@ -436,6 +442,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
+      for (const route of serviceRelay) app.on(route.method, route.path, bodyLimit({ maxSize: 40_960, onError: () => productProblem(400) }),
+        ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       if (providerFlow) {
         app.get(providerFlow.callbackPath, ({ req }) => providerFlow.callback(req.raw, req.param('integrationId') ?? ''));
         app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
@@ -474,6 +482,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (stopAvailability) await stopAvailability();
         if (stopMarketplaceNotices) await stopMarketplaceNotices();
         if (stopNotificationDelivery) await stopNotificationDelivery();
+        if (stopRelayExpiry) await stopRelayExpiry();
         await mcp.close();
       };
     },

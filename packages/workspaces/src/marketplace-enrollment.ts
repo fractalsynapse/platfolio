@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
-export { serviceRelayPaths, type ServiceRelayOperation } from './service-relay-proof.ts';
+export { serviceRelayPaths, serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
 
 const id = /^[A-Za-z0-9_-]{1,128}$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;

@@ -15,6 +15,11 @@ export function projectServiceAdvertisement({ serviceId: id, name, version, capa
     ...(releaseId ? { releaseId } : {}) };
 }
 export type ServiceEnrollment = { spokeId: string; hubTeamId: string; registryDigest: string };
+export type PublishedServiceAdvertisement = { spokeId: string; teamId: string; advertisement: ServiceAdvertisement };
+export function serviceAdvertisementVisible({ teamId, advertisement }: PublishedServiceAdvertisement, teams: readonly string[]) {
+  return advertisement.audience === 'public' || teams.includes(teamId) ||
+    advertisement.allowedHubTeamIds?.some((team) => teams.includes(team)) === true;
+}
 type Receipt = { status: 'published'; advertisement: ServiceAdvertisement } | { status: 'hidden' | 'conflict' };
 export interface ServiceAdvertisements {
   publish(enrollment: ServiceEnrollment, input: ServiceAdvertisement): Promise<Receipt>;
@@ -23,18 +28,20 @@ export interface ServiceAdvertisements {
 }
 export type MarketplaceServiceLink = { teamId: string; disconnected: boolean; registryDigest?: string };
 
-export function memoryServiceAdvertisements(link: (id: string) => MarketplaceServiceLink | undefined): ServiceAdvertisements {
-  const published = new Map<string, { spokeId: string; teamId: string; advertisement: ServiceAdvertisement }>();
+export function memoryServiceAdvertisements(link: (id: string) => MarketplaceServiceLink | undefined): ServiceAdvertisements & {
+  publication(id: string): Promise<PublishedServiceAdvertisement | undefined>;
+} {
+  const published = new Map<string, PublishedServiceAdvertisement>();
   const authenticated = (enrollment: ServiceEnrollment) => {
     const saved = link(enrollment.spokeId);
     return saved && !saved.disconnected && saved.teamId === enrollment.hubTeamId && saved.registryDigest === enrollment.registryDigest;
   };
-  const forTeams = async (teamIds: readonly string[]) => [...published.values()].flatMap(({ spokeId, teamId, advertisement }) => {
-    const saved = link(spokeId);
-    return saved && !saved.disconnected && saved.registryDigest && (advertisement.audience === 'public' || teamIds.includes(teamId) ||
-      advertisement.allowedHubTeamIds?.some((team) => teamIds.includes(team))) ? [structuredClone(advertisement)] : [];
+  const forTeams = async (teamIds: readonly string[]) => [...published.values()].flatMap((record) => {
+    const saved = link(record.spokeId);
+    return saved && !saved.disconnected && saved.registryDigest && serviceAdvertisementVisible(record, teamIds) ? [structuredClone(record.advertisement)] : [];
   });
   return {
+    async publication(id) { return structuredClone(published.get(id)); },
     forTeams,
     async forEnrollment(enrollment) {
       if (authenticated(enrollment)) return forTeams([enrollment.hubTeamId]);

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Encrypted shared-service relay on the hub (#288)
+
+Enrolled workspaces can exchange encrypted request and decision messages from
+the hub queue. Acknowledgment or expiry clears the ciphertext and retains the
+receipt needed to reconcile retries.
+
 ### Added — Publish shared services to the hub (#288)
 
 An enrolled workspace owner can approve a public or selected-team advertisement.

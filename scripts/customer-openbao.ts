@@ -3,12 +3,14 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { GithubGrantRecord } from './customer-github-connection.ts';
+import type { ServiceRelayKeyPair } from '../packages/contracts/src/service-relay-crypto.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
 export type RailwayGrantRecord = RailwayGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
-export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string }
+export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string;
+  serviceRelayKey?: ServiceRelayKeyPair }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
 interface SealStatus { type: string; sealed: boolean; migration: boolean }
 const policy = 'platfolio-launcher';

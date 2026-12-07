@@ -559,6 +559,7 @@ export interface Store {
   readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
   readonly serviceDrafts: import('./service-drafts.ts').ServiceDrafts;
   readonly serviceAdvertisements: import('./service-advertisements.ts').ServiceAdvertisements;
+  readonly serviceRelay: import('./service-relay.ts').ServiceRelay;
   readonly teamBackupPolicy: import('./team-backup-policy.ts').TeamBackupPolicyJournal;
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: import('./notification-inbox.ts').NotificationInbox;

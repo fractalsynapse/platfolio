@@ -528,7 +528,7 @@ variables:
     required: false
     enum: ['on', 'off']
     deployedTo: railway:variable
-    note: "Opt in to reviewed shared-service publication and discovery. Draft creation stays available on the spoke."
+    note: "Enable reviewed shared-service publication, discovery, and encrypted hub relay."
   - name: PLATFOLIO_STAGING_RECOVERY_SPOKE
     kind: value
     secret: false

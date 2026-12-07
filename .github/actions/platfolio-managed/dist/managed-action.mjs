@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "43.0.0";
+var CONTRACT_VERSION = "44.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30942,6 +30942,9 @@ var HandoverVerificationSchema = external_exports.strictObject({
   checks: external_exports.strictObject({ images: imageDigest.array().min(1).max(100), health: external_exports.literal(true), data: check2, identity: check2, dependencies: check2 })
 });
 var HandoverRecordedSchema = HandoverVerificationSchema.extend({ recipientId: id7, recordedAt: external_exports.iso.datetime() });
+
+// packages/contracts/src/service-relay.ts
+var maxLifetime = 24 * 60 * 60 * 1e3;
 
 // packages/contracts/src/team-backup-policy.ts
 var TeamBackupPolicySchema = external_exports.strictObject({

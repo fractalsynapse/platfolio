@@ -9,6 +9,7 @@ import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, sharedServ
 import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
 import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
 import { productGateway } from '../src/product.ts';
+import { verifyServiceRelayThroughHttp } from './fixtures/service-relay-acceptance.ts';
 
 test('live hub scope limits what a spoke worker can discover, with replay and disconnect checks', async (t) => {
   const identity = createIdentityFixture();
@@ -32,7 +33,7 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   const base = 'http://127.0.0.1:' + String(app.address.port);
   const path = sharedServiceDiscoveryPath;
 
-  async function enroll(name: string) {
+  async function enroll(name: string, allowRelayKeyWrite = false) {
     const actor = await store.resolvePerson({ issuer: identity.issuer, subject: name });
     assert.ok(actor.ok);
     const placement = { spokeId: randomUUID(), intentId: randomUUID(), hubTeamId: 'team-' + name,
@@ -43,16 +44,21 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
     const registryDigest = marketplaceCredentialDigest(proof.credential);
     assert.ok(await store.issueMarketplaceEnrollment(hubTeamId, spokeId, 'fixture-code', new Date(Date.now() + 60_000).toISOString()));
     assert.ok(await store.redeemMarketplaceEnrollment(spokeId, 'fixture-code', registryDigest, new Date().toISOString()));
-    const grant: MarketplaceGrant = { hub, installationId: spokeId, credential: proof.credential, claimed: true };
+    let grant: MarketplaceGrant = { hub, installationId: spokeId, credential: proof.credential, claimed: true };
+    let version = 1;
     const worker = customerMarketplaceConnection(hub, {
-      status: async () => 'ready', readMarketplaceGrant: async () => ({ grant, version: 1 }),
-      async writeMarketplaceGrant() { throw new Error('Discovery must not write to Vault'); },
+      status: async () => 'ready', readMarketplaceGrant: async () => ({ grant, version }),
+      async writeMarketplaceGrant(next, expected) {
+        assert.ok(allowRelayKeyWrite, 'Discovery must not write to Vault');
+        assert.equal(expected, version++);
+        grant = next;
+      },
     }, async (resource, init) => {
       const url = new URL(String(resource));
       assert.equal(url.origin, hub);
       return fetch(new URL(url.pathname + url.search, base), init);
     }, proof);
-    return { placement, proof, worker, registryDigest };
+    return { placement, proof, worker, registryDigest, keyWrites: () => version - 1 };
   }
 
   const provider = await enroll('provider');
@@ -110,7 +116,17 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   assert.deepEqual((await consumer.worker.sharedServices(filter)).body, { items: [published] });
   assert.deepEqual((await consumer.worker.sharedServices({ contractVersion: '2' })).body, { items: [] });
 
+  const verifyRelayRevoked = await verifyServiceRelayThroughHttp(base, { id: advertisement.serviceId, version: advertisement.version }, provider, consumer, outsider);
+  const workerEnrollment = await enroll('worker-relay', true);
+  const workerKey = await workerEnrollment.worker.registerServiceRelay();
+  assert.ok(workerKey);
+  assert.deepEqual(await workerEnrollment.worker.registerServiceRelay(), workerKey);
+  assert.equal(workerEnrollment.keyWrites(), 1);
+  const inbox = await workerEnrollment.worker.serviceRelay({ kind: 'inbox', limit: 1 });
+  assert.deepEqual(inbox, { status: 200, body: { items: [] } });
+
   assert.ok(await store.revokeMarketplaceCredential(consumer.placement.spokeId, consumer.registryDigest));
+  await verifyRelayRevoked();
   assert.equal((await consumer.worker.sharedServices(filter)).status, 404);
   assert.ok(await store.revokeMarketplaceCredential(provider.placement.spokeId, provider.registryDigest));
   assert.deepEqual((await outsider.worker.sharedServices({})).body, { items: [] });
