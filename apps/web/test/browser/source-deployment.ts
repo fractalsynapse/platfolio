@@ -4,16 +4,17 @@ import { verifyProductionPromotion } from './acquired-staging.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifySavedDisk } from './saved-disk.ts';
 import { verifyAppCheckpoint } from './app-checkpoint.ts';
+import { captureLayout } from './capture-layout.ts';
 
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
-  const production = await buildAndDeploy(page, draft, 'production');
+  const production = await buildAndDeploy(page, draft, 'production', info);
   await page.getByText('Show exact pins').click();
   await verifyColdRedeployFromEvidence(page);
   const oldEvidence = page.url();
   const original = (await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent())!;
-  const initialStage = await buildAndDeploy(page, draft, 'staging');
+  const initialStage = await buildAndDeploy(page, draft, 'staging', info);
   const firstStageEvidence = page.url();
-  const stage = await buildAndDeploy(page, draft, 'update');
+  const stage = await buildAndDeploy(page, draft, 'update', info);
   expect(stage).not.toBe(initialStage);
   expect(stage).not.toBe(production);
   await verifyProductionPromotion(page, original);
@@ -28,7 +29,7 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await verifySavedDisk(page);
 }
 
-async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update') {
+async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {
   const staging = run !== 'production';
   const environment = staging ? 'staging' : 'production';
   if (run === 'update') await page.getByRole('link', { name: 'Open configuration' }).click();
@@ -49,6 +50,14 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   if (!staging) {
     await expectHeading('Source build failed');
     await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', githubRun(1));
+    await page.getByRole('link', { name: 'View deployment evidence' }).click();
+    await expectHeading('Build evidence');
+    const blocker = page.getByRole('region', { name: 'First blocker' });
+    await expect(blocker).toContainText('GitHub reported a failed run.');
+    await expect(blocker.getByRole('link', { name: 'Review operation' })).toHaveAttribute('href', new URL(operation).pathname);
+    await captureLayout(page, info, 'blocked-build-evidence');
+    await blocker.getByRole('link', { name: 'Review operation' }).click();
+    await expect(page).toHaveURL(operation);
     await page.getByRole('button', { name: 'Retry build' }).click();
     await expect(page).toHaveURL(operation);
   }

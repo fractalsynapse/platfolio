@@ -56,8 +56,22 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const failed = await waitForDeployment('failed');
   assert.equal(failed.retryable, true);
   assert.equal(failed.observed, undefined);
+  assert.ok(failed.blockers[0]?.message);
   assert.equal(deploymentAttempts(), 1);
   assert.equal((await read('outside-team')).response.status, 404);
+  assert.equal((await read('deployment-reviewer')).response.status, 404);
+  const deploymentPath = { teamId: plan.scope.teamId!, appId: plan.scope.appId!, environment: plan.scope.environment!,
+    deploymentId: failed.id };
+  const readDeployment = (actor: string, environment = deploymentPath.environment) =>
+    client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+      headers: auth(actor), params: { path: { ...deploymentPath, environment } },
+    });
+  assert.equal((await readDeployment('draft-owner')).data?.operationId, failed.id);
+  const sharedEvidence = await readDeployment('deployment-reviewer');
+  assert.equal(sharedEvidence.data?.state, 'failed');
+  assert.equal(sharedEvidence.data?.operationId, undefined);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: opParams.path })).structuredContent,
+    { ok: true, result: failed });
   assert.equal((await client().POST('/operations/{operationId}/retries', {
     headers: auth('draft-owner'), params: { ...opParams, header: { 'Idempotency-Key': randomUUID() } },
   })).response.status, 202);
@@ -66,12 +80,6 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.equal(deploymentAttempts(), 2);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: opParams.path })).structuredContent,
     { ok: true, result: completed });
-  const deploymentPath = { teamId: plan.scope.teamId!, appId: plan.scope.appId!, environment: plan.scope.environment!,
-    deploymentId: completed.id };
-  const readDeployment = (actor: string, environment = deploymentPath.environment) =>
-    client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
-      headers: auth(actor), params: { path: { ...deploymentPath, environment } },
-    });
   const verified = await readDeployment('draft-owner');
   assert.deepEqual(verified.data?.desired, pin);
   assert.deepEqual(verified.data?.applied, pin);

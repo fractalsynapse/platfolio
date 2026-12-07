@@ -2,9 +2,13 @@
 import type { components } from '@platfolio/api-contract/product-types';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
+import StatusChip from '../../../../../../../../../features/account/StatusChip.astro';
+import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
+import EnvironmentNavigation from '../../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
-import { appRoutes, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, deploymentLabels, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { productClient } from '../../../../../../../../../server/product.ts';
 import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
@@ -20,8 +24,21 @@ const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{envi
 }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
-const { desired, applied, evidence, operationId, state, buildRun } = result.data;
+const { desired, applied, evidence, operationId, state, buildRun, scope: deploymentScope } = result.data;
 const build = evidence.some(({ source }) => source === 'ci');
+const needsAttention = state === 'failed' || state === 'uncertain';
+const operation = needsAttention && operationId ? (await client.GET('/operations/{operationId}', {
+  params: { path: { operationId } },
+}).catch(() => null))?.data : undefined;
+const recorded = operation && operation.id === operationId && operation.state === state &&
+  operation.scope.installationId === deploymentScope.installationId && operation.scope.teamId === team.id &&
+  operation.scope.appId === app.id && operation.scope.environment === environment ? operation : undefined;
+const blocker = recorded?.blockers[0];
+const githubAuthorization = build && blocker?.code === 'provider_authorization_required';
+const operationPath = operationId && '/dashboard/operations/' + encodeURIComponent(operationId);
+const blockerAction = githubAuthorization && team.role === 'owner'
+  ? { href: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/github', label: 'Review GitHub connection' }
+  : operationPath ? { href: operationPath, label: 'Review operation' } : undefined;
 const routes = appRoutes(team.slug, app.slug);
 const collection = routes.environment(environment) + '/deployments';
 const cursor = Astro.url.searchParams.get('cursor');
@@ -95,8 +112,14 @@ if (Astro.request.method === 'POST') {
     <a href={routes.environment(environment)}>{environmentName(environment)}</a> / <a href={history}>Deployments</a> /
     <span aria-current="page">Deployment</span></nav>
   {activityReturn && <p><a href={activityReturn}>Return to activity</a></p>}
-  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.displayName} · {environment}</p></header>
-  <p class:list={[state === 'failed' || state === 'uncertain' ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>
+  <WorkspaceHeading {title} description={`${app.displayName} · ${environmentName(environment)}`}>
+    {needsAttention && <StatusChip tone={deploymentLabels[state].tone}>{deploymentLabels[state].label}</StatusChip>}
+  </WorkspaceHeading>
+  {needsAttention && <EnvironmentNavigation path={routes.environment(environment)} active={collection} lifecycle={team.role === 'owner'} />}
+  {blocker ? <section class="deployment-blocker workspace-heading-actions" aria-labelledby="deployment-first-blocker">
+    <div><h2 id="deployment-first-blocker">First blocker</h2><p>{blocker.message}</p></div>
+    {blockerAction && <a class="button secondary" href={blockerAction.href}>{blockerAction.label}</a>}
+  </section> : <p class:list={[needsAttention ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <div class="workspace-launch-layout">
     <section>
@@ -109,6 +132,7 @@ if (Astro.request.method === 'POST') {
         <dt>Environment</dt><dd>{environment}</dd>
         <dt>Requested pin</dt><dd>{pinLabel(desired)}</dd>
         {!build && <><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></>}
+        {recorded && <><dt>Recorded</dt><dd><ObservationTime value={recorded.updatedAt ?? recorded.createdAt} /></dd></>}
       </dl>
       {(desired || applied) && <details class="workspace-wrap-code">
         <summary>Show exact pins</summary>
@@ -152,7 +176,7 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="currentDigest" value={activePin.digest} />
       <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
-    {operationId && <a class="button primary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>}
+    {operationPath && (!blocker || blockerAction?.href !== operationPath) && <a class="button primary" href={operationPath}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}
     <a href={routes.apps}>Back to apps</a>
@@ -160,6 +184,11 @@ if (Astro.request.method === 'POST') {
 </Workspace>
 
 <style>
+  .deployment-blocker { margin-block-end: 1rem; padding: .75rem .85rem; border-radius: var(--radius);
+    background: var(--attention-bg); color: var(--attention); }
+  .deployment-blocker > div { flex: 1 1 20rem; min-inline-size: 0; }
+  .deployment-blocker h2 { font-size: 1rem; margin: 0; }
+  .deployment-blocker p { margin-block: .25rem 0; }
   .deployment-facts h2 { margin-bottom: .65rem; }
   .deployment-facts dl { margin-block: .75rem; }
   .deployment-facts dt { font-weight: 650; }

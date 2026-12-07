@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show the recorded blocker on deployment evidence (#288)
+
+From a blocked build or deployment, the initiating operator can read the
+recorded cause and return to the same operation for recovery.
+
 ### Fixed — Standalone Compose dependencies in app handovers (#288)
 
 Generated handovers preserve startup ordering between pinned workloads and list

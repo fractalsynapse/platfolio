@@ -396,6 +396,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
     imageDigest: oci.receipt.pin.images?.[0]?.digest }, { service: 'app-db', kind: 'storage', change: 'create' }]);
   const inboxScope = { ...ociPath, environment: 'production' };
   await prepareInboxRules(client(), auth('draft-owner'), inboxScope);
+  const reviewer = await running!.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'deployment-reviewer' });
+  assert.ok(reviewer.ok);
+  assert.ok((await running!.ctx.store.putTeamMember({ teamId, personId: reviewer.value.person.id, role: 'member' })).ok);
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
     setWorkspace: (target) => { workspace = target; }, deploymentAttempts: delivery.deploymentAttempts, cold, delivery,
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });

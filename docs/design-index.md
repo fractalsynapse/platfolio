@@ -2405,6 +2405,8 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **MCP tools bound to the same operation** [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_retry_operation`](mcp.yaml#L2308) · [`platfolio_cancel_operation`](mcp.yaml#L2345)
 
+Show the first recorded blocker and its next action when the viewer can read the underlying operation in the same app and environment. The deployment remains readable when action details are unavailable to that viewer.
+
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
 | GitHub access expired during the saved build | `/dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired` | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/compact-dark.webp) |
