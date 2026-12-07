@@ -69,6 +69,7 @@ const stagingEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel 
 const productionEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'production-deployment') : undefined;
 const rollbackBack = rollback && plan.evidence?.find(({ link }) => link?.rel === 'current-deployment')?.link;
 const recoveryPoint = restore ? plan.evidence?.find(({ link }) => link?.rel === 'restore-point') : undefined;
+const safetyPoint = restore ? plan.evidence?.find(({ link }) => link?.rel === 'safety-checkpoint') : undefined;
 const back = rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (lifecycle ? '/lifecycle' : appDomain ? '/domains' : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
@@ -150,6 +151,8 @@ if (Astro.request.method === 'POST') {
         <div><dt>Checkpoint</dt><dd>{recoveryPoint?.observedAt && <ObservationTime value={recoveryPoint.observedAt} />}</dd></div>
         <div><dt>Storage and schema</dt><dd>{recoveryPoint?.reference}</dd></div>
         <div><dt>Retained release</dt><dd class="workspace-wrap-code">{recoveryPoint?.link?.label} <code>{plan.proposed?.digest}</code></dd></div>
+        {safetyPoint?.link && <div><dt>Safety checkpoint</dt><dd><a href={safetyPoint.link.href}>{safetyPoint.link.label}</a>
+          {safetyPoint.observedAt && <> · <ObservationTime value={safetyPoint.observedAt} /></>}</dd></div>}
       </WorkspaceFacts>
       <ul>{plan.changes.map((change) => <li>{change}</li>)}</ul>
     </> : <>

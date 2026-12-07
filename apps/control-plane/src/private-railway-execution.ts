@@ -195,7 +195,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           stagedBindingVariables, { strictPrevious: Boolean(reviewedStagingPlan), ...(readOnly ? { readOnly } : {}) });
       }
       if (recovery && (!previous.recovery || previous.recovery.checkpointId !== recovery.checkpoint.id ||
-          previous.recovery.volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, recovery.checkpoint))) {
+          previous.recovery.volumeInstanceId !== await driver.verifyRestoreVolume(target.id, recovery.checkpoint))) {
         throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
       }
       const snapshot = await driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables, reviewedStage);

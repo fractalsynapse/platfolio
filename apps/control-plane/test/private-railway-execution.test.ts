@@ -261,11 +261,13 @@ test('recovery inventory stays on the verified staging deployment and its single
   const environmentId = [...mock.environments.values()].find(({ name }) => name === 'staging')!.id;
   const databaseServiceId = [...mock.services.values()].find(({ name }) => name === physicalServiceName('app-db', 'staging'))!.id;
   const backup = { id: 'backup-staging', createdAt: snapshot.capturedAt };
+  const safetyBackup = { id: 'safety-backup', createdAt: new Date(Date.parse(backup.createdAt) + 1000).toISOString() };
   const attachment = { id: 'mount-staging', serviceId: databaseServiceId, volumeId: 'volume-staging',
     mountPath: '/var/lib/postgresql/data', isPendingDeletion: false };
   const dispatch = mock.graphql.bind(mock);
   let listCalls = 0;
   let copyAvailable = true;
+  let safetyAvailable = false;
   mock.graphql = async (input) => {
     if (input.operation === 'environment.recoveryVolumes') {
       assert.deepEqual(input.variables, { projectId: snapshot.projectExternalId, environmentId });
@@ -273,7 +275,9 @@ test('recovery inventory stays on the verified staging deployment and its single
     }
     if (input.operation === 'volumeInstanceBackupList') {
       listCalls += 1;
-      if (input.variables?.volumeInstanceId === 'mount-staging') return { volumeInstanceBackupList: [backup] } as never;
+      if (input.variables?.volumeInstanceId === 'mount-staging') {
+        return { volumeInstanceBackupList: safetyAvailable ? [backup, safetyBackup] : [backup] } as never;
+      }
       assert.deepEqual(input.variables, { volumeInstanceId: 'mount-restored' });
       return { volumeInstanceBackupList: copyAvailable ? [{ ...backup, id: 'copied-backup' }] : [] } as never;
     }
@@ -302,25 +306,29 @@ test('recovery inventory stays on the verified staging deployment and its single
   const driver = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
     project: { instanceId: target.id, name: target.name }, registryCredentials: () => ({ username: 'local', password: 'test-only' }),
     deployTimeoutMs: 100, pollIntervalMs: 1 });
-  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
-  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging', true), { code: 'recovery-approval-required' });
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true), { code: 'recovery-approval-required' });
   attachment.id = 'mount-restored';
   attachment.volumeId = 'volume-restored';
   copyAvailable = false;
-  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
   copyAvailable = true;
-  assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), 'mount-restored');
-  assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
-  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'another-mount', true), { code: 'recovery-backup-unavailable' });
+  assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging'), 'mount-restored');
+  assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true, safetyBackup),
+    { code: 'recovery-backup-unavailable' });
+  safetyAvailable = true;
+  assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true, safetyBackup), 'mount-restored');
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'another-mount', true), { code: 'recovery-backup-unavailable' });
   const candidate = [{ ...service, image: alias.split('@')[0]! }];
   const guarded = { beforeWrite: async () => {
-    assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
+    assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
   } };
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, 'inspect'), { code: 'recovery-writers-running' });
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, guarded), /Stop the staging app/);
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, candidate, {}, 'inspect'), { code: 'recovery-writers-running' });
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded), /Stop the staging app/);
   const app = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === observed.deploymentId)!;
   app.status = 'REMOVING';
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, guarded), /Stop the staging app/);
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded), /Stop the staging app/);
   app.status = 'REMOVED';
   const read = mock.graphql.bind(mock);
   mock.graphql = async (input) => {
@@ -338,7 +346,7 @@ test('recovery inventory stays on the verified staging deployment and its single
     return result as never;
   };
   const beforeRestore = mock.deploys;
-  await driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, 'inspect');
+  await driver.switchRecoveredImages(target.id, pin, candidate, {}, 'inspect');
   assert.deepEqual(await hosting.restoreRecovery({ ...command, reviewStep: 'inspect', sourceVolumeInstanceId: 'mount-staging' }, verifyRegistry),
     { volumeInstanceId: 'mount-restored' });
   await assert.rejects(hosting.restoreRecovery({ ...command, reviewStep: 'apply', sourceVolumeInstanceId: 'mount-staging',
@@ -355,25 +363,25 @@ test('recovery inventory stays on the verified staging deployment and its single
   attachment.volumeId = 'volume-restored';
   const configuredImage = app.image;
   const replacementSource = candidate.map((entry) => ({ ...entry, image: 'spoke.example.test/releases/rehearsal-next:verified' }));
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, replacementSource, {}, { beforeWrite: async () => {
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, replacementSource, {}, { beforeWrite: async () => {
     app.status = 'SUCCESS';
   } }), { code: 'recovery-writers-running' });
   assert.equal(app.image, configuredImage, 'a restarted writer must stop source configuration');
   assert.equal(mock.deploys, beforeRestore);
   app.status = 'REMOVED';
   let checked = 0;
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, replacementSource, {}, { beforeWrite: async () => {
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, replacementSource, {}, { beforeWrite: async () => {
     if (++checked === 2) app.instanceId = 'replacement-service-instance';
   } }), { code: 'recovery-placement-changed' });
   assert.equal(checked, 2, 'the stopped writer must be checked before both provider writes');
   assert.equal(app.image, replacementSource[0]!.image + '@' + service.digest);
   assert.equal(mock.deploys, beforeRestore, 'a replaced writer must stop before deploy');
   app.image = configuredImage;
-  const restored = await driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, guarded);
+  const restored = await driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded);
   const restoredApp = restored.services.find(({ name }) => name === observed.name);
   assert.notEqual(restoredApp?.deploymentId, observed.deploymentId);
   const deploys = mock.deploys;
-  await driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, guarded);
+  await driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded);
   assert.equal(mock.deploys, deploys, 'resuming verification cannot deploy again');
 });
 

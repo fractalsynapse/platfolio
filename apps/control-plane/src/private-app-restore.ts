@@ -14,51 +14,57 @@ type Dependencies = {
 
 export function privateAppRestore(team: string, { sources, perform, aliasServices, authorize }: Dependencies) {
   return function restoreRecovery(
-    { target, plan, previous, checkpoint, probe, bindingVariables, sourceVolumeInstanceId, reviewStep, replacementVolumeId }: Request,
+    { target, plan, previous, checkpoint, probe, bindingVariables, sourceVolumeInstanceId, reviewStep, replacementVolumeId, fallback }: Request,
     verifyRetained: (artifact: Artifact) => Promise<boolean>,
   ): Promise<Result> {
     const artifact = target.artifact;
-    const stage = plan.environments.find(({ name }) => name === 'staging');
+    const environment = previous.environment;
+    const recipe = plan.environments[0];
     const { pin, data } = checkpoint;
     if (target.teamId !== team || target.provider !== 'railway' || plan.teamId !== team || plan.instanceId !== target.id ||
-        plan.provider !== 'railway' || !artifact || !stage || !data || data.schema !== probe.schema ||
+        plan.provider !== 'railway' || !artifact || plan.environments.length !== 1 || recipe?.name !== environment || !data || data.schema !== probe.schema ||
         plan.planHash !== pin.planHash || artifact.receiptId !== pin.receiptId || artifact.selection.descriptorDigest !== pin.release.descriptorDigest ||
-        previous.environment !== 'staging' || previous.projectId !== pin.projectId || checkpoint.target.projectId !== pin.projectId ||
-        !stage.services.some(({ name }) => name === probe.service) ||
+        previous.environment !== pin.environment || previous.projectId !== pin.projectId || checkpoint.target.projectId !== pin.projectId ||
+        (environment === 'production' && (!reviewStep || !fallback || fallback.id === checkpoint.id || fallback.backup.id === checkpoint.backup.id ||
+          Date.parse(fallback.backup.createdAt) <= Date.parse(checkpoint.backup.createdAt) ||
+          fallback.artifact.receiptId !== previous.receiptId || fallback.artifact.selection.descriptorDigest !== previous.release.descriptorDigest)) ||
+        (environment === 'staging' && fallback) || !recipe.services.some(({ name }) => name === probe.service) ||
         (reviewStep === 'prepare' && Boolean(sourceVolumeInstanceId || replacementVolumeId)) ||
         (reviewStep === 'inspect' && (!sourceVolumeInstanceId || Boolean(replacementVolumeId))) ||
         (reviewStep === 'apply' && (!sourceVolumeInstanceId || !replacementVolumeId)) ||
-        !stage.databases.some(({ name, kind }) => name === checkpoint.target.database && kind === 'postgres')) {
+        !recipe.databases.some(({ name, kind }) => name === checkpoint.target.database && kind === 'postgres')) {
       throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
     }
     return perform(target, async (driver, credentials) => {
       const retained = await sources.retained(artifact);
-      if (!retained || !await verifyRetained(artifact).catch(() => false)) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
-      const aliases = aliasServices(artifact, retained, stage.services);
-      const volumeInstanceId = await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep));
+      if (!retained || !await verifyRetained(artifact).catch(() => false) ||
+          fallback && !await verifyRetained(fallback.artifact).catch(() => false)) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
+      const aliases = aliasServices(artifact, retained, recipe.services);
+      const readVolume = () => driver.verifyRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep), fallback?.backup);
+      const volumeInstanceId = await readVolume();
       if (!sourceVolumeInstanceId) {
         const current = await driver.readState(target.id);
         if (current.projectExternalId !== previous.projectId || !previous.services.every(({ name, digest, deploymentId }) =>
-          current.services.some((service) => service.environment === 'staging' && service.name === physicalServiceName(name, 'staging') &&
+          current.services.some((service) => service.environment === environment && service.name === physicalServiceName(name, environment) &&
             service.status === 'live' && service.deploymentId === deploymentId && service.deployedDigest === digest))) {
           throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
         }
         return { volumeInstanceId };
       }
       if (reviewStep === 'inspect') {
-        await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables, 'inspect');
+        await driver.switchRecoveredImages(target.id, previous, aliases, bindingVariables, 'inspect');
         return { volumeInstanceId };
       }
       if (reviewStep === 'apply' && volumeInstanceId !== replacementVolumeId) {
         throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
       }
       const verifyVolume = async () => {
-        const observed = await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep));
+        const observed = await readVolume();
         if (observed !== volumeInstanceId) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
       };
       await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
-      const snapshot = await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables, { beforeWrite: verifyVolume });
-      const observed = await driver.readStagingRecoveryProbe(snapshot, probe);
+      const snapshot = await driver.switchRecoveredImages(target.id, previous, aliases, bindingVariables, { beforeWrite: verifyVolume });
+      const observed = await driver.readRecoveryProbe(snapshot, probe, environment);
       if (observed.recordDigest !== data.recordDigest) {
         throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
       }

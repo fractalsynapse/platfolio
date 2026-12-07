@@ -1,13 +1,14 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 import { openSection } from './section-link.ts';
-import { saveStagingCheckpoint, verifyStagingRestore } from './app-restore.ts';
+import { saveAppCheckpoint, verifyCheckpointRestore } from './app-restore.ts';
 import { verifyRetainedLifecycle } from './retained-lifecycle.ts';
 import { verifyPermanentRemoval } from './app-removal.ts';
 
 export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   const production = page.url();
   const pin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
+  const productionPoint = process.env.PLAYWRIGHT_APP_REMOVAL === '1' ? undefined : await saveAppCheckpoint(page);
   await page.getByRole('link', { name: 'Open configuration' }).click();
   await page.getByRole('link', { name: 'Back to source' }).click();
   await page.getByLabel('Environment name').fill('staging');
@@ -38,12 +39,22 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
     const lifecycle = page.url().split('/deployments/')[0] + '/lifecycle';
     await verifyRetainedLifecycle(page, info, lifecycle);
   }
-  const checkpoint = await saveStagingCheckpoint(page);
+  const checkpoint = await saveAppCheckpoint(page);
   await verifyNewerRelease(page, pin!);
   const staging = page.url();
   await verifyProductionPromotion(page, pin!);
-  await verifyImageRollback(page, info, production, staging, pin!);
-  await verifyStagingRestore(page, info, checkpoint, pin!);
+  const rolledBack = await verifyImageRollback(page, info, production, staging, pin!);
+  await page.goto(productionPoint!);
+  await page.getByRole('button', { name: 'Review checkpoint restore' }).click();
+  await expect(page.getByRole('alert')).toContainText('currently applied production release');
+  await page.getByRole('link', { name: 'Create checkpoint', exact: true }).focus();
+  await page.goto(rolledBack);
+  const safetyCheckpoint = await saveAppCheckpoint(page);
+  await verifyCheckpointRestore(page, info, productionPoint!, pin!, safetyCheckpoint);
+  await page.goto(staging);
+  await page.getByText('Show exact pins').click();
+  await expect(page.getByText(pin!, { exact: true })).toHaveCount(0);
+  await verifyCheckpointRestore(page, info, checkpoint, pin!);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
@@ -73,9 +84,11 @@ async function verifyImageRollback(page: Page, info: TestInfo, previous: string,
   await expect(page).toHaveURL(/\/environments\/production\/deployments\//);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(original, { exact: true })).toBeVisible();
+  const rolledBack = page.url();
   await page.goto(staging);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(original, { exact: true })).toHaveCount(0);
+  return rolledBack;
 }
 
 export async function verifyProductionPromotion(page: Page, originalPin: string) {

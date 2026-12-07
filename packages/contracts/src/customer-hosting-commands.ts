@@ -8,7 +8,7 @@ import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInpu
 import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema, StateSnapshotSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
-import { AppCheckpointIntentSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
+import { AppCheckpointIntentSchema, AppRestoreCheckpointSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
 import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.ts';
 
@@ -272,7 +272,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   }).strict()),
   command('hosting-recovery-apply', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
-    checkpoint: MarketplaceRecoveryCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
+    checkpoint: AppRestoreCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
+    fallback: z.strictObject({ id: z.uuid(), backup: AppRestoreCheckpointSchema.shape.backup, artifact }).optional(),
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
     reviewStep: z.enum(['prepare', 'inspect', 'apply']).optional(),

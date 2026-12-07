@@ -45,6 +45,11 @@ appRestore:
     or starting a deployment. Stop if that attachment, service instance, or stopped source has
     changed between inspection and either write. A new image deployment and a matching
     application read-back are required for success.
+  productionRailwayHandoff: Use the same reviewed volume replacement for the selected production
+    environment. Before approval require a newer, verified checkpoint of the currently applied
+    release on the same original placement. Bind that checkpoint and its retained images to the
+    review. Recheck its backup during execution, including after Railway detaches the original
+    volume. Display both points, downtime, and the write cutoff on the existing review.
 wholeSpokeBoundary:
   http: getSpokeBackupStatus, setSpokeBackupPolicy, listSpokeRestorePoints, planSpokeRestore
   offline: The owner needs the recovery manifest and instructions outside the failed workspace.

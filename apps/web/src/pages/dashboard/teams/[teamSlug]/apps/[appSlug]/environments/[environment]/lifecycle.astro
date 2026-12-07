@@ -59,7 +59,8 @@ if (Astro.request.method === 'POST') {
         'Idempotency-Key': String(form.get('requestKey') ?? ''),
       } }, body: { action: 'restore', restorePointId: pointId, expectedAppliedDigest: String(form.get('pin') ?? '') } }).catch(() => null);
     if (response && response.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
-    error = response ? response.error?.detail ?? 'Platfolio couldn’t review this restore.' : 'Select a verified checkpoint and reopen the environment.';
+    error = response ? response.error?.detail ?? response.error?.title ?? 'Platfolio couldn’t review this restore.'
+      : 'Select a verified checkpoint and reopen the environment.';
   } else if (!form || !verified || !pin || form.get('deployment') !== verified.reference) {
     error = 'The verified deployment changed. Review this environment again before creating a checkpoint.';
   } else {
@@ -125,11 +126,12 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
       <div><dt>Covered data</dt><dd>{point.dataScopes?.join(', ') || 'Awaiting verification'}</dd></div>
     </WorkspaceFacts>
     <div class="workspace-actions">
-      {environment === 'staging' && point.status === 'verified' && point.schemaVersion && pin && <form method="post">
+      {point.status === 'verified' && point.schemaVersion && pin && <form method="post">
         <input type="hidden" name="requestKey" value={requestKey} />
         <input type="hidden" name="pin" value={pin.digest} />
         <button class="button primary" type="submit">Review checkpoint restore</button>
       </form>}
+      {environment === 'production' && error && <a href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}
       <a href={'/dashboard/operations/' + encodeURIComponent(point.id)}>View checkpoint operation</a><a href={lifecycle}>Back to Lifecycle</a>
     </div>
   </section> : <>

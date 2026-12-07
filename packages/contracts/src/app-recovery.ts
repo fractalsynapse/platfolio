@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { EnvironmentPlanSchema } from './infra.ts';
-import { MarketplaceRecoveryBackupSchema, MarketplaceRecoveryProbeSchema } from './marketplace-recovery.ts';
+import { MarketplaceRecoveryBackupSchema, MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryProbeSchema } from './marketplace-recovery.ts';
+import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+export const AppRestoreCheckpointSchema = MarketplaceRecoveryCheckpointSchema.extend({ pin: MarketplaceReleasePinSchema });
+export type AppRestoreCheckpoint = z.infer<typeof AppRestoreCheckpointSchema>;
 export const AppBackupPlacementSchema = z.strictObject({
   scope: z.string().min(1).max(200), serviceId: id, volumeId: id, volumeInstanceId: id,
   mountPath: z.string().startsWith('/').max(512),

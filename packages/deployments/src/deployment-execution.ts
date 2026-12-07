@@ -162,7 +162,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (action === 'restore') {
       if (!prior || !review.restore || !target.artifact) return 'pin_changed';
       const selected = await restoreSelection(store, { teamId, appId: app.id, environment: scope.environment, personId: actorId },
-        app, review.restore.checkpoint.id);
+        app, review.restore.checkpoint.id, review.restore.fallback?.id);
       if (selected.status !== 200 || !isDeepStrictEqual(selected.restore, review.restore) ||
           selected.selected.review.providerPlan.planHash !== plan.planHash || selected.installed.record.id !== prior.id ||
           candidate?.receipt.id !== selected.artifactReceiptId || selected.selected.pin.digest !== review.plan.proposed?.digest) return 'pin_changed';

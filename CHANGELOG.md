@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review a production app checkpoint restore (#288)
+
+A production restore requires a newer, verified checkpoint of the currently
+applied release on the same storage. The spoke keeps the target and safety
+checkpoints in the review and verifies the restored data and exact images.
+
 ### Fixed — Recheck storage and writers before restoring an app (#288)
 
 The private worker confirms the reviewed Railway replacement and stopped workload

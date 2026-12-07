@@ -29,10 +29,11 @@ async function applyRecoveryEvent() {
   if (!event || event.id === lastEvent) return;
   const { environmentId } = event;
   const environment = provider.environments.get(environmentId);
-  assert.equal(environment?.name, 'staging');
+  assert.ok(environment?.name === 'staging' || environment?.name === 'production');
   if (event.action === 'change-data') records.set(environmentId, 'newer Starter Web fixture record');
   else if (event.action === 'confirm-volume-deletion') {
     assert.equal(process.env.PLAYWRIGHT_APP_REMOVAL, '1');
+    assert.equal(environment.name, 'staging');
     const pending = provider.volumes.filter((volume) => volume.environmentId === environmentId && volume.pendingDeletion);
     assert.equal(pending.length, 1);
     provider.volumes = provider.volumes.filter((volume) => volume.id !== pending[0]?.id);

@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { MarketplaceRecoveryCheckpointSchema, MarketplaceReleasePinSchema, type CustomerHostingCommand, type Store } from '@platfolio/contracts';
+import { MarketplaceReleasePinSchema, type CustomerHostingCommand, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import type { AppCheckpointJob } from '../../contracts/src/app-checkpoint-journal.ts';
+import { AppRestoreCheckpointSchema } from '../../contracts/src/app-recovery.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { switchEvidence } from './deployment-evidence.ts';
 import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.ts';
@@ -11,12 +13,12 @@ import { rollbackDeployment } from './image-rollback.ts';
 
 type Types = components['schemas'];
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
-export type AppRestore = Pick<RestoreCommand, 'previous' | 'checkpoint' | 'probe'>;
+export type AppRestore = Pick<RestoreCommand, 'previous' | 'checkpoint' | 'probe' | 'fallback'>;
 type RestoreStore = Pick<Store, 'appCheckpoints' | 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild'>;
 export type CheckRestore = (review: DeploymentReview, personId: string) => Promise<Types['Issue'] | undefined>;
 const digest = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-export async function restoreSelection(store: RestoreStore, address: DeploymentAddress, app: AppDraft, pointId: string) {
+export async function restoreSelection(store: RestoreStore, address: DeploymentAddress, app: AppDraft, pointId: string, fallbackId?: string) {
   const { appId, teamId, environment } = address;
   const point = await store.appCheckpoints.read(pointId);
   if (!point || point.appId !== appId || point.teamId !== teamId || point.environment !== environment) return { status: 404 } as const;
@@ -24,10 +26,10 @@ export async function restoreSelection(store: RestoreStore, address: DeploymentA
   const [selected, installed] = await Promise.all([
     rollbackDeployment(store, address, point.deploymentId), current && rollbackDeployment(store, address, current.id),
   ]);
-  if (!selected || !installed || environment !== 'staging' || !app.acquisition ||
+  if (!selected || !installed || !['staging', 'production'].includes(environment) || !app.acquisition ||
       selected.record.projectId !== installed.record.projectId || selected.review.providerTarget !== installed.review.providerTarget ||
       selected.review.plan.targetConnection !== installed.review.plan.targetConnection) {
-    return { status: 422, reason: 'Choose an acquired release checkpoint from the current staging Railway project.' } as const;
+    return { status: 422, reason: 'Choose an acquired release checkpoint from the current Railway project and environment.' } as const;
   }
   const plan = selected.review.providerPlan;
   const recipe = plan.environments[0]!;
@@ -39,7 +41,7 @@ export async function restoreSelection(store: RestoreStore, address: DeploymentA
       (backup.expiresAt && Date.parse(backup.expiresAt) <= Date.now()) || !db || db.kind !== 'postgres' || recipe.databases.length !== 1 ||
       recipe.volumes?.length || recipe.buckets.length || result.volumes.length !== 1 || volume.scope !== db.name ||
       !sameDeploymentRecipe(installed.review.providerPlan.environments[0], recipe)) {
-    return { status: 422, reason: 'Choose a current staging checkpoint with verified application data and the matching PostgreSQL placement.' } as const;
+    return { status: 422, reason: 'Choose a checkpoint with verified application data and the matching PostgreSQL placement.' } as const;
   }
   const read = (entry: typeof selected) => store.readSpokeAcquisition(teamId, entry.review.artifactReceiptId ?? app.acquisition!.receiptId);
   const [next, live] = await Promise.all([read(selected), read(installed)]);
@@ -61,13 +63,36 @@ export async function restoreSelection(store: RestoreStore, address: DeploymentA
       release: { platformId, version, descriptorDigest }, receiptId: receipt.receipt.id }).data;
   };
   const previous = pin(installed, live);
-  const checkpoint = MarketplaceRecoveryCheckpointSchema.safeParse({
+  const checkpoint = AppRestoreCheckpointSchema.safeParse({
     id: point.id, pin: pin(selected, next), backup, writeCutoff: backup.createdAt, recordedAt: point.updatedAt, recordedBy: point.actorId,
     data: result.data, target: { projectId: result.projectId, environmentId: result.environmentId, database: db.name,
       databaseServiceId: volume.serviceId, volumeId: volume.volumeId, volumeInstanceId: volume.volumeInstanceId, mountPath: volume.mountPath },
   }).data;
   if (!previous || !checkpoint) return { status: 422, reason: 'The checkpoint lacks a verified deployment or volume reference.' } as const;
-  return { status: 200, selected, installed, artifactReceiptId: next.receipt.id, restore: { previous, checkpoint, probe } satisfies AppRestore } as const;
+  let fallback: AppRestore['fallback'];
+  if (environment === 'production') {
+    const fallbackOn = (row: AppCheckpointJob | undefined) => {
+      const [saved] = row?.result?.volumes ?? [];
+      const savedBackup = saved?.backup;
+      if (!row || row.id === point.id || row.teamId !== teamId || row.appId !== appId || row.environment !== environment ||
+          row.state !== 'succeeded' || row.deploymentId !== installed.record.id ||
+          !applied.manifest.spec.dataRecovery || row.result?.data?.schema !== applied.manifest.spec.dataRecovery.schema ||
+          row.result?.projectId !== result.projectId || row.result?.environmentId !== result.environmentId ||
+          row.result?.volumes.length !== 1 || !saved || !savedBackup || savedBackup.id === backup.id ||
+          Date.parse(savedBackup.createdAt) <= Date.parse(backup.createdAt) ||
+          (savedBackup.expiresAt && Date.parse(savedBackup.expiresAt) <= Date.now())) return;
+      const { backup: _backup, ...placement } = saved;
+      const { backup: _selected, ...selectedPlacement } = volume;
+      if (!isDeepStrictEqual(placement, selectedPlacement)) return;
+      const { platformId, version, descriptorDigest, images } = live.acquisition.release;
+      return { id: row.id, backup: savedBackup, artifact: { receiptId: live.receipt.id, selection: { platformId, version, descriptorDigest }, images } };
+    };
+    const candidates = fallbackId ? [await store.appCheckpoints.read(fallbackId)] : await store.appCheckpoints.list({ teamId, appId, environment }, 100);
+    fallback = candidates.map(fallbackOn).find(Boolean);
+    if (!fallback) return { status: 422, reason: 'Create a verified checkpoint of the currently applied production release before reviewing this restore.' } as const;
+  }
+  return { status: 200, selected, installed, artifactReceiptId: next.receipt.id,
+    restore: { previous, checkpoint, probe, ...(fallback ? { fallback } : {}) } satisfies AppRestore } as const;
 }
 
 export async function reviewAppRestore(store: RestoreStore & Pick<Store, 'getTeam' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview'>,
@@ -109,11 +134,14 @@ export async function reviewAppRestore(store: RestoreStore & Pick<Store, 'getTea
   }, { source: 'provider', result: 'pending', freshness: 'unknown', reference: 'Reviewed Railway project and environment',
     link: { rel: 'railway-restore', href: 'https://railway.com/project/' + encodeURIComponent(checkpoint.target.projectId) +
       '?environmentId=' + encodeURIComponent(checkpoint.target.environmentId), label: 'Open Railway' } }];
+  if (restore.fallback) evidence.push({ source: 'provider', result: 'verified', freshness: 'current', observedAt: restore.fallback.backup.createdAt,
+    reference: 'Checkpoint of the current production release', link: { rel: 'safety-checkpoint',
+      href: url(envPath + '/lifecycle?point=' + encodeURIComponent(restore.fallback.id)), label: 'View safety checkpoint' } });
   const plan: Types['Plan'] = { id, expiresAt, digest: 'sha256:' + digest([id, intentDigest, expiresAt, restore, selected.review.providerPlan.planHash]),
     action: 'restore', approval: 'human', scope: { installationId, teamId, appId, environment }, expected: installed.pin, proposed: selected.pin,
     ...(targetConnection ? { targetConnection } : {}), blockers, evidence,
     review: { rel: 'review', href: url('/dashboard/changes/' + id) },
-    changes: ['Pause staging writes and expect downtime until the restore verifies.',
+    changes: [`Pause ${environment} writes and expect downtime until the restore verifies.`,
       'Approve the checkpoint volume replacement in Railway. Writes after the saved checkpoint will be absent from the restored volume.',
       'Redeploy the retained release and verify application data and health.'],
   };

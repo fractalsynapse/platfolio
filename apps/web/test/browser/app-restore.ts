@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 
-export async function saveStagingCheckpoint(page: Page) {
+export async function saveAppCheckpoint(page: Page) {
   const deployment = page.url();
   await page.goto(deployment.split('/deployments/')[0]! + '/lifecycle');
   await page.getByRole('link', { name: 'Create checkpoint', exact: true }).click();
@@ -16,10 +16,11 @@ export async function saveStagingCheckpoint(page: Page) {
   return point;
 }
 
-export async function verifyStagingRestore(page: Page, info: TestInfo, point: string, originalPin: string) {
+export async function verifyCheckpointRestore(page: Page, info: TestInfo, point: string, originalPin: string, safetyCheckpoint?: string) {
   const hub = process.env.PLAYWRIGHT_MARKETPLACE_HUB!;
   const network = (status: 'online' | 'offline') => page.request.post(hub + '/fixture/recovery-' + status);
   const heading = () => page.getByRole('heading', { level: 1 });
+  const capture = (state: string) => captureLayout(page, info, (safetyCheckpoint ? 'production-' : '') + 'restore-' + state);
   try {
     expect((await network('offline')).status()).toBe(204);
     expect((await page.request.get(hub + '/readyz')).status()).toBe(503);
@@ -28,7 +29,11 @@ export async function verifyStagingRestore(page: Page, info: TestInfo, point: st
     await expect(heading()).toHaveText('Review checkpoint restore');
     await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
     await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
-    await captureLayout(page, info, 'restore-review');
+    if (safetyCheckpoint) {
+      const backup = new URL(safetyCheckpoint);
+      await expect(page.getByRole('link', { name: 'View safety checkpoint' })).toHaveAttribute('href', backup.href);
+    }
+    await capture('review');
     await page.getByRole('button', { name: 'Approve checkpoint restore' }).click();
     await expect(heading()).toHaveText('Restore needs Railway approval', { timeout: 20_000 });
     const railway = new URL((await page.getByRole('link', { name: 'Open Railway' }).getAttribute('href'))!);
@@ -37,18 +42,18 @@ export async function verifyStagingRestore(page: Page, info: TestInfo, point: st
     expect(environmentId).toBeTruthy();
     const event = (action: string) => writeFile(process.env.PLAYWRIGHT_RAILWAY_RECOVERY_FILE!,
       JSON.stringify({ action, environmentId, id: randomUUID() }), { mode: 0o600 });
-    await captureLayout(page, info, 'restore-waiting');
+    await capture('waiting');
     await event('change-data');
     await page.getByRole('button', { name: 'Check Railway approval' }).click();
     await expect(heading()).toHaveText('Restore needs Railway approval', { timeout: 20_000 });
     await event('swap');
     await page.getByRole('button', { name: 'Check Railway approval' }).click();
-    await expect(page.getByText('Stop staging app deployments in Railway, then check the saved restore again.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Stop app deployments in the selected Railway environment, then check the saved restore again.')).toBeVisible({ timeout: 20_000 });
     await event('stop');
     await page.getByRole('button', { name: 'Check restore again' }).click();
     await expect(heading()).toHaveText('Restore verified', { timeout: 25_000 });
     await expect(page.getByText('Application data and health verified', { exact: true })).toBeVisible();
-    await captureLayout(page, info, 'restore-verified');
+    await capture('verified');
     await page.getByRole('link', { name: 'View deployment evidence' }).click();
     await page.getByText('Show exact pins').click();
     await expect(page.getByText(originalPin, { exact: true })).toBeVisible();

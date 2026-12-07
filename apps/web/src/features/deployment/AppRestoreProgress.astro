@@ -13,9 +13,11 @@ interface Props {
   waiting: boolean;
 }
 const { plan, operation, environment, ready, working, waiting } = Astro.props;
+const environmentName = operation.scope.environment === 'production' ? 'production' : 'staging';
 const point = plan?.evidence?.find(({ link }) => link?.rel === 'restore-point');
+const fallback = plan?.evidence?.find(({ link }) => link?.rel === 'safety-checkpoint');
 const checks = [
-  { title: 'Pause staging writes', detail: 'Stop the app deployments in Railway.' },
+  { title: `Pause ${environmentName} writes`, detail: 'Stop the app deployments in Railway.' },
   { title: 'Replace volume', detail: point?.reference },
   { title: 'Deploy retained images', detail: point?.link?.label && 'Release ' + point.link.label + ' from the private registry.' },
   { title: 'Verify data and health', detail: 'Compare the application read-back with the saved checkpoint.' },
@@ -25,7 +27,7 @@ const checks = [
   <strong>{ready ? 'Application data and health verified' : waiting ? 'Approve the volume swap in Railway' :
     working ? 'Checking recovery evidence' : operation.state === 'cancelled' ? 'Restore cancelled' : 'Restore needs attention'}</strong>
   {ready && operation.updatedAt && <div>Verified <ObservationTime value={operation.updatedAt} />.</div>}
-  {waiting && <div>Stop staging writes, restore the reviewed backup in Railway, then return here.</div>}
+  {waiting && <div>Stop {environmentName} writes, restore the reviewed backup in Railway, then return here.</div>}
   {!waiting && operation.blockers.map(({ message }) => <div>{message}</div>)}
 </div>
 <div class="workspace-launch-layout restore-steps">
@@ -44,8 +46,9 @@ const checks = [
     <h2>Restore scope</h2>
     <WorkspaceFacts stacked>
       <div><dt>Environment</dt><dd>{environment}</dd></div>
-      <div><dt>Provider target</dt><dd>Reviewed Railway staging environment</dd></div>
+      <div><dt>Provider target</dt><dd>Reviewed Railway {environmentName} environment</dd></div>
       {point?.observedAt && <div><dt>Checkpoint</dt><dd><ObservationTime value={point.observedAt} /></dd></div>}
+      {fallback?.link && <div><dt>Safety checkpoint</dt><dd><a href={fallback.link.href}>{fallback.link.label}</a></dd></div>}
       {point?.link?.label && <div><dt>Retained release</dt><dd>{point.link.label}</dd></div>}
     </WorkspaceFacts>
   </section>

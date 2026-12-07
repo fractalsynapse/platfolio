@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `c0188944a07a0b77`.
- * MAJOR 36.0.0 -> 37.0.0 (surface diff: 0 removed, 1 widened, 2 added, 0 reordered); acknowledged: The private Railway recovery adapter now requires a volume guard for writes. The worker and provider ship together and the product contracts stay unchanged.
+ * Derived from the baseline digest `f1673fc232e34b76`.
+ * MAJOR 37.0.0 -> 38.0.0 (surface diff: 2 removed, 0 widened, 31 added, 0 reordered); acknowledged: The private recovery adapter verifies the selected app environment and safety checkpoint. The existing public product contracts stay unchanged.
  */
-export const CONTRACT_VERSION: string = '37.0.0';
+export const CONTRACT_VERSION: string = '38.0.0';

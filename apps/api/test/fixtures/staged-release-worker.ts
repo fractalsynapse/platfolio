@@ -23,8 +23,8 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let rollbacks = 0;
   let rollbackBlocked: string | undefined;
   let visibleRollback = false;
-  let restoreWrites = 0;
-  let swapped = false;
+  const restored = new Set<string>();
+  const swapped = new Set<string>();
   const volume = { scope: 'app-db', serviceId: 'fixture-postgres', volumeId: 'original-storage',
     volumeInstanceId: 'original-attachment', mountPath: '/var/lib/postgresql/data' };
   const data = { schema: 'starter-v1', recordDigest: 'ab'.repeat(32) };
@@ -42,8 +42,8 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,
     rollbackAttempts: () => rollbacks,
-    restoreWrites: () => restoreWrites,
-    confirmSwap() { swapped = true; },
+    restoreWrites: (environment = 'staging') => Number(restored.has(environment)),
+    confirmSwap(environment = 'staging') { swapped.add(environment); },
     blockRollback(reason?: string) { rollbackBlocked = reason; },
     revealRollback() { visibleRollback = true; },
     blockPromotion(reason?: string) { promotionBlocked = reason; },
@@ -64,26 +64,33 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
       }
       if (command.action === 'hosting-app-backups' && command.body.target.artifact) {
         const { mode, pin } = command.body;
-        assert.equal(pin.environment, 'staging');
-        const scope = { projectId: 'fixture-project', environmentId: 'fixture-staging-env' };
-        if (mode === 'prepare') return Response.json({ ...scope, volumes: [{ ...volume, schedules: [] }], uncovered: [], data });
+        const scope = { projectId: 'fixture-project', environmentId: 'fixture-' + pin.environment + '-env' };
+        const placement = pin.environment === 'staging' ? volume : { ...volume, volumeId: 'production-storage', volumeInstanceId: 'production-attachment' };
+        if (mode === 'prepare') return Response.json({ ...scope, volumes: [{ ...placement, schedules: [] }], uncovered: [], data });
         assert.equal(mode, 'checkpoint');
-        return Response.json({ ...scope, volumes: [{ ...volume, backup: { id: 'saved-backup', createdAt: new Date().toISOString() } }], data });
+        const id = pin.environment === 'staging' ? 'saved-backup' : command.body.checkpoint.id;
+        return Response.json({ ...scope, volumes: [{ ...placement, backup: { id, createdAt: new Date().toISOString() } }], data });
       }
       if (command.action === 'hosting-recovery-apply') {
-        const { target, plan, reviewStep, checkpoint, replacementVolumeId } = command.body;
+        const { target, plan, reviewStep, checkpoint, replacementVolumeId, fallback } = command.body;
+        const environment = checkpoint.pin.environment;
         assert.equal(target.artifact?.receiptId, original.receipt.id);
-        assert.equal(checkpoint.backup.id, 'saved-backup');
+        assert.equal(checkpoint.backup.id, environment === 'staging' ? 'saved-backup' : checkpoint.id);
+        if (environment === 'production') {
+          assert.ok(fallback);
+          assert.equal(fallback.id, fallback.backup.id);
+          assert.notEqual(fallback.id, checkpoint.id);
+        } else assert.equal(fallback, undefined);
         assert.deepEqual(checkpoint.data, data);
-        assert.deepEqual(plan.environments.map(({ name }) => name), ['staging']);
-        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: volume.volumeInstanceId });
-        if (!swapped) return Response.json({ code: 'recovery-approval-required' }, { status: 409 });
+        assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
+        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: checkpoint.target.volumeInstanceId });
+        if (!swapped.has(environment)) return Response.json({ code: 'recovery-approval-required' }, { status: 409 });
         if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: 'replacement-attachment' });
         assert.equal(replacementVolumeId, 'replacement-attachment');
-        if (restoreWrites) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
-        restoreWrites++;
-        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'staging'
-          ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: 'fixture-restored-staging' } : row) };
+        if (restored.has(environment)) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
+        restored.add(environment);
+        installed = { ...installed!, services: installed!.services.map((row) => row.environment === environment
+          ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: 'fixture-data-restored-' + environment } : row) };
         return new Response(null, { status: 503 });
       }
       if (command.action === 'hosting-apply') {

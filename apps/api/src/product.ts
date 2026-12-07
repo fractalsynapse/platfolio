@@ -263,6 +263,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             case 'recovery-backup-unavailable':
             case 'recovery-storage-unsupported': return 'restore_volume';
             case 'recovery-image-unavailable': return 'registry';
+            case 'production-unhealthy':
             case 'staging-unhealthy':
             case 'recovery-data-mismatch': return 'restore_data';
             case 'recovery-placement-changed': return 'pin_changed';
