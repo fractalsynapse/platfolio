@@ -6,6 +6,7 @@ import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import { postgresAppCheckpoints } from './postgres-app-checkpoints.ts';
 import { postgresRegistryHandovers } from './postgres-registry-handovers.ts';
+import { postgresServiceDrafts } from './postgres-service-drafts.ts';
 import { postgresTeamBackupPolicy } from './postgres-team-backup-policy.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
@@ -121,6 +122,7 @@ interface Row { [column: string]: unknown }
 export class PostgresStore implements Store {
   readonly appCheckpoints: Store['appCheckpoints'];
   readonly registryHandovers: Store['registryHandovers'];
+  readonly serviceDrafts: Store['serviceDrafts'];
   readonly teamBackupPolicy: Store['teamBackupPolicy'];
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: NotificationInbox;
@@ -172,6 +174,8 @@ export class PostgresStore implements Store {
       handovers: this.q('registry_handovers'), reviews: this.q('workspace_reviews'),
       membership: this.q('team_members'), deployments: this.q('app_deployments'),
     });
+    this.serviceDrafts = postgresServiceDrafts(this.pool, { drafts: this.q('service_drafts'), apps: this.q('app_drafts'),
+      environments: this.q('app_environments'), members: this.q('team_members') });
     this.teamBackupPolicy = postgresTeamBackupPolicy(this.pool, this.q('team_backup_policies'), this.q('team_members'));
     this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
       environments: this.q('app_environments'), membership: this.q('team_members') }, recordActivity);

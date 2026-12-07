@@ -4340,6 +4340,11 @@ export interface components {
             name: string;
             version: string;
             capability: string;
+            /**
+             * @description Discovery returns published contracts in the caller's eligible audience.
+             * @enum {string}
+             */
+            publicationState: "draft" | "published" | "retired";
             /** @enum {string} */
             audience: "workspace" | "allowed_teams" | "public";
             provider?: components["schemas"]["Profile"];
@@ -5167,6 +5172,7 @@ export interface components {
             observedAt: components["schemas"]["Timestamp"];
         };
         ServiceRequest: {
+            id: components["schemas"]["Id"];
             serviceId: components["schemas"]["Id"];
             consumer: components["schemas"]["Scope"];
             /** @enum {string} */
@@ -5358,6 +5364,8 @@ export interface components {
         };
         ServiceAdvertisement: {
             serviceId: components["schemas"]["Id"];
+            /** @description The owner-reviewed display name. */
+            name: string;
             version: string;
             /** @enum {string} */
             audience: "allowed_teams" | "public";

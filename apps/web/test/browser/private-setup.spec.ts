@@ -5,6 +5,7 @@ import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
 import { verifyRegistryHandoverInBrowser } from './registry-handover.ts';
+import { verifyServiceDraftInBrowser } from './service-drafts.ts';
 import { verifyWorkerProcessingCheck } from './worker-processing.ts';
 import { expectServiceImageDigest } from './deployment-evidence.ts';
 import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environment-configuration.ts';
@@ -364,6 +365,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await verifyWorkerProcessingCheck(page, info);
   await verifyColdRedeployFromEvidence(page, info);
   await verifyRegistryHandoverInBrowser(page, info);
+  await verifyServiceDraftInBrowser(page, info);
   const acquiredPin = await verifyAcquiredStaging(page, info);
   await verifyHeaderLabelReview(page, info);
   if (process.env.PLAYWRIGHT_RECOVERY_PIN_FILE) {

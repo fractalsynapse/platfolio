@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.7
+version: 0.1.8
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:

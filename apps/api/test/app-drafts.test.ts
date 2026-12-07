@@ -18,6 +18,7 @@ import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts'
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
 import { verifyRetainedLifecycle } from './fixtures/retained-lifecycle-acceptance.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
+import { verifyServiceDrafts } from './fixtures/service-draft-acceptance.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
 import { checkpointWorker, verifyCheckpoint } from './fixtures/checkpoint-acceptance.ts';
@@ -421,6 +422,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
     client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
     teamId, release: shared.receipt, provider: sharedWorker.provider });
+  await verifyServiceDrafts(client(), processingScope, auth);
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
   const reportWrites = sharedWorker.provider.writtenVariables.filter(({ name }) =>

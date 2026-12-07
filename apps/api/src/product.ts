@@ -62,6 +62,7 @@ import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppHandover } from './app-handover.ts';
+import { bindServiceDrafts } from './service-drafts.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindAppHealth } from './app-health.ts';
 import { bindAppCheckpoints } from './app-checkpoints.ts';
@@ -286,6 +287,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
+      const services = role === 'spoke' ? bindServiceDrafts(contract, context, id) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
@@ -350,7 +352,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
-        ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []), reviews.reader]
+        ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
+        ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -418,6 +421,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(processingIngress ? [processingIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
+        ...(services ? [services.route] : []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {

@@ -1,0 +1,15 @@
+contract: platfolio.service-drafts
+scope: [ installation, team, app, environment ]
+draft:
+  input: ../../../docs/openapi.yaml#/components/schemas/ServiceWrite
+  projection: ../../../docs/openapi.yaml#/components/schemas/ServiceContract
+  storage: provider_spoke
+  audience: proposed
+  exposure: provider_team_only
+authorization:
+  read: current_team_member
+  write: current_team_owner
+idempotency:
+  keyScope: [ installation, team, actor ]
+  sameIntent: original_draft
+  changedIntent: conflict

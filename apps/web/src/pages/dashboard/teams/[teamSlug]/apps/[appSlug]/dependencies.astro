@@ -1,0 +1,41 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '../../../../../../features/account/StatusChip.astro';
+import AppNavigation from '../../../../../../features/deployment/AppNavigation.astro';
+import { appRoutes, environmentName, environmentRemovalEvidence } from '../../../../../../features/deployment/app-overview.ts';
+import { readAppWithEnvironments } from '../../../../../../server/app.ts';
+import { sessionUnavailable } from '../../../../../../server/session.ts';
+
+const scope = await readAppWithEnvironments(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, environments } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const targets = environments.filter((environment) => !environmentRemovalEvidence(environment));
+---
+<Workspace title="Dependencies" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a></nav>
+  <WorkspaceHeading title="Dependencies" description={'Choose the ' + app.displayName + ' environment you want to manage.'} />
+  <AppNavigation app={routes.app} />
+  <section aria-labelledby="dependency-environments">
+    <h2 id="dependency-environments">Environments</h2>
+    {targets.length ? <ul class="panel workspace-list dependency-environments">
+      {targets.map(({ name }) => <li>
+        <div><strong>{environmentName(name)}</strong><span>{app.displayName} · {environmentName(name)}</span></div>
+        <StatusChip>Environment</StatusChip>
+        <a class="button secondary" href={routes.environment(name) + '/dependencies'}>Open {name}</a>
+      </li>)}
+    </ul> : <p>No environments have been configured. <a href={routes.app}>Open the app overview</a>.</p>}
+  </section>
+</Workspace>
+
+<style>
+  h2 { margin: 0 0 .55rem; font-size: 1.1rem; }
+  .dependency-environments li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; }
+  .dependency-environments li > div > span { color: var(--muted); }
+  @container (width < 28rem) {
+    .dependency-environments li { grid-template-columns: 1fr auto; }
+    .dependency-environments li :global(.status-chip) { display: none; }
+  }
+</style>

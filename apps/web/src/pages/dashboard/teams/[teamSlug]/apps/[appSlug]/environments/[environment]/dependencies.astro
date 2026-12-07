@@ -1,0 +1,114 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
+import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import ServiceDraftForm from '../../../../../../../../features/deployment/ServiceDraftForm.astro';
+import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../../../server/app.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
+
+const scope = await readAppPage(Astro);
+const name = Astro.params.environment;
+if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const path = { teamId: team.id, appId: app.id, environment: name };
+const routes = appRoutes(team.slug, app.slug);
+const environment = routes.environment(name);
+const label = environmentName(name);
+const page = environment + '/dependencies';
+const owner = team.role === 'owner';
+const cursor = Astro.url.searchParams.get('cursor');
+const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services', {
+  params: { path, query: { ...(cursor ? { cursor } : {}) } },
+}).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (result?.response.status === 400 && cursor) return redirect(page);
+if (!result?.data) return sessionUnavailable();
+const { items, nextCursor } = result.data;
+let editing = owner && Astro.url.searchParams.has('provide');
+let key = randomUUID().toString();
+let error: string | undefined;
+let values: Partial<components['schemas']['ServiceWrite']> = { name: app.displayName, audience: 'workspace', availability: 'connect_running' };
+if (Astro.request.method === 'POST') {
+  if (!owner) return Astro.rewrite('/404');
+  editing = true;
+  const form = await Astro.request.formData().catch(() => null);
+  if (!form) return Astro.rewrite('/404');
+  const value = (field: string) => String(form.get(field) ?? '').trim();
+  const audience = value('audience');
+  const availability = value('availability');
+  if (audience !== 'workspace' && audience !== 'allowed_teams' && audience !== 'public' ||
+      availability !== 'connect_running' && availability !== 'deploy_release' && availability !== 'independent') return Astro.rewrite('/404');
+  const description = value('publicDescription');
+  const allowedHubTeamIds = value('allowedHubTeamIds').split(/\s+/).filter(Boolean);
+  const body: components['schemas']['ServiceWrite'] = { name: value('name'), version: value('version'), capability: value('capability'), audience, availability,
+    ...(allowedHubTeamIds.length ? { allowedHubTeamIds } : {}), ...(description ? { publicDescription: description } : {}) };
+  values = body;
+  const saved = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services', {
+    params: { path, header: { 'Idempotency-Key': value('key') } }, body,
+  }).catch(() => null);
+  if (saved?.data) return redirect(page + '?saved=1');
+  if (!saved || saved.response.status === 503) key = value('key');
+  error = saved?.error?.detail ?? 'Platfolio couldn’t save the service draft. Check the details and try again.';
+}
+const availability = { connect_running: 'Connect to a running service', deploy_release: 'Deploy a shared release', independent: 'Run independently' };
+const audience = { workspace: 'This workspace', allowed_teams: 'Selected hub teams', public: 'Public discovery' };
+const publicationState = { draft: 'Draft', published: 'Published', retired: 'Retired' };
+const onlyContract = items.length === 1 ? items[0] : undefined;
+const headerState = onlyContract?.publicationState ?? (items.length === 0 ? 'draft' : undefined);
+---
+<Workspace title="Provided services" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={environment}>{label}</a></nav>
+  <WorkspaceHeading title="Provided services" description={app.displayName + ' · ' + label}>
+    {headerState && <StatusChip slot="status" tone={headerState === 'published' ? 'success' : 'neutral'}>{publicationState[headerState]}</StatusChip>}
+  </WorkspaceHeading>
+  <EnvironmentNavigation path={environment} lifecycle={owner} />
+  <p class="workspace-notice" role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
+    <strong>{Astro.url.searchParams.has('saved') ? 'Service draft saved' : 'Prepare a service contract for this environment'}</strong><br />
+    {Astro.url.searchParams.has('saved') ? 'It is private to your team until publication is approved.' : 'Define what the service provides and who can request a connection.'}
+  </p>
+  {editing ? <ServiceDraftForm {values} {key} {page} {error} /> : <>
+    <div class="workspace-launch-layout provided-services">
+      <section aria-labelledby="service-contracts">
+        <h2 id="service-contracts">{items.length > 1 ? 'Service contracts' : 'Service contract'}</h2>
+        {items.length ? items.map((service) => <WorkspaceFacts stacked>
+          <div><dt>Service</dt><dd>{service.name}</dd></div>
+          {!onlyContract && <div><dt>Publication</dt><dd>{publicationState[service.publicationState]}</dd></div>}
+          <div><dt>Environment</dt><dd>{label}</dd></div>
+          {service.availability && <div><dt>Type</dt><dd>{availability[service.availability]}</dd></div>}
+          <div><dt>Contract</dt><dd>{service.capability} · {service.version}</dd></div>
+          {!onlyContract && <div><dt>Audience</dt><dd>{audience[service.audience]}</dd></div>}
+        </WorkspaceFacts>) : <WorkspaceFacts stacked>
+          <div><dt>Environment</dt><dd>{label}</dd></div>
+          <div><dt>Contract</dt><dd>No contract saved</dd></div>
+        </WorkspaceFacts>}
+        {nextCursor && <p><a href={page + '?cursor=' + encodeURIComponent(nextCursor)}>Next service contracts</a></p>}
+      </section>
+      <section aria-labelledby="service-access">
+        <h2 id="service-access">Discovery and access</h2>
+        <WorkspaceFacts stacked>
+          <div><dt>Discovery</dt><dd>Private draft</dd></div>
+          {onlyContract && <div><dt>Proposed audience</dt><dd>{audience[onlyContract.audience]}</dd></div>}
+          <div><dt>Connection</dt><dd>Provider approval for each consumer environment</dd></div>
+        </WorkspaceFacts>
+        <div class="panel custody"><h3>Runtime custody</h3><p>Private addresses and credentials stay with the provider and consumer workspaces.</p></div>
+      </section>
+    </div>
+    {owner && <p><a class="button primary" href={page + '?provide=1'}>Draft a service</a></p>}
+  </>}
+</Workspace>
+
+<style>
+  .provided-services { margin-block: 1rem; }
+  .provided-services h2 { font-size: 1.1rem; margin-block: 0 .55rem; }
+  .provided-services :global(.workspace-facts + .workspace-facts), .custody { margin-block-start: .8rem; }
+  .custody { padding: .8rem; }
+  .custody h3 { font-size: 1rem; margin-block: 0 .35rem; }
+  .custody p { color: var(--muted); margin: 0; }
+</style>

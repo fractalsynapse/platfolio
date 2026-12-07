@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Draft a service contract from Dependencies (#288)
+
+Choose an app environment and save a service name, contract version, and proposed
+audience. The draft remains private to the provider team.
+
 ### Added — Hand over apps through private registries (#288)
 
 Owners review the exact applied images, deployment inputs and backup cutoff

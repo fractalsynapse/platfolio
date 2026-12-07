@@ -1,30 +1,11 @@
 ---
-import LinkDisclosure from '../account/LinkDisclosure.astro';
+import ScopeTabs from '../account/ScopeTabs.astro';
 
 interface Props { path: string; lifecycle?: boolean; active?: string | undefined }
 const { path, lifecycle, active = Astro.url.pathname } = Astro.props;
 const primary = [{ name: 'Overview', href: path }, { name: 'Deployments', href: path + '/deployments' }];
 const secondary = [{ name: 'Configuration', href: path + '/configuration' }, { name: 'Domains', href: path + '/domains' },
+  { name: 'Dependencies', href: path + '/dependencies' },
   ...(lifecycle ? [{ name: 'Lifecycle', href: path + '/lifecycle' }] : [])];
-const overflow = secondary.filter(({ href }) => href !== active);
 ---
-<nav class="environment-navigation" aria-label="Environment navigation">
-  {primary.map(({ name, href }) => <a {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
-  {secondary.map(({ name, href }) => <a class="secondary-section" {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
-  <div class="compact-sections">
-    <LinkDisclosure label="More" accessibleLabel="More environment sections" destinations={overflow} variant="tab" />
-  </div>
-</nav>
-
-<style>
-  .environment-navigation { display: flex; flex-wrap: wrap; column-gap: 1.1rem; border-block-end: 1px solid var(--line); margin-block: -.65rem 1rem; }
-  .compact-sections { display: none; }
-  a { color: var(--muted); text-decoration: none; border-block-end: 2px solid transparent; padding-block: .6rem; font-weight: 650; }
-  a:hover, a[aria-current='page'] { color: var(--link); }
-  a[aria-current='page'] { border-color: var(--primary); }
-  @container (width < 40rem) {
-    .secondary-section:not([aria-current='page']) { display: none; }
-    .compact-sections { display: block; }
-    .environment-navigation { column-gap: .7rem; font-size: .875rem; }
-  }
-</style>
+<ScopeTabs label="Environment navigation" sections={primary} {secondary} {active} moreLabel="More environment sections" />

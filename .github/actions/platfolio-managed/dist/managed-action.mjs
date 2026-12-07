@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "41.0.0";
+var CONTRACT_VERSION = "41.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30909,6 +30909,17 @@ var HandoverVerificationSchema = external_exports.strictObject({
   checks: external_exports.strictObject({ images: imageDigest.array().min(1).max(100), health: external_exports.literal(true), data: check2, identity: check2, dependencies: check2 })
 });
 var HandoverRecordedSchema = HandoverVerificationSchema.extend({ recipientId: id7, recordedAt: external_exports.iso.datetime() });
+
+// packages/contracts/src/service-drafts.ts
+var ServiceDraftInputSchema = external_exports.strictObject({
+  name: external_exports.string().min(1).max(120),
+  version: external_exports.string().min(1).max(64),
+  capability: external_exports.string().min(1).max(120),
+  audience: external_exports.enum(["workspace", "allowed_teams", "public"]),
+  availability: external_exports.enum(["deploy_release", "connect_running", "independent"]),
+  allowedHubTeamIds: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).array().max(100).optional(),
+  publicDescription: external_exports.string().min(1).max(2e3).optional()
+});
 
 // packages/contracts/src/team-backup-policy.ts
 var TeamBackupPolicySchema = external_exports.strictObject({

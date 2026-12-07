@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.11
+  version: 0.1.12
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10135,12 +10135,16 @@ components:
     ServiceContract:
       type: object
       additionalProperties: false
-      required: [ id, name, version, capability, audience ]
+      required: [ id, name, version, capability, audience, publicationState ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         name: { type: string, minLength: 1, maxLength: 120 }
         version: { type: string, minLength: 1, maxLength: 64 }
         capability: { type: string, minLength: 1, maxLength: 120 }
+        publicationState:
+          type: string
+          enum: [ draft, published, retired ]
+          description: Discovery returns published contracts in the caller's eligible audience.
         audience:
           type: string
           enum: [ workspace, allowed_teams, public ]
@@ -11574,8 +11578,9 @@ components:
     ServiceRequest:
       type: object
       additionalProperties: false
-      required: [ serviceId, consumer, state ]
+      required: [ id, serviceId, consumer, state ]
       properties:
+        id: { $ref: "#/components/schemas/Id" }
         serviceId: { $ref: "#/components/schemas/Id" }
         consumer: { $ref: "#/components/schemas/Scope" }
         state:
@@ -11990,9 +11995,10 @@ components:
     ServiceAdvertisement:
       type: object
       additionalProperties: false
-      required: [ serviceId, version, audience, description, capability, availability ]
+      required: [ serviceId, name, version, audience, description, capability, availability ]
       properties:
         serviceId: { $ref: "#/components/schemas/Id" }
+        name: { type: string, minLength: 1, maxLength: 120, description: The owner-reviewed display name. }
         version: { type: string, minLength: 1, maxLength: 64 }
         audience:
           type: string
