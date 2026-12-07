@@ -32,6 +32,14 @@ test('deployment evidence selects the issued address in its own environment', ()
   assert.equal(deploymentObservation(plan, snapshot), undefined);
 });
 
+test('deployment evidence records placement only for the approved workspace', () => {
+  const { plan, snapshot } = fixture();
+  snapshot.placement = { workspaceId: 'workspace-a', workspaceName: 'Workspace A', projectName: 'App project' };
+  assert.deepEqual(deploymentObservation(plan, snapshot, 'workspace-a')?.placement, snapshot.placement);
+  assert.equal(deploymentObservation(plan, snapshot, 'different-workspace')?.placement, undefined);
+  assert.equal(deploymentObservation(plan, snapshot)?.placement, undefined);
+});
+
 test('private, pending, unrelated and ambiguous addresses do not become app links', () => {
   const { plan, snapshot, environment, primary } = fixture();
   for (const candidate of [

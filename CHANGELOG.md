@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Show the verified Railway target on deployment evidence (#288)
+
+Deployment evidence preserves the workspace and project names observed for the
+reviewed placement. The names stay with that deployment when Railway labels
+change later.
+
 ### Added — Open the acquisition recorded for a deployment (#288)
 
 Verified release deployments link to the receipt recorded with their exact

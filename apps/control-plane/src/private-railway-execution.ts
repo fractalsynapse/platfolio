@@ -414,7 +414,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
             throw new Error('Railway could not apply the plan.');
           });
         },
-        async readState(id) { return (await provider(target)).readState(id); },
+        async readState(id) { return (await provider(target)).readDeploymentState(id); },
         deleteInstance(id: string, options: DeleteOptions = { data: 'wipe' }) { return perform(target, (driver) => driver.deleteInstance(id, options)); },
         redeploy(input) {
           if (input.instanceId !== target.id) return Promise.reject(new Error('Hosting instance did not match the bound target'));

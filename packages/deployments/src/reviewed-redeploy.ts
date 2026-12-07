@@ -8,7 +8,7 @@ export type RedeployWorker = {
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
 };
-type Result = Pick<Record, 'state' | 'attempts' | 'reason' | 'observed' | 'projectId' | 'providerHostname' | 'configurationDeploymentId'>;
+type Result = Pick<Record, 'state' | 'attempts' | 'reason' | 'observed' | 'projectId' | 'providerHostname' | 'placement' | 'configurationDeploymentId'>;
 type Write = (record: Record, result: Result) => Promise<Record | undefined>;
 
 export function reviewedRedeployInput(review: DeploymentReview, target: HostingTarget, prior: Record): ReviewedRedeploy {
@@ -27,7 +27,7 @@ export async function applyReviewedRedeploy(current: Record, review: DeploymentR
     const acceptedDeployment = record.configurationDeploymentId;
     // An unrelated same-image redeploy proves nothing about this configuration write.
     const snapshot = (!configuration || acceptedDeployment) && await worker.observe(target);
-    const observation = snapshot ? deploymentObservation(review.providerPlan!, snapshot) : undefined;
+    const observation = snapshot ? deploymentObservation(review.providerPlan!, snapshot, target.workspaceId) : undefined;
     const observed = observation?.observed;
     const ready = observation && (!prior.projectId || observation.projectId === prior.projectId) &&
       observed?.length === previous.length && previous.every((before) => {

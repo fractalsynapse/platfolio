@@ -12,7 +12,8 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   const endpoint = (await openApp.getAttribute('href'))!;
   await expect(page.getByText('Images verified at deployment.', { exact: true })).toBeVisible();
   const details = page.getByRole('region', { name: 'Deployment evidence' });
-  await expect(details.locator('dt')).toHaveText(['Environment', 'Applied pin', 'Acquisition', 'Observation']);
+  await expect(details.locator('dt')).toHaveText(['Environment', 'Applied pin', 'Acquisition', 'Railway target', 'Observation']);
+  await expect(details.getByText('Local Railway fixture / starter-web-oci', { exact: true })).toBeVisible();
   const deployment = page.url();
   await details.getByRole('link', { name: 'View acquisition', exact: true }).click();
   await expect(page).toHaveURL(receiptUrl);

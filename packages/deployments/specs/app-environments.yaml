@@ -42,6 +42,11 @@ deployedAddress:
   scope: A provider observation binds the address to the exact app, environment, and reviewed public service.
   evidence: Record one Railway-managed hostname after provider DNS and certificate checks pass. Application health remains a separate observation.
   navigation: The current deployment offers Open app. An earlier deployment, a stopped environment, or an ambiguous provider observation supplies no link.
+deploymentPlacement:
+  scope: The worker observes one app project in the reviewed Railway workspace.
+  evidence: Verify the project ID and both workspace IDs before recording display names with the exact deployed images.
+  availability: A missing or unavailable display name leaves the placement label absent. Image verification is independent of name lookup.
+  history: Read the placement saved with the deployment. Later name changes cannot rewrite earlier records.
 endpointHealth:
   http: checkEnvironment, getOperation, getEnvironment
   authority: The owner checks the selected running environment. Members can read the result on its environment overview. The initiating owner can read the operation.

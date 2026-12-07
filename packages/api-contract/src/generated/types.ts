@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/053ebb96ae0ecbfd
+ * Input digest: sha256/750928cdb0882de9
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1693,6 +1693,11 @@ export interface StarterBrandChange {
 export interface StateSnapshot {
   instanceId: string;
   projectExternalId: string;
+  placement?: {
+    workspaceId: string;
+    workspaceName: string;
+    projectName: string;
+  };
   capturedAt: string;
   services: Array<{
     name: string;

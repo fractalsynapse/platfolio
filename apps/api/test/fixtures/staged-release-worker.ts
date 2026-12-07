@@ -126,6 +126,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
           externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image,
           deploymentId: environment === 'production' ? 'fixture-deployment' : 'fixture-staging' };
         installed = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), ceilings: [],
+          placement: { workspaceId: target.workspaceId!, workspaceName: 'Fixture Workspace', projectName: 'Observed Starter Project' },
           domains: [...(installed?.domains.filter((domain) => domain.targetService !== observed.name) ?? []),
             { host: `starter-web-${environment}.up.railway.app`, dnsStatus: 'verified', certificateStatus: 'issued',
               targetService: observed.name, environment }],
@@ -177,7 +178,8 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         }
         promotions++;
         visibleProduction = false;
-        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
+        installed = { ...installed!, placement: { ...installed!.placement!, workspaceName: 'Renamed Fixture Workspace' },
+          services: installed!.services.map((row) => row.environment === 'production'
           ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-promoted-production-' + promotions } : row) };
         return new Response(null, { status: 503 });
       }

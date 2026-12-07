@@ -83,6 +83,7 @@ interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: n
 
 export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly endpoint = RAILWAY_ENDPOINT;
+  readonly placementWorkspaces = new Map<string, { id: string; name: string }>();
   readonly projects = new Map<string, { id: string; name: string; description: string; workspaceId: string }>();
   readonly environments = new Map<string, { id: string; projectId: string; name: string }>();
   readonly services = new Map<string, MockService>();
@@ -348,6 +349,10 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       case 'project': {
         const found = [...this.projects.values()].find((p) => p.id === (v.id as string));
         return { project: found ? { id: found.id, name: found.name, description: found.description } : null } as T;
+      }
+      case 'project.placement': {
+        const found = this.projects.get(v.id as string);
+        return { project: found ? { ...found, workspace: this.placementWorkspaces.get(found.workspaceId) ?? null } : null } as T;
       }
       case 'projectCreate': {
         const input = v.input as { name: string; workspaceId: string; description?: string; defaultEnvironmentName?: string };

@@ -90,6 +90,11 @@ export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth
   const verified = await readDeployment('draft-owner');
   assert.deepEqual(verified.data?.desired, pin);
   assert.deepEqual(verified.data?.applied, pin);
+  const placement = (evidence: components['schemas']['Observation'][] | undefined) =>
+    evidence?.find(({ link }) => link?.rel === 'railway-project');
+  assert.equal(placement(verified.data?.evidence)?.reference, 'Fixture Workspace / Observed Starter Project');
+  assert.equal(placement(verified.data?.evidence)?.link?.href, 'https://railway.com/project/fixture-project');
+  assert.equal(placement((await readDeployment('deployment-reviewer')).data?.evidence)?.reference, placement(verified.data?.evidence)?.reference);
   async function expectReceipt(deployment: components['schemas']['Plan'], expectedReceipt: string, actor = 'draft-owner') {
     const path = { ...deploymentPath, environment: deployment.scope.environment!, deploymentId: deployment.id };
     const result = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
@@ -168,6 +173,11 @@ export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth
   const promotion = (production: typeof plan) => verifyPromotion({ current: staged, production, client, auth, mcp, delivery,
     withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
   const promoted = await promotion(plan);
+  const newPlacement = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+    headers: auth('draft-owner'), params: { path: { ...deploymentPath, deploymentId: promoted.id } },
+  });
+  assert.equal(placement(newPlacement.data?.evidence)?.reference, 'Renamed Fixture Workspace / Observed Starter Project');
+  assert.deepEqual(placement((await readDeployment('draft-owner')).data?.evidence), placement(verified.data?.evidence));
   await expectReceipt(promoted, delivery.candidate.receipt.id);
   await expectReceipt(staged, delivery.candidate.receipt.id);
   await expectReceipt(plan, receiptId);

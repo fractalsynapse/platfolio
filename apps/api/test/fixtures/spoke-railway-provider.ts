@@ -10,6 +10,7 @@ assert.equal(process.env.PLATFOLIO_RAILWAY_OAUTH_CLIENT, 'local-fixture');
 const fetchLocal = globalThis.fetch;
 const provider = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0,
   simulateScheduledBackup: true, simulateDatabaseVolume: true, verifiedRoutingFor: ['starter-web.example.test'] });
+provider.placementWorkspaces.set('local-fixture', { id: 'local-fixture', name: 'Local Railway fixture' });
 const records = new Map<string, string>();
 const snapshotRecords = new Map<string, string>();
 const record = (environment: string) => records.get(environment) ?? 'original Starter Web fixture record';
@@ -62,6 +63,7 @@ async function applyRecoveryEvent() {
 }
 
 function operationName(query: string) {
+  if (query.startsWith('query DeploymentPlacement(')) return 'project.placement';
   if (/latestDeployment \{ id status \} activeDeployments \{ id status \}/.test(query)) {
     return 'environment.removableDeployments';
   }

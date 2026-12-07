@@ -35,6 +35,7 @@ export interface RailwayTransport {
     variables?: Record<string, unknown>;
     credential: RailwayCredential;
     operation: string;
+    signal?: AbortSignal;
   }): Promise<T>;
 }
 
@@ -53,7 +54,7 @@ export class HttpRailwayTransport implements RailwayTransport {
     this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   }
 
-  async graphql<T>(args: { query: string; variables?: Record<string, unknown>; credential: RailwayCredential; operation: string }): Promise<T> {
+  async graphql<T>(args: Parameters<RailwayTransport['graphql']>[0]): Promise<T> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     // The header is chosen by credential kind, not by the caller.
     if (args.credential.kind === 'project') headers['Project-Access-Token'] = args.credential.token;
@@ -64,11 +65,12 @@ export class HttpRailwayTransport implements RailwayTransport {
       // A request with no deadline can hang an apply forever -- a live run stalled exactly this way,
       // sitting on one unanswered call while the caller waited on a "deployment" that had already
       // finished. The timeout turns that into an error the controller can retry or report.
+      const timeout = AbortSignal.timeout(this.requestTimeoutMs);
       response = await this.fetchImpl(this.endpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify({ query: args.query, ...(args.variables ? { variables: args.variables } : {}) }),
-        signal: AbortSignal.timeout(this.requestTimeoutMs),
+        signal: args.signal ? AbortSignal.any([timeout, args.signal]) : timeout,
       });
     } catch (error) {
       // Network text can echo the request; keep the message free of anything caller-supplied.

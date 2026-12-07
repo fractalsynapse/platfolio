@@ -33,6 +33,14 @@ export function deploymentEvidence(record: Record): Operation['evidence'] {
   return evidence.slice(0, 100);
 }
 
+export function deploymentPlacementEvidence(record: Record): Operation['evidence'][number] | undefined {
+  const { placement, projectId } = record;
+  if (record.state !== 'succeeded' || !placement || !projectId || !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,159}$/.test(projectId)) return;
+  return { source: 'provider', freshness: 'current', result: 'verified', observedAt: record.updatedAt,
+    reference: placement.workspaceName + ' / ' + placement.projectName,
+    link: { rel: 'railway-project', href: 'https://railway.com/project/' + projectId, label: 'Open Railway project' } };
+}
+
 export function receiptEvidenceLink(siteOrigin: string, teamSlug: string, receiptId: string, label: string) {
   const path = '/dashboard/teams/' + encodeURIComponent(teamSlug) + '/marketplace/acquisitions/' + encodeURIComponent(receiptId);
   return { rel: 'receipt', href: new URL(path, siteOrigin).href, label };
@@ -66,7 +74,7 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
 }
 
-export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot) {
+export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, workspaceId?: string) {
   const observed = serviceEvidence(plan, snapshot);
   if (!observed) return;
   const placement = plan.environments.length === 1 ? plan.environments[0] : undefined;
@@ -80,7 +88,10 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot) 
   const providerHostname = hostname && !snapshot.domains.some((row) => row.host === hostname &&
     (row.targetService !== name || row.environment !== placement?.name))
     ? hostname : undefined;
-  return { observed, projectId: snapshot.projectExternalId, ...(providerHostname ? { providerHostname } : {}) };
+  const verifiedPlacement = plan.provider === 'railway' && placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
+    ? snapshot.placement : undefined;
+  return { observed, projectId: snapshot.projectExternalId, ...(providerHostname ? { providerHostname } : {}),
+    ...(verifiedPlacement ? { placement: verifiedPlacement } : {}) };
 }
 
 export function switchEvidence(record: Record, plan: InfraPlan) {

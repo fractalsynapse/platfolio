@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "39.1.0";
+var CONTRACT_VERSION = "39.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25216,9 +25216,15 @@ var ServiceStateSchema = external_exports.object({
   image: external_exports.string().min(1),
   numReplicas: external_exports.number().int().min(0)
 });
+var HostingPlacementSchema = external_exports.strictObject({
+  workspaceId: external_exports.string().min(1).max(160),
+  workspaceName: external_exports.string().trim().min(1).max(120),
+  projectName: external_exports.string().trim().min(1).max(120)
+});
 var StateSnapshotSchema = external_exports.object({
   instanceId: NameSchema,
   projectExternalId: external_exports.string().min(1),
+  placement: HostingPlacementSchema.optional(),
   capturedAt: external_exports.string().min(1),
   services: external_exports.array(ServiceStateSchema),
   domains: external_exports.array(DomainStateSchema.extend({
@@ -25655,11 +25661,12 @@ var HttpRailwayTransport = class {
     else headers2["Authorization"] = `Bearer ${args.credential.token}`;
     let response;
     try {
+      const timeout = AbortSignal.timeout(this.requestTimeoutMs);
       response = await this.fetchImpl(this.endpoint, {
         method: "POST",
         headers: headers2,
         body: JSON.stringify({ query: args.query, ...args.variables ? { variables: args.variables } : {} }),
-        signal: AbortSignal.timeout(this.requestTimeoutMs)
+        signal: args.signal ? AbortSignal.any([timeout, args.signal]) : timeout
       });
     } catch (error62) {
       throw new Error(`railway transport: ${args.operation} failed to reach the API (${error62.name}: ${error62.message.slice(0, 120)})`);
@@ -26023,6 +26030,17 @@ async function createRailwayServiceDomain({ transport, credential }, placement, 
 }
 
 // packages/contracts/src/railway-project.ts
+async function readRailwayProjectPlacement({ transport, credential }, projectId, workspaceId) {
+  const { project } = await transport.graphql({
+    operation: "project.placement",
+    credential,
+    signal: AbortSignal.timeout(3e3),
+    query: "query DeploymentPlacement($id: String!) { project(id: $id) { id name workspaceId workspace { id name } } }",
+    variables: { id: projectId }
+  });
+  if (project?.id !== projectId || project.workspaceId !== workspaceId || project.workspace?.id !== workspaceId) return;
+  return HostingPlacementSchema.safeParse({ workspaceId, workspaceName: project.workspace.name, projectName: project.name }).data;
+}
 async function createRailwayProject({ transport, credential }, input2) {
   const data = await transport.graphql({
     operation: "projectCreate",
@@ -27258,12 +27276,22 @@ var RailwayInfraProvider = class {
     };
   }
   async readState(instanceId) {
+    return this.readProjectState(instanceId, false);
+  }
+  async readDeploymentState(instanceId) {
+    return this.readProjectState(instanceId, true);
+  }
+  async readProjectState(instanceId, includePlacement) {
     const project = await this.findProject(this.projectName({ instanceId })) ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
     if (!project) throw new HostingProjectNotFound(instanceId);
-    const state = await this.snapshot(project.id);
+    const [state, placement] = await Promise.all([
+      this.snapshot(project.id),
+      includePlacement ? this.credentials.workspace().then((credential) => readRailwayProjectPlacement({ transport: this.transport, credential }, project.id, this.workspaceId)).catch(() => void 0) : void 0
+    ]);
     return {
       instanceId,
       projectExternalId: project.id,
+      ...placement ? { placement } : {},
       capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
       services: state.services,
       domains: state.domains,
@@ -27715,7 +27743,7 @@ var RailwayInfraProvider = class {
       }
     });
     await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
-    return this.readState(instanceId);
+    return this.readDeploymentState(instanceId);
   }
   async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
     const environmentName = previous.environment;
@@ -27800,7 +27828,7 @@ var RailwayInfraProvider = class {
           }
         }
       }
-      return this.readState(instanceId);
+      return readOnly === "verify" ? this.readDeploymentState(instanceId) : this.readState(instanceId);
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
@@ -27835,7 +27863,7 @@ var RailwayInfraProvider = class {
         await this.sleep(this.pollIntervalMs);
       }
     }
-    return this.readState(instanceId);
+    return this.readDeploymentState(instanceId);
   }
   async deleteInstance(instanceId, options) {
     const data = options && "data" in options ? options.data : options?.retainMounts?.length ? "keep" : "wipe";
@@ -29555,6 +29583,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   revision: external_exports.number().int().min(0),
   attempts: external_exports.number().int().min(0),
   projectId: external_exports.string().min(1).max(160).optional(),
+  placement: HostingPlacementSchema.optional(),
   providerHostname: external_exports.string().max(253).refine(railwayIngress).optional(),
   previous: external_exports.uuid().optional(),
   restoredVolume: external_exports.string().min(1).max(128).optional(),

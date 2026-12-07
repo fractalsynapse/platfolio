@@ -15,7 +15,7 @@ import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
-import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
+import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, readRailwayProjectPlacement } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
@@ -568,16 +568,29 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   async readState(instanceId: string): Promise<StateSnapshot> {
+    return this.readProjectState(instanceId, false);
+  }
+
+  async readDeploymentState(instanceId: string): Promise<StateSnapshot> {
+    return this.readProjectState(instanceId, true);
+  }
+
+  private async readProjectState(instanceId: string, includePlacement: boolean): Promise<StateSnapshot> {
     // Resolve in the order the mapping guarantees: our derived name, then a stored Railway id, then a bare
     // name for projects a tenant created by hand. applyPlan creates by derived name, so the first lookup is
     // the one that makes read-back work -- and read-back is the whole point of the controller loop.
     const project = await this.findProject(this.projectName({ instanceId }))
       ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
     if (!project) throw new HostingProjectNotFound(instanceId);
-    const state = await this.snapshot(project.id);
+    const [state, placement] = await Promise.all([
+      this.snapshot(project.id),
+      includePlacement ? this.credentials.workspace().then((credential) =>
+        readRailwayProjectPlacement({ transport: this.transport, credential }, project.id, this.workspaceId)).catch(() => undefined) : undefined,
+    ]);
     return {
       instanceId,
       projectExternalId: project.id,
+      ...(placement ? { placement } : {}),
       capturedAt: new Date().toISOString(),
       services: state.services,
       domains: state.domains,
@@ -1032,7 +1045,7 @@ export class RailwayInfraProvider implements InfraProvider {
       },
     });
     await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
-    return this.readState(instanceId);
+    return this.readDeploymentState(instanceId);
   }
 
   private async switchReleaseImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
@@ -1131,7 +1144,7 @@ export class RailwayInfraProvider implements InfraProvider {
           }
         }
       }
-      return this.readState(instanceId);
+      return readOnly === 'verify' ? this.readDeploymentState(instanceId) : this.readState(instanceId);
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
@@ -1165,7 +1178,7 @@ export class RailwayInfraProvider implements InfraProvider {
         await this.sleep(this.pollIntervalMs);
       }
     }
-    return this.readState(instanceId);
+    return this.readDeploymentState(instanceId);
   }
 
   async deleteInstance(instanceId: string, options?: { retainMounts?: string[] }): Promise<DeleteResult>;

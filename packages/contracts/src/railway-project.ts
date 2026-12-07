@@ -1,7 +1,20 @@
+import { HostingPlacementSchema } from './infra.ts';
 import type { RailwayCredential, RailwayTransport } from './railway-transport.ts';
 
 type ProjectAccess = { transport: RailwayTransport; credential: RailwayCredential };
 type Environment = { id: string; name: string };
+
+export async function readRailwayProjectPlacement({ transport, credential }: ProjectAccess, projectId: string, workspaceId: string) {
+  const { project } = await transport.graphql<{
+    project?: { id: string; name: string; workspaceId: string | null; workspace?: { id: string; name: string } | null };
+  }>({
+    operation: 'project.placement', credential, signal: AbortSignal.timeout(3000),
+    query: 'query DeploymentPlacement($id: String!) { project(id: $id) { id name workspaceId workspace { id name } } }',
+    variables: { id: projectId },
+  });
+  if (project?.id !== projectId || project.workspaceId !== workspaceId || project.workspace?.id !== workspaceId) return;
+  return HostingPlacementSchema.safeParse({ workspaceId, workspaceName: project.workspace.name, projectName: project.name }).data;
+}
 
 export async function createRailwayProject({ transport, credential }: ProjectAccess, input: {
   name: string; workspaceId: string; defaultEnvironmentName: string; description: string; prDeploys?: boolean;

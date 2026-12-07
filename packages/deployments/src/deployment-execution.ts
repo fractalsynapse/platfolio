@@ -12,7 +12,7 @@ import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { restoreSelection } from './app-restore.ts';
-import { deploymentEvidence, deploymentObservation, deploymentRead, deploymentReceiptEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
+import { deploymentEvidence, deploymentObservation, deploymentPlacementEvidence, deploymentRead, deploymentReceiptEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
 import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
@@ -21,7 +21,8 @@ import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } fro
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
-type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' | 'restoredVolume' | 'removal' | 'configurationDeploymentId'>;
+type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' |
+  'placement' | 'restoredVolume' | 'removal' | 'configurationDeploymentId'>;
 type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed' | 'recovery_required' | 'removal_dependants';
 type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed' | 'rollback_unhealthy' | 'recovery_required';
 type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged: MarketplaceReleasePin } |
@@ -247,7 +248,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       return;
     }
     const snapshot = switched ?? (acquiredStage ? await worker.observe(target) : undefined);
-    const observation = snapshot && snapshot.projectExternalId === previous.projectId ? deploymentObservation(plan, snapshot) : undefined;
+    const observation = snapshot && snapshot.projectExternalId === previous.projectId ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
     const observed = observation?.observed;
     const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId, digest }) =>
       observed.some((service) => service.service === name && (service.deploymentId !== deploymentId ||
@@ -311,7 +312,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const result = await worker.restore({ ...request, reviewStep: 'apply', replacementVolumeId: restoredVolume });
       const snapshot = typeof result === 'object' ? result.snapshot : undefined;
       const observation = snapshot?.projectExternalId === recovery.previous.projectId && result && typeof result === 'object' &&
-        result.volumeInstanceId === restoredVolume ? deploymentObservation(plan, snapshot) : undefined;
+        result.volumeInstanceId === restoredVolume ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
       const fresh = observation?.observed.every(({ service, deploymentId }) =>
         recovery.previous.services.some((item) => item.name === service && item.deploymentId !== deploymentId));
       await write(applying, fresh ? { state: 'succeeded', attempts: applying.attempts, ...observation }
@@ -340,7 +341,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const result = await worker.apply(target, plan);
     const accepted = result?.verified && !result.failures.length && result.instanceId === target.id && result.planHash === plan.planHash;
     const snapshot = accepted ? await worker.observe(target) : undefined;
-    const observation = snapshot ? deploymentObservation(plan, snapshot) : undefined;
+    const observation = snapshot ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
     const refused = result && (!accepted || snapshot);
     const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required' : refused ? 'runtime' : 'unconfirmed';
     await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
@@ -454,6 +455,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const evidence = deploymentEvidence(record);
       const receipt = evidence.length < 100 ? await deploymentReceiptEvidence(store, siteOrigin, record, review) : undefined;
       if (receipt) evidence.push(receipt);
+      const placement = deploymentPlacementEvidence(record);
+      if (placement && evidence.length < 100) evidence.push(placement);
       return deploymentRead({ id: record.id, scope, state: record.state, evidence,
         ...(address.personId === record.actorId ? { operationId: record.id } : {}),
         ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
