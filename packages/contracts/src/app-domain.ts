@@ -6,6 +6,7 @@ const hostname = z.string().min(1).max(253);
 const resourceId = z.string().min(1).max(160);
 export const AppDomainCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('list') }),
+  z.strictObject({ action: z.literal('health'), path: z.string().min(1).max(256).regex(/^\/(?!\/)[^\u0000-\u0020\u007f#\\]*$/) }),
   z.strictObject({ action: z.literal('attach'), hostname }),
   z.strictObject({ action: z.literal('detach'), hostname, domainId: resourceId }),
 ]);
@@ -23,6 +24,7 @@ export const ObservedAppDomainsSchema = z.strictObject({
   }).array().max(100),
   observedAt: z.iso.datetime(),
   address: z.strictObject({ url: z.url().startsWith('https://'), https: z.enum(['pending', 'ready', 'failed']) }).optional(),
+  endpoint: z.enum(['verified', 'failed']).optional(),
 });
 export type ObservedAppDomains = z.infer<typeof ObservedAppDomainsSchema>;
 export const AppDomainExecutionSchema = z.strictObject({

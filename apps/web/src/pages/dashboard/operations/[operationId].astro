@@ -37,6 +37,7 @@ const stage = operation.action === 'stage_release';
 const promotion = operation.action === 'promote_release';
 const rollback = operation.action === 'rollback_images';
 const checkpoint = operation.action === 'create_checkpoint';
+const appHealth = operation.action === 'check_app_health';
 const restore = operation.action === 'restore';
 const stop = operation.action === 'stop_keep_data';
 const resume = operation.action === 'resume';
@@ -78,8 +79,8 @@ const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const title = removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
-  : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+  : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = appHealth ? 'Endpoint check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
 const heading = removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
@@ -91,6 +92,7 @@ const heading = removing ? ready ? environmentName(operation.scope.environment ?
   working ? 'Verifying checkpoint restore' : operation.state === 'cancelled' ? 'Restore cancelled' : 'Restore needs attention'
   : backupPolicy ? ready ? 'Backup policy saved' : 'Checking backup coverage'
   : checkpoint ? ready ? 'Checkpoint verified' : working ? 'Verifying checkpoint' : 'Checkpoint needs attention'
+  : appHealth ? ready ? 'Endpoint health verified' : working ? 'Checking app health' : operation.state === 'failed' ? 'Endpoint health check failed' : 'Endpoint health unconfirmed'
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
 const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
@@ -101,6 +103,8 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
       : ready ? 'Review the latest coverage and any gaps on the team’s Backups page.' : 'The spoke is checking which app storage Railway can protect.'
   : checkpoint ? ready ? 'The spoke confirmed the exact images and the backups for the selected storage.'
     : working ? 'The spoke is checking the exact release and waiting for Railway backup evidence.' : 'Review the issue before using this checkpoint.'
+  : appHealth ? ready ? 'The configured HTTPS readiness endpoints responded successfully on the applied deployment.'
+    : 'Review the endpoint result for this environment.'
   : stop ? ready ? 'Railway confirmed the workloads stopped and the reviewed storage remains attached.'
     : 'The spoke checks that the reviewed storage remains attached after stopping workloads.'
   : resume ? ready ? 'Railway verified new healthy deployments using the saved images and the same storage.'
@@ -134,12 +138,12 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain || checkpoint) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint || appHealth) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
-const deploymentPage = environmentPage && !appDomain && !checkpoint && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
 const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
   promotion ? routes?.environment('staging') : undefined) : undefined;
 const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
@@ -177,7 +181,7 @@ const removalName = removingSpoke && removalSpoke ? removalSpoke.data?.name : un
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
 const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
-const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
+const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
@@ -209,7 +213,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
     {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · Staging' : 'Staging'}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} /> :
-    <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint} />}
+    <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
     {!restore && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
@@ -230,6 +234,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {rollback && working && <a class="button primary" href={operationUrl}>Refresh status</a>}
       {rollback && environmentPage && <a href={environmentPage + '/deployments'}>View {operation.scope.environment} deployments</a>}
       {domainPage && <a class="button primary" href={domainPage}>View domains</a>}
+      {appHealth && environmentPage && <a class="button primary" href={environmentPage}>Back to environment</a>}
       {checkpoint && lifecyclePage && ready && <a class="button primary" href={lifecyclePage + '?point=' + encodeURIComponent(operation.id)}>View restore point</a>}
       {deployment && !restore && !removing && !ready && !working && environmentPage &&
         <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
@@ -258,7 +263,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" name="action" value="cancel" class="button secondary">{restore ? 'Cancel restore' : 'Cancel promotion'}</button>
       </form>}
-      {!rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
+      {!appHealth && !rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
     </div>
   </section>
 </Workspace>

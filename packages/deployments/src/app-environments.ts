@@ -13,7 +13,7 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox'>;
+  'latestAppDeployment' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
@@ -100,8 +100,8 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       }] };
     }
     if (!current?.observed?.length) return result;
-    const [recorded, availability] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
-      store.notificationInbox.availability(address)]);
+    const [recorded, availability, endpoint] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
+      store.notificationInbox.availability(address), current.action === 'stop_keep_data' ? undefined : store.latestAppHealthExecution(address, current.id)]);
     const review = recorded?.review as DeploymentReview | undefined;
     const applied = review?.plan.proposed;
     if (review?.kind !== 'deployment' || !applied) return result;
@@ -110,14 +110,23 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     // A successful resume already has fresh provider and health evidence before the next availability poll.
     const resumeAge = Date.now() - Date.parse(current.updatedAt);
     const verifiedResume = current.action === 'resume' && resumeAge >= -5000 && resumeAge <= 180_000;
-    const state = current.action === 'stop_keep_data' ? 'stopped'
+    const providerState = current.action === 'stop_keep_data' ? 'stopped'
       : !fresh ? verifiedResume ? 'healthy' : 'unknown'
         : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
+    const endpointAge = endpoint ? Date.now() - Date.parse(endpoint.observedAt) : Infinity;
+    const endpointFresh = endpointAge >= -5000 && endpointAge <= 180_000;
+    const state = endpointFresh && endpoint?.result === 'failed' ? 'degraded' : providerState;
     const evidence: Environment['evidence'] = [
       { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
     ];
     if (fresh) evidence.push({ source: 'provider', freshness: 'current', observedAt: fresh.at,
-      result: state === 'healthy' ? 'verified' : state === 'degraded' ? 'failed' : 'pending' });
+      result: providerState === 'healthy' ? 'verified' : providerState === 'degraded' ? 'failed' : 'pending' });
+    if (endpoint) {
+      const result = endpoint.result === 'verified' || endpoint.result === 'failed' ? endpoint.result : 'unknown';
+      evidence.push({ source: 'application', freshness: result === 'unknown' ? 'unknown'
+        : endpointFresh ? 'current' : 'stale', observedAt: endpoint.observedAt,
+      result, reference: 'Configured HTTPS readiness endpoints' });
+    }
     const { retainedPlacement, plan } = review;
     if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
       const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;

@@ -37,6 +37,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
     domainWrites: domains.writes,
+    health: domains,
     lifecycle, removal,
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,

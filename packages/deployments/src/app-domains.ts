@@ -2,13 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
-import type { AppDomainCommand, ObservedAppDomains } from '../../contracts/src/app-domain.ts';
+import type { AppDomainCommand as ProviderCommand, ObservedAppDomains } from '../../contracts/src/app-domain.ts';
 import type { AppDomainTarget } from '../../contracts/src/customer-hosting-commands.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import { customHostname, presentDnsRecords } from '../../contracts/src/railway-domains.ts';
 import type { DeploymentAddress, DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 
 type Domain = components['schemas']['Domain'];
+type AppDomainCommand = Exclude<ProviderCommand, { action: 'health' }>;
 type ProviderAddress = NonNullable<components['schemas']['DomainPage']['providerAddresses']>[number];
 type Plan = components['schemas']['Plan'];
 type Operation = components['schemas']['Operation'];

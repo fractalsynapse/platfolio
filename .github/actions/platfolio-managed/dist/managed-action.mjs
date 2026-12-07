@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "35.4.0";
+var CONTRACT_VERSION = "36.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25877,9 +25877,9 @@ function railwayServiceDomains({ transport, credential }, scope, label) {
 // packages/contracts/src/railway-app-domains.ts
 import { get } from "node:https";
 var railwayIngress = (value) => /^[a-z0-9-]+\.up\.railway\.app$/.test(value);
-function probeEndpoint(ingress, hostname4) {
+function probeEndpoint(ingress, hostname4, path2 = "/") {
   return new Promise((resolve) => {
-    get("https://" + ingress + "/", {
+    get("https://" + ingress + path2, {
       servername: hostname4,
       headers: { host: hostname4 },
       signal: AbortSignal.timeout(3500),
@@ -25892,6 +25892,13 @@ function probeEndpoint(ingress, hostname4) {
 }
 async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint, certificate = "pending") {
   const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: { url: "https://" + ingress, https: certificate === "issued" ? "ready" : certificate } } : {} });
+  if (command2.action === "health") {
+    if (!ingress || !railwayIngress(ingress) || !await verifyDeployment()) return result("changed");
+    if (certificate !== "issued") return result("unconfirmed");
+    const passing = await probe(ingress, ingress, command2.path);
+    if (!await verifyDeployment()) return result("changed");
+    return { ...result("observed"), endpoint: passing ? "verified" : "failed" };
+  }
   if (command2.action !== "list") {
     if (customHostname(command2.hostname) !== command2.hostname || !await verifyDeployment()) return result("changed");
     const guard = async () => {
@@ -30280,6 +30287,7 @@ var hostname3 = external_exports.string().min(1).max(253);
 var resourceId = external_exports.string().min(1).max(160);
 var AppDomainCommandSchema = external_exports.discriminatedUnion("action", [
   external_exports.strictObject({ action: external_exports.literal("list") }),
+  external_exports.strictObject({ action: external_exports.literal("health"), path: external_exports.string().min(1).max(256).regex(/^\/(?!\/)[^\u0000-\u0020\u007f#\\]*$/) }),
   external_exports.strictObject({ action: external_exports.literal("attach"), hostname: hostname3 }),
   external_exports.strictObject({ action: external_exports.literal("detach"), hostname: hostname3, domainId: resourceId })
 ]);
@@ -30294,10 +30302,17 @@ var ObservedAppDomainsSchema = external_exports.strictObject({
     endpoint: external_exports.enum(["pending", "verified", "failed"])
   }).array().max(100),
   observedAt: external_exports.iso.datetime(),
-  address: external_exports.strictObject({ url: external_exports.url().startsWith("https://"), https: external_exports.enum(["pending", "ready", "failed"]) }).optional()
+  address: external_exports.strictObject({ url: external_exports.url().startsWith("https://"), https: external_exports.enum(["pending", "ready", "failed"]) }).optional(),
+  endpoint: external_exports.enum(["verified", "failed"]).optional()
 });
 var AppDomainExecutionSchema = external_exports.strictObject({
   outcome: AppDomainOutcomeSchema,
+  observedAt: external_exports.iso.datetime()
+});
+
+// packages/contracts/src/app-health.ts
+var AppHealthExecutionSchema = external_exports.strictObject({
+  result: external_exports.enum(["verified", "failed", "changed", "unconfirmed"]),
   observedAt: external_exports.iso.datetime()
 });
 

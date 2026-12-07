@@ -13,13 +13,14 @@ import type { StarterReview } from '@platfolio/deployments/starter-review';
 import type { DeploymentReview } from '@platfolio/deployments/reviews';
 import type { ConnectionReview } from './connection-reviews.ts';
 import type { AppDomainReview } from '@platfolio/deployments/domains';
+import type { AppHealthReview } from '@platfolio/deployments/health';
 import type { WorkspaceRemovalReview } from '@platfolio/workspaces/removal';
 import type { workspaceRemoval } from './workspace-removal.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
-  WorkspaceRemovalReview | SpokeRestoreReview;
+  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -79,6 +80,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     const review = stored.document as StoredReviewDocument;
     if ('kind' in review) {
+      if (review.kind === 'app-health') return { status: 404 };
       if (review.kind === 'spoke-restore') return await recovery?.readPlan(operator, review) ?? { status: 404 };
       if (review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
       if (review.kind !== 'domain') return { status: 200, body: review.plan };
@@ -93,6 +95,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
+    if ('kind' in review && review.kind === 'app-health') return { status: 404 };
     if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };
     if ('kind' in review && review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
     if ('kind' in review && review.kind === 'deployment') {

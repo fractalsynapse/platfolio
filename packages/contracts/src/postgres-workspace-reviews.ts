@@ -2,21 +2,24 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { InstallationJournalSchema } from './installation-journal.ts';
 import { AppDomainExecutionSchema } from './app-domain.ts';
+import { AppHealthExecutionSchema } from './app-health.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 import { reviewTeamActivity } from './team-activity.ts';
 import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
-  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation, app_domain_execution AS "appDomainExecution"`;
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation,
+  app_domain_execution AS "appDomainExecution", app_health_execution AS "appHealthExecution"`;
 type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt'> & {
   expiresAt: Date; approvalId: string | null; operation: unknown; completedAt: Date | null;
 };
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, ...fields } = row;
+  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, appHealthExecution, ...fields } = row;
   return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
     ...(completedAt ? { completedAt: completedAt.toISOString() } : {}),
     ...(appDomainExecution ? { appDomainExecution: AppDomainExecutionSchema.parse(appDomainExecution) } : {}),
+    ...(appHealthExecution ? { appHealthExecution: AppHealthExecutionSchema.parse(appHealthExecution) } : {}),
     ...(operation ? { operation: InstallationJournalSchema.parse(operation) } : {}) };
 };
 
@@ -93,6 +96,20 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
           AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
       [id, actorId, approvalId ?? null, AppDomainExecutionSchema.parse(execution)]);
       return display(rows[0]);
+    },
+    async recordAppHealthExecution(id, actorId, execution) {
+      if (!z.uuid().safeParse(id).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET app_health_execution = COALESCE(app_health_execution, $3::jsonb)
+        WHERE id = $1 AND actor_id = $2 AND document->>'kind' = 'app-health' AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
+      [id, actorId, AppHealthExecutionSchema.parse(execution)]);
+      return display(rows[0]);
+    },
+    async latestAppHealthExecution({ teamId, appId, environment }, deploymentId) {
+      const { rows } = await pool.query<{ app_health_execution: unknown }>(`SELECT app_health_execution FROM ${tables.reviews}
+        WHERE team_id = $1 AND document->>'appId' = $2 AND document->>'environment' = $3 AND document->>'deploymentId' = $4
+          AND document->>'kind' = 'app-health' AND app_health_execution IS NOT NULL
+        ORDER BY app_health_execution->>'observedAt' DESC LIMIT 1`, [teamId, appId, environment, deploymentId]);
+      if (rows[0]) return AppHealthExecutionSchema.parse(rows[0].app_health_execution);
     },
   };
 }

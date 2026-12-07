@@ -60,6 +60,7 @@ import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
+import { bindAppHealth } from './app-health.ts';
 import { bindAppCheckpoints } from './app-checkpoints.ts';
 import { bindTeamBackups } from './team-backups.ts';
 import { bindSpokeRecovery } from './spoke-recovery.ts';
@@ -146,6 +147,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? bindSpokeRecovery(contract, context, id, { issuer: config.issuer, subject: customer.ownerSubject, teamId: customer.teamId }, env, siteOrigin)
         : undefined;
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
+      const health = worker ? bindAppHealth(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
         const response = await worker.call('hosting-volume-check', input);
@@ -309,7 +311,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
         return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
-          await applications.readOperation(personId, operationId) ?? (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
+          await applications.readOperation(personId, operationId) ?? await health?.read(personId, operationId) ??
+          (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
           (backupService ? await backupService.readOperation(personId, operationId) : undefined) ?? await recovery?.readOperation(personId, operationId) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
@@ -404,7 +407,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
-        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(deployment ? [deployment.route] : []),
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
+        ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {

@@ -4,9 +4,9 @@ import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from '
 
 export const railwayIngress = (value: string) => /^[a-z0-9-]+\.up\.railway\.app$/.test(value);
 
-function probeEndpoint(ingress: string, hostname: string): Promise<boolean> {
+function probeEndpoint(ingress: string, hostname: string, path = '/'): Promise<boolean> {
   return new Promise((resolve) => {
-    get('https://' + ingress + '/', {
+    get('https://' + ingress + path, {
       servername: hostname, headers: { host: hostname }, signal: AbortSignal.timeout(3500), agent: false,
     }, (response) => {
       response.destroy();
@@ -21,6 +21,13 @@ export async function observeRailwayAppDomains(driver: ReturnType<typeof railway
   const result = (outcome: ObservedAppDomains['outcome'], domains: ObservedAppDomains['domains'] = []): ObservedAppDomains =>
     ({ outcome, domains, observedAt: new Date().toISOString(), ...(ingress && railwayIngress(ingress) ?
       { address: { url: 'https://' + ingress, https: certificate === 'issued' ? 'ready' : certificate } } : {}) });
+  if (command.action === 'health') {
+    if (!ingress || !railwayIngress(ingress) || !await verifyDeployment()) return result('changed');
+    if (certificate !== 'issued') return result('unconfirmed');
+    const passing = await probe(ingress, ingress, command.path);
+    if (!await verifyDeployment()) return result('changed');
+    return { ...result('observed'), endpoint: passing ? 'verified' : 'failed' };
+  }
   if (command.action !== 'list') {
     if (customHostname(command.hostname) !== command.hostname || !await verifyDeployment()) return result('changed');
     const guard = async () => {

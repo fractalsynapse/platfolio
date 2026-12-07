@@ -588,6 +588,8 @@ export interface Store {
   approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
   completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
   recordAppDomainExecution: WorkspaceReviews['recordAppDomainExecution'];
+  recordAppHealthExecution: WorkspaceReviews['recordAppHealthExecution'];
+  latestAppHealthExecution: WorkspaceReviews['latestAppHealthExecution'];
   reserveSetupOperation: SetupOperations['reserveSetupOperation'];
   readSetupOperation: SetupOperations['readSetupOperation'];
   latestSetupOperation: SetupOperations['latestSetupOperation'];

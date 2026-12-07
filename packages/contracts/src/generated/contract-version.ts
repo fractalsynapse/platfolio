@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `dd9f457ab5720602`.
- * MINOR 35.3.0 -> 35.4.0 (surface diff: 0 removed, 0 widened, 14 added, 0 reordered)
+ * Derived from the baseline digest `ab3b18e0a3bee09c`.
+ * MAJOR 35.4.0 -> 36.0.0 (surface diff: 0 removed, 1 widened, 25 added, 0 reordered); acknowledged: The private hosting probe now accepts the configured readiness path. The API and worker deploy together from this candidate.
  */
-export const CONTRACT_VERSION: string = '35.4.0';
+export const CONTRACT_VERSION: string = '36.0.0';

@@ -1,4 +1,5 @@
 ---
+import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
@@ -8,7 +9,7 @@ import EnvironmentNavigation from '../../../../../../../../features/deployment/E
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
 import { appKinds, appRoutes, deploymentPin, environmentRemovalEvidence, environmentStatus, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
-import { rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';
+import { redirect, rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
 const name = Astro.params.environment;
@@ -32,10 +33,27 @@ if (!removed && app.state !== 'archived' && Astro.request.method === 'GET') {
 }
 const observed = lastProviderDeployment(environment);
 const currentHealth = environment.evidence.find(({ source, freshness }) => source === 'provider' && freshness === 'current');
+const endpointCheck = environment.evidence.find(({ source }) => source === 'application');
 const deployment = observed?.reference && path + '/deployments/' + encodeURIComponent(observed.reference);
 const recordedAt = observed?.observedAt;
 const applied = environment.applied;
 const desired = environment.desired?.digest !== applied?.digest ? environment.desired : undefined;
+const canCheck = team.role === 'owner' && applied && !removed && environment.state !== 'stopped';
+let checkError: string | undefined;
+let requestKey = randomUUID().toString();
+if (Astro.request.method === 'POST') {
+  if (!canCheck) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  if (form?.get('intent') !== 'health') return Astro.rewrite('/404');
+  const key = String(form.get('requestKey') ?? '');
+  const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
+    params: { path: { teamId: team.id, appId: app.id, environment: name }, header: { 'Idempotency-Key': key } },
+    body: { kind: 'health' },
+  }).catch(() => null);
+  if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+  if (!result || result.response.status === 503) requestKey = key;
+  checkError = result?.error?.detail ?? 'Platfolio couldn’t check this environment. Try again.';
+}
 ---
 <Workspace title={title} team={team} teams={teams}>
   <InboxReturn />
@@ -44,10 +62,17 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
     <StatusChip tone={status.tone}>{status.label}</StatusChip>
   </WorkspaceHeading>
   <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
-  {environment.state === 'unknown' && <section class="health-notice" aria-labelledby="unconfirmed-health">
-    <h2 id="unconfirmed-health">Current health unconfirmed</h2>
-    <p>Past deployments show which image was applied. Current service availability needs a fresh check.</p>
+  {(environment.state === 'unknown' || canCheck) && <section class:list={['health-action', { 'health-notice': environment.state === 'unknown' }]} aria-label="Environment health">
+    {environment.state === 'unknown' && <div>
+      <h2 id="unconfirmed-health">{endpointCheck?.freshness === 'current' ? 'Provider availability unconfirmed' : 'Current health unconfirmed'}</h2>
+      <p>Past deployments show which image was applied. Current service availability needs a fresh check.</p>
+    </div>}
+    {canCheck && <form method="post">
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <button class="button secondary" type="submit" name="intent" value="health">Check health</button>
+    </form>}
   </section>}
+  {checkError && <p class="workspace-error" role="alert">{checkError}</p>}
   <div class="workspace-launch-layout">
     <section aria-labelledby="recent-deployment">
       <div class="workspace-heading-actions"><h2 id="recent-deployment">Last verified deployment</h2>
@@ -68,6 +93,10 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
         {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}
         {environment.hostingConnectionId === 'railway' && <div><dt>Hosting</dt><dd>Railway</dd></div>}
         {currentHealth?.observedAt && <div><dt>{removed ? 'Removal verified' : 'Availability checked'}</dt><dd><ObservationTime value={currentHealth.observedAt} /></dd></div>}
+        {endpointCheck?.observedAt && <div><dt>Endpoint health</dt><dd><StatusChip tone={endpointCheck.freshness !== 'current' ? 'neutral' :
+          endpointCheck.result === 'verified' ? 'success' : 'attention'}>{endpointCheck.freshness === 'stale' ? 'Check overdue' :
+          endpointCheck.result === 'verified' ? 'Verified' : endpointCheck.result === 'failed' ? 'Check failed' : 'Unconfirmed'}</StatusChip>
+          {' · '}<ObservationTime value={endpointCheck.observedAt} /></dd></div>}
         {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl}>{new URL(environment.webUrl).host}</a></dd></div>}
       </WorkspaceFacts>
     </section>
@@ -79,4 +108,6 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
   .health-notice { color: var(--attention); background: var(--attention-bg); padding: .7rem .85rem; margin-block-end: 1rem; border-radius: var(--radius); }
   .health-notice h2 { font-size: 1rem; margin-block-end: .25rem; }
   .health-notice p { margin: 0; }
+  .health-action { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-block-end: 1rem; }
+  .health-action form { margin-inline-start: auto; }
 </style>

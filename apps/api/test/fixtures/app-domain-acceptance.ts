@@ -12,8 +12,12 @@ const domain = { id: 'fixture-domain', host: hostname, dnsStatus: 'verified', ce
 export function domainWorker() {
   let attached = false;
   let writes = 0;
+  let healthReads = 0;
+  let health: 'verified' | 'failed' = 'verified';
   return {
     writes: () => writes,
+    healthReads: () => healthReads,
+    setHealth: (result: 'verified' | 'failed') => { health = result; },
     reply(input: CustomerHostingCommand, teamId: string) {
       if (input.action !== 'hosting-app-domains') return;
       const { command, target, projectId, service, environment } = input.body;
@@ -23,6 +27,12 @@ export function domainWorker() {
       assert.equal(environment, 'production');
       assert.equal(service.service, 'web');
       assert.equal(service.port, 8080);
+      if (command.action === 'health') {
+        assert.equal(command.path, '/healthz');
+        healthReads++;
+        return Response.json({ outcome: 'observed', endpoint: health, observedAt: new Date().toISOString(), domains: [],
+          address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
+      }
       if (command.action !== 'list') {
         assert.equal(command.hostname, hostname);
         attached = command.action === 'attach';
@@ -32,6 +42,39 @@ export function domainWorker() {
         domains: attached ? [domain] : [], address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
     },
   };
+}
+
+export async function verifyAppHealth(client: ReturnType<typeof createProductClient>, tool: Client,
+  path: { teamId: string; appId: string; environment: string },
+  auth: (subject: string) => { Authorization: string }, worker: Pick<ReturnType<typeof domainWorker>, 'healthReads' | 'setHealth'>) {
+  const owner = auth('draft-owner');
+  const idempotencyKey = randomUUID();
+  const request = (headers = owner, key = idempotencyKey) => client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
+    headers, params: { path, header: { 'Idempotency-Key': key } }, body: { kind: 'health' },
+  });
+  assert.equal((await request(auth('outside-team'))).response.status, 404);
+  assert.equal((await request(auth('deployment-reviewer'))).response.status, 403);
+  const checked = await request();
+  assert.equal(checked.response.status, 202, JSON.stringify(checked.error));
+  assert.equal(checked.data?.state, 'succeeded');
+  assert.equal(checked.data?.evidence[0]?.source, 'application');
+  assert.equal(checked.response.headers.get('Location'), checked.data?.link.href);
+  assert.deepEqual((await request()).data, checked.data);
+  assert.equal(worker.healthReads(), 1);
+  const operation = checked.data!;
+  const read = (headers = owner) => client.GET('/operations/{operationId}', { headers, params: { path: { operationId: operation.id } } });
+  assert.deepEqual((await read()).data, operation);
+  assert.equal((await read(auth('deployment-reviewer'))).response.status, 404);
+  assert.deepEqual((await tool.callTool({ name: 'platfolio_get_operation', arguments: { operationId: operation.id } })).structuredContent,
+    { ok: true, result: operation });
+  worker.setHealth('failed');
+  const failed = await request(owner, randomUUID());
+  assert.equal(failed.data?.state, 'failed');
+  assert.match(failed.data?.blockers[0]?.message ?? '', /endpoint failed/i);
+  const readBack = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers: owner, params: { path } });
+  assert.deepEqual(readBack.data?.applied, operation.before);
+  assert.equal(readBack.data?.evidence.find(({ source }) => source === 'application')?.result, 'failed');
+  assert.equal(readBack.data?.state, 'degraded');
 }
 
 export async function verifyAppDomains(client: ReturnType<typeof createProductClient>, tool: Client,

@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Check a deployed app’s HTTPS health (#288)
+
+An owner can check the applied environment from its overview. The spoke records
+the configured endpoint result separately from Railway’s deployment evidence.
+
 ### Added — Reopen a published app handover (#288)
 
 The spoke can show the original source version, image digests, backup cutoff,

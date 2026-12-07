@@ -700,6 +700,8 @@ export class PostgresStore implements Store {
   approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
   completeWorkspaceReview(...args: Parameters<WorkspaceReviews['completeWorkspaceReview']>) { return this.workspaceReviews.completeWorkspaceReview(...args); }
   recordAppDomainExecution(...args: Parameters<WorkspaceReviews['recordAppDomainExecution']>) { return this.workspaceReviews.recordAppDomainExecution(...args); }
+  recordAppHealthExecution(...args: Parameters<WorkspaceReviews['recordAppHealthExecution']>) { return this.workspaceReviews.recordAppHealthExecution(...args); }
+  latestAppHealthExecution(...args: Parameters<WorkspaceReviews['latestAppHealthExecution']>) { return this.workspaceReviews.latestAppHealthExecution(...args); }
   reserveSetupOperation(...args: Parameters<SetupOperations['reserveSetupOperation']>) { return this.setupOperations.reserveSetupOperation(...args); }
   readSetupOperation(...args: Parameters<SetupOperations['readSetupOperation']>) { return this.setupOperations.readSetupOperation(...args); }
   latestSetupOperation(...args: Parameters<SetupOperations['latestSetupOperation']>) { return this.setupOperations.latestSetupOperation(...args); }

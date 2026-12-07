@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRailwayAppDomains } from '../src/railway-app-domains.ts';
+import { AppDomainCommandSchema } from '../src/app-domain.ts';
 import { railwayServiceDomains, type RailwayCustomDomain } from '../src/railway-domains.ts';
 
 test('app domains distinguish DNS, TLS, and app checks and reconcile a lost attach response', async () => {
@@ -56,4 +57,23 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
   assert.equal(probes, 1);
   assert.equal((await check({ action: 'detach', hostname: domain, domainId: other.id! })).outcome, 'unconfirmed');
   assert.deepEqual((await check({ action: 'detach', hostname: domain, domainId: 'domain' })).domains, []);
+  const readiness = AppDomainCommandSchema.parse({ action: 'health', path: '/healthz?detail=ready' });
+  assert.equal(AppDomainCommandSchema.safeParse({ action: 'health', path: '//other.example.test/healthz' }).success, false);
+  const probe = async (address: string, host: string, path?: string) => {
+    assert.deepEqual([address, host, path], [ingress, ingress, '/healthz?detail=ready']);
+    probes++;
+    return false;
+  };
+  const pending = await observeRailwayAppDomains(driver, readiness, 8080, ingress, async () => true, probe, 'pending');
+  assert.equal(pending.outcome, 'unconfirmed');
+  assert.equal(probes, 1);
+  const failed = await observeRailwayAppDomains(driver, readiness, 8080, ingress, async () => true, probe, 'issued');
+  assert.equal(failed.endpoint, 'failed');
+  assert.equal(probes, 2);
+  const drift = await observeRailwayAppDomains(driver, readiness, 8080, ingress, async () => matches, async () => {
+    matches = false;
+    return true;
+  }, 'issued');
+  assert.equal(drift.outcome, 'changed');
+  assert.equal(drift.endpoint, undefined);
 });

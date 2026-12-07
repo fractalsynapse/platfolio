@@ -32,6 +32,12 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+endpointHealth:
+  http: checkEnvironment, getOperation, getEnvironment
+  authority: The owner checks the selected running environment. Members can read the result on its environment overview. The initiating owner can read the operation.
+  target: The private worker checks the readiness paths from the applied plan on the exact Railway services. It verifies the provider ingress, the expected deployment ID and the image digest before and after requesting HTTPS. The operator supplies no URL.
+  evidence: Record an application response independently from the provider’s availability sample and the applied image pin. Show incomplete, changed, or unavailable provider evidence as unconfirmed.
+  retry: A repeated request key returns one recorded observation. Report elapsed evidence as stale and bind it to the same applied deployment.
 deploymentHistory:
   http: listDeployments, listEnvironmentDeployments
   mcp: platfolio_list_deployments

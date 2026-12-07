@@ -35,6 +35,7 @@ import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type Verifie
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 import { AppDomainExecutionSchema } from './app-domain.ts';
+import { AppHealthExecutionSchema } from './app-health.ts';
 import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
   type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
@@ -744,6 +745,23 @@ export class MemoryStore implements Store {
       this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
     row.appDomainExecution ??= AppDomainExecutionSchema.parse(execution);
     return copy(row);
+  }
+
+  async recordAppHealthExecution(...[id, actorId, execution]: Parameters<WorkspaceReviews['recordAppHealthExecution']>) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || (row.document as { kind?: string }).kind !== 'app-health' ||
+      this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.appHealthExecution ??= AppHealthExecutionSchema.parse(execution);
+    return copy(row);
+  }
+
+  async latestAppHealthExecution({ teamId, appId, environment }: AppDeploymentScope, deploymentId: string) {
+    const matches = [...this.workspaceReviews.values()].flatMap((row) => {
+      const doc = row.document as { kind?: string; appId?: string; environment?: string; deploymentId?: string };
+      return row.teamId === teamId && row.appHealthExecution && doc.kind === 'app-health' && doc.appId === appId &&
+        doc.environment === environment && doc.deploymentId === deploymentId ? [row.appHealthExecution] : [];
+    });
+    return copy(matches.sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]);
   }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {
