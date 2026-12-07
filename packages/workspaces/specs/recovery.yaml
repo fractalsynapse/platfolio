@@ -16,6 +16,17 @@ installationRecovery:
       target. Verify owner sign-in, saved configuration, Vault access and a cold registry pull before cutover.
     boundary: This is the offline Compose adapter. A native Railway restore, online scheduling,
       external stores, and browser-owned recovery placement require their own observations.
+  runningWorkspaceInventory:
+    http: [getSpokeBackupStatus, listSpokeRestorePoints]
+    actor: Interactive local owner of the installation team
+    source: The offline owner runner authenticates the archives with the owner's encryption key. It
+      publishes a separate Ed25519-signed inventory to a path accessible to the running API.
+    evidence: The API checks the signature, installation and observation time. It receives a public
+      verification key and the inventory only. It reports verified timestamps, data loss since
+      capture, missing or failed verification and separate application or external storage coverage.
+      An observed point is distinct from an enabled scheduled backup policy.
+    browser: Administration shows coverage, a paged restore point list, and read-only point details.
+      Offline Compose restoration uses the owner's independently retained copy and recovery command.
   references:
     containers: https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes
     keycloak: https://www.keycloak.org/server/importExport

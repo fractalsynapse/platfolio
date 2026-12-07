@@ -58,6 +58,7 @@ const active = (href: string) => current === href || href === '/integrations' &&
             <a href={workspace ? '/dashboard' : '/'}>{workspace ? 'Dashboard' : 'Home'}</a>
             {navigation.map(({ label, href }) => <a href={href} aria-current={active(href) ? 'page' : undefined}>{label}</a>)}
             <slot name="workspace-menu" />
+            {workspace && Astro.locals.privateSetup && <a href="/dashboard/administration">Administration</a>}
             {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
             <a href="/docs">Help and documentation</a>
             {Astro.locals.identity.state === 'authenticated' && <a href="/dashboard/account">Account settings</a>}

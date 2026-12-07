@@ -1,6 +1,8 @@
 ---
 import MailSettings from '../../features/setup/MailSettings.astro';
-import Workspace from '../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../features/account/WorkspaceHeading.astro';
+import ObservationTime from '../../features/deployment/ObservationTime.astro';
+import InstallationAdministration from '../../layouts/InstallationAdministration.astro';
 import { productClient } from '../../server/product.ts';
 import { sessionUnavailable } from '../../server/session.ts';
 import { submitRelay } from '../../server/setup-mail.ts';
@@ -8,7 +10,10 @@ import { submitRelay } from '../../server/setup-mail.ts';
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const client = productClient(Astro.request, identity.access);
-const relay = await client.GET('/setup/mail').catch(() => null);
+const [relay, recovery] = await Promise.all([
+  client.GET('/setup/mail').catch(() => null),
+  Astro.locals.privateSetup && client.GET('/recovery/backup-status').catch(() => null),
+]);
 if (relay?.response.status === 403 || relay?.response.status === 404) return Astro.rewrite('/404');
 if (!relay?.data) Astro.response.status = 503;
 let error: string | undefined;
@@ -18,11 +23,26 @@ if (relay?.data && Astro.request.method === 'POST') {
   error = result.error;
 }
 ---
-<Workspace title="Administration">
-  <header class="workspace-heading"><h1 class="workspace-title">Administration</h1></header>
-  <section class="workspace-block">
+<InstallationAdministration title="Administration">
+  <WorkspaceHeading title="Administration" description="Manage services for this installation." />
+  {recovery && recovery.data && <section class="workspace-block" aria-labelledby="installation-recovery">
+    <div class="panel workspace-actions recovery-service">
+      <div>
+        <h2 id="installation-recovery">Backup and recovery</h2>
+        <p>{recovery.data.lastVerifiedAt ? <>Latest inventory check · <ObservationTime value={recovery.data.lastVerifiedAt} /></> : 'No recovery copy has been verified.'}</p>
+      </div>
+      <a class="button secondary" href="/dashboard/administration/recovery">View recovery</a>
+    </div>
+  </section>}
+  <section class="workspace-block" id="mail">
     <h2>Mail relay</h2>
     <p>This relay sends account emails and app notifications for this installation.</p>
     {relay?.data ? <MailSettings relay={relay.data} error={error} /> : <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/administration">Try again</a></p>}
   </section>
-</Workspace>
+</InstallationAdministration>
+
+<style>
+  .recovery-service { justify-content: space-between; padding: .8rem; }
+  .recovery-service h2 { margin: 0; }
+  .recovery-service p { margin: .15rem 0 0; }
+</style>

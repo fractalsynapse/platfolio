@@ -768,6 +768,20 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Customer worker directory on its persistent volume."
+  - name: PLATFOLIO_RECOVERY_INVENTORY_PATH
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Spoke API path to the owner's read-only signed recovery inventory."
+  - name: PLATFOLIO_RECOVERY_INVENTORY_PUBLIC_KEY
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Base64 DER Ed25519 public verification key for the spoke recovery inventory."
   - name: PLATFOLIO_LAUNCH_TEAM
     kind: value
     secret: false

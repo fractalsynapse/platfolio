@@ -20,3 +20,16 @@ export const SpokeRecoveryManifestSchema = z.strictObject({
   index: SpokeRecoveryIndexSchema,
   authentication: z.string().regex(/^[a-f0-9]{64}$/),
 });
+
+const inventoryPoint = z.strictObject({ id: z.uuid(), capturedAt: z.iso.datetime(), uncoveredCount: z.number().int().min(0).max(100) });
+export const SpokeRecoveryInventorySchema = z.strictObject({
+  format: z.literal('platfolio-spoke-recovery-inventory-v1'),
+  workspace: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  observedAt: z.iso.datetime(),
+  unverifiedCount: z.number().int().min(0).max(1000),
+  points: z.array(inventoryPoint).max(1000),
+});
+export const SpokeRecoveryInventoryEnvelopeSchema = z.strictObject({
+  inventory: SpokeRecoveryInventorySchema,
+  signature: z.string().regex(/^[0-9a-f]{128}$/),
+});

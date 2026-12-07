@@ -61,6 +61,7 @@ import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindAppCheckpoints } from './app-checkpoints.ts';
 import { bindTeamBackups } from './team-backups.ts';
+import { bindSpokeRecovery } from './spoke-recovery.ts';
 import { bindNotificationSettings } from './notification-settings.ts';
 import { bindNotificationInbox } from './notification-inbox.ts';
 import { startNotificationDelivery } from '@platfolio/accounts/notification-delivery';
@@ -140,6 +141,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const backupService = backupsEnabled && customer && worker && teamBackups(context.store, customer.teamId, id, siteOrigin, readHosting,
         (input) => worker.call('hosting-app-backups', input), () => context.logger.warn('Could not verify team backup coverage.'));
       const backups = backupService ? bindTeamBackups(contract, context, backupService) : undefined;
+      const recoveryRoutes = backupsEnabled && customer && customer.ownerSubject
+        ? bindSpokeRecovery(contract, context, id, { issuer: config.issuer, subject: customer.ownerSubject, teamId: customer.teamId }, env)
+        : [];
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
@@ -384,7 +388,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
-        ...(backups ? [backups.route] : []),
+        ...(backups ? [backups.route] : []), ...recoveryRoutes,
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }

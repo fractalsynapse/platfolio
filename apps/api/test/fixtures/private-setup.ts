@@ -23,7 +23,7 @@ import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
 import { interruptedRegistryProxy } from './interrupted-registry.ts';
 import { browserBuildReport } from './build-report-browser.ts';
-import { rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
+import { prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -282,6 +282,7 @@ try {
     assert.equal(anonymous.stdout, '401');
   }
   const runtime: ChildProcess[] = [];
+  const recoveryInventory = wholeSpoke ? await prepareRecoveryInventory(directory) : undefined;
   async function startRuntime(launchState: string, suffix = '') {
     const state = { ...env, PLATFOLIO_LAUNCH_STATE_DIR: launchState };
     runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
@@ -294,7 +295,7 @@ try {
       PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
       PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile }));
     runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
-      { ...state, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) }));
+      { ...state, ...recoveryInventory?.env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) }));
     runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
     await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   }
@@ -401,9 +402,9 @@ try {
   assert.equal(await authorizationStatus(additionalSite), 400, 'The removed hostname must fail against the existing realm');
   assert.equal(await authorizationStatus(origin(sitePort)), 200, 'The original callback remains available');
   console.log('The existing Keycloak realm revoked the alternate callback and kept the original site available.');
-  if (wholeSpoke) {
+  if (recoveryInventory) {
     await rehearseSpokeRecovery({ directory, config, project, workspace: placement.spokeId, workerState: stateDirectory, additionalSite,
-      run: (file, args) => run(file, args, interruption.signal),
+      run: (file, args) => run(file, args, interruption.signal), inventory: recoveryInventory,
       stopRuntime: () => stopRuntime(runtime),
       startRecovered: (state) => startRuntime(state, '-recovered'),
       async verifyRecovered(state) {

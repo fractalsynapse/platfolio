@@ -201,6 +201,29 @@ storage need their own recovery points. Start the recovered project with the ori
 settings and verify sign-in, Vault, and a cold pull before changing DNS. The source project stays
 available for separately reviewed rollback. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
 
+### Show recovery copies in Administration
+
+Create a separate Ed25519 signing key on the owner’s recovery runner. Keep it there with the
+archive decryption key. Publish a signed inventory after capture or whenever you check the backup store.
+The command opens and authenticates the archives for the selected installation. The inventory
+contains point IDs, capture times, and counts of gaps or unverified copies.
+
+```sh
+umask 077
+openssl genpkey -algorithm Ed25519 -out recovery-inventory.pem
+openssl pkey -in recovery-inventory.pem -pubout -outform DER | openssl base64 -A
+pnpm run spoke:recovery inventory --workspace "$installation_id" --directory "$backup_root" \
+  --key "$archive_key_file" --signing-key recovery-inventory.pem --output "$inventory_path"
+```
+
+Set `PLATFOLIO_RECOVERY_INVENTORY_PUBLIC_KEY` on the spoke API to the base64 public key. Mount
+the inventory directory read-only into that API and set `PLATFOLIO_RECOVERY_INVENTORY_PATH` to
+the inventory file inside the mount. The API service account needs read access to the document.
+Mount the directory so that an atomic replacement is visible to a running API. Open
+**Administration → Backup and recovery** as the original local owner to read the results.
+The page shows the last inventory verification and warns after 24 hours. The owner manages
+capture timing and retention for these manual copies. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
+
 ### Dispatch a source build from a spoke
 
 Choose **Build from GitHub** on the app environment’s Configuration page.

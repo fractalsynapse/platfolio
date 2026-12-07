@@ -19,4 +19,27 @@ test('the existing local owner signs in to the restored workspace at its rehears
   const evidence = page.getByRole('region', { name: 'Hosting and evidence' });
   await evidence.locator('summary').click();
   await expect(evidence.locator('code')).toHaveText(pin);
+
+  await page.getByLabel('Menu', { exact: true }).click();
+  await page.getByRole('navigation', { name: 'Menu destinations' }).getByRole('link', { name: 'Administration' }).click();
+  await expect(page.getByRole('heading', { name: 'Mail relay' })).toBeVisible();
+  await page.getByRole('link', { name: 'View recovery', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Backup and recovery' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Backup coverage' })).toBeVisible();
+  await expect(page.getByText('Application projects and external storage need their own recovery points.')).toBeVisible();
+  await expect(page.getByText('Manual recovery copies')).toBeVisible();
+  await captureLayout(page, info, 'workspace-backup-coverage');
+  await page.getByRole('link', { name: 'Review point' }).click();
+  await expect(page.getByRole('heading', { name: 'Backup record' })).toBeVisible();
+  await expect(page.getByText('Verified copy', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'workspace-backup-point');
+  await page.getByRole('link', { name: 'Open owner recovery instructions' }).click();
+  await expect(page.getByRole('heading', { name: 'Owner recovery instructions' })).toBeVisible();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Save recovery instructions' }).click();
+  const instructions = await saved;
+  expect(instructions.suggestedFilename()).toBe('platfolio-owner-recovery.txt');
+  const text = await readFile((await instructions.path())!, 'utf8');
+  expect(text).toContain('Check sign-in, Vault and a retained image pull');
+  await captureLayout(page, info, 'workspace-recovery-instructions');
 });

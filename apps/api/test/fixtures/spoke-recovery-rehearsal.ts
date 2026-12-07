@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 type Run = (command: string, args: string[]) => Promise<{ stdout: string }>;
 
+export async function prepareRecoveryInventory(directory: string) {
+  const keys = generateKeyPairSync('ed25519');
+  const secret = join(directory, 'inventory-signing-key');
+  const inventory = join(directory, 'backup-inventory.json');
+  await writeFile(secret, keys.privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600, flag: 'wx' });
+  return { secret, inventory, env: {
+    PLATFOLIO_RECOVERY_INVENTORY_PATH: inventory,
+    PLATFOLIO_RECOVERY_INVENTORY_PUBLIC_KEY: keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+  } };
+}
+
 export async function rehearseSpokeRecovery({ directory, config, project, workspace, workerState, additionalSite, run,
-  stopRuntime, startRecovered, verifyRecovered }: {
+  stopRuntime, startRecovered, verifyRecovered, inventory }: {
   directory: string; config: string; project: string; workspace: string; workerState: string; additionalSite: string; run: Run;
   stopRuntime(): Promise<void>; startRecovered(workerState: string): Promise<void>; verifyRecovered(workerState: string): Promise<void>;
+  inventory: Awaited<ReturnType<typeof prepareRecoveryInventory>>;
 }) {
   const target = project + '-restored';
   const targetConfig = join(directory, 'recovered-compose.json');
@@ -37,6 +49,8 @@ export async function rehearseSpokeRecovery({ directory, config, project, worksp
   const { id, directory: point } = JSON.parse(exported.stdout.trim().split('\n').at(-1)!) as { id: string; directory: string };
   assert.equal(point, join(bundle, id));
   await recovery('verify', point);
+  const published = await recovery('inventory', bundle, '--signing-key', inventory.secret, '--output', inventory.inventory);
+  assert.equal(JSON.parse(published.stdout.trim().split('\n').at(-1)!).verified, 1);
   await assert.rejects(recovery('restore', point, ...origin), /Choose a new project/);
   try {
     await compose(targetConfig, target, 'create', '--no-build', '--pull', 'never');

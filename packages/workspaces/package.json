@@ -11,6 +11,8 @@
     "./domains": "./src/domains.ts",
     "./bootstrap": "./src/bootstrap.ts",
     "./recovery-crypto": "./src/recovery-crypto.ts",
+    "./recovery-inventory": "./src/recovery-inventory.ts",
+    "./recovery-status": "./src/recovery-status.ts",
     "./github-connection": "./src/github-connection.ts",
     "./marketplace-enrollment": "./src/marketplace-enrollment.ts"
   },
