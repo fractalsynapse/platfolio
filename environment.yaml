@@ -513,6 +513,14 @@ variables:
     enum: ['on', 'off']
     deployedTo: railway:variable
     note: "Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable."
+  - name: PLATFOLIO_CONTINUOUS_BACKUPS
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Set to off to pause team backup reconciliation and hide the policy controls. Existing provider schedules continue running."
   - name: PLATFOLIO_STAGING_RECOVERY_SPOKE
     kind: value
     secret: false

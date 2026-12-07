@@ -10,6 +10,13 @@ appBackups:
     policy that cannot meet the requested settings produces a coverage gap. Preserve existing
     schedules that Platfolio does not manage. A simulated, missing, or stale provider response
     cannot establish verified coverage.
+  scheduledEvidence: Apply one native Railway schedule that satisfies both requested cadence and
+    retention. An empty app selection follows the current team app inventory. Remove a schedule only
+    when this spoke recorded creating its exact provider ID on the still-bound attachment.
+    Import an unexpired provider-scheduled backup only if its originating schedule is observed,
+    it was taken after the exact deployment was verified, and the immutable images remain available
+    in the spoke registry. Each imported point covers its recorded volume. Independent scheduled
+    snapshots do not imply a coordinated application snapshot or a historical data probe.
   checkpoints: A checkpoint identifies one app environment and its verified deployment, exact
     retained artifacts, compatible data probe when required, and selected storage placements.
     Create each selected provider backup with a stable checkpoint label. Reconcile requests whose

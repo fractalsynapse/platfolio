@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { AppBackupInventorySchema, AppCheckpointResultSchema, PreparedAppCheckpointSchema,
+import { AppBackupInventorySchema, AppCheckpointResultSchema, BackupScheduleResultSchema, PreparedAppCheckpointSchema, ScheduledAppBackupInventorySchema,
   physicalServiceName, samplePlan, type HostingTarget, type ImageSwitchPin } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 
 test('checkpoint uses only the pinned environment and reconciles the provider response by its stable name', async () => {
-  const railway = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
+  const railway = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true, simulateScheduledBackup: true });
   const plan = samplePlan({ provider: 'railway', planHash: 'a'.repeat(64) });
   for (const placement of plan.environments) {
     placement.databases = [];
@@ -67,9 +67,19 @@ test('checkpoint uses only the pinned environment and reconciles the provider re
   assert.equal(railway.volumeBackups.size, 1);
 
   railway.backupSchedules.set(volume.volumeInstanceId, [{ id: 'managed-by-owner', kind: 'WEEKLY', retentionSeconds: 27 * 86_400 }]);
-  await hosting.backups({ ...request, mode: 'schedule', volume, kind: 'DAILY' });
+  const set = { ...request, mode: 'schedule' as const, volume, kind: 'DAILY' as const };
+  const scheduled = BackupScheduleResultSchema.parse(await hosting.backups(set));
+  assert.ok(scheduled.createdId);
   const inventory = AppBackupInventorySchema.parse(await hosting.backups({ ...request, mode: 'inventory' }));
   assert.deepEqual(inventory.volumes[0]?.schedules.map(({ kind }) => kind), ['WEEKLY', 'DAILY']);
   assert.equal(inventory.volumes[0]?.schedules[0]?.id, 'managed-by-owner');
   assert.equal(railway.backupSchedules.size, 1);
+  assert.equal(BackupScheduleResultSchema.parse(await hosting.backups(set)).createdId, undefined);
+  const history = ScheduledAppBackupInventorySchema.parse(await hosting.backups({ ...request, mode: 'scheduled' }));
+  assert.deepEqual(history.volumes[0]?.backups.map(({ scheduleId }) => scheduleId), [scheduled.createdId]);
+  await hosting.backups({ ...set, removeId: 'different-schedule' });
+  assert.equal(railway.backupSchedules.get(volume.volumeInstanceId)?.length, 2);
+  await hosting.backups({ ...set, removeId: scheduled.createdId });
+  assert.deepEqual(railway.backupSchedules.get(volume.volumeInstanceId)?.map(({ id }) => id), ['managed-by-owner']);
+  assert.equal(railway.volumeBackups.get(volume.volumeInstanceId)?.length, 2);
 });

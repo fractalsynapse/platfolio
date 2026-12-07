@@ -8,7 +8,7 @@ import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInpu
 import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema, StateSnapshotSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
-import { AppBackupPlacementSchema, AppCheckpointIntentSchema, BackupScheduleKindSchema } from './app-recovery.ts';
+import { AppCheckpointIntentSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -90,7 +90,8 @@ export type ImageRollbackResult = z.infer<typeof ImageRollbackResultSchema>;
 const appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: ImageSwitchPinSchema };
 export const AppBackupCommandSchema = z.discriminatedUnion('mode', [
   z.strictObject({ ...appBackupInput, mode: z.literal('inventory') }),
-  z.strictObject({ ...appBackupInput, mode: z.literal('schedule'), volume: AppBackupPlacementSchema, kind: BackupScheduleKindSchema }),
+  BackupScheduleChangeSchema.extend({ ...appBackupInput, mode: z.literal('schedule') }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('scheduled') }),
   z.strictObject({ ...appBackupInput, mode: z.literal('prepare'), probe: MarketplaceRecoveryDeclarationSchema.optional() }),
   z.strictObject({ ...appBackupInput, mode: z.literal('checkpoint'), checkpoint: AppCheckpointIntentSchema,
     probe: MarketplaceRecoveryDeclarationSchema.optional() }),

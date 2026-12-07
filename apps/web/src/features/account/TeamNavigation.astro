@@ -2,12 +2,13 @@
 import { installationRole } from '../../server/installation.ts';
 import SectionNavigation from './SectionNavigation.astro';
 
-interface Props { slug: string; owner?: boolean; path?: string | undefined }
+interface Props { slug: string; owner?: boolean; backups?: boolean; path?: string | undefined }
 const base = '/dashboard/teams/' + encodeURIComponent(Astro.props.slug);
 const pathname = Astro.props.path ?? Astro.url.pathname;
 const workspace = [{ name: 'Overview', href: base, group: 'Workspace' }];
 const team = [{ name: 'Members', href: base + '/members', group: 'Team' },
   { name: 'Activity', href: base + '/activity', group: 'Team' },
+  ...(Astro.props.backups ? [{ name: 'Backups', href: base + '/backups', group: 'Team' }] : []),
   ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team' },
     { name: 'Settings', href: base + '/settings', group: 'Team' }] : [])];
 const spoke = [{ name: 'Apps', href: base + '/apps', group: 'Workspace' },

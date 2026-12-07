@@ -7,7 +7,7 @@ const callback = new URL(process.env.PLATFOLIO_RAILWAY_OAUTH_CALLBACK!);
 assert.equal(callback.hostname, '127.0.0.1');
 assert.equal(process.env.PLATFOLIO_RAILWAY_OAUTH_CLIENT, 'local-fixture');
 const fetchLocal = globalThis.fetch;
-const provider = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+const provider = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0, simulateScheduledBackup: true });
 
 function operationName(query: string) {
   const top = /\{\s*(\w+)/.exec(query)?.[1];

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "29.1.0";
+var CONTRACT_VERSION = "30.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26664,6 +26664,15 @@ var BackupScheduleSchema = external_exports.strictObject({
   id,
   retentionSeconds: external_exports.number().int().positive().optional()
 });
+var BackupScheduleChangeSchema = external_exports.strictObject({
+  volume: AppBackupPlacementSchema,
+  kind: BackupScheduleKindSchema,
+  removeId: id.optional()
+});
+var BackupScheduleResultSchema = external_exports.strictObject({
+  schedules: BackupScheduleSchema.array().max(10),
+  createdId: id.optional()
+});
 var placements = external_exports.array(AppBackupPlacementSchema).max(100);
 var AppBackupInventorySchema = external_exports.strictObject({
   projectId: id,
@@ -26685,6 +26694,12 @@ var AppCheckpointResultSchema = external_exports.strictObject({
   volumes: external_exports.array(AppBackupPlacementSchema.extend({ backup: MarketplaceRecoveryBackupSchema.optional() })).max(100),
   data: MarketplaceRecoveryProbeSchema.optional()
 });
+var ScheduledAppBackupInventorySchema = AppBackupInventorySchema.extend({
+  volumes: external_exports.array(AppBackupPlacementSchema.extend({
+    schedules: BackupScheduleSchema.array().max(10),
+    backups: MarketplaceRecoveryBackupSchema.extend({ scheduleId: id }).array().max(50)
+  })).max(100)
+});
 function appBackupScopes(environment3) {
   return [
     ...environment3.databases.map(({ name: name2 }) => ({ scope: name2, service: name2 })),
@@ -26702,16 +26717,20 @@ async function namedBackups({ transport, credential }, volumeInstanceId) {
   const { volumeInstanceBackupList } = await transport.graphql({
     operation: "volumeInstanceBackupList",
     credential,
-    query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id name createdAt expiresAt } }",
+    query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id name createdAt expiresAt scheduleId } }",
     variables: { volumeInstanceId }
   });
-  return volumeInstanceBackupList.map(({ name: name2, id: id5, createdAt, expiresAt }) => ({
+  return volumeInstanceBackupList.map(({ name: name2, id: id5, createdAt, expiresAt, scheduleId }) => ({
+    ...scheduleId ? { scheduleId } : {},
     name: name2,
     ...MarketplaceRecoveryBackupSchema.parse({ id: id5, createdAt, ...expiresAt ? { expiresAt } : {} })
   }));
 }
 async function railwayVolumeBackups(connection, volumeInstanceId) {
-  return (await namedBackups(connection, volumeInstanceId)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ name: _name, ...backup }) => backup);
+  return (await namedBackups(connection, volumeInstanceId)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ name: _name, scheduleId: _scheduleId, ...backup }) => backup);
+}
+async function railwayScheduledBackups(connection, volumeInstanceId) {
+  return (await namedBackups(connection, volumeInstanceId)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).flatMap(({ name: _name, scheduleId, ...backup }) => scheduleId ? [{ ...backup, scheduleId }] : []).slice(0, 50);
 }
 async function railwayBackupSchedules({ transport, credential }, volumeInstanceId) {
   const { volumeInstanceBackupScheduleList } = await transport.graphql({
@@ -26722,18 +26741,21 @@ async function railwayBackupSchedules({ transport, credential }, volumeInstanceI
   });
   return BackupScheduleSchema.array().max(10).parse(volumeInstanceBackupScheduleList.map(({ id: id5, kind, retentionSeconds }) => ({ id: id5, kind, ...retentionSeconds === null ? {} : { retentionSeconds } })));
 }
-async function ensureRailwayBackupSchedule(connection, volumeInstanceId, kind) {
+async function reconcileRailwayBackupSchedule(connection, volumeInstanceId, kind, removeId) {
   const schedules = await railwayBackupSchedules(connection, volumeInstanceId);
-  if (schedules.some((entry) => entry.kind === kind)) return schedules;
+  const current = schedules.find((entry) => entry.kind === kind);
+  if (removeId ? current?.id !== removeId : current) return { schedules };
   const { transport, credential } = connection;
-  const kinds = [.../* @__PURE__ */ new Set([...schedules.map((entry) => entry.kind), kind])];
-  await transport.graphql({
+  const kinds = removeId ? schedules.filter(({ id: id5 }) => id5 !== removeId).map((entry) => entry.kind) : [...schedules.map((entry) => entry.kind), kind];
+  const updated = await transport.graphql({
     operation: "volumeInstanceBackupScheduleUpdate",
     credential,
     query: "mutation ($volumeInstanceId: String!, $kinds: [VolumeInstanceBackupScheduleKind!]!) { volumeInstanceBackupScheduleUpdate(volumeInstanceId: $volumeInstanceId, kinds: $kinds) }",
     variables: { volumeInstanceId, kinds }
   }).catch(() => void 0);
-  return railwayBackupSchedules(connection, volumeInstanceId);
+  const observed = await railwayBackupSchedules(connection, volumeInstanceId);
+  const createdId = !removeId && updated?.volumeInstanceBackupScheduleUpdate === true ? observed.find((entry) => entry.kind === kind)?.id : void 0;
+  return { schedules: observed, ...createdId ? { createdId } : {} };
 }
 async function railwayCheckpointBackup(connection, volume, checkpoint) {
   const { volumeInstanceId } = volume;
@@ -26743,7 +26765,7 @@ async function railwayCheckpointBackup(connection, volume, checkpoint) {
     if (list.length > 1) throw new Error("Railway returned duplicate checkpoint names");
     const row = list[0];
     if (!row || row.expiresAt && Date.parse(row.expiresAt) <= Date.now()) return;
-    const { name: _name, ...backup } = row;
+    const { name: _name, scheduleId: _scheduleId, ...backup } = row;
     return backup;
   }
   const existing = await read();
@@ -27292,17 +27314,19 @@ var RailwayInfraProvider = class {
     }
     return { connection: { transport: this.transport, credential }, projectId: project.id, environmentId: environment3.id, volumes, uncovered };
   }
-  async readAppBackupInventory(instanceId, pin2, recipe) {
+  async readAppBackupInventory(instanceId, pin2, recipe, scheduled = false) {
     const { connection, volumes, ...scope } = await this.appBackupPlacement(instanceId, pin2, recipe);
-    return AppBackupInventorySchema.parse({ ...scope, volumes: await Promise.all(volumes.map(async (volume) => ({
+    const result = { ...scope, volumes: await Promise.all(volumes.map(async (volume) => ({
       ...volume,
-      schedules: await railwayBackupSchedules(connection, volume.volumeInstanceId)
-    }))) });
+      schedules: await railwayBackupSchedules(connection, volume.volumeInstanceId),
+      ...scheduled ? { backups: await railwayScheduledBackups(connection, volume.volumeInstanceId) } : {}
+    }))) };
+    return scheduled ? ScheduledAppBackupInventorySchema.parse(result) : AppBackupInventorySchema.parse(result);
   }
-  async configureAppBackupSchedule(instanceId, pin2, recipe, target2, kind) {
+  async configureAppBackupSchedule(instanceId, pin2, recipe, { volume: target2, kind, removeId }) {
     const { connection, volumes } = await this.appBackupPlacement(instanceId, pin2, recipe);
     if (!volumes.some((volume) => isDeepStrictEqual(volume, target2))) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
-    return ensureRailwayBackupSchedule(connection, target2.volumeInstanceId, kind);
+    return reconcileRailwayBackupSchedule(connection, target2.volumeInstanceId, kind, removeId);
   }
   async captureAppCheckpoint(instanceId, pin2, recipe, input2) {
     const { connection, volumes, projectId, environmentId } = await this.appBackupPlacement(instanceId, pin2, recipe);
@@ -29992,7 +30016,8 @@ var ImageRollbackResultSchema = external_exports.strictObject({ snapshot: StateS
 var appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: ImageSwitchPinSchema };
 var AppBackupCommandSchema = external_exports.discriminatedUnion("mode", [
   external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("inventory") }),
-  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("schedule"), volume: AppBackupPlacementSchema, kind: BackupScheduleKindSchema }),
+  BackupScheduleChangeSchema.extend({ ...appBackupInput, mode: external_exports.literal("schedule") }),
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("scheduled") }),
   external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("prepare"), probe: MarketplaceRecoveryDeclarationSchema.optional() }),
   external_exports.strictObject({
     ...appBackupInput,
@@ -30259,6 +30284,46 @@ var AppCheckpointJobSchema = external_exports.strictObject({
   expiresAt: external_exports.iso.datetime(),
   prepared: AppCheckpointIntentSchema.omit({ id: true, mode: true }).optional(),
   result: AppCheckpointResultSchema.optional()
+});
+
+// packages/contracts/src/team-backup-policy.ts
+var TeamBackupPolicySchema = external_exports.strictObject({
+  enabled: external_exports.boolean(),
+  cadenceMinutes: external_exports.number().int().min(1).max(10080),
+  retentionDays: external_exports.number().int().min(1).max(3650),
+  coverage: external_exports.uuid().array().max(100),
+  storageConnectionId: external_exports.string().min(1).max(128).optional()
+});
+var ManagedBackupScheduleSchema = external_exports.strictObject({
+  appId: external_exports.uuid(),
+  environment: external_exports.enum(["production", "staging"]),
+  volume: AppBackupPlacementSchema,
+  kind: BackupScheduleKindSchema,
+  id: external_exports.string().min(1).max(128)
+});
+var gapSchema = external_exports.strictObject({
+  code: external_exports.enum(["precondition_failed", "provider_unavailable", "artifact_verification_failed"]),
+  message: external_exports.string().min(1).max(1e3),
+  resource: external_exports.uuid().optional()
+});
+var TeamBackupPolicyReportSchema = external_exports.strictObject({
+  coverage: external_exports.string().min(1).max(200).array().max(100),
+  gaps: gapSchema.array().max(100),
+  lastVerifiedAt: external_exports.iso.datetime().optional(),
+  potentialDataLossSince: external_exports.iso.datetime().optional()
+});
+var TeamBackupPolicyChangeSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  actorId: external_exports.string().min(1).max(128),
+  teamId: external_exports.string().min(1).max(128),
+  requestKey: external_exports.string().min(1).max(180),
+  requestDigest: external_exports.string().length(64),
+  revision: external_exports.number().int().positive(),
+  createdAt: external_exports.iso.datetime(),
+  nextCheckAt: external_exports.iso.datetime(),
+  policy: TeamBackupPolicySchema,
+  managed: ManagedBackupScheduleSchema.array(),
+  report: TeamBackupPolicyReportSchema.optional()
 });
 
 // packages/contracts/src/migrations.ts

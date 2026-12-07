@@ -15,6 +15,19 @@ export const BackupScheduleSchema = z.strictObject({
 });
 export type BackupScheduleKind = z.infer<typeof BackupScheduleKindSchema>;
 export type BackupSchedule = z.infer<typeof BackupScheduleSchema>;
+export const nativeBackupSchedules = {
+  DAILY: { cadenceMinutes: 1440, retentionDays: 6 },
+  WEEKLY: { cadenceMinutes: 10080, retentionDays: 27 },
+  MONTHLY: { cadenceMinutes: 43200, retentionDays: 89 },
+} as const;
+export const BackupScheduleChangeSchema = z.strictObject({
+  volume: AppBackupPlacementSchema, kind: BackupScheduleKindSchema,
+  removeId: id.optional(),
+});
+export type BackupScheduleChange = z.infer<typeof BackupScheduleChangeSchema>;
+export const BackupScheduleResultSchema = z.strictObject({
+  schedules: BackupScheduleSchema.array().max(10), createdId: id.optional(),
+});
 
 const placements = z.array(AppBackupPlacementSchema).max(100);
 export const AppBackupInventorySchema = z.strictObject({
@@ -36,6 +49,13 @@ export const AppCheckpointResultSchema = z.strictObject({
   data: MarketplaceRecoveryProbeSchema.optional(),
 });
 export type AppCheckpointResult = z.infer<typeof AppCheckpointResultSchema>;
+export const ScheduledAppBackupInventorySchema = AppBackupInventorySchema.extend({
+  volumes: z.array(AppBackupPlacementSchema.extend({
+    schedules: BackupScheduleSchema.array().max(10),
+    backups: MarketplaceRecoveryBackupSchema.extend({ scheduleId: id }).array().max(50),
+  })).max(100),
+});
+export type ScheduledAppBackupInventory = z.infer<typeof ScheduledAppBackupInventorySchema>;
 
 type Environment = z.infer<typeof EnvironmentPlanSchema>;
 

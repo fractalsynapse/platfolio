@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   MarketplaceRecoveryBlocked, type AppBackupCommand, type AppBackupInventory, type AppCheckpointResult,
-  type BackupSchedule, type HostingTarget, type RailwayInfraProvider,
+  type HostingTarget, type RailwayInfraProvider,
 } from '@platfolio/contracts';
 import { buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { ReleaseSources } from './private-railway-execution.ts';
 
-type Result = AppBackupInventory | AppCheckpointResult | BackupSchedule[];
+type Result = AppBackupInventory | AppCheckpointResult | Awaited<ReturnType<RailwayInfraProvider['configureAppBackupSchedule']>>;
 type Perform = (target: HostingTarget, execute: (driver: RailwayInfraProvider) => Promise<Result>) => Promise<Result>;
 
 export function privateAppBackups(team: string, sources: ReleaseSources, perform: Perform) {
@@ -20,7 +20,7 @@ export function privateAppBackups(team: string, sources: ReleaseSources, perform
     }
     return perform(target, async (driver) => {
       if (input.mode === 'inventory') return driver.readAppBackupInventory(target.id, pin, recipe);
-      if (input.mode === 'schedule') return driver.configureAppBackupSchedule(target.id, pin, recipe, input.volume, input.kind);
+      if (input.mode === 'schedule') return driver.configureAppBackupSchedule(target.id, pin, recipe, input);
       try {
         if (target.artifact && !target.build) {
           const artifact = target.artifact;
@@ -33,6 +33,7 @@ export function privateAppBackups(team: string, sources: ReleaseSources, perform
           await sources.verifyBuild(target);
         } else throw new Error('Missing verified release or build');
       } catch { throw new MarketplaceRecoveryBlocked('recovery-image-unavailable'); }
+      if (input.mode === 'scheduled') return driver.readAppBackupInventory(target.id, pin, recipe, true);
       const expected = input.mode === 'checkpoint' ? input.checkpoint.data : undefined;
       const data = input.probe && await driver.readRecoveryProbe(await driver.readState(target.id), input.probe, pin.environment);
       if (input.mode === 'prepare') {

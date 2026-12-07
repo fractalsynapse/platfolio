@@ -60,6 +60,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   }
 
   get appCheckpoints() { return this.inner.appCheckpoints; }
+  get teamBackupPolicy() { return this.inner.teamBackupPolicy; }
 
   get personalNotifications() {
     return this.inner.personalNotifications;

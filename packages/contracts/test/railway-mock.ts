@@ -50,6 +50,8 @@ export interface MockOptions {
   workspaceReadFailsAfterDelete?: boolean;
   /** Fail the first N serviceDelete calls for template services, to test the retry. */
   templateDeleteFailures?: number;
+  /** Model a scheduled capture arriving for each newly enabled schedule. */
+  simulateScheduledBackup?: boolean;
 }
 
 interface MockService { id: string; projectId: string; name: string }
@@ -108,7 +110,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly domainCreates: string[] = [];
   /** Template deploys recorded so tests can assert the composed name and the grant used. */
   volumes: { id: string; projectId: string; name: string; serviceId: string; environmentId: string; mountPath: string; pendingDeletion?: boolean }[] = [];
-  readonly volumeBackups = new Map<string, { id: string; name: string; createdAt: string; expiresAt: string }[]>();
+  readonly volumeBackups = new Map<string, { id: string; name: string; createdAt: string; expiresAt: string; scheduleId?: string }[]>();
   readonly backupSchedules = new Map<string, { id: string; kind: string; retentionSeconds: number }[]>();
   /** How many template-created services are still hidden (diagnostics for tests). */
   hiddenServiceCount(): number { return this.hiddenServices.size; }
@@ -163,6 +165,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // templateNeverReveals looked "ignored" -- the guard was correct and never received the flag. A double
     // that drops its own configuration is the same failure class as a stub that passes vacuously.
     this.options = {
+      simulateScheduledBackup: options.simulateScheduledBackup ?? false,
       completedOnly: options.completedOnly ?? false,
       allowWorkspaceServiceActions: options.allowWorkspaceServiceActions ?? false,
       templateRevealAfter: options.templateRevealAfter ?? 2,
@@ -501,8 +504,16 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         if (!this.volumes.some(({ id }) => 'attachment-' + id === volume)) throw new Error('No such volume attachment');
         const retention: Record<string, number> = { DAILY: 6, WEEKLY: 27, MONTHLY: 89 };
         const current = this.backupSchedules.get(volume);
-        this.backupSchedules.set(volume, (v.kinds as string[]).map((kind) => current?.find((entry) => entry.kind === kind) ??
-          ({ id: 'schedule-' + this.sequence++, kind, retentionSeconds: retention[kind]! * 86_400 })));
+        const schedules = (v.kinds as string[]).map((kind) => current?.find((entry) => entry.kind === kind) ??
+          ({ id: 'schedule-' + this.sequence++, kind, retentionSeconds: retention[kind]! * 86_400 }));
+        this.backupSchedules.set(volume, schedules);
+        if (this.options.simulateScheduledBackup) for (const schedule of schedules) {
+          if (current?.includes(schedule)) continue;
+          const now = Date.now();
+          const backup = { id: 'backup-' + this.sequence++, name: 'Scheduled', scheduleId: schedule.id,
+            createdAt: new Date(now).toISOString(), expiresAt: new Date(now + schedule.retentionSeconds * 1000).toISOString() };
+          this.volumeBackups.set(volume, [...this.volumeBackups.get(volume) ?? [], backup]);
+        }
         return { volumeInstanceBackupScheduleUpdate: true } as T;
       }
       case 'volumeDelete': {

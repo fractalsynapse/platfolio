@@ -19,5 +19,24 @@ export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
   await captureLayout(page, info, 'verified-checkpoint');
   await page.getByRole('link', { name: 'Back to Lifecycle' }).click();
   await expect(page.getByRole('link', { name: 'Review point' })).toHaveCount(1);
+  await verifyBackupPolicy(page, info);
   await page.goto(deployment);
+}
+
+async function verifyBackupPolicy(page: Page, info: TestInfo) {
+  const lifecycle = page.url();
+  const backups = lifecycle.split('/apps/')[0] + '/backups';
+  await page.goto(backups);
+  await expect(page.getByRole('heading', { name: 'Backups and restore points' })).toBeVisible();
+  await page.getByRole('link', { name: 'Edit backup policy' }).click();
+  await page.getByLabel('Enable scheduled backups').check();
+  await expect(page.getByLabel('Minimum retention (days)')).toHaveValue('6');
+  await page.getByRole('button', { name: 'Save backup policy' }).click();
+  await expect(page.getByRole('heading', { name: 'Backup policy saved' })).toBeVisible({ timeout: 25_000 });
+  await page.getByRole('link', { name: 'Back to backups' }).click();
+  await expect(page.getByText(/production · web\.assets/)).toBeVisible();
+  await expect(page.getByText('None verified')).toHaveCount(0);
+  await captureLayout(page, info, 'team-backups');
+  await page.goto(lifecycle);
+  await expect(page.getByRole('link', { name: 'Review point' })).toHaveCount(2);
 }

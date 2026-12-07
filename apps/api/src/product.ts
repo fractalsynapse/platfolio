@@ -37,6 +37,7 @@ import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-brid
 import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
 import { appCheckpoints } from '@platfolio/deployments/checkpoints';
+import { teamBackups } from '@platfolio/deployments/backups';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
 import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -58,6 +59,7 @@ import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindAppCheckpoints } from './app-checkpoints.ts';
+import { bindTeamBackups } from './team-backups.ts';
 import { bindNotificationSettings } from './notification-settings.ts';
 import { bindNotificationInbox } from './notification-inbox.ts';
 import { startNotificationDelivery } from '@platfolio/accounts/notification-delivery';
@@ -85,10 +87,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
   const role = config.role === 'hub' ? 'hub' : 'spoke';
   const customDomainsEnabled = Boolean(role === 'hub' ? config.installation : config.customerLaunch) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
+  const backupsEnabled = role === 'spoke' && Boolean(config.customerLaunch) && env.PLATFOLIO_CONTINUOUS_BACKUPS !== 'off';
   const installation: components['schemas']['Installation'] = {
     id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
     build: config.build.commit,
-    capabilities: [...(config.marketplaceEnabled ? ['marketplace' as const] : []), ...(customDomainsEnabled ? ['custom_domains' as const] : [])],
+    capabilities: [...(config.marketplaceEnabled ? ['marketplace' as const] : []), ...(customDomainsEnabled ? ['custom_domains' as const] : []),
+      ...(backupsEnabled ? ['continuous_backups' as const] : [])],
     commerceMode: config.stripeCheckout?.mode ?? 'off',
   };
   if (!validateResponse(contract.api, 'getInstallation', 200, installation).ok) {
@@ -132,6 +136,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const checkpointService = customer && worker && appCheckpoints(context.store, id, siteOrigin, customer.teamId, readHosting,
         (input) => worker.call('hosting-app-backups', input), () => context.logger.warn('Could not check the saved app checkpoint.'));
       const checkpoints = checkpointService ? bindAppCheckpoints(contract, context, checkpointService) : undefined;
+      const backupService = backupsEnabled && customer && worker && teamBackups(context.store, customer.teamId, id, siteOrigin, readHosting,
+        (input) => worker.call('hosting-app-backups', input), () => context.logger.warn('Could not verify team backup coverage.'));
+      const backups = backupService ? bindTeamBackups(contract, context, backupService) : undefined;
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
@@ -264,6 +271,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const operationId = String(path.operationId);
         return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
           await applications.readOperation(personId, operationId) ?? (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
+          (backupService ? await backupService.readOperation(personId, operationId) : undefined) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
@@ -292,7 +300,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
-        ...(acquisitions?.readers ?? []), ...(checkpoints?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
+        ...(acquisitions?.readers ?? []), ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -359,6 +367,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
+        ...(backups ? [backups.route] : []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
@@ -395,6 +404,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         for (const unmount of dispose) unmount();
         if (deploymentExecutor) await deploymentExecutor.close();
         if (checkpointService) await checkpointService.close();
+        if (backupService) await backupService.close();
         if (builds) await builds.close();
         if (stopAvailability) await stopAvailability();
         if (stopMarketplaceNotices) await stopMarketplaceNotices();

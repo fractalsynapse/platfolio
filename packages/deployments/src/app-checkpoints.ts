@@ -14,7 +14,7 @@ type Job = AppCheckpointJob;
 type Subject = Awaited<ReturnType<typeof checkpointSubject>>;
 type StoreUse = Parameters<typeof checkpointSubject>[0] & Pick<Store, 'appCheckpoints' | 'getTeamMember' |
   'listAppEnvironments' | 'withAppDeploymentExecution'>;
-type Worker = (input: AppBackupCommand) => Promise<{ ok: true; body: unknown } | { ok: false; status: number | undefined; detail?: unknown }>;
+export type AppBackupWorker = (input: AppBackupCommand) => Promise<{ ok: true; body: unknown } | { ok: false; status: number | undefined; detail?: unknown }>;
 const pendingWindow = 5 * 60 * 1000;
 const retryInterval = 5000;
 const stamp = (time = Date.now()) => new Date(time).toISOString();
@@ -37,7 +37,7 @@ function failure(code: unknown): Job['reason'] {
 }
 
 export function appCheckpoints(store: StoreUse, installationId: string, siteOrigin: string, launchTeam: string,
-  hosting: ReadConnection, worker: Worker, reportFailure: () => void) {
+  hosting: ReadConnection, worker: AppBackupWorker, reportFailure: () => void) {
   const journal = store.appCheckpoints;
   const link = (path: string) => new URL(path, siteOrigin).href;
   const address = ({ appId, teamId, environment }: AppCheckpointAddress) => ({ appId, teamId, environment });

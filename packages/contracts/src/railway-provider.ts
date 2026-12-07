@@ -20,9 +20,10 @@ import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, t
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
-import { AppBackupInventorySchema, AppBackupPlacementSchema, AppCheckpointResultSchema, appBackupScopes,
-  type AppCheckpointIntent, type AppBackupPlacement, type BackupScheduleKind } from './app-recovery.ts';
-import { ensureRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpointBackup, railwayVolumeBackups } from './railway-backups.ts';
+import { AppBackupInventorySchema, AppBackupPlacementSchema, AppCheckpointResultSchema, ScheduledAppBackupInventorySchema, appBackupScopes,
+  type AppCheckpointIntent, type AppBackupPlacement, type BackupScheduleChange } from './app-recovery.ts';
+import { reconcileRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpointBackup, railwayScheduledBackups,
+  railwayVolumeBackups } from './railway-backups.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -790,18 +791,20 @@ export class RailwayInfraProvider implements InfraProvider {
     return { connection: { transport: this.transport, credential }, projectId: project.id, environmentId: environment.id, volumes, uncovered };
   }
 
-  async readAppBackupInventory(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number]) {
+  async readAppBackupInventory(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number], scheduled = false) {
     const { connection, volumes, ...scope } = await this.appBackupPlacement(instanceId, pin, recipe);
-    return AppBackupInventorySchema.parse({ ...scope, volumes: await Promise.all(volumes.map(async (volume) => ({
+    const result = { ...scope, volumes: await Promise.all(volumes.map(async (volume) => ({
       ...volume, schedules: await railwayBackupSchedules(connection, volume.volumeInstanceId),
-    }))) });
+      ...(scheduled ? { backups: await railwayScheduledBackups(connection, volume.volumeInstanceId) } : {}),
+    }))) };
+    return scheduled ? ScheduledAppBackupInventorySchema.parse(result) : AppBackupInventorySchema.parse(result);
   }
 
   async configureAppBackupSchedule(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
-    target: AppBackupPlacement, kind: BackupScheduleKind) {
+    { volume: target, kind, removeId }: BackupScheduleChange) {
     const { connection, volumes } = await this.appBackupPlacement(instanceId, pin, recipe);
     if (!volumes.some((volume) => isDeepStrictEqual(volume, target))) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
-    return ensureRailwayBackupSchedule(connection, target.volumeInstanceId, kind);
+    return reconcileRailwayBackupSchedule(connection, target.volumeInstanceId, kind, removeId);
   }
 
   async captureAppCheckpoint(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number], input: AppCheckpointIntent) {
