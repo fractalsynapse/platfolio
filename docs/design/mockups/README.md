@@ -8,7 +8,7 @@ The maintainer approved the public mockup set on December 3, 2026. It includes t
 
 The maintainer approved the reviewed account, notification inbox, dashboard, and team workspace mockups on December 4, 2026. Rounds 6–9 are the design reference for these screens, including notification rules, critical dashboard alerts, team entry and access, and the agent grant and API key flows. Changes to this baseline go through maintainer review.
 
-The sitemap, OpenAPI, and MCP contracts are locked together at version 0.1.0. This file preserves the review-round notes. Use the design index for the current route and operation mappings. [Design index](../../design-index.md) · [Sitemap](../../sitemap.yaml) · [OpenAPI](../../openapi.yaml) · [MCP](../../mcp.yaml)
+The contracts share a locked baseline. Their current versions and route mappings are in the design index. The inventory records each review round. New and revised mockups belong here and in the design index under their affected route and workflow. [Design index](../../design-index.md) · [Sitemap](../../sitemap.yaml) · [OpenAPI](../../openapi.yaml) · [MCP](../../mcp.yaml)
 
 The [handoff checklist](remaining.md) tracks shared-state gaps and decisions for architecture and contract review.
 
@@ -322,6 +322,8 @@ Review the saved release, image digest, existing volume, and bound identity serv
 
 ### Export the handover package
 
+Earlier metadata-export study. The approved [registry-first handover](#registry-first-handover) drives delivery and acceptance.
+
 Select an authorized next operator, a verification target, and a verified checkpoint. The package includes the original Compose file, applied hosting settings, exact image pins, DNS and restore instructions, secret names, and checksums. It references the verified backup in customer-controlled storage and names the data cutoff. The next operator gets registry, backup, and identity credentials through their respective owners. The owner can copy an authenticated handover link from the operation record. [Export and handover workflow](../../workflows.md#export-or-move-an-app-to-another-operator-or-provider)
 
 | Screen | Desktop | Compact |
@@ -333,6 +335,8 @@ Select an authorized next operator, a verification target, and a verified checkp
 | Export ready with checksum and authorized access | [Light](dashboard/operations/export-workbench-staging/package-ready/light.webp) · [Dark](dashboard/operations/export-workbench-staging/package-ready/dark.webp) | [Light](dashboard/operations/export-workbench-staging/package-ready/compact-light.webp) · [Dark](dashboard/operations/export-workbench-staging/package-ready/compact-dark.webp) |
 
 ### Verify the destination before cutover
+
+Earlier destination study. Use the [registry-first handover](#registry-first-handover) for the recipient screen and checklist.
 
 The next operator opens the package, verifies checksums and the pinned image, restores the checkpoint, reauthorizes services, and checks data, sign-in, and health. The record shows which operator confirmed the checks and which target they used. The original environment keeps serving traffic during this rehearsal. Any DNS change or grant retirement is a separate decision after verifying the destination with the final data cutoff.
 
