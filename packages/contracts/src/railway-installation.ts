@@ -6,13 +6,13 @@ import { customerInstallationNames, customerInstallationServices as services, in
 import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
 import { configureRailwayService, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
+import { installationRegistryImage as registryImage, isSpokeSupportWorker, readInstallationRemovalInventory, readInstallationServices as readServices } from './railway-installation-inventory.ts';
 import { HttpRailwayTransport } from './railway-transport.ts';
 import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from './railway-domains.ts';
 
 const scope = 'workspace:admin';
 const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
 const roles = Object.keys(services) as (keyof typeof services)[];
-const registryImage = /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/;
 
 function setTemplateValue(variables: Record<string, unknown>, name: string, defaultValue: string) {
   variables[name] = { defaultValue };
@@ -100,34 +100,6 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
   } catch {
     return;
   }
-}
-
-type Service = {
-  serviceId: string;
-  serviceName: string;
-  source: { image?: string } | null;
-  activeDeployments: { status: string }[];
-  latestDeployment?: { id: string; status: string };
-  domains: { serviceDomains: { domain: string; targetPort?: number }[]; customDomains: { id: string; targetPort?: number }[] };
-};
-
-function isSpokeSupportWorker(service: Service, environment: InstallationEnvironment, apiImage: string | undefined) {
-  if (service.serviceName !== `support-worker-${environment}` ||
-      service.domains.serviceDomains.length || service.domains.customDomains.length) return false;
-  const repository = apiImage?.match(/^(.+?)(?::[^/:@]+)?@sha256:[a-f0-9]{64}$/)?.[1];
-  const workerRepository = service.source?.image?.match(/^(.+):support-sha-[a-f0-9]{40}@sha256:[a-f0-9]{64}$/)?.[1];
-  return Boolean(repository && workerRepository === repository);
-}
-
-async function readServices(access: RailwayAccess, projectId: string, environmentId: string): Promise<Service[]> {
-  type Instances = { edges: { node: Service }[]; pageInfo: { hasNextPage: boolean } };
-  const { environment: observed } = await access.transport.graphql<{ environment: { serviceInstances: Instances } }>({
-    ...access, operation: 'installationServices',
-    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { domain targetPort } customDomains { id targetPort } } } } pageInfo { hasNextPage } } } }',
-    variables: { projectId, environmentId },
-  });
-  if (observed.serviceInstances.pageInfo.hasNextPage) throw new Error('The environment has more services than the installer can verify');
-  return observed.serviceInstances.edges.map(({ node }) => node);
 }
 
 async function readyOrigin(access: RailwayAccess, projectId: string, environmentId: string, environment: InstallationEnvironment,
@@ -227,8 +199,15 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
               active.delete(key);
             }
           }
+          const authorized = (target: InstallationTarget) => expires > Date.now() && workspaces.some(({ id }) => id === target.workspaceId);
           return {
             expires, workspaces, launch, recover: launch,
+            async inspectRemoval(target) {
+              if (!authorized(target) || !(await railwayAuthorizedWorkspaces(token, transport)).some(({ id }) => id === target.workspaceId)) {
+                throw new Error('The original workspace was not authorized');
+              }
+              return readInstallationRemovalInventory(access, target);
+            },
             async domains(target, action, beforeWrite) {
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
                 throw new Error('The original workspace was not authorized');
@@ -325,7 +304,13 @@ async function pinnedInstaller(access: RailwayAccess, config: RailwayInstallatio
 async function maintainInstallation(access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
   action: InstallationMaintenance, observe: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>) {
-  const projects = () => listRailwayProjects(access, target.workspaceId);
+  const projects = async () => {
+    if (action.action === 'wipe' && action.inventoryDigest &&
+      !(await railwayAuthorizedWorkspaces(access.credential.token, access.transport)).some(({ id }) => id === target.workspaceId)) {
+      throw new Error('The original workspace was not authorized');
+    }
+    return listRailwayProjects(access, target.workspaceId);
+  };
   const project = (await projects()).find(({ id }) => id === target.projectId);
   if (!project && action.action === 'wipe') {
     await observe.step('Verify the hosting project is gone', 'READY');
@@ -333,7 +318,10 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   }
   const { project: verified, placements } = installationPlacement(target, project);
   if (action.action === 'wipe') {
-    for (const placement of placements) {
+    if (action.inventoryDigest && (await readInstallationRemovalInventory(access, target)).digest !== action.inventoryDigest) {
+      throw new Error('The reviewed removal inventory changed');
+    }
+    for (const placement of action.inventoryDigest ? [] : placements) {
       const expected = Object.values(customerInstallationNames(placement.name as InstallationEnvironment));
       if ((await readServices(access, verified.id, placement.id)).some((entry) => !expected.includes(entry.serviceName) ||
         entry.serviceName === spokeRegistryBackendName(placement.name) && !registryImage.test(entry.source?.image ?? ''))) {
@@ -342,6 +330,9 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     }
     await observe.step('Remove the hosting project and its storage', 'WORKING');
     await beforeWrite();
+    if (action.inventoryDigest && (await readInstallationRemovalInventory(access, target)).digest !== action.inventoryDigest) {
+      throw new Error('The reviewed removal inventory changed');
+    }
     const failure = await wipeRailwayProject({
       ...access, projectId: verified.id,
       projectExists: async () => (await projects()).some(({ id }) => id === verified.id),

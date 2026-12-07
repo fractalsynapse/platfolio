@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review and verify private workspace removal (#288)
+
+Hub team owners can review the exact Railway project and its storage, confirm
+removal, and return to the same operation after reconnecting Railway. Platfolio
+retires marketplace access after Railway confirms the original project is gone.
+
 ### Added — Restore a staging app from a checkpoint (#288)
 
 Review the checkpoint and retained release in Lifecycle. After the owner

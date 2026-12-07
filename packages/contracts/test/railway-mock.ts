@@ -339,8 +339,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           throw new Error('Railway workspace inventory timed out');
         }
         const workspaceId = v.workspaceId as string;
-        const nodes = [...this.projects.values()].filter((p) => p.workspaceId === workspaceId)
-          .map((p) => ({ id: p.id, name: p.name, description: p.description }));
+        const nodes = [...this.projects.values()].filter((p) => p.workspaceId === workspaceId);
         return { projects: { edges: nodes.map((node) => ({ node })), pageInfo: { hasNextPage: false, endCursor: null } } } as T;
       }
       case 'project': {

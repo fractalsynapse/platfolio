@@ -673,12 +673,12 @@ export class PostgresStore implements Store {
     return result.rows.map(({ document }) => InstallationJournalSchema.parse(document));
   }
 
-  async readTeamSpokeJournals(teamId: string, personId: string) {
+  async readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string) {
     const { rows } = await this.pool.query<{ document: unknown }>(
       `SELECT j.document FROM ${this.q('team_members')} m
         LEFT JOIN ${this.q('installation_journals')} j ON j.team_id = m.team_id
-          AND j.document->>'packageReleaseId' IS NOT NULL AND j.document->>'removedAt' IS NULL
-        WHERE m.team_id = $1 AND m.person_id = $2`, [teamId, personId]);
+          AND j.document->>'packageReleaseId' IS NOT NULL AND (j.document->>'removedAt' IS NULL OR j.id::text = $3)
+        WHERE m.team_id = $1 AND m.person_id = $2`, [teamId, personId, retiredId ?? null]);
     if (rows.length === 0) return;
     return rows.filter(({ document }) => document !== null).map(({ document }) => InstallationJournalSchema.parse(document));
   }
@@ -740,6 +740,18 @@ export class PostgresStore implements Store {
             (r.document->>'kind' = 'domain' AND r.document->'command'->>'action' = 'probe')) RETURNING r.id)
       SELECT id FROM saved`, fields);
       if (result.rowCount !== 1) return false;
+      // Retire existing and still-unused grants atomically with the confirmed project deletion.
+      if (next.removedAt && next.projectId && next.updateOperationId) {
+        const retired = await client.query(
+          `INSERT INTO ${this.q('marketplace_links')} AS link (installation_id, team_id, disconnected)
+           VALUES ($1, $2, TRUE)
+           ON CONFLICT (installation_id) DO UPDATE SET disconnected = TRUE, registry_digest = NULL, enrollment_digest = NULL,
+             enrollment_expires_at = NULL, reauthorization_id = NULL, reauthorization_owner = NULL,
+             reauthorization_key = NULL, reauthorization_expires_at = NULL
+           WHERE link.team_id = EXCLUDED.team_id`, [next.projectId, next.teamId],
+        );
+        if (retired.rowCount !== 1) throw new Error('The workspace marketplace link belongs to another team');
+      }
       if (next.state !== 'running') await this.inbox.workspace(client, next, new Date().toISOString());
       return true;
     });

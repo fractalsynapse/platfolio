@@ -225,6 +225,9 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
             return badRequest('Choose an environment to update or confirm the project name.');
           }
           const input = request.body as MaintenanceInput;
+          if (input.action === 'wipe' && row.packageReleaseId) {
+            return conflict('Review and approve removal from the workspace page.');
+          }
           const session = visible(id, teamId, personId);
           const grant = session?.grant;
           if (!session || !grant?.maintain || session.starting || grant.expires <= Date.now() ||

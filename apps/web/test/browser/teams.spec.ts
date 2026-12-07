@@ -191,6 +191,69 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
 });
 
+test('a reviewed workspace removal returns to the saved operation and verifies original project absence', async ({ page }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'removal', 'Uses the isolated Railway removal fixture.');
+  await signIn(page, 'adrian');
+  const { destination } = await createTeam(page, 'remove-' + info.project.name + '-' + randomUUID().slice(0, 6));
+  await page.getByRole('link', { name: 'Launch private workspace' }).click();
+  await page.getByRole('button', { name: 'Connect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  const name = 'fixture-removal-' + randomUUID().slice(0, 8);
+  await page.getByLabel('Workspace name').fill(name);
+  await page.getByRole('button', { name: 'Review launch' }).click();
+  await page.getByRole('button', { name: 'Approve and launch' }).click();
+  const waitForHeading = (heading: string) => expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: heading, exact: true }).count();
+  }).toBe(1);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('button', { name: 'Resume launch' }).count();
+  }).toBe(1);
+  await page.getByRole('button', { name: 'Resume launch' }).click();
+  await waitForHeading('Private workspace ready');
+  await page.getByRole('link', { name: 'View private workspace' }).click();
+  const workspace = page.url();
+  await page.getByRole('button', { name: 'Review workspace removal' }).click();
+  await expect(page.getByRole('heading', { name: 'Review workspace removal' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Exact removal target' })).toContainText(name);
+  await expect(page.getByText('Separate app projects', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review apps and backups in ' + name })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+  const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(await fitsViewport()).toBe(true);
+  await page.screenshot({ path: info.outputPath('workspace-removal-review.png'), fullPage: true });
+  const confirm = page.getByLabel('Type ' + name + ' to confirm');
+  await page.getByLabel('I reviewed the separate app projects.').check();
+  await page.getByLabel('I reviewed the backup and handover choices.').check();
+  await confirm.fill('another-project');
+  const remove = page.getByRole('button', { name: 'Permanently remove ' + name });
+  await remove.click();
+  await expect(page.getByRole('alert')).toContainText('type the exact Railway project name');
+  await page.getByLabel('I reviewed the separate app projects.').check();
+  await page.getByLabel('I reviewed the backup and handover choices.').check();
+  await confirm.fill(name);
+  await page.screenshot({ path: info.outputPath('workspace-removal-confirmation.png'), fullPage: true });
+  await remove.click();
+  await waitForHeading('Workspace removal awaiting verification');
+  await page.screenshot({ path: info.outputPath('workspace-removal-awaiting-verification.png'), fullPage: true });
+  const saved = page.url();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(saved);
+  await page.getByRole('button', { name: 'Check removal again' }).click();
+  await waitForHeading('Workspace removal verified');
+  await expect(page.getByRole('list', { name: 'Removal progress' })).toContainText('Verify the hosting project is gone');
+  await expect(page.getByRole('region', { name: 'Removal target' })).toContainText(name);
+  expect(await fitsViewport()).toBe(true);
+  await page.screenshot({ path: info.outputPath('workspace-removal-verified.png'), fullPage: true });
+  await page.getByRole('link', { name: 'View retired workspace' }).click();
+  await expect(page).toHaveURL(workspace);
+  await expect(page.getByText('Removed', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review workspace removal' })).toHaveCount(0);
+  await page.goto(destination);
+  await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
+});
+
 test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks separate', async ({ page }, info) => {
   const domainSignIn = process.env.PLAYWRIGHT_WORKSPACE_FIXTURE === 'domain-sign-in';
   test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'domains' && !domainSignIn, 'Uses the saved workspace and the local Railway DNS fixture.');

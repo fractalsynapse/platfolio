@@ -24,6 +24,8 @@ if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const spoke = result.data;
 const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
+const removal = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-removal');
+const retired = removal?.result === 'verified';
 const owner = team.role === 'owner';
 const firstSignInComplete = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
@@ -33,13 +35,13 @@ const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, resul
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
 const [installed, available] = await Promise.all([
   client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId } } }).then(({ data }) => data).catch(() => undefined),
-  owner && spoke.state === 'succeeded' ? client.GET('/spoke-packages').then(({ data }) => data?.items[0]).catch(() => undefined) : undefined,
+  owner && !removal && spoke.state === 'succeeded' ? client.GET('/spoke-packages').then(({ data }) => data?.items[0]).catch(() => undefined) : undefined,
 ]);
 const revision = (installed?.pin ?? recordedSpokePin(spoke.packageReleaseId))?.sourceCommit;
 const installer = spokePackageLabel(installed?.version, revision);
 const deploymentLabels: Partial<Record<typeof spoke.state, string>> = { succeeded: 'Deployment verified', failed: 'Deployment failed',
   cancelled: 'Deployment cancelled', uncertain: 'Deployment needs attention' };
-const deployment = deploymentLabels[spoke.state] ?? 'Deployment in progress';
+const deployment = retired ? 'Removed' : removal ? 'Removal in progress' : deploymentLabels[spoke.state] ?? 'Deployment in progress';
 const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
 let error: string | undefined;
 let firstSignInError: string | undefined;
@@ -88,6 +90,11 @@ if (owner && Astro.request.method === 'POST') {
     const handoff = openProviderFlow(result?.data?.href);
     if (handoff) return handoff;
     error = result?.error?.detail ?? 'Platfolio couldn’t authorize this workspace for marketplace access.';
+  } else if (action === 'remove' && !removal) {
+    const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'remove', spokeId: spoke.id, checkpointIds: [] } }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.detail ?? review?.error?.title ?? 'Platfolio couldn’t verify the workspace for removal.';
+    reconnect = review?.error?.code === 'provider_authorization_required';
   } else if (action === 'update') {
     const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
       spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: String(form?.get('proposed') ?? '') } }).catch(() => null);
@@ -125,7 +132,7 @@ if (owner && Astro.request.method === 'POST') {
     {update && <p>A Platfolio update is available for this workspace.</p>}
     <div class="workspace-actions">
       {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site}>Open private workspace</a>}
-      {owner && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
+      {owner && !removal && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
         <button type="submit" name="action" value="reauthorize-marketplace" class="button secondary">Reconnect marketplace</button>
       </form>}
       {update && <form method="post">
@@ -134,12 +141,17 @@ if (owner && Astro.request.method === 'POST') {
         <input type="hidden" name="proposed" value={update.id} />
         <button type="submit" name="action" value="update" class="button secondary">Review update</button>
       </form>}
+      {owner && !removal && spoke.state === 'succeeded' && <form method="post">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <button type="submit" name="action" value="remove" class="button secondary">Review workspace removal</button>
+      </form>}
       {reconnect && <form method="post">
         <input type="hidden" name="key" value={randomUUID()} />
         <button type="submit" name="action" value="reconnect" class="button secondary">Reconnect Railway</button>
       </form>}
       {spoke.launchOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Launch progress</a>}
       {progress && <a href={progress.href}>Update progress</a>}
+      {removal?.link && <a href={removal.link.href}>{retired ? 'View verified removal' : 'Removal progress'}</a>}
     </div>
   </section>
 </Workspace>

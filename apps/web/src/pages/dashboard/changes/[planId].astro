@@ -4,6 +4,7 @@ import { connectionChangeName } from '../../../features/account/connections.ts';
 import Workspace from '../../../layouts/Workspace.astro';
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
 import AppRemovalReview from '../../../features/deployment/AppRemovalReview.astro';
+import WorkspaceRemovalReview from '../../../features/setup/WorkspaceRemovalReview.astro';
 import { environmentName } from '../../../features/deployment/app-overview.ts';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
@@ -13,6 +14,7 @@ import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import { openProviderFlow } from '../../../server/provider-flow.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -33,6 +35,7 @@ const restore = plan.action === 'restore';
 const resume = plan.action === 'resume';
 const stop = plan.action === 'stop_keep_data';
 const removing = plan.action === 'remove';
+const removingSpoke = plan.action === 'remove_private_workspace';
 const retained = resume || stop;
 const lifecycle = restore || retained || removing;
 const imageUpdate = staging || promotion || rollback;
@@ -52,6 +55,7 @@ const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
 const title = removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
+  : removingSpoke ? 'Review workspace removal'
   : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const environmentPath = app && app.data && plan.scope.environment ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
@@ -71,6 +75,12 @@ const installer = launch && plan.proposed?.releaseId ? (await client.GET('/spoke
   params: { path: { releaseId: plan.proposed.releaseId } },
 }).catch(() => null))?.data : undefined;
 const installerLabel = spokePackageLabel(installer?.version, plan.proposed?.sourceCommit);
+const [spoke, removalConnection] = removingSpoke && plan.scope.spokeId && plan.targetConnection ? await Promise.all([
+  client.GET('/teams/{teamId}/spokes/{spokeId}', { params: { path: { teamId: team.id, spokeId: plan.scope.spokeId } } }).catch(() => null),
+  client.GET('/teams/{teamId}/connections/{connectionId}', { params: { path: { teamId: team.id, connectionId: plan.targetConnection } } }).catch(() => null),
+]) : [null, null];
+if (removingSpoke && !spoke?.data) return spoke?.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+const needsRailway = removingSpoke && removalConnection?.data?.status !== 'verified';
 const removalTarget = removing && app?.data && deployment ? app.data.slug + '/' + deployment.environment : undefined;
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
@@ -78,7 +88,16 @@ if (Astro.request.method === 'POST') {
   const digest = String(form?.get('digest') ?? '');
   const key = String(form?.get('requestKey') ?? '');
   const params = { path, header: { 'Idempotency-Key': key } };
-  if (removing && (!removalTarget || form?.get('removeTarget') !== removalTarget)) {
+  if (removingSpoke && form?.get('action') === 'reconnect') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header: params.header },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'removal-review-' + plan.id } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.detail ?? 'Platfolio couldn’t reconnect the original Railway workspace.';
+  } else if (removingSpoke && (form?.get('removeTarget') !== spoke?.data?.name || form?.get('outsideApps') !== 'on' ||
+      form?.get('outsideBackups') !== 'on')) {
+    error = 'Review separate apps and backup choices, then type the exact Railway project name.';
+  } else if (removing && (!removalTarget || form?.get('removeTarget') !== removalTarget)) {
     error = 'Enter the exact app and environment to confirm removal.';
   } else {
     const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest } }).catch(() => null);
@@ -96,16 +115,17 @@ if (Astro.request.method === 'POST') {
     <a href={teamPath + '/apps'}>Apps</a> / <a href={environmentPath.split('/environments/')[0]}>{app?.data?.displayName}</a> /
     <a href={environmentPath}>{environmentName(deployment?.environment ?? '')}</a> /
     <a href={environmentPath + (lifecycle ? '/lifecycle' : '/deployments')}>{lifecycle ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Review</span>
-  </nav> : !launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>}
+  </nav> : !launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> /
+    {removingSpoke && <><a href={back}>{spoke?.data?.name}</a> / </>} <span aria-current="page">{title}</span></nav>}
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+    <p>{removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
       : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
       : 'Review which apps use this Railway connection and which actions require fresh access.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
   {(restore || removing) && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + '/lifecycle'} />}
-  <section class:list={['workspace-block', (rollback || lifecycle) && 'workspace-full', launch && 'launch-review']}>
+  <section class:list={['workspace-block', (rollback || lifecycle || removingSpoke) && 'workspace-full', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
@@ -115,7 +135,8 @@ if (Astro.request.method === 'POST') {
       <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : 'Before you can deploy'}</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
-    {removing ? <AppRemovalReview {plan} team={team.displayName} app={app?.data?.displayName ?? ''} environment={environmentName(deployment?.environment ?? '')} />
+    {removingSpoke && spoke?.data ? <WorkspaceRemovalReview {plan} name={spoke.data.name} />
+    : removing ? <AppRemovalReview {plan} team={team.displayName} app={app?.data?.displayName ?? ''} environment={environmentName(deployment?.environment ?? '')} />
     : retained ? <RetainedLifecycleReview {plan} target={app?.data?.displayName + ' · ' + environmentName(deployment?.environment ?? '')} />
     : rollback && environmentPath ? <ImageRollbackReview {plan} app={app?.data?.displayName ?? ''} /> : restore ? <>
       <h2>Restore scope</h2>
@@ -170,7 +191,7 @@ if (Astro.request.method === 'POST') {
         {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
     </li>)}</ul>}
     </>}
-    <form method="post" class:list={['workspace-form', rollback && 'rollback-approval', removalTarget && !plan.blockers.length && 'panel remove-confirmation']}>
+    <form method="post" class:list={['workspace-form', rollback && 'rollback-approval', (removalTarget || removingSpoke) && !plan.blockers.length && 'panel remove-confirmation']}>
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       {removalTarget && !expired && !plan.blockers.length && <>
@@ -179,11 +200,19 @@ if (Astro.request.method === 'POST') {
         <input id="remove-target" name="removeTarget" required autocomplete="off" spellcheck="false" />
         <p>Export a newer copy first if you need to keep more recent data.</p>
       </>}
+      {removingSpoke && !expired && !needsRailway && <>
+        <h2>Confirm permanent removal</h2>
+        <label class="workspace-checkbox"><input type="checkbox" name="outsideApps" required /> I reviewed the separate app projects.</label>
+        <label class="workspace-checkbox"><input type="checkbox" name="outsideBackups" required /> I reviewed the backup and handover choices.</label>
+        <label for="remove-workspace-target"><span>Type <code>{spoke?.data?.name}</code> to confirm</span></label>
+        <input id="remove-workspace-target" name="removeTarget" required autocomplete="off" spellcheck="false" />
+      </>}
       <div class="workspace-actions">
-        {!expired && !plan.blockers.length && <button class:list={['button', disconnect || removing ? 'workspace-destructive' : 'primary']}
-          type="submit">{removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        {!expired && needsRailway && <button class="button primary" type="submit" name="action" value="reconnect">Reconnect Railway</button>}
+        {!expired && !needsRailway && !plan.blockers.length && <button class:list={['button', disconnect || removing || removingSpoke ? 'workspace-destructive' : 'primary']}
+          type="submit">{removingSpoke ? `Permanently remove ${spoke?.data?.name}` : removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
-        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect || removingSpoke ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

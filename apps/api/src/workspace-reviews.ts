@@ -13,13 +13,17 @@ import type { StarterReview } from '@platfolio/deployments/starter-review';
 import type { DeploymentReview } from '@platfolio/deployments/reviews';
 import type { ConnectionReview } from './connection-reviews.ts';
 import type { AppDomainReview } from '@platfolio/deployments/domains';
+import type { WorkspaceRemovalReview } from '@platfolio/workspaces/removal';
+import type { workspaceRemoval } from './workspace-removal.ts';
+import { bindRecordTool } from './record-tool.ts';
 
-export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview;
+export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview | WorkspaceRemovalReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
-  installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean) {
+  installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
+  removal?: ReturnType<typeof workspaceRemoval>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const release = spokePackage(config.installation?.configuration, config.build);
@@ -29,7 +33,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!member.ok) return { status: 404 };
     if (member.value.role !== 'owner') return { status: 403 };
     const intent = body as components['schemas']['SpokePlanInput'];
-    if (intent.action === 'remove') return { status: 422, reason: 'Private workspace removal requires a separate review' };
+    if (intent.action === 'remove') return await removal?.preview(owner, intent, headers.get('Idempotency-Key')!) ?? { status: 503 };
     if (!release) return { status: 503, reason: 'This hub has no verified private workspace installer' };
     if (release.id !== intent.packageReleaseId) return { status: 409, reason: 'The offered package changed. Review the current release.' };
     const base = { id: randomUUID(), actorId: owner.personId, teamId: owner.teamId, installationId, release, createdAt: new Date().toISOString() };
@@ -100,5 +104,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     return { status: 200, body: { id: approved.approvalId, planId: approved.id, digest: approved.digest, expiresAt: approved.expiresAt } };
   });
 
-  return { routes: config.role === 'hub' ? [plan, approve] : [approve], reader };
+  const removalTool = removal && bindRecordTool(contract, 'planSpokeChange', async (args, personId) => {
+    const intent = args.input as components['schemas']['SpokePlanInput'];
+    if (intent.action !== 'remove') return { status: 422, reason: 'Review launch and update in the hub.' };
+    return removal.preview({ teamId: String(args.teamId), personId }, intent, String(args.requestKey));
+  }, 'preview');
+  return { routes: config.role === 'hub' ? [plan, approve] : [approve], reader, removalTool };
 }

@@ -561,7 +561,7 @@ export interface Store {
   readonly notificationInbox: import('./notification-inbox.ts').NotificationInbox;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
   /** Product workspace reads share a team scope. Undefined hides an absent membership. */
-  readTeamSpokeJournals(teamId: string, personId: string): Promise<InstallationJournal[] | undefined>;
+  readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string): Promise<InstallationJournal[] | undefined>;
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;

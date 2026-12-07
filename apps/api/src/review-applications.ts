@@ -84,7 +84,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
         const connection = connections.find(({ action }) => action === review.plan.action);
         return saved.completedAt ? connection?.operation(review, saved.completedAt) : undefined;
       }
-      return saved.operation ? workspace?.operation(review, saved.operation) : undefined;
+      return saved.operation ? workspace?.operation(review, saved.operation, personId) : undefined;
     },
   };
 }

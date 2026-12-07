@@ -11,6 +11,7 @@ import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../src/product.ts';
+import { verifyWorkspaceRemoval } from './fixtures/workspace-removal-acceptance.ts';
 
 for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
   test(`live product installer catalog accepts only a verified hub package: ${scenario}`, async (t) => {
@@ -46,6 +47,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     let exchanges = 0;
     let deployments = 0;
     let updates = 0;
+    let removalWrites = 0;
+    let removalInventoryChanged = false;
     let domainWrites = 0;
     let domainAttached = false;
     let dnsVerified = false;
@@ -76,8 +79,18 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               await observer.step('Verified production', 'READY');
             },
             async maintain(target, action, observer, beforeWrite) {
-              assert.deepEqual(target, { id: priorId, projectId: 'historical-project', workspaceId: 'approved-workspace',
+              assert.deepEqual(target, { id: priorId, projectId: priorProject, workspaceId: 'approved-workspace',
                 name: 'existing-spoke', requested: ['production'] });
+              if (action.action === 'wipe') {
+                assert.equal(action.inventoryDigest, 'sha256:' + 'f'.repeat(64));
+                if (!removalWrites) {
+                  await beforeWrite();
+                  removalWrites++;
+                  throw new Error('Fixture lost the response after deleting the project');
+                }
+                await observer.step('Verify the hosting project is gone', 'READY');
+                return;
+              }
               assert.equal(action.action, 'update');
               assert.equal(action.action === 'update' && action.environment, 'production');
               await beforeWrite();
@@ -85,6 +98,12 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               if (updates === 1) throw new Error('Fixture interruption after provider accepted the update');
               await observer.environment('production', 'https://existing-private.up.railway.app');
               await observer.step('Verified production update', 'READY');
+            },
+            async inspectRemoval(target) {
+              assert.equal(target.projectId, priorProject);
+              assert.equal(target.id, priorId);
+              return { digest: 'sha256:' + (removalInventoryChanged ? 'e' : 'f').repeat(64), services: ['private-site-production'],
+                volumes: ['workspace-database'], domains: [] };
             },
             async domains(target, command, beforeWrite) {
               assert.deepEqual(target, { id: target.id, workspaceId: 'approved-workspace', projectId: 'fixture-private-project',
@@ -162,6 +181,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.ok(team.data?.id);
     const path = { teamId: team.data.id };
     const priorId = randomUUID();
+    const priorProject = randomUUID();
     const empty = await rest.GET('/teams/{teamId}/spokes', { params: { path }, headers });
     assert.equal(empty.response.status, 200, JSON.stringify(empty.error));
     assert.deepEqual(empty.data, { items: [] });
@@ -250,7 +270,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.ok(operationId);
     assert.equal(applied[1].data?.id, operationId);
     const getOperation = (id: string) => rest.GET('/operations/{operationId}', { headers, params: { path: { operationId: id } } });
-    const waitFor = async (id: string, state: 'failed' | 'succeeded') => {
+    const waitFor = async (id: string, state: 'failed' | 'succeeded' | 'uncertain') => {
       const until = Date.now() + 10_000;
       let latest: components['schemas']['Operation'] | undefined;
       do {
@@ -319,7 +339,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.deepEqual((await mcp.listTools()).tools.map(({ name }) => name).sort(),
       ['platfolio_get_operation', 'platfolio_get_plan', 'platfolio_get_spoke', 'platfolio_get_spoke_package',
         'platfolio_list_spoke_domains', 'platfolio_list_spoke_packages', 'platfolio_list_spokes',
-        'platfolio_plan_connection_change', 'platfolio_plan_spoke_domain']);
+        'platfolio_plan_connection_change', 'platfolio_plan_spoke_change', 'platfolio_plan_spoke_domain']);
     const toolResult = await mcp.callTool({ name: 'platfolio_get_spoke_package', arguments: { releaseId: release.id } });
     assert.deepEqual(toolResult.structuredContent, { ok: true, result: release });
     const spokes = await mcp.callTool({ name: 'platfolio_list_spokes', arguments: path });
@@ -342,7 +362,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       requestKey: 'prior-launch', intentDigest: earlier.digest, digest: earlier.digest, expiresAt: earlier.expiresAt, document: earlier }));
     assert.ok(await app.ctx.store.approveWorkspaceReview(priorId, actor.value.id, earlier.digest, randomUUID(), priorCreatedAt));
     assert.ok(await app.ctx.store.saveInstallationJournal({ id: priorId, teamId: path.teamId, personId: actor.value.id,
-      provider: 'railway', workspaceId: 'approved-workspace', projectId: 'historical-project', name: 'existing-spoke', version: 0,
+      provider: 'railway', workspaceId: 'approved-workspace', projectId: priorProject, name: 'existing-spoke', version: 0,
       state: 'ready', revision: priorCommit, packageReleaseId: priorReleaseId, requested: ['production'], submitted: ['production'],
       leaseUntil: earlier.expiresAt, environments: [{ name: 'production', origin: 'https://existing-private.up.railway.app', revision: priorCommit }],
       events: [{ at: priorCreatedAt, step: 'Verified original production launch', state: 'READY' }] }));
@@ -512,6 +532,13 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.deepEqual((await applyDisconnect()).data, first.data);
     assert.equal((await detail(headers)).data?.status, 'verified', 'retry returns the previous receipt without changing renewed access');
     assert.equal(deployments, 1);
+    assert.ok(await app.ctx.store.connectMarketplaceInstallation(path.teamId, priorProject));
+    await verifyWorkspaceRemoval({ rest, mcp, teamId: path.teamId, spokeId: priorId, projectId: priorProject, unrelatedSpokeId: operationId,
+      owner: interactive, automation: headers, outside: outsiderHeaders, installedRelease: release.id, waitFor,
+      simulateInventoryChange(value) { removalInventoryChanged = value; }, writes: () => removalWrites });
+    assert.equal(await app.ctx.store.marketplaceInstallationConnected(path.teamId, priorProject), false);
+    assert.equal(await app.ctx.store.issueMarketplaceEnrollment(path.teamId, priorProject, 'f'.repeat(64), new Date(Date.now() + 60_000).toISOString()), false);
+    assert.equal((await getOperation(priorId)).data?.observed?.releaseId, priorReleaseId);
     await mcp.close();
   });
 }

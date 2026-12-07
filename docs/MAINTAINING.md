@@ -100,6 +100,16 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=update pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'update reviews both pins'
 ```
 
+For workspace removal, start the fixture gateway with `removal` after the TLS
+key argument and use a fresh disposable schema. The browser launches a fixture
+workspace, reviews the exact project, and reconnects after an interrupted
+removal reply. The existing operation confirms project absence on retry.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=removal pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'a reviewed workspace removal returns'
+```
+
 For domain setup, keep the saved workspaces and restart the fixture gateway
 to clear the temporary Railway grant. This checks the return to Domains,
 review, attachment, provider DNS records, verification, removal, and the

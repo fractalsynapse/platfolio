@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `71bf80409ea35ec8`.
- * MAJOR 32.1.0 -> 33.0.0 (surface diff: 4 removed, 0 widened, 35 added, 20 reordered); acknowledged: The deployment journal exposes an additional removal action, provider evidence and typed blocker results. The API, store migration and private worker ship together.
+ * Derived from the baseline digest `21243f910f78e446`.
+ * MAJOR 33.0.0 -> 34.0.0 (surface diff: 0 removed, 3 widened, 11 added, 0 reordered); acknowledged: Workspace retirement needs an explicitly scoped historical lookup and Railway project listings permit an unscoped row. Upgrade the gateway and store contract together.
  */
-export const CONTRACT_VERSION: string = '33.0.0';
+export const CONTRACT_VERSION: string = '34.0.0';

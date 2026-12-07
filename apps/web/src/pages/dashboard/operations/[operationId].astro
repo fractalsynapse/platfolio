@@ -6,6 +6,7 @@ import ImageRollbackProgress from '../../../features/deployment/ImageRollbackPro
 import AppRestoreProgress from '../../../features/deployment/AppRestoreProgress.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
+import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import { environmentName } from '../../../features/deployment/app-overview.ts';
 import Workspace from '../../../layouts/Workspace.astro';
@@ -39,6 +40,7 @@ const restore = operation.action === 'restore';
 const stop = operation.action === 'stop_keep_data';
 const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
+const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
 const backupPolicy = operation.action === 'set_backup_policy';
 const workspaceBackup = backupPolicy && !operation.scope.teamId;
@@ -92,14 +94,15 @@ const update = operation.action === 'update_private_workspace';
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
-const title = build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+const title = removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const progress = removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
 const heading = removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
   : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
+  : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
   : stop ? ready ? 'Stopped with storage retained' : working ? 'Stopping workloads' : 'Stop needs attention'
   : resume ? ready ? 'Resume verified' : working ? 'Verifying the saved deployment' : 'Resume needs attention'
   : restore ? ready ? 'Restore verified' : restoreWaiting ? 'Restore needs Railway approval' :
@@ -122,6 +125,8 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
     : 'The spoke checks the saved images, attached storage, and health in the selected environment.'
   : removing ? ready ? 'Railway confirmed removal. The operation record and other environments remain in this workspace.'
     : 'The spoke checks the approved resources. Disks queued for deletion are shown as pending.'
+  : removingSpoke ? ready ? 'Railway confirmed the original project is absent. The hub saved the removal record.'
+    : 'The hub checks the original Railway workspace before recording removal.'
   : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
   : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
     : 'Review the provider result before resuming this deployment.'
@@ -155,9 +160,16 @@ const environmentPage = app && app.data && operation.scope.environment ? base + 
 const deploymentPage = environmentPage && !appDomain && !checkpoint && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
 const lifecyclePage = (checkpoint || restore || retained || removing) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
-const reviewed = (disconnect || restore) && operation.planId && await client.GET('/plans/{planId}', {
-  params: { path: { planId: operation.planId } },
-}).catch(() => null);
+const [reviewed, removalSpoke] = await Promise.all([
+  (disconnect || restore || removingSpoke) && operation.planId && client.GET('/plans/{planId}', {
+    params: { path: { planId: operation.planId } },
+  }).catch(() => null),
+  removingSpoke && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
+    params: { path: { teamId: team.id, spokeId } },
+  }).catch(() => null),
+]);
+const removalPlan = removingSpoke && reviewed ? reviewed.data : undefined;
+const removalName = removingSpoke && removalSpoke ? removalSpoke.data?.name : undefined;
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
 const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
@@ -170,23 +182,28 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
     <a href={base + '/apps'}>Apps</a> / <a href={base + '/apps/' + encodeURIComponent(app.data.slug)}>{app.data.displayName}</a> /
     <a href={environmentPage}>{environmentName(operation.scope.environment ?? '')}</a> /
     <a href={lifecyclePage ?? environmentPage + '/deployments'}>{lifecyclePage ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Operation</span>
-  </nav> : <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>}
+  </nav> : <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> /
+    {removalName && workspacePage && <><a href={workspacePage}>{removalName}</a> / </>}
+    <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>}
   <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
     : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
     {rollback && <StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'Verifying' : 'Needs attention'}</StatusChip>}
+    {removingSpoke && ready && <StatusChip tone="success">Removed</StatusChip>}
     <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
       : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
+      : removalName ? removalName + ' · Production'
       : (rollback || restore || retained || removing) && app && app.data ? app.data.displayName + ' · ' + environmentName(operation.scope.environment ?? '')
       : retention ? ready ? 'The spoke verified the image digests in its registry.' : 'Check the copy before using it to recover the app.' : description}</p>
   </header>
   {(restore || retained || removing) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={lifecyclePage} />}
-  <section class:list={['workspace-block', (rollback || restore || retained || removing) && 'workspace-full']}>
+  <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke) && 'workspace-full']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <OperationProgress {working} {...(next ? { next } : {})} />
     {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
-    {removing && <h2>Removal evidence</h2>}
-    {restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · Staging' : 'Staging'}
+    {removing && <h2>{progress}</h2>}
+    {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
+      : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · Staging' : 'Staging'}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint} />}
     {!restore && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
@@ -213,7 +230,8 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
       {buildRun && <a href={buildRun}>Open GitHub run</a>}
       {deployment && !restore && operation.planId && !removing && <a href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>View deployment review</a>}
-      {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
+      {removingSpoke && ready && <a class="button primary" href={base}>Back to team overview</a>}
+      {(ready || domain) && workspacePage && <a class={removingSpoke ? undefined : 'button primary'} href={workspacePage}>{removingSpoke ? 'View retired workspace' : domain ? 'View domains' : 'View private workspace'}</a>}
       {working && !rollback && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}
       {canRetry && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -222,7 +240,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
           redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
           stage ? operation.state === 'uncertain' ? 'Check staging update' : 'Retry staging update' :
           promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
-          checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
+          checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing || removingSpoke ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
       {canRetry && !build && !retention && !checkpoint && !restore && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -235,7 +253,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" name="action" value="cancel" class="button secondary">{restore ? 'Cancel restore' : 'Cancel promotion'}</button>
       </form>}
-      {!rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
+      {!rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
     </div>
   </section>
 </Workspace>

@@ -679,10 +679,10 @@ export class MemoryStore implements Store {
     return [...this.installationJournals.values()].filter((row) => row.teamId === teamId && row.personId === personId).map(copy);
   }
 
-  async readTeamSpokeJournals(teamId: string, personId: string) {
+  async readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string) {
     if (!this.members.has(`${teamId}\u0000${personId}`)) return;
     return [...this.installationJournals.values()]
-      .filter((row) => row.teamId === teamId && row.packageReleaseId && !row.removedAt).map(copy);
+      .filter((row) => row.teamId === teamId && row.packageReleaseId && (!row.removedAt || row.id === retiredId)).map(copy);
   }
 
   async reserveWorkspaceReview(input: WorkspaceReviewRef) {
@@ -815,6 +815,11 @@ export class MemoryStore implements Store {
     } else if (next.version !== 0 || !this.teams.has(next.teamId) || !this.persons.has(next.personId) ||
         [...this.installationJournals.values()].some((row) => !row.removedAt && row.provider === next.provider && row.workspaceId === next.workspaceId && row.name === next.name)) {
       return false;
+    }
+    if (next.packageReleaseId && next.removedAt && next.projectId && next.updateOperationId) {
+      const link = this.marketplaceLinks.get(next.projectId);
+      if (link && link.teamId !== next.teamId) return false;
+      this.marketplaceLinks.set(next.projectId, { teamId: next.teamId, disconnected: true });
     }
     this.installationJournals.set(next.id, result.data);
     const review = next.packageReleaseId && this.workspaceReviews.get(next.updateOperationId ?? next.id);

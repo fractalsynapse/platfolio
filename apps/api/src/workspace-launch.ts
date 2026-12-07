@@ -15,6 +15,8 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import type { Operator } from './operator.ts';
 import { bindWorkspaceDomains, workspaceDomainOperations } from './workspace-domains.ts';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
+import { workspaceRemoval } from './workspace-removal.ts';
+import type { WorkspaceRemovalReview } from '@platfolio/workspaces/removal';
 
 type Operation = components['schemas']['Operation'];
 
@@ -26,9 +28,11 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
   const release = spokePackage(config.installation?.configuration, config.build);
   const active = new Set<() => void>();
+  const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active);
   const domains = workspaceDomainOperations(context, connections, active, probeWorkspaceEndpoint);
 
-  const reply = (review: WorkspaceReview | DomainReview, row: InstallationJournal) => {
+  const reply = (review: WorkspaceReview | DomainReview | WorkspaceRemovalReview, row: InstallationJournal, actorId = row.personId) => {
+    if ('kind' in review && review.kind === 'workspace-removal') return removal.result(review, row, actorId);
     const status = presentSpoke(row);
     const domain = 'kind' in review;
     const current = journalState(row);
@@ -127,7 +131,11 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return reply(review, row);
   }
 
-  async function apply(review: WorkspaceReview | DomainReview, saved: StoredWorkspaceReview, operator: Operator) {
+  async function apply(review: WorkspaceReview | DomainReview | WorkspaceRemovalReview, saved: StoredWorkspaceReview, operator: Operator) {
+    if ('kind' in review && review.kind === 'workspace-removal') {
+      if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
+      return removal.execute(review, saved, false);
+    }
     if (saved.operation) return reply(review, saved.operation);
     if (Date.parse(saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the workspace change again' } as const;
     return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: undefined }, operator);
@@ -137,6 +145,9 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
     if (!saved?.operation) return { status: 404 };
     const review = saved.document as StoredReviewDocument;
+    if ('kind' in review && review.kind === 'workspace-removal') {
+      return operator.claims.clientId === 'platfolio-web' ? removal.execute(review, saved, true) : { status: 403 };
+    }
     if ('kind' in review && review.kind !== 'domain') return { status: 404 };
     const current = reply(review, saved.operation);
     if (!current.body.retryable) return current;
@@ -144,7 +155,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   });
 
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
-  return { routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply,
+  return { routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply, removal,
     domainPreview: domainBindings.routePreview,
     close() { for (const stop of active) stop(); } };
 }

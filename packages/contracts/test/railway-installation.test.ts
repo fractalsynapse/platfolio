@@ -34,6 +34,9 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const revisions = new Map<string, number>();
   let customDomain: RailwayCustomDomain | undefined;
   const domainUpdates: string[] = [];
+  const removalVolumes = [{ id: 'volume-owned', name: 'private-db-production-volume' }];
+  let incompleteRemovalInventory = false;
+  const unrelatedProjects: object[] = [];
   const request: typeof fetch = async (url, options) => {
     if (url === railwayIssuer + '/oauth/token') {
       const body = new URLSearchParams(String(options?.body));
@@ -67,7 +70,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(variables?.workspaceId, workspaceId);
           const placement = { ...(change === 'conflict' ? { id: 'foreign-project', name: input.name } : created),
             workspaceId, environments: { edges: environments.map((node) => ({ node })) } };
-          return { projects: { edges: created || change === 'conflict' ? [{ node: placement }] : [], pageInfo: { hasNextPage: false } } } as T;
+          const nodes = created || change === 'conflict' ? [placement, ...unrelatedProjects] : unrelatedProjects;
+          return { projects: { edges: nodes.map((node) => ({ node })), pageInfo: { hasNextPage: false } } } as T;
         }
         case 'projectCreate': {
           const body = variables?.input as { defaultEnvironmentName: string; name: string; workspaceId: string; description: string };
@@ -144,6 +148,15 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           created = undefined;
           return { projectDelete: true } as T;
         }
+        case 'installation removal inventory': {
+          assert.deepEqual(variables, { projectId });
+          const page = (values: object[]) => ({ edges: values.map((node) => ({ node })), pageInfo: { hasNextPage: false } });
+          const services = [...deployments.values()].flatMap((environment) => Object.values(environment.services ?? {})
+            .map(({ name }) => ({ id: name, name })));
+          return { project: created && { ...created, workspaceId, environments: page(environments), services: page(services),
+            buckets: page([]), volumes: { ...page(removalVolumes), pageInfo: { hasNextPage: incompleteRemovalInventory } },
+          } } as T;
+        }
         case 'installationServices': {
           assert.equal(variables?.projectId, projectId);
           const config = deployments.get(String(variables?.environmentId));
@@ -196,7 +209,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, calls, deployments, environments, observer, completed, domainUpdates,
+  return { grant, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+    setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
     issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
 }
 
@@ -241,6 +255,37 @@ test('browser install refuses unapproved workspaces, changed templates and pre-e
     await assert.rejects((await unsafe.grant).launch({ ...input, environments: ['staging'] }, unsafe.observer), /changed|could not be verified/);
     assert.ok(!unsafe.calls.includes('projectCreate'));
   }
+});
+
+test('a reviewed installation removal rejects incomplete inventory and a changed volume, then reconciles exact absence', async () => {
+  const run = fixture();
+  const grant = await run.grant;
+  assert.ok(grant.recover && grant.maintain && grant.inspectRemoval);
+  run.unrelatedProjects.push({ id: 'other-project', name: 'retained-app', workspaceId: null });
+  const steps: string[] = [];
+  const observe = { async step(label: string) { steps.push(label); }, async project() {}, async environment() {} };
+  const target = { id: 'reviewed-launch', projectId, workspaceId, name: input.name, requested: ['production'] as const };
+  await grant.recover({ ...input, environments: ['production'] }, observe,
+    { id: target.id, verified: [], submitted: [], async beforeWrite() {} });
+  run.setIncompleteRemovalInventory(true);
+  await assert.rejects(grant.inspectRemoval(target), /full installation removal inventory/);
+  run.setIncompleteRemovalInventory(false);
+  await assert.rejects(grant.inspectRemoval({ ...target, id: 'other-installation' }), /original project/);
+  const reviewed = await grant.inspectRemoval(target);
+  assert.equal(reviewed.services.length, names.length);
+  assert.deepEqual(reviewed.volumes, ['private-db-production-volume']);
+  assert.ok(!run.calls.includes('projectDelete'));
+  const action = { action: 'wipe', inventoryDigest: reviewed.digest } as const;
+  run.removalVolumes.push({ id: 'another-disk', name: 'Unreviewed volume' });
+  await assert.rejects(grant.maintain(target, action, observe, async () => assert.fail('Scope drift reached the write fence')), /inventory changed/);
+  assert.ok(!run.calls.includes('projectDelete'));
+  run.removalVolumes.pop();
+  let admissions = 0;
+  await grant.maintain(target, action, observe, async () => { admissions++; });
+  await grant.maintain(target, action, observe, async () => assert.fail('Absence reconciliation must not write'));
+  assert.equal(admissions, 1);
+  assert.equal(run.calls.filter((name) => name === 'projectDelete').length, 1);
+  assert.equal(steps.at(-1), 'Verify the hosting project is gone');
 });
 
 test('domain writes are fenced to the owned production web service and settle by readback', async () => {

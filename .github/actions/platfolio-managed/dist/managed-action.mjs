@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "33.0.0";
+var CONTRACT_VERSION = "34.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26034,6 +26034,8 @@ async function createRailwayEnvironment({ transport, credential }, projectId, na
 }
 async function listRailwayProjects({ transport, credential }, workspaceId) {
   const projects = [];
+  const seen = /* @__PURE__ */ new Set();
+  const cursors = /* @__PURE__ */ new Set();
   let after = null;
   do {
     const data = await transport.graphql({
@@ -26042,10 +26044,20 @@ async function listRailwayProjects({ transport, credential }, workspaceId) {
       query: "query ($workspaceId: String!, $after: String) { projects(workspaceId: $workspaceId, first: 100, after: $after) { edges { node { id name description workspaceId environments { edges { node { id name } } } } } pageInfo { hasNextPage endCursor } } }",
       variables: { workspaceId, after }
     });
-    projects.push(...data.projects.edges.map(({ node: node2 }) => node2));
+    if (!Array.isArray(data.projects?.edges) || typeof data.projects.pageInfo?.hasNextPage !== "boolean") {
+      throw new Error("Could not verify the full Railway workspace");
+    }
+    for (const { node: node2 } of data.projects.edges) {
+      if (!node2?.id || node2.workspaceId !== null && node2.workspaceId !== workspaceId || seen.has(node2.id)) {
+        throw new Error("Could not verify the full Railway workspace");
+      }
+      seen.add(node2.id);
+      projects.push(node2);
+    }
     if (!data.projects.pageInfo.hasNextPage) return projects;
     const cursor = data.projects.pageInfo.endCursor;
-    if (!cursor || cursor === after) throw new Error("Could not verify the full Railway workspace");
+    if (!cursor || cursors.has(cursor)) throw new Error("Could not verify the full Railway workspace");
+    cursors.add(cursor);
     after = cursor;
   } while (after);
   return projects;

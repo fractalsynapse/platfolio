@@ -1,0 +1,21 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+interface Props { plan: components['schemas']['Plan']; name: string; heading: string }
+const { plan, name, heading } = Astro.props;
+const [projectId, workspace] = (plan.evidence ?? []).filter(({ source, result }) =>
+  source === 'provider' && result === 'verified').map(({ reference }) => reference);
+---
+<section aria-label={heading}>
+  <h2>{heading}</h2>
+  <WorkspaceFacts stacked>
+    <div><dt>Private workspace</dt><dd>{name}</dd></div>
+    <div><dt>Deployment</dt><dd>Production</dd></div>
+    <div><dt>Railway workspace</dt><dd>{workspace ?? 'Recorded Railway workspace'}</dd></div>
+    <div><dt>Railway project</dt><dd><code>{name}</code>{projectId && <details><summary>Show project ID</summary><code class="workspace-wrap-code">{projectId}</code></details>}</dd></div>
+  </WorkspaceFacts>
+</section>
+
+<style>
+  h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
+</style>

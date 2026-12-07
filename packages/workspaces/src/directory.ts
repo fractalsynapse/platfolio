@@ -28,7 +28,7 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'rea
         typeof query.cursor === 'string' ? query.cursor : undefined, ['spoke-directory', teamId, personId]);
     },
     async get(personId: string, teamId: string, id: string) {
-      const row = (await store.readTeamSpokeJournals(teamId, personId))?.find((candidate) => candidate.id === id);
+      const row = (await store.readTeamSpokeJournals(teamId, personId, id))?.find((candidate) => candidate.id === id);
       if (!row) return;
       const spoke = presentSpoke(row);
       const production = row.environments.find(({ name }) => name === 'production');
@@ -39,9 +39,15 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'rea
           ? readInstallationSetupStatus(production.apiOrigin, request).catch(() => undefined) : undefined,
       ]);
       const evidence = [...(spoke.evidence ?? [])];
+      if ((row.removedAt || row.maintenance?.action === 'wipe') && row.updateOperationId) {
+        evidence.push({ source: 'platfolio', freshness: 'current', reference: row.removedAt ? 'Workspace removal verified' : 'Workspace removal in progress',
+          result: row.removedAt ? 'verified' : 'pending',
+          link: { rel: 'workspace-removal', label: 'Removal progress', href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href } });
+      }
       if (operation?.operation) {
         const domain = 'kind' in operation.document && operation.document.kind === 'domain';
-        evidence.push({ source: 'platfolio', freshness: 'current', reference: domain ? 'Domain setup' : 'Workspace update',
+        const removing = 'kind' in operation.document && operation.document.kind === 'workspace-removal';
+        if (!removing) evidence.push({ source: 'platfolio', freshness: 'current', reference: domain ? 'Domain setup' : 'Workspace update',
           link: { rel: domain ? 'workspace-domain' : 'workspace-update', label: domain ? 'Domain progress' : 'Update progress',
             href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href } });
       }
