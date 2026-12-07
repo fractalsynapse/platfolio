@@ -45,6 +45,9 @@ test('a report grant can only update its current deployed service and never refr
   fenced = true;
   assert.equal(await send(stamp(1000), 4), 404);
   fenced = false;
+  applied = { ...deployment, id: randomUUID(), workerReportAssignments: { queue: deployment.id } };
+  assert.equal(await send(stamp(1000), 4), 200);
+  assert.equal((await workerProcessingEvidence(store, applied, now))[0]?.report.completedJobs, 4);
   applied = { ...deployment, id: randomUUID() };
   assert.equal(await send(stamp(1000), 4), 404);
   assert.deepEqual(await workerProcessingEvidence(store, applied, now), []);

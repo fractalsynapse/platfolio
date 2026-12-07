@@ -63,12 +63,13 @@ managedDatabaseEvidence:
   custody: Keep provider instance IDs in internal evidence. Present the logical service name, database kind, result, source, and timestamp through the scoped environment read. Keep database credentials and connection strings outside the observation.
   staleOrChanged: When the last observation expires, label it historical. An absent or replaced provider instance cannot inherit the previous instance’s current status. A sibling environment cannot supply database evidence for the selected environment.
 workerProcessing:
-  status: Local ingress and read projection verified. Deployment credential placement and browser acceptance pending.
+  status: Local ingress, read projection, first placement and cold redeploy verified. Processing check and browser acceptance pending.
   write: recordWorkerProcessingReport
   read: getEnvironment and platfolio_get_environment return the same application-reported observation to authorized members.
   scope: Restrict the reporting grant to the owning spoke, team, app, environment, applied deployment, and logical service. Never accept scope from the report body. Reject an old deployment, stopped environment, removed environment, or unverified service.
   custody: Deliver the report endpoint and write-only grant to the eligible runtime over the deployment configuration path. Keep the grant out of Compose source, the saved review, the operation response, provider logs, and the hub.
-  replacement: Recheck the expected private service before placement. Refresh its report grant when replacing its deployment. Never add a deployment or restart solely to collect telemetry.
+  placement: Derive a grant inside the installation worker for each selected portless service without a public domain or conflicting input name. Stage the two variables with deployment suppression and confirm their names through a redacted provider read. The existing reviewed operation starts the service.
+  replacement: Refresh the grant before replacing the authorized runtime. Preserve an unchanged service's prior assignment only while the verified provider deployment and digest match. A replaced service can report after the new deployment is verified. Never add a deployment or restart solely to collect telemetry.
   evidence: Accept only readiness, the completed-job count for the reporting process, and sample time. Keep provider state separate. Zero completed jobs can mean the worker is idle. The report never changes the release pin.
   timing: Require recent samples, tolerate five seconds of future skew, and present observations older than three minutes as historical. Replay the identical latest sample without changing its timestamp. Reject older or conflicting samples.
   network: The runtime sends its own report to its spoke. A worker neither requires a port published to the internet nor grants anyone access to its readiness route.

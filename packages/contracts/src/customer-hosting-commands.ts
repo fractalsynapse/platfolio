@@ -11,6 +11,7 @@ import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSche
 import { AppCheckpointIntentSchema, AppRestoreCheckpointSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
 import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.ts';
+import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -25,6 +26,7 @@ export const HostingTargetSchema = z.object({
   teamId: z.string().min(1).max(128),
   provider: HostingProviderIdSchema,
   workspaceId: z.string().min(1).max(128).optional(),
+  workerReport: WorkerReportDeliverySchema.optional(),
   artifact: artifact.optional(),
   build: z.strictObject({ id: z.uuid(), environment: z.enum(['staging', 'production']),
     images: SpokeVerifiedBuildSchema.shape.artifacts }).optional(),

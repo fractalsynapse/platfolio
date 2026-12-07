@@ -12,6 +12,7 @@ import { privateRetainedLifecycle } from './private-retained-lifecycle.ts';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { workerReportGrants, workerReportVariables } from '../../../packages/contracts/src/worker-report-grant.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -42,7 +43,7 @@ export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayE
 }
 
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
-  sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
+  sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport(), workerKey?: string): HostingPlugin & {
     appDomains(input: AppDomainTarget): ReturnType<RailwayInfraProvider['appDomains']>;
     appSecretConfiguration(input: AppSecretTarget, secrets: readonly { name: string; services: readonly string[] }[],
       value?: string): ReturnType<RailwayInfraProvider['appSecretConfiguration']>;
@@ -79,12 +80,18 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     if (grant.projectId) throw new Error('Connect a workspace grant to manage this instance');
     if (target.workspaceId && target.workspaceId !== grant.workspaceId) throw new Error('The approved workspace changed.');
     const credential = { kind: 'workspace' as const, token: grant.token };
+    const delivery = target.workerReport;
+    if (delivery && !workerKey) throw new Error('Worker report delivery is unavailable.');
+    const reports = delivery && workerKey ? workerReportGrants(delivery.installationId, team, workerKey) : undefined;
     return new RailwayInfraProvider({
       transport, workspaceId: grant.workspaceId,
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project: { instanceId: target.id, name: target.name },
       deployAfterResources: Boolean(target.artifact || target.build),
       ...(credentials ? { registryCredentials: (image: string) => credentials.get(image) } : {}),
+      ...(delivery && reports ? { workerReportVariables: (environment: string, service: string) =>
+        environment === delivery.environment && delivery.services.includes(service)
+          ? workerReportVariables(delivery.endpoint, reports.issue(delivery.deploymentId, service)) : undefined } : {}),
       deployTimeoutMs: 600_000,
     });
   }

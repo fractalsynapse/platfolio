@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, physicalServiceName, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -24,7 +24,7 @@ import { checkpointWorker, verifyCheckpoint } from './fixtures/checkpoint-accept
 import { verifyAppRemoval } from './fixtures/app-removal-acceptance.ts';
 import { withRemovalBindingFixture } from '../../../packages/contracts/test/removal-binding-fixture.ts';
 import { workerProcessing } from '@platfolio/deployments/worker-processing';
-import { verifyWorkerProcessing } from './fixtures/worker-processing-acceptance.ts';
+import { redeployReportingWorker, verifyWorkerProcessing } from './fixtures/worker-processing-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -67,7 +67,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const sourceProvider = sourcePromotionProvider();
   let productionBuild = false;
   let confirmPush = false;
-  const sharedWorker = sharedServiceWorker(teamId, shared);
+  const sharedWorker = sharedServiceWorker(teamId, shared, workerKey);
   const cold = coldDeploymentFixture();
   const delivery = stagedReleaseWorker(oci, cold, true);
   const secretPlacement = secretWorker(teamId);
@@ -422,8 +422,17 @@ test('Compose drafts and independent hosting settings survive restart and share 
     teamId, release: shared.receipt, provider: sharedWorker.provider });
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
+  const reportWrites = sharedWorker.provider.writtenVariables.filter(({ name }) =>
+    name === 'WORKER_REPORT_URL' || name === 'WORKER_REPORT_TOKEN');
+  assert.deepEqual(reportWrites.map(({ name }) => name), ['WORKER_REPORT_URL', 'WORKER_REPORT_TOKEN']);
+  const [deliveryUrl, deliveryToken] = reportWrites;
+  assert.equal(deliveryUrl?.value, env.PLATFOLIO_API_ORIGIN + '/api/v2/worker/processing-report');
+  assert.equal(deliveryToken?.serviceId, [...sharedWorker.provider.services.values()]
+    .find(({ name }) => name === physicalServiceName('queue', processingScope.environment))?.id);
+  assert.ok(reportWrites.every(({ skipDeploys }) => skipDeploys));
+  assert.ok(deliveryToken?.value);
   const processingEvidence = await verifyWorkerProcessing({ client: client(), mcp, scope: processingScope,
-    owner: auth('draft-owner'), outside: auth('outside-team'), credential: reports.issue(reportedDeployment, 'queue'),
+    owner: auth('draft-owner'), outside: auth('outside-team'), credential: deliveryToken.value,
     wrongSpoke: otherSpokeReports.issue(reportedDeployment, 'queue'), missingService: reports.issue(reportedDeployment, 'unassigned') });
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
@@ -509,6 +518,24 @@ test('Compose drafts and independent hosting settings survive restart and share 
     headers: auth('draft-owner'), params: { path: processingScope },
   });
   assert.deepEqual(reportRead.data?.workerProcessing, processingEvidence);
+  const replacement = await redeployReportingWorker(client(), processingScope, auth('draft-owner'), reportRead.data!.applied!);
+  const replacementTokens = sharedWorker.provider.writtenVariables.filter(({ name }) => name === 'WORKER_REPORT_TOKEN');
+  assert.equal(replacementTokens.length, 2);
+  const replacementToken = replacementTokens[1]!;
+  assert.equal(replacementToken.serviceId, deliveryToken.serviceId);
+  assert.deepEqual(reports.authenticate(replacementToken.value), [replacement, 'queue']);
+  assert.equal(sharedWorker.provider.deploys, 3, 'Only the queue receives a replacement deployment');
+  const sample = { ready: true, completedJobs: 5, observedAt: new Date().toISOString() };
+  const send = (credential: string) => client().PUT('/worker/processing-report', {
+    headers: { Authorization: 'Bearer ' + credential }, body: sample,
+  });
+  assert.equal((await send(deliveryToken.value)).response.status, 404);
+  assert.equal((await send(replacementToken.value)).response.status, 200);
+  const rotated = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    headers: auth('draft-owner'), params: { path: processingScope },
+  });
+  assert.deepEqual(rotated.data?.workerProcessing, [{ service: 'queue', freshness: 'current', report: sample }]);
+  assert.deepEqual(rotated.data?.applied, reportRead.data?.applied);
   await replayReport.replay();
   assert.deepEqual((await readBuild()).data, recordedBuild);
   assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),

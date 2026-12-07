@@ -184,6 +184,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes,
+        ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
         async apply(target, plan) {
           const response = await worker.call('hosting-apply', { target, plan });
           if (response.ok) return ApplyResultSchema.safeParse(response.body).data;

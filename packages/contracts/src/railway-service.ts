@@ -23,6 +23,16 @@ export async function writeRailwayVariable({ transport, credential }: Access, in
   if (result.variableUpsert !== true) throw new Error('Railway refused the configuration write');
 }
 
+export async function writeRailwayServiceVariables({ transport, credential }: Access, placement: ServicePlacement & { projectId: string },
+  variables: Record<string, string>): Promise<void> {
+  const result = await transport.graphql<{ variableCollectionUpsert: boolean }>({
+    operation: 'variableCollectionUpsert', credential,
+    query: 'mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }',
+    variables: { input: { ...placement, variables, replace: false, skipDeploys: true } },
+  });
+  if (result.variableCollectionUpsert !== true) throw new Error('Railway refused the service configuration');
+}
+
 export async function deployRailwayService({ transport, credential }: Access, placement: ServicePlacement): Promise<void> {
   const result = await transport.graphql<{ serviceInstanceDeploy: boolean }>({
     operation: 'serviceInstanceDeploy', credential,

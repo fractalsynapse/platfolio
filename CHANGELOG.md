@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Provision worker reporting with a private deployment (#288)
+
+Reviewed deployments stage the spoke report address and a write-only credential
+on the selected private service. Replacing that service retires its prior grant.
+
 ### Added — Read private worker processing evidence (#288)
 
 The spoke can receive readiness, completed-job counts, and timestamps under an

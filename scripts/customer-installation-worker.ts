@@ -131,7 +131,7 @@ const hosting = privateRailwayExecution(team, async () => {
     }
     return { username: ticket.username, password: ticket.password };
   },
-});
+}, undefined, workerKey);
 const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
 const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);

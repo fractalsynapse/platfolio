@@ -14,7 +14,8 @@ import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomai
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
-import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { reportableWorkerServices } from './worker-report-grant.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, readRailwayProjectPlacement } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
@@ -141,6 +142,8 @@ export interface RailwayProviderOptions {
   deployAfterResources?: boolean;
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
   initialSecret?: (input: { environment: string; service: string; name: string }) => string | undefined;
+  /** Worker-local runtime configuration for a reviewed private service. */
+  workerReportVariables?: (environment: string, service: string) => Record<string, string> | undefined;
   /** Engine kind -> Railway Template code; public catalog entries are read by code (#75). */
   databaseTemplates?: Record<string, string>;
   /**
@@ -206,6 +209,7 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private readonly credentials: RailwayCredentialSource;
   private readonly initialSecret: RailwayProviderOptions['initialSecret'];
+  private readonly workerReportVariables: RailwayProviderOptions['workerReportVariables'];
   private readonly deployAfterResources: boolean;
   private readonly transport: RailwayTransport;
   private readonly workspaceId: string;
@@ -227,6 +231,7 @@ export class RailwayInfraProvider implements InfraProvider {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
     this.workspaceId = options.workspaceId;
@@ -316,7 +321,7 @@ export class RailwayInfraProvider implements InfraProvider {
       !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 ||
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.workerReportVariables) ||
       Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
     this.lastProjectId = projectId;
@@ -367,8 +372,9 @@ export class RailwayInfraProvider implements InfraProvider {
     for (const environment of parsed.data.environments) {
       const environmentId = await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment.name);
-      // An empty service can receive variables without a source that Railway could start automatically.
-      const deferSource = Boolean(this.project && environment.services.some(({ secrets }) => secrets.length > 0));
+      const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
+      // Stage the runtime configuration before attaching a source that Railway could start automatically.
+      const deferSource = Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
 
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
@@ -458,6 +464,9 @@ export class RailwayInfraProvider implements InfraProvider {
           await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
         }
         await this.ensureSecrets(projectId, environmentId, serviceId, service, environment.name, failures, token);
+        if (reporting.has(service.name) && !(placed.get(serviceId)?.domainHosts.length)) {
+          await this.placeWorkerReport(projectId, environmentId, serviceId, environment.name, service.name, token);
+        }
 
         // Measured on 2026-11-08: ceilings ARE reachable through `serviceInstanceLimitsUpdate`, even
         // though the IaC graph has no field for them. An earlier revision of this provider reported them
@@ -1040,6 +1049,9 @@ export class RailwayInfraProvider implements InfraProvider {
             ...(current.image !== row.image ? { source: { image: row.image } } : {}),
           });
         }
+        if (!current.domainHosts.length) {
+          await this.placeWorkerReport(saved.projectId, saved.environmentId, serviceId, pin.environment, row.name, credential);
+        }
         this.deploymentsUsed += 1;
         await deployRailwayService(access, placement);
       },
@@ -1095,7 +1107,7 @@ export class RailwayInfraProvider implements InfraProvider {
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];
-      return { id, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required };
+      return { id, image, name: service.name, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
@@ -1163,6 +1175,9 @@ export class RailwayInfraProvider implements InfraProvider {
       if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || (recovery && observed.deploymentsStopped))) {
         if (recovery) await verifyStoppedWriter(job, job.image);
         if (this.deploymentsUsed >= this.deployBudget) throw new Error('The deployment budget is exhausted.');
+        if (!observed.domainHosts.length) {
+          await this.placeWorkerReport(project.id, environment.id, job.id, environment.name, job.name, credential);
+        }
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
       }
@@ -1417,12 +1432,7 @@ export class RailwayInfraProvider implements InfraProvider {
       if (!names.slice(0, 4).every((name) => input.variables?.[name]) ||
           keys.some((name) => !names.includes(name) || !input.variables?.[name]) ||
           input.variables.OIDC_REDIRECT_URI !== input.callback) throw new Error('Invalid OIDC placement');
-      const result = await this.transport.graphql<{ variableCollectionUpsert: boolean }>({
-        operation: 'variableCollectionUpsert', credential,
-        query: 'mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }',
-        variables: { input: { ...scope, variables: input.variables, replace: false, skipDeploys: true } },
-      });
-      if (result.variableCollectionUpsert !== true) throw new Error('Railway refused the identity placement');
+      await writeRailwayServiceVariables({ transport: this.transport, credential }, scope, input.variables);
     } else {
       const existing = await readNames();
       for (const name of names.filter((key) => existing.includes(key))) {
@@ -1650,6 +1660,9 @@ export class RailwayInfraProvider implements InfraProvider {
         if (!names.includes(configuration.name) || !await serviceStillApplied()) {
           throw new Error('Railway did not confirm the setting on the reviewed deployment');
         }
+      }
+      if (input.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
+        await this.placeWorkerReport(project.id, env.id, serviceId, env.name, input.service, token);
       }
       this.deploymentsUsed += 1;
       services.push(label);
@@ -2105,6 +2118,20 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private upsertVariable(projectId: string, environmentId: string, serviceId: string, name: string, value: string, credential: RailwayCredential, skipDeploys = true) {
     return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, serviceId, name, value, skipDeploys });
+  }
+
+  private async placeWorkerReport(projectId: string, environmentId: string, serviceId: string,
+    environment: string, service: string, credential: RailwayCredential) {
+    const variables = this.workerReportVariables?.(environment, service);
+    if (!variables) return;
+    try {
+      await writeRailwayServiceVariables({ transport: this.transport, credential }, { projectId, environmentId, serviceId }, variables);
+      const names = await this.configVariableNames(projectId, environmentId, serviceId, true, true);
+      if (Object.keys(variables).every((name) => names.includes(name))) return;
+    } catch {
+      // A provider error may quote submitted variables.
+    }
+    throw new Error('Railway did not confirm the scoped worker report configuration.');
   }
 
   private upsertSharedVariable(projectId: string, environmentId: string, name: string, value: string, credential: RailwayCredential, skipDeploys = true) {

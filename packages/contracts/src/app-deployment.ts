@@ -33,6 +33,8 @@ export const AppDeploymentRecordSchema = z.strictObject({
   configurationDeploymentId: z.string().min(1).max(160).optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  /** Preserve worker grant lineage for services that kept the same provider deployment. */
+  workerReportAssignments: z.record(z.string().min(1).max(128), z.uuid()).optional(),
   managedDatabases: AppDeploymentDatabaseSchema.array().max(100).optional(),
   reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'secret_required', 'pin_changed', 'registry', 'volume_changed',
     'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy', 'rollback_unhealthy', 'recovery_required',

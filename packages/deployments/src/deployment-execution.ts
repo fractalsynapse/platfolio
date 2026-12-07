@@ -18,6 +18,7 @@ import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retain
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
 import { inspectEnvironmentRemoval, runEnvironmentRemoval, type EnvironmentRemovalWorker } from './app-removal-execution.ts';
 import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } from './reviewed-redeploy.ts';
+import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
@@ -37,6 +38,7 @@ type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' 
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeam' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
   'hasAppRemovalDependants'>;
 export type DeploymentWorker = RedeployWorker & {
+  reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
@@ -62,9 +64,25 @@ function releaseEvidence(record: Record, plan: InfraPlan, acquired: SpokeAcquire
 export function deploymentExecution(store: DeploymentStore, siteOrigin: string, teamId: string,
   readConnection: ReadConnection, worker: DeploymentWorker) {
   const now = () => new Date().toISOString();
-  const write = (record: Record, update: Result) => store.writeAppDeployment({
-    ...record, ...update, updatedAt: now(), revision: record.revision + 1,
-  });
+  async function write(record: Record, update: Result) {
+    const assignments = new Map<string, string>();
+    if (update.state === 'succeeded' && update.observed?.length) {
+      const previous = await store.latestAppDeployment(record);
+      if (previous) {
+        const formerlyApplied = new Map(previous.observed?.map((entry) => [entry.service, entry]));
+        for (const { service, deploymentId, digest } of update.observed) {
+          const before = formerlyApplied.get(service);
+          if (before?.deploymentId === deploymentId && before.digest === digest) {
+            const carried = previous.workerReportAssignments;
+            assignments.set(service, carried && Object.hasOwn(carried, service) ? carried[service]! : previous.id);
+          }
+        }
+      }
+    }
+    return store.writeAppDeployment({ ...record, ...update,
+      ...(assignments.size ? { workerReportAssignments: Object.fromEntries(assignments) } : {}),
+      updatedAt: now(), revision: record.revision + 1 });
+  }
 
   function operation(record: Record, review: DeploymentReview) {
     const { id, state, reason, createdAt, updatedAt } = record;
@@ -275,6 +293,12 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const { target, prior, change } = resolved;
     const plan = review.providerPlan!;
+    const environment = plan.environments[0]!;
+    const reportServices = worker.reportTarget && reportableWorkerServices(environment);
+    if (reportServices?.length && worker.reportTarget && (environment.name === 'production' || environment.name === 'staging') &&
+        current.action !== 'stop_keep_data' && current.action !== 'remove') {
+      target.workerReport = { ...worker.reportTarget, deploymentId: current.id, environment: environment.name, services: reportServices };
+    }
     if (current.action === 'remove') {
       if (!prior || !review.removal || !worker.removeEnvironment) {
         await write(current, { state: 'failed', reason: 'pin_changed', attempts: current.attempts });

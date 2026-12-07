@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/client';
+import type { components } from '@platfolio/api-contract/product-types';
 import type { createProductClient } from '@platfolio/ui/sdk';
 
 type Scope = { teamId: string; appId: string; environment: string };
@@ -36,4 +38,36 @@ export async function verifyWorkerProcessing({ client, mcp, owner, outside, scop
     { ok: true, result: after });
   assert.equal(JSON.stringify(after).includes(credential), false);
   return after.workerProcessing;
+}
+
+export async function redeployReportingWorker(client: ReturnType<typeof createProductClient>, scope: Scope,
+  headers: Authorization, pin: components['schemas']['Pin']) {
+  const header = () => ({ 'Idempotency-Key': randomUUID() });
+  const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    headers, params: { path: scope, header: header() },
+    body: { action: 'redeploy', service: 'queue', expectedAppliedDigest: pin.digest },
+  });
+  assert.equal(review.response.status, 201, JSON.stringify(review.error));
+  assert.deepEqual(review.data?.blockers, []);
+  const { id, digest } = review.data!;
+  const path = { planId: id };
+  const approval = await client.POST('/plans/{planId}/approvals', {
+    headers, params: { path, header: header() }, body: { digest },
+  });
+  assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+  const apply = await client.POST('/plans/{planId}/applications', {
+    headers, params: { path, header: header() }, body: { digest, approvalId: approval.data!.id },
+  });
+  assert.equal(apply.response.status, 202, JSON.stringify(apply.error));
+  const deadline = Date.now() + 9000;
+  do {
+    const result = await client.GET('/operations/{operationId}', { headers, params: { path: { operationId: id } } });
+    if (result.data?.state === 'succeeded') {
+      assert.deepEqual(result.data.observed, pin);
+      return id;
+    }
+    if (result.data?.state === 'failed' || result.data?.state === 'uncertain') assert.fail(JSON.stringify(result.data.blockers));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  assert.fail('Expected the reviewed worker redeploy to finish');
 }

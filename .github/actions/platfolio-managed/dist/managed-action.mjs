@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "39.5.0";
+var CONTRACT_VERSION = "39.6.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26009,6 +26009,15 @@ async function writeRailwayVariable({ transport, credential }, input2) {
   });
   if (result.variableUpsert !== true) throw new Error("Railway refused the configuration write");
 }
+async function writeRailwayServiceVariables({ transport, credential }, placement, variables) {
+  const result = await transport.graphql({
+    operation: "variableCollectionUpsert",
+    credential,
+    query: "mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
+    variables: { input: { ...placement, variables, replace: false, skipDeploys: true } }
+  });
+  if (result.variableCollectionUpsert !== true) throw new Error("Railway refused the service configuration");
+}
 async function deployRailwayService({ transport, credential }, placement) {
   const result = await transport.graphql({
     operation: "serviceInstanceDeploy",
@@ -26027,6 +26036,27 @@ async function createRailwayServiceDomain({ transport, credential }, placement, 
   });
   if (!result.serviceDomainCreate?.domain) throw new Error("Railway did not return the allocated domain");
   return result.serviceDomainCreate.domain;
+}
+
+// packages/contracts/src/worker-report-grant.ts
+var workerReportPath = "/api/v2/worker/processing-report";
+var reportNames = ["WORKER_REPORT_URL", "WORKER_REPORT_TOKEN"];
+var serviceName = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
+var assignmentSchema = external_exports.tuple([external_exports.uuid(), serviceName]);
+var WorkerReportDeliverySchema = external_exports.strictObject({
+  deploymentId: external_exports.uuid(),
+  installationId: external_exports.string().min(1).max(160),
+  environment: external_exports.enum(["staging", "production"]),
+  services: serviceName.array().min(1).max(100),
+  endpoint: external_exports.url().max(512).refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url3 = new URL(value);
+    return value === url3.origin + workerReportPath && (url3.protocol === "https:" || url3.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url3.hostname));
+  })
+});
+function reportableWorkerServices(environment3) {
+  const publicServices = new Set(environment3.domains.map(({ service }) => service));
+  return environment3.services.filter((service) => service.port === void 0 && !publicServices.has(service.name) && !reportNames.some((name2) => service.env.some((entry) => entry.name === name2) || service.secrets.some((entry) => entry.name === name2) || service.references?.some((entry) => entry.variable === name2))).map(({ name: name2 }) => name2);
 }
 
 // packages/contracts/src/railway-project.ts
@@ -26996,6 +27026,7 @@ var RailwayInfraProvider = class {
   contract = CONTRACT_VERSION;
   credentials;
   initialSecret;
+  workerReportVariables;
   deployAfterResources;
   transport;
   workspaceId;
@@ -27015,6 +27046,7 @@ var RailwayInfraProvider = class {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
     this.workspaceId = options.workspaceId;
@@ -27095,7 +27127,7 @@ var RailwayInfraProvider = class {
     if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.workerReportVariables) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
     await this.writeMarker(projectId, plan.planHash, workspaceCredential);
@@ -27125,7 +27157,8 @@ var RailwayInfraProvider = class {
     for (const environment3 of parsed.data.environments) {
       const environmentId = await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment3.name);
-      const deferSource = Boolean(this.project && environment3.services.some(({ secrets }) => secrets.length > 0));
+      const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment3) : []);
+      const deferSource = Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
       const physical = physicalNames(
@@ -27188,6 +27221,9 @@ var RailwayInfraProvider = class {
           await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
         }
         await this.ensureSecrets(projectId, environmentId, serviceId, service, environment3.name, failures, token);
+        if (reporting.has(service.name) && !placed.get(serviceId)?.domainHosts.length) {
+          await this.placeWorkerReport(projectId, environmentId, serviceId, environment3.name, service.name, token);
+        }
         if (service.limits) {
           try {
             await this.transport.graphql({
@@ -27738,6 +27774,9 @@ var RailwayInfraProvider = class {
             ...current.image !== row.image ? { source: { image: row.image } } : {}
           });
         }
+        if (!current.domainHosts.length) {
+          await this.placeWorkerReport(saved.projectId, saved.environmentId, serviceId, pin2.environment, row.name, credential);
+        }
         this.deploymentsUsed += 1;
         await deployRailwayService(access, placement);
       }
@@ -27783,7 +27822,7 @@ var RailwayInfraProvider = class {
         ...(service.references ?? []).map(({ variable }) => variable),
         ...bound
       ];
-      return { id: id7, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
+      return { id: id7, image, name: service.name, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
@@ -27848,6 +27887,9 @@ var RailwayInfraProvider = class {
       if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || recovery && observed.deploymentsStopped)) {
         if (recovery) await verifyStoppedWriter(job, job.image);
         if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
+        if (!observed.domainHosts.length) {
+          await this.placeWorkerReport(project.id, environment3.id, job.id, environment3.name, job.name, credential);
+        }
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
       }
@@ -28055,13 +28097,7 @@ var RailwayInfraProvider = class {
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
       if (!names.slice(0, 4).every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
-      const result2 = await this.transport.graphql({
-        operation: "variableCollectionUpsert",
-        credential,
-        query: "mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
-        variables: { input: { ...scope, variables: input2.variables, replace: false, skipDeploys: true } }
-      });
-      if (result2.variableCollectionUpsert !== true) throw new Error("Railway refused the identity placement");
+      await writeRailwayServiceVariables({ transport: this.transport, credential }, scope, input2.variables);
     } else {
       const existing = await readNames();
       for (const name2 of names.filter((key) => existing.includes(key))) {
@@ -28280,6 +28316,9 @@ var RailwayInfraProvider = class {
         if (!names.includes(configuration.name) || !await serviceStillApplied()) {
           throw new Error("Railway did not confirm the setting on the reviewed deployment");
         }
+      }
+      if (input2.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
+        await this.placeWorkerReport(project.id, env.id, serviceId, env.name, input2.service, token);
       }
       this.deploymentsUsed += 1;
       services.push(label);
@@ -28648,6 +28687,17 @@ var RailwayInfraProvider = class {
   }
   upsertVariable(projectId, environmentId, serviceId, name2, value, credential, skipDeploys = true) {
     return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, serviceId, name: name2, value, skipDeploys });
+  }
+  async placeWorkerReport(projectId, environmentId, serviceId, environment3, service, credential) {
+    const variables = this.workerReportVariables?.(environment3, service);
+    if (!variables) return;
+    try {
+      await writeRailwayServiceVariables({ transport: this.transport, credential }, { projectId, environmentId, serviceId }, variables);
+      const names = await this.configVariableNames(projectId, environmentId, serviceId, true, true);
+      if (Object.keys(variables).every((name2) => names.includes(name2))) return;
+    } catch {
+    }
+    throw new Error("Railway did not confirm the scoped worker report configuration.");
   }
   upsertSharedVariable(projectId, environmentId, name2, value, credential, skipDeploys = true) {
     return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, name: name2, value, skipDeploys });
@@ -29595,6 +29645,8 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   configurationDeploymentId: external_exports.string().min(1).max(160).optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  /** Preserve worker grant lineage for services that kept the same provider deployment. */
+  workerReportAssignments: external_exports.record(external_exports.string().min(1).max(128), external_exports.uuid()).optional(),
   managedDatabases: AppDeploymentDatabaseSchema.array().max(100).optional(),
   reason: external_exports.enum([
     "settings_changed",
@@ -29625,13 +29677,13 @@ var id5 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/)
 var namedInput = external_exports.string().min(1).max(128);
 var nonsecretValue = external_exports.strictObject({ name: namedInput, value: external_exports.string().min(1).max(4096) });
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
-var serviceName = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
+var serviceName2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
 var AppHostingMappingsSchema = external_exports.strictObject({
   definitionDigest: digest2,
   connectionId: id5.optional(),
   services: external_exports.array(external_exports.strictObject({
-    service: serviceName,
+    service: serviceName2,
     runtime,
     exposure: external_exports.enum(["private", "https"]),
     containerPort: external_exports.number().int().min(1).max(65535).optional(),
@@ -29640,13 +29692,13 @@ var AppHostingMappingsSchema = external_exports.strictObject({
       external_exports.strictObject({
         input: namedInput,
         source: external_exports.literal("resource"),
-        service: serviceName,
+        service: serviceName2,
         output: external_exports.enum(["connection_url", "host", "port"])
       })
     ])).max(100),
     volumes: external_exports.array(external_exports.union([
-      external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("new") }),
-      external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("existing"), resourceId: id5 })
+      external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("new") }),
+      external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("existing"), resourceId: id5 })
     ])).max(100)
   })).max(100)
 });
@@ -30430,6 +30482,7 @@ var HostingTargetSchema = external_exports.object({
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
   workspaceId: external_exports.string().min(1).max(128).optional(),
+  workerReport: WorkerReportDeliverySchema.optional(),
   artifact: artifact3.optional(),
   build: external_exports.strictObject({
     id: external_exports.uuid(),

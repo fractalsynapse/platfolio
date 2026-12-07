@@ -10,7 +10,7 @@ import type { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 type Acquired = ReturnType<typeof fixtureOciAcquisition>;
 
-export function sharedServiceWorker(teamId: string, release: Acquired) {
+export function sharedServiceWorker(teamId: string, release: Acquired, workerKey: string) {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
   const execution = privateRailwayExecution(teamId, async () => ({ token: 'fixture', workspaceId: 'fixture-hosting-target' }), {
     retained: async () => undefined,
@@ -18,7 +18,7 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
       assert.equal(receiptId, release.receipt.id);
       return { username: 'fixture-pull-user', password: 'fixture-pull-password' };
     },
-  }, mock);
+  }, mock, workerKey);
   let target: HostingTarget | undefined;
   return {
     provider: mock,
@@ -43,6 +43,9 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
       }
       if (command.action === 'hosting-observe' && target?.id === command.body.id) {
         return Response.json(await execution.observeSettled(target));
+      }
+      if (command.action === 'hosting-redeploy-reviewed' && target?.id === command.body.target.id) {
+        return Response.json(await execution.redeployReviewed(command.body));
       }
     },
   };
