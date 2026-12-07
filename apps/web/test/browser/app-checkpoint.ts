@@ -1,11 +1,12 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
+import { openEnvironmentSection } from './section-link.ts';
 
 export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
   const deployment = page.url();
   const environment = deployment.split('/deployments/')[0]!;
   await page.goto(environment);
-  await page.getByRole('link', { name: 'Lifecycle', exact: true }).click();
+  await openEnvironmentSection(page, 'Lifecycle');
   await expect(page.getByRole('heading', { name: 'Lifecycle', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Create checkpoint', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Create checkpoint', exact: true })).toBeVisible();

@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
+import { openEnvironmentSection } from './section-link.ts';
 
 export async function openAcquiredConfiguration(page: Page, info: TestInfo) {
   await expect(page.getByText('Pinned release image')).toBeVisible();
@@ -101,9 +102,8 @@ async function verifySavedVariableReview(page: Page, configuration: string, info
   await page.getByRole('button', { name: 'Save variable' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Variable saved for the next deployment.' })).toBeVisible();
 
-  const navigation = page.getByRole('navigation', { name: 'Environment navigation' });
-  await navigation.getByRole('link', { name: 'Overview' }).click();
-  await navigation.getByRole('link', { name: 'Configuration' }).click();
+  await openEnvironmentSection(page, 'Overview');
+  await openEnvironmentSection(page, 'Configuration');
   await expect(page).toHaveURL(configuration);
   await expect(page.getByText('Variable saved for the next deployment.', { exact: true })).toHaveCount(0);
   await expect(variables.getByText('Resume Studio', { exact: true })).toBeVisible();

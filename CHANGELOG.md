@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Switch environments directly from the app overview (#288)
+
+The environment picker links to the same app’s available environments. On compact
+screens, Overview and Deployments stay visible while More holds the other sections.
+
 ### Added — Show the applied revision and service checks on an environment (#288)
 
 Open the exact acquisition or source revision from the environment overview.

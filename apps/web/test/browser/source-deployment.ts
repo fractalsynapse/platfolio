@@ -130,9 +130,46 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
     const revision = page.getByRole('region', { name: 'Applied revision' });
     await expect(revision).toContainText(commit.slice(0, 7));
     await expect(revision.getByRole('link', { name: 'Source repository' })).toHaveAttribute('href', `https://github.com/${githubFixtureRepo}/tree/${commit}`);
+    await verifyEnvironmentNavigation(page, info);
     await captureLayout(page, info, 'environment-applied-source');
     await page.getByRole('link', { name: 'View deployment', exact: true }).click();
     await expect(page).toHaveURL(evidence);
   }
   return digest;
+}
+
+async function verifyEnvironmentNavigation(page: Page, info: TestInfo) {
+  const staging = page.url();
+  const picker = page.getByLabel('Environment: Staging', { exact: true });
+  const production = page.getByRole('link', { name: 'Production', exact: true });
+  await picker.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Staging', exact: true })).toHaveAttribute('aria-current', 'page');
+  await production.focus();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
+  await expect(production).toBeHidden();
+  await page.keyboard.press('Enter');
+  await production.click();
+  await expect(page).toHaveURL(staging.replace(/\/staging$/, '/production'));
+  await expect(page.getByRole('region', { name: 'Applied revision' })).toContainText(githubFixtureCommit.slice(0, 7));
+  await page.goBack();
+  await expect(page).toHaveURL(staging);
+  const nav = page.getByRole('navigation', { name: 'Environment navigation' });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(nav.getByRole('link', { name: 'Domains', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 900 });
+  const more = nav.getByLabel('More environment sections', { exact: true });
+  await expect(nav.getByRole('link', { name: 'Deployments', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Domains', exact: true })).toBeHidden();
+  await captureLayout(page, info, 'environment-navigation', { widths: [360], prepare: () => more.click() });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await nav.getByRole('link', { name: 'Domains', exact: true }).click();
+  await expect(page).toHaveURL(staging + '/domains');
+  await expect(nav.getByLabel('More environment sections: Domains', { exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+  await expect(page).toHaveURL(staging);
+  await page.setViewportSize(viewport);
 }

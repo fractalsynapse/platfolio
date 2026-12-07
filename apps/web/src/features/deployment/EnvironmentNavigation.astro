@@ -1,16 +1,34 @@
 ---
+import LinkDisclosure from '../account/LinkDisclosure.astro';
+
 interface Props { path: string; lifecycle?: boolean; active?: string | undefined }
 const { path, lifecycle, active = Astro.url.pathname } = Astro.props;
-const sections = [ { label: 'Overview', href: path }, { label: 'Deployments', href: path + '/deployments' },
-  { label: 'Configuration', href: path + '/configuration' }, { label: 'Domains', href: path + '/domains' }, ...(lifecycle ? [{ label: 'Lifecycle', href: path + '/lifecycle' }] : []) ];
+const primary = [{ name: 'Overview', href: path }, { name: 'Deployments', href: path + '/deployments' }];
+const secondary = [{ name: 'Configuration', href: path + '/configuration' }, { name: 'Domains', href: path + '/domains' },
+  ...(lifecycle ? [{ name: 'Lifecycle', href: path + '/lifecycle' }] : [])];
+const selected = secondary.find(({ href }) => href === active);
 ---
 <nav class="environment-navigation" aria-label="Environment navigation">
-  {sections.map(({ label, href }) => <a href={href} aria-current={href === active ? 'page' : undefined}>{label}</a>)}
+  {primary.map(({ name, href }) => <a {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
+  <div class="wide-sections">
+    {secondary.map(({ name, href }) => <a {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
+  </div>
+  <div class="compact-sections">
+    <LinkDisclosure label="More" accessibleLabel={'More environment sections' + (selected ? ': ' + selected.name : '')}
+      destinations={secondary} current={active} variant="tab" />
+  </div>
 </nav>
 
 <style>
   .environment-navigation { display: flex; flex-wrap: wrap; column-gap: 1.1rem; border-block-end: 1px solid var(--line); margin-block: -.65rem 1rem; }
+  .wide-sections { display: contents; }
+  .compact-sections { display: none; }
   a { color: var(--muted); text-decoration: none; border-block-end: 2px solid transparent; padding-block: .6rem; font-weight: 650; }
   a:hover, a[aria-current='page'] { color: var(--link); }
   a[aria-current='page'] { border-color: var(--primary); }
+  @container (width < 40rem) {
+    .wide-sections { display: none; }
+    .compact-sections { display: block; }
+    .environment-navigation { column-gap: .85rem; }
+  }
 </style>

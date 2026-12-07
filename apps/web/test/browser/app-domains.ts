@@ -1,10 +1,11 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
+import { openEnvironmentSection } from './section-link.ts';
 
 export async function verifyAppDomains(page: Page, info: TestInfo) {
   const evidence = page.url();
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Production' }).click();
-  await page.getByRole('navigation', { name: 'Environment navigation' }).getByRole('link', { name: 'Domains' }).click();
+  await openEnvironmentSection(page, 'Domains');
   await expect(page.getByRole('heading', { name: 'Domains', exact: true })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Current Railway address' }).getByRole('link')).toHaveAttribute('href', /\.up\.railway\.app$/);
   const domainPage = page.url();
