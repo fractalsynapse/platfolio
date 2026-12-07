@@ -1,0 +1,22 @@
+contract: platfolio.identity-successor
+scope: [ installation, team, app, environment, applied_deployment, image, active_binding_approval, successor_binding_approval ]
+application:
+  start: /auth/verify-successor
+  callback: /auth/callback
+  callbackIssuer: required_for_active_and_successor_when_test_enabled
+  accountMatch: same_app_account_via_explicit_issuer_and_subject_links
+  verificationAccountSelection: application_policy_only
+  roleMatch: exact_app_role_from_verified_id_token
+  existingSession: unchanged_by_candidate_authentication
+  missingEvidence: leave_active_binding_in_place
+evidence:
+  address: /api/identity-transition
+  method: GET
+  authority: per_attempt_read_only_bearer_held_by_the_private_worker
+  keyAndChallengeFormat: 32_bytes_unpadded_base64url
+  transport: exact_public_https_app_origin_without_redirects
+  fields: [ challenge, observedAt, verdict ]
+  verdicts: [ pending, verified, account_mismatch, role_mismatch ]
+  expiry: no_more_than_15_minutes
+  excluded: [ subject, email, app_account, app_role, identity_tokens, identity_client_credentials ]
+  promotion: separate_owner_decision_with_current_deployment_and_evidence

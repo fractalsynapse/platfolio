@@ -12,6 +12,7 @@
     "./domains": "./src/domains.ts",
     "./bootstrap": "./src/bootstrap.ts",
     "./recovery-crypto": "./src/recovery-crypto.ts",
+    "./identity-successor": "./src/identity-successor.ts",
     "./recovery-inventory": "./src/recovery-inventory.ts",
     "./recovery-status": "./src/recovery-status.ts",
     "./recovery-policy": "./src/recovery-policy.ts",
