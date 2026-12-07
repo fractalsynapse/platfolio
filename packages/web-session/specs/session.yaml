@@ -13,6 +13,13 @@ interfaces:
     storedCredentials: Authenticated encryption with the installation's session key
     refresh: Serialized per opaque session identifier
     revocation: Delete the session before ending the issuer session
+  recentlyOpenedEnvironments:
+    owner: Private workspace web gateway
+    record: At most four distinct team ID, app ID, and environment name tuples in access order
+    scope: Current encrypted browser session
+    recordWhen: The operator opens an authorized app environment overview
+    readWhen: The dashboard rechecks current team access, app state, and environment removal evidence
+    expiry: Same as the browser session, including explicit sign-out
   workspaceDomainSignIn:
     owner: Installation-local web gateway
     record: Successful local session creation on the configured additional origin

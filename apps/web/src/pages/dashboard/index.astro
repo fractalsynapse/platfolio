@@ -1,6 +1,7 @@
 ---
 import Workspace from '../../layouts/Workspace.astro';
 import SpokeList from '../../features/account/SpokeList.astro';
+import RecentEnvironments from '../../features/account/RecentEnvironments.astro';
 import Bell from '../../features/notifications/Bell.astro';
 import NotificationRows from '../../features/notifications/NotificationRows.astro';
 import BackupAttention from '../../features/setup/BackupAttention.astro';
@@ -11,6 +12,7 @@ import { productClient } from '../../server/product.ts';
 import { sessionUnavailable } from '../../server/session.ts';
 import { readWorkspaceTeams } from '../../server/team.ts';
 import { readCriticalNotifications } from '../../server/notification-inbox.ts';
+import { readRecentEnvironments } from '../../server/recent-environments.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -26,6 +28,8 @@ const [list, invites, notices, critical, backup] = await Promise.all([
 ]);
 const recoveryNotice = backupAttention(backup?.data);
 const teams = list ?? [];
+const recent = role === 'spoke' && list && identity.recentEnvironments
+  ? await readRecentEnvironments(sdk, list, identity.recentEnvironments) : [];
 const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
 const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug);
 const dashboardTeamLimit = 4;
@@ -44,7 +48,7 @@ if (!list) Astro.response.status = 503;
   <span class="workspace-kicker">{role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio'}</span>
   <header class="workspace-heading workspace-heading-actions dashboard-heading">
     <div><h1 class="workspace-title">Your workspaces</h1>
-      {list && <p>{teams.length ? (role === 'hub' ? 'Open a team or go straight to a private workspace.' : 'Open a team to pick up where you left off.') : 'Join a team or create one to get started.'}</p>}</div>
+      {list && <p>{teams.length ? (role === 'hub' ? 'Open a team or go straight to a private workspace.' : 'Open a team or return to an environment in this private workspace.') : 'Join a team or create one to get started.'}</p>}</div>
     <a class="button primary inbox-heading-button" href={inboxHref}><Bell />Inbox
       {notices?.data && <span class="dashboard-unread">{notices.data.totalUnread} unread</span>}
     </a>
@@ -67,16 +71,24 @@ if (!list) Astro.response.status = 503;
   ) : teams.length ? (
     <div class="dashboard-sections">
     <section>
-      <header class="workspace-heading-actions"><h2>Your teams</h2><a href="/dashboard/create-team" class="button secondary compact">Create team</a></header>
+      <header class="workspace-heading-actions"><div><h2>Your teams</h2>
+        {role === 'spoke' && <p>Manage apps and connections with your team.</p>}</div>
+        <a href="/dashboard/create-team" class="button secondary compact">Create team</a>
+      </header>
       <ul class="panel workspace-list">
         {teams.map((team) => (
           <li>
             <span class="workspace-glyph" aria-hidden="true">{team.displayName.slice(0, 2).toUpperCase()}</span>
-            <div><a href={teamPath(team.slug)}>{team.displayName}</a><span class="role">{team.role}</span></div>
+            <div class="destination-copy">
+              {role === 'spoke' ? <strong>{team.displayName}</strong> : <a href={teamPath(team.slug)}>{team.displayName}</a>}
+              <span class="role">{team.role}</span>
+            </div>
+            {role === 'spoke' && <a class="button secondary compact destination-action" href={teamPath(team.slug)} aria-label={`Open team ${team.displayName}`}>Open team</a>}
           </li>
         ))}
       </ul>
     </section>
+    {recent.length > 0 && <RecentEnvironments entries={recent} />}
     {role === 'hub' && <section>
       <header class="workspace-heading-actions"><h2>Private workspaces</h2></header>
       {workspaces.length > 0 && <SpokeList entries={workspaces} showTeam />}
@@ -118,7 +130,12 @@ if (!list) Astro.response.status = 503;
   .dashboard-heading { align-items: end; }
   .dashboard-unread { border-radius: .25rem; background: #ffffff29; padding: .16rem .35rem; font-size: .75rem; }
   .dashboard-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1.3rem; align-items: start; }
-  .dashboard-sections header { min-height: 2.75rem; margin-bottom: .4rem; }
-  .dashboard-sections h2 { margin: 0; }
+  .dashboard-sections :global(section > header) { min-block-size: 2.75rem; margin-block-end: .65rem; align-items: start; }
+  .dashboard-sections :global(section > header > div) { flex: 1; min-inline-size: min(12ch, 100%); }
+  .dashboard-sections :global(section > header h2) { margin: 0; }
+  .dashboard-sections :global(section > header p) { margin: .25rem 0 0; color: var(--muted); }
+  .dashboard-sections :global(.workspace-list > li) { flex-wrap: wrap; }
+  .dashboard-sections :global(.destination-copy) { flex: 1; min-inline-size: min(7ch, 100%); overflow-wrap: anywhere; }
+  .dashboard-sections :global(.destination-action) { margin-inline-start: auto; padding-inline: .65rem; }
   .dashboard-workspace-hint { padding: .8rem; }
 </style>

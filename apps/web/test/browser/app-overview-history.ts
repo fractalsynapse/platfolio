@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { verifyScopedSearch } from './scoped-search.ts';
 import { openSection } from './section-link.ts';
+import { captureLayout } from './capture-layout.ts';
 
 export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await verifyScopedSearch(page, info);
@@ -19,6 +20,20 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await expect(hosting).toContainText('Availability checked');
   await expect(hosting).toContainText('Applied pin');
   const environmentOverview = page.url();
+  await page.goto('/dashboard');
+  const recent = page.getByRole('region', { name: 'Recently opened' });
+  const destination = recent.getByRole('link', { name: /open starter web oci.*production/i });
+  await expect(recent).toContainText('Production');
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 920 });
+  const name = await recent.getByText('Starter Web OCI', { exact: true }).boundingBox();
+  const action = await destination.boundingBox();
+  expect(action!.x).toBeGreaterThan(name!.x + name!.width);
+  await page.setViewportSize(viewport);
+  await captureLayout(page, info, 'private-dashboard-recent-environment');
+  await destination.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(environmentOverview);
   await page.getByRole('link', { name: 'View deployment' }).click();
   await expect(page).toHaveURL(currentDeployment);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Production' }).click();

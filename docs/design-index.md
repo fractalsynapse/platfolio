@@ -1226,11 +1226,11 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`getSession`](openapi.yaml#L140) · [`listTeams`](openapi.yaml#L731) · [`listInvitations`](openapi.yaml#L1185) · [`listNotifications`](openapi.yaml#L1308)
+**OpenAPI operations** [`getSession`](openapi.yaml#L140) · [`listTeams`](openapi.yaml#L731) · [`listInvitations`](openapi.yaml#L1185) · [`listNotifications`](openapi.yaml#L1308) · [`getApp`](openapi.yaml#L3035) · [`getEnvironment`](openapi.yaml#L3192)
 
 **MCP tools pointing to this surface** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_list_teams`](mcp.yaml#L137) · [`platfolio_search`](mcp.yaml#L195)
 
-**Related surfaces** [Search or go to](#global-search)
+**Related surfaces** [Search or go to](#global-search) · [App environment](#environment). Recently opened uses the browser session and rechecks access before displaying a shortcut.
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |

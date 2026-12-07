@@ -1,0 +1,19 @@
+---
+import type { readRecentEnvironments } from '../../server/recent-environments.ts';
+
+interface Props { entries: Awaited<ReturnType<typeof readRecentEnvironments>> }
+const { entries } = Astro.props;
+---
+<section aria-labelledby="recent-environments">
+  <header class="workspace-heading-actions">
+    <div><h2 id="recent-environments">Recently opened</h2>
+      <p>Go straight back to the environment you were working in.</p></div>
+  </header>
+  <ul class="panel workspace-list">
+    {entries.map(({ name, team, environment, href }) => <li>
+      <span class="workspace-glyph" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>
+      <div class="destination-copy"><strong>{name}</strong><span class="muted">{team} · {environment}</span></div>
+      <a class="button secondary compact destination-action" {href} aria-label={`Open ${name} · ${environment}`}>Open environment</a>
+    </li>)}
+  </ul>
+</section>

@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Recently opened app environments (#288)
+
+The private workspace dashboard opens recent app environments directly.
+Shortcuts come from the current browser session and reflect current access.
+
 ### Added — Workspace backup warnings on the private dashboard (#288)
 
 The local owner sees overdue or unverified workspace backup protection above

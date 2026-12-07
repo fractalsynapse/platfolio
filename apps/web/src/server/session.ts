@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AstroCookies } from 'astro';
-import { createSessionStore, isOpaqueCredential, opaqueCredential } from '@platfolio/web-session';
+import { createSessionStore, isOpaqueCredential, opaqueCredential, type RecentEnvironment } from '@platfolio/web-session';
 import type { components } from '@platfolio/api-contract/product-types';
 import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
 import { operatorIdentity } from './oidc.ts';
@@ -16,7 +16,7 @@ const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' 
 export type RequestIdentity =
   | { state: 'anonymous' }
   | { state: 'unavailable' }
-  | { state: 'authenticated'; session: components['schemas']['Session']; access: string };
+  | { state: 'authenticated'; session: components['schemas']['Session']; access: string; recentEnvironments?: RecentEnvironment[] };
 
 let store: ReturnType<typeof createSessionStore> | undefined;
 function sessions() {
@@ -63,7 +63,8 @@ export async function resolveRequestIdentity(request: Request, cookies: AstroCoo
     const lease = await sessions().active(handle, (previous) => operatorIdentity(origin).refresh(previous));
     if (lease) {
       const result = await productClient(request, lease.access).GET('/account/session');
-      if (result.data) return { state: 'authenticated', session: result.data, access: lease.access };
+      if (result.data) return { state: 'authenticated', session: result.data, access: lease.access,
+        ...(lease.recentEnvironments && { recentEnvironments: lease.recentEnvironments }) };
       if (![401, 403].includes(result.response.status)) return { state: 'unavailable' };
       await sessions().revoke(handle);
     }
@@ -72,6 +73,11 @@ export async function resolveRequestIdentity(request: Request, cookies: AstroCoo
   } catch {
     return { state: 'unavailable' };
   }
+}
+
+export async function rememberEnvironment(cookies: AstroCookies, destination: RecentEnvironment) {
+  const handle = cookies.get(sessionCookie)?.value;
+  if (isOpaqueCredential(handle)) await sessions().rememberEnvironment(handle, destination).catch(() => undefined);
 }
 
 export function sessionActionKey(cookies: AstroCookies, action: string): string | undefined {

@@ -8,7 +8,7 @@ import EnvironmentNavigation from '../../../../../../../../features/deployment/E
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
 import { appKinds, appRoutes, deploymentPin, environmentRemovalEvidence, environmentStatus, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
-import { sessionUnavailable } from '../../../../../../../../server/session.ts';
+import { rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
 const name = Astro.params.environment;
@@ -27,6 +27,9 @@ const label = environmentName(environment.name);
 const title = app.displayName + ' · ' + label;
 const status = environmentStatus(environment);
 const removed = environmentRemovalEvidence(environment);
+if (!removed && app.state !== 'archived' && Astro.request.method === 'GET') {
+  await rememberEnvironment(Astro.cookies, { teamId: team.id, appId: app.id, environment: environment.name });
+}
 const observed = lastProviderDeployment(environment);
 const currentHealth = environment.evidence.find(({ source, freshness }) => source === 'provider' && freshness === 'current');
 const deployment = observed?.reference && path + '/deployments/' + encodeURIComponent(observed.reference);

@@ -116,7 +116,7 @@ This map covers the 31 review rounds and the shared unavailable screen. The link
 | [Shared unavailable screen](design/mockups/README.md#shared-public-404) | Shared unavailable state and one useful return action in the applicable shell. |
 | [6 · Account](design/mockups/README.md#round-6-personal-account-settings) | Settings rail, field and inline rule editor, verification notice, and confirmation dialog. |
 | [7 · Inbox](design/mockups/README.md#round-7-notification-inbox) | Critical and routine notification sections, record rows, filters and rules link. |
-| [8 · Dashboard](design/mockups/README.md#round-8-signed-in-dashboard) | Overview, critical alerts, inbox count, invitations, team and workspace rows. |
+| [8 · Dashboard](design/mockups/README.md#round-8-signed-in-dashboard) | Overview, critical alerts, inbox count, invitations, team and workspace rows, and scoped shortcuts to recently opened environments. |
 | [9 · Teams](design/mockups/README.md#round-9-signed-in-team-workspaces) | Scoped shell, settings and roster, review, grant and one-time key reveal. |
 | [10 · Launch and setup](design/mockups/README.md#round-10-private-workspace-launch-and-setup) | Resumable task, provider handoff, review and operation, DNS copy rows, credential reveal, and first-owner setup. |
 | [11 · Deployment entry](design/mockups/README.md#round-11-deploy-an-app) | Source choices, import inspection, Compose and hosting comparison, exact target review and verified outcome. |

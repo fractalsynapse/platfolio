@@ -1,8 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 
 export type Authorization = { verifier: string; destination: string };
 export type Credentials = { access: string; refresh: string; refreshAt: number };
+export type RecentEnvironment = { teamId: string; appId: string; environment: string };
+type StoredSession = Credentials & { recentEnvironments?: RecentEnvironment[] };
+const recentLimit = 4;
 
 export const opaqueCredential = () => randomBytes(32).toString('base64url');
 export const isOpaqueCredential = (value: string | undefined): value is string =>
@@ -49,6 +52,28 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
       [id, kind, expiry, seal(id, kind, data)]);
   }
 
+  async function withActiveSession<T>(handle: string, visit: (client: PoolClient, id: string, session: StoredSession) => Promise<T>) {
+    const id = digest(handle);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query<EncryptedRow>(
+        `SELECT sealed FROM ${table} WHERE id_hash = $1 AND kind = 'session' AND expires_at > now() FOR UPDATE`, [id]);
+      const result = rows[0] ? await visit(client, id, open<StoredSession>(id, 'session', rows[0].sealed)) : undefined;
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function updateSession(client: PoolClient, id: string, value: StoredSession) {
+    await client.query(`UPDATE ${table} SET sealed = $2 WHERE id_hash = $1`, [id, seal(id, 'session', value)]);
+  }
+
   return {
     async beginAuthorization(state: string, browser: string, flow: Authorization, expiry: Date) {
       await pool.query(
@@ -86,27 +111,29 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
         `DELETE FROM ${table} WHERE id_hash = $1 AND kind = 'session' RETURNING sealed`, [id]);
       return rows[0] ? open(id, 'session', rows[0].sealed) : undefined;
     },
-    async active(handle: string, refresh: (previous: Credentials) => Promise<Credentials | undefined>) {
-      const id = digest(handle);
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const { rows } = await client.query<EncryptedRow>(
-          `SELECT sealed FROM ${table} WHERE id_hash = $1 AND kind = 'session' AND expires_at > now() FOR UPDATE`, [id]);
-        let current = rows[0] ? open<Credentials>(id, 'session', rows[0].sealed) : undefined;
-        if (current && current.refreshAt <= Date.now()) {
-          current = await refresh(current);
-          if (current) await client.query(`UPDATE ${table} SET sealed = $2 WHERE id_hash = $1`, [id, seal(id, 'session', current)]);
-          else await client.query(`DELETE FROM ${table} WHERE id_hash = $1`, [id]);
+    active(handle: string, refresh: (previous: Credentials) => Promise<Credentials | undefined>) {
+      return withActiveSession(handle, async (client, id, current) => {
+        if (current.refreshAt > Date.now()) return current;
+        const { recentEnvironments, ...credentials } = current;
+        const renewed = await refresh(credentials);
+        if (!renewed) {
+          await client.query(`DELETE FROM ${table} WHERE id_hash = $1`, [id]);
+          return;
         }
-        await client.query('COMMIT');
-        return current;
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
-      }
+        const updated = { ...renewed, ...(recentEnvironments && { recentEnvironments }) };
+        await updateSession(client, id, updated);
+        return updated;
+      });
+    },
+    rememberEnvironment(handle: string, destination: RecentEnvironment) {
+      return withActiveSession(handle, async (client, id, current) => {
+        const previous = current.recentEnvironments ?? [];
+        const matches = ({ teamId, appId, environment }: RecentEnvironment) => teamId === destination.teamId &&
+          appId === destination.appId && environment === destination.environment;
+        if (previous[0] && matches(previous[0])) return;
+        const recentEnvironments = [destination, ...previous.filter((entry) => !matches(entry))].slice(0, recentLimit);
+        await updateSession(client, id, { ...current, recentEnvironments });
+      });
     },
     close: () => pool.end(),
   };

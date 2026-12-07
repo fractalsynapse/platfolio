@@ -4,6 +4,11 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 
 export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecycle: string) {
+  const staging = lifecycle.replace(/\/lifecycle(?:\?.*)?$/, '');
+  await page.goto(staging);
+  await page.goto('/dashboard');
+  const recent = page.getByRole('region', { name: 'Recently opened' });
+  await expect(recent.getByRole('link', { name: /open starter web oci.*staging/i })).toBeVisible();
   const pollHeading = (name: string) => expect.poll(async () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     return page.getByRole('heading', { level: 1 }).textContent();
@@ -40,4 +45,8 @@ export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecyc
   await page.goto(lifecycle);
   await expect(page.getByRole('link', { name: 'View removal evidence' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review permanent removal' })).toHaveCount(0);
+  await page.goto('/dashboard');
+  await expect(recent.getByRole('link', { name: /open starter web oci.*staging/i })).toHaveCount(0);
+  await expect(recent.getByRole('link', { name: /open starter web oci.*production/i })).toBeVisible();
+  await page.goto(lifecycle);
 }
