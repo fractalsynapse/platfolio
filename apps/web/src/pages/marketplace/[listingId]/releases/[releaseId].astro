@@ -1,6 +1,7 @@
 ---
 import ListingLayout from '../../../../features/public/ListingLayout.astro';
 import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
+import InboxReturn from '../../../../features/notifications/InboxReturn.astro';
 import { productClient } from '../../../../server/product.ts';
 
 const listingId = Astro.params.listingId!;
@@ -16,5 +17,6 @@ if (!listing?.data || !release?.data) {
 }
 ---
 <ListingLayout listing={listing.data} tab="releases" title={listing.data.title + ' ' + release.data.version} selectedReleaseId={release.data.id}>
+  <InboxReturn />
   <ReleaseEntry listing={listing.data} release={release.data} detail />
 </ListingLayout>

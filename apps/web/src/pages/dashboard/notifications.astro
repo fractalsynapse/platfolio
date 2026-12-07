@@ -38,7 +38,7 @@ const privateWorkspace = installationRole() !== 'hub';
 <Workspace title="Notifications" teams={teams ?? []}>
   <div class="inbox-page">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">{privateWorkspace ? 'Private workspace' : 'Platfolio Hub'}</a> / <span aria-current="page">Notifications</span></nav>
-    <WorkspaceHeading title="Notifications" description={privateWorkspace ? 'Alerts from your workspace and updates from platforms you follow.' : 'Alerts from your teams and updates from platforms you follow.'}>
+    <WorkspaceHeading title="Notifications" description={privateWorkspace ? 'Alerts from your workspace and updates from platforms you follow.' : 'Alerts about workspace launches and updates from platforms you follow.'}>
       <a href={settingsHref + '#notification-rules'} class="button secondary inbox-heading-button">Notification rules</a>
     </WorkspaceHeading>
     <div class="inbox-toolbar">

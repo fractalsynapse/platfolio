@@ -15,7 +15,7 @@ import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 import { verifyAppSecretPlacement } from './app-secret-placement.ts';
 import { verifyAppDomains } from './app-domains.ts';
 import { verifyWorkspaceDomainSignIn } from './workspace-domain-sign-in.ts';
-import { verifyNotificationInbox } from './notification-inbox.ts';
+import { verifyMarketplaceReleaseNotification, verifyNotificationInbox } from './notification-inbox.ts';
 import { verifyNotificationSettings } from './notification-settings.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
@@ -299,9 +299,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await page.goto(marketplace);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
-
   await openSection(page, 'Team', 'Marketplace');
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
+  await verifyMarketplaceReleaseNotification(page);
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Acquire release' })).toBeVisible();
   await page.getByRole('button', { name: 'Acquire release' }).click();

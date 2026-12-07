@@ -1,6 +1,9 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
 import FollowControl from '../../../../../features/notifications/FollowControl.astro';
+import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
+import ReleaseEntry from '../../../../../features/public/ReleaseEntry.astro';
+import '../../../../../features/public/catalog.css';
 import { installationRole } from '../../../../../server/installation.ts';
 import { applyPlatformFollow, readPlatformFollows } from '../../../../../server/notification-settings.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -15,18 +18,24 @@ const owner = team.role === 'owner';
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/marketplace';
 const selected = Astro.url.searchParams.get('listing');
+const releaseId = Astro.url.searchParams.get('release');
+if (releaseId && !selected) return Astro.rewrite('/404');
 const search = Astro.url.searchParams.get('q')?.trim();
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
-const [list, listing, releases] = await Promise.all([
+const [list, listing, releases, detail] = await Promise.all([
   selected ? undefined : client.GET('/platforms', { params: { query: {
     limit: 30, ...(cursor ? { cursor } : {}), ...(search ? { q: search } : {}),
   } } }).catch(() => null),
   selected ? client.GET('/platforms/{listingId}', { params: { path: { listingId: selected } } }).catch(() => null) : undefined,
-  selected ? client.GET('/platforms/{listingId}/releases', {
+  selected && !releaseId ? client.GET('/platforms/{listingId}/releases', {
     params: { path: { listingId: selected }, query: { limit: 30, ...(cursor ? { cursor } : {}) } },
   }).catch(() => null) : undefined,
+  selected && releaseId ? client.GET('/platforms/{listingId}/releases/{releaseId}', {
+    params: { path: { listingId: selected, releaseId } },
+  }).catch(() => null) : undefined,
 ]);
-if (listing?.response.status === 404) return Astro.rewrite('/404');
+if (listing?.response.status === 404 || detail?.response.status === 404 || detail?.data &&
+    (detail.data.listingId !== selected || detail.data.id !== releaseId || detail.data.status !== 'published')) return Astro.rewrite('/404');
 let followError: string | undefined;
 const canFollow = listing?.data?.status === 'published';
 if (Astro.request.method === 'POST' && canFollow && listing?.data) {
@@ -36,7 +45,7 @@ if (Astro.request.method === 'POST' && canFollow && listing?.data) {
   followError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t update this follow.';
 }
 const follows = canFollow && await readPlatformFollows(client);
-const unavailable = selected ? !listing?.data || !releases?.data : !list?.data;
+const unavailable = selected ? !listing?.data || (releaseId ? !detail?.data : !releases?.data) : !list?.data;
 const nextCursor = selected ? releases?.data?.nextCursor : list?.data?.nextCursor;
 const showKind = { starter_template: 'Source starter', hosted_application: 'Hosted application', shared_service: 'Shared service' };
 const next = new URLSearchParams();
@@ -45,6 +54,7 @@ if (search) next.set('q', search);
 if (nextCursor) next.set('cursor', nextCursor);
 ---
 <Workspace title={listing?.data?.title ?? 'Marketplace'} team={team} teams={teams}>
+  <InboxReturn />
   {selected && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> /
     <span aria-current="page">{listing?.data?.title ?? 'Platform'}</span></nav>}
   <header class="workspace-heading">
@@ -52,6 +62,13 @@ if (nextCursor) next.set('cursor', nextCursor);
     <a class="button secondary" href={base + '/acquisitions'}>Acquisitions</a>
   </header>
   {unavailable ? <p class="workspace-error" role="status">The hub catalog is unavailable. You can still open your team’s acquisitions.</p>
+    : listing?.data && detail?.data ? <section class="workspace-block workspace-full" aria-label="Selected release">
+      <ReleaseEntry listing={listing.data} release={detail.data} detail />
+      <div class="workspace-actions">
+        <a href={base + '?listing=' + encodeURIComponent(listing.data.id)}>All releases</a>
+        {owner && listing.data.status !== 'retired' && <a class="button primary" href={teamPath + '/apps/new?release=' + encodeURIComponent(detail.data.id)}>Select release {detail.data.version}</a>}
+      </div>
+    </section>
     : listing?.data && releases?.data ? <>
       <p>{listing.data.summary}</p>
       <span>{showKind[listing.data.kind]}</span>
@@ -59,7 +76,7 @@ if (nextCursor) next.set('cursor', nextCursor);
       <section class="workspace-block">
         <h2>Releases</h2>
         <ul class="panel workspace-list">
-          {releases.data.items.map((release) => <li><div><strong>{release.version}</strong>
+          {releases.data.items.map((release) => <li><div><a href={base + '?' + new URLSearchParams({ listing: listing.data.id, release: release.id })}>{release.version}</a>
             {release.publishedAt && <time datetime={release.publishedAt}>{new Date(release.publishedAt).toISOString().slice(0, 10)}</time>}
           </div>{owner && <a class="button secondary" href={teamPath + '/apps/new?release=' + encodeURIComponent(release.id)}>Select release {release.version}</a>}</li>)}
         </ul>

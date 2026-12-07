@@ -1,22 +1,26 @@
 import type { Pool, PoolClient } from 'pg';
-import { matchingInboxRule, observeAvailability, type AvailabilityState, type InboxItem, type InboxSignal,
+import { marketplaceInboxSignal, matchingInboxRule, observeAvailability, workspaceInboxSignal, type AvailabilityState, type InboxItem, type InboxSignal,
   type NotificationInbox } from './notification-inbox.ts';
-import { type NotificationSettings } from './personal-notifications.ts';
+import { publicationWindows, type NotificationSettings } from './personal-notifications.ts';
+import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import { activityTransaction } from './postgres-team-activity.ts';
 
 type Tables = { signals: string; items: string; requests: string; membership: string; settings: string;
-  deployment: string; app: string; environment: string; availability: string };
+  deployment: string; app: string; environment: string; availability: string; journals: string };
 
 export function postgresNotificationInbox(pool: Pool, t: Tables): NotificationInbox & {
   publish(client: PoolClient, signal: InboxSignal): Promise<void>;
+  workspace(client: PoolClient, row: InstallationJournal, now: string): Promise<void>;
 } {
   async function publish(client: PoolClient, signal: InboxSignal) {
     const inserted = await client.query(`INSERT INTO ${t.signals} (id, team_id, observed_at, document)
-      VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING`, [signal.id, signal.teamId, signal.at, signal]);
+      VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING`, [signal.id, 'teamId' in signal ? signal.teamId : null, signal.at, signal]);
     if (!inserted.rowCount) return;
     if ('resolves' in signal) await client.query(`UPDATE ${t.signals} SET resolved = true WHERE id = $1 AND team_id = $2
       AND document ->> 'appId' = $3 AND document ->> 'environment' = $4`, [signal.resolves, signal.teamId, signal.appId, signal.environment]);
-    const { rows } = await client.query<{ person_id: string; settings: NotificationSettings | null }>(
+    type Recipient = { person_id: string; settings: NotificationSettings | null };
+    const { rows } = 'listingId' in signal ? await client.query<Recipient>(
+      `SELECT person_id, settings FROM ${t.settings} WHERE (settings -> 'follows') ? $1`, [signal.listingId]) : await client.query<Recipient>(
       `SELECT m.person_id, p.settings FROM ${t.membership} m LEFT JOIN ${t.settings} p ON m.person_id = p.person_id
         WHERE m.team_id = $1`, [signal.teamId]);
     const recipients = rows.filter(({ settings }) => signal.kind === 'incident_opened' || Boolean(settings && matchingInboxRule(signal, settings)));
@@ -24,13 +28,38 @@ export function postgresNotificationInbox(pool: Pool, t: Tables): NotificationIn
       SELECT unnest($1::text[]), $2 ON CONFLICT DO NOTHING`, [recipients.map(({ person_id }) => person_id), signal.id]);
   }
 
-  const visible = `SELECT s.document AS signal, s.resolved, COALESCE(i.is_read, false) AS read
-      FROM ${t.signals} s JOIN ${t.membership} m ON m.team_id = s.team_id AND m.person_id = $1
-      LEFT JOIN ${t.items} i ON i.signal_id = s.id AND i.person_id = m.person_id
-      WHERE (i.person_id IS NOT NULL OR (NOT s.resolved AND s.document ->> 'kind' = 'incident_opened'))`;
+  async function workspace(client: PoolClient, row: InstallationJournal, now: string) {
+    if (row.removedAt || row.state === 'ready') {
+      await client.query(`UPDATE ${t.signals} SET resolved = true WHERE team_id = $1 AND NOT resolved AND document ->> 'spokeId' = $2`, [row.teamId, row.id]);
+      return;
+    }
+    const signal = workspaceInboxSignal(row, now);
+    if (signal) await publish(client, signal);
+  }
+
+  const visible = (lock = false) => `SELECT s.document AS signal, s.resolved, COALESCE(i.is_read, false) AS read
+      FROM ${t.signals} s LEFT JOIN ${t.items} i ON i.signal_id = s.id AND i.person_id = $1
+      WHERE ((s.team_id IS NULL AND i.person_id IS NOT NULL) OR
+        (EXISTS (SELECT 1 FROM ${t.membership} m WHERE m.team_id = s.team_id AND m.person_id = $1${lock ? ' FOR NO KEY UPDATE' : ''})
+          AND (i.person_id IS NOT NULL OR (NOT s.resolved AND s.document ->> 'kind' = 'incident_opened'))))`;
   return {
-    publish,
-    async list(personId) { return (await pool.query<InboxItem>(visible + ' ORDER BY s.observed_at DESC, s.id DESC', [personId])).rows; },
+    publish, workspace,
+    async list(personId) { return (await pool.query<InboxItem>(visible() + ' ORDER BY s.observed_at DESC, s.id DESC', [personId])).rows; },
+    async get(personId, id) { return (await pool.query<InboxItem>(visible() + ' AND s.id = $2', [personId, id])).rows[0]; },
+    publishRelease: (record) => activityTransaction(pool, (client) => publish(client, marketplaceInboxSignal(record))),
+    async followedPublications() {
+      const { rows } = await pool.query<{ settings: NotificationSettings }>(`SELECT settings FROM ${t.settings}
+        WHERE jsonb_array_length(settings -> 'follows') > 0`);
+      return publicationWindows(rows.map(({ settings }) => settings));
+    },
+    refreshWorkspaceAlerts: (personId, now) => activityTransaction(pool, async (client) => {
+      const { rows } = await client.query<{ document: unknown }>(`SELECT j.document FROM ${t.journals} j
+        JOIN ${t.membership} m ON m.team_id = j.team_id AND m.person_id = $1
+        WHERE j.document ->> 'packageReleaseId' IS NOT NULL AND j.document ->> 'removedAt' IS NULL
+          AND (j.document ->> 'state' = 'failed' OR (j.document ->> 'state' = 'running' AND (j.document ->> 'leaseUntil')::timestamptz <= $2::timestamptz))
+        ORDER BY j.id FOR NO KEY UPDATE OF j`, [personId, now]);
+      for (const { document } of rows) await workspace(client, InstallationJournalSchema.parse(document), now);
+    }),
     async availability({ teamId, appId, environment, personId }) {
       const { rows } = await pool.query<{ document: AvailabilityState }>(`SELECT a.document FROM ${t.availability} a
         JOIN ${t.membership} m ON m.team_id = a.team_id WHERE a.team_id = $1 AND a.app_id = $2 AND a.environment = $3 AND m.person_id = $4`,
@@ -38,7 +67,7 @@ export function postgresNotificationInbox(pool: Pool, t: Tables): NotificationIn
       return rows[0]?.document;
     },
     mark: (personId, signalId, key, read) => activityTransaction(pool, async (client) => {
-      const result = await client.query<InboxItem>(visible + ' AND s.id = $2 FOR NO KEY UPDATE OF s, m', [personId, signalId]);
+      const result = await client.query<InboxItem>(visible(true) + ' AND s.id = $2 FOR NO KEY UPDATE OF s', [personId, signalId]);
       const item = result.rows[0];
       if (!item) return { status: 'missing' };
       const values = [personId, signalId, key, read];

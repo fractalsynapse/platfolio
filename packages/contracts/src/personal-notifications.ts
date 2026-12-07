@@ -14,8 +14,8 @@ export type NotificationRuleInput = {
   recipient: { kind: 'primary' } | { kind: 'selected'; emailId: string };
   paused: boolean;
 };
-export type PersonalRule = NotificationRuleInput & { id: string; revision: number; createdAt: string };
-export type NotificationSettings = { email: boolean; revision: number; rules: PersonalRule[]; follows: string[] };
+export type PersonalRule = NotificationRuleInput & { id: string; revision: number; createdAt: string; effectiveAt?: string };
+export type NotificationSettings = { email: boolean; revision: number; rules: PersonalRule[]; follows: string[]; followedAt?: Record<string, string> };
 export type NotificationSettingsChange =
   | { action: 'preference'; email: boolean; revision: string }
   | { action: 'create'; input: NotificationRuleInput }
@@ -31,6 +31,25 @@ type Request = { key: string; intent: string; personId: string; change: Notifica
 export interface PersonalNotifications {
   read(personId: string): Promise<NotificationSettings>;
   change(request: Request): Promise<ChangeResult>;
+}
+
+export function followedPublicationScopes(settings: NotificationSettings) {
+  const rules = settings.rules.filter(({ source, event, paused }) => source.kind === 'marketplace_follow' && event === 'release_published' && !paused);
+  return settings.follows.flatMap((listingId) => {
+    const firstRule = rules.filter(({ source }) => source.kind === 'marketplace_follow' && (!source.listingId || source.listingId === listingId))
+      .map(({ effectiveAt, createdAt }) => effectiveAt ?? createdAt).sort()[0];
+    const followedAt = settings.followedAt?.[listingId];
+    return !firstRule ? [] : [{ listingId, since: followedAt && followedAt > firstRule ? followedAt : firstRule }];
+  });
+}
+
+export function publicationWindows(settings: Iterable<NotificationSettings>) {
+  const oldest = new Map<string, string>();
+  for (const row of settings) for (const { listingId, since } of followedPublicationScopes(row)) {
+    const known = oldest.get(listingId);
+    if (!known || since < known) oldest.set(listingId, since);
+  }
+  return [...oldest].map(([listingId, since]) => ({ listingId, since }));
 }
 
 export const defaultNotificationSettings = (): NotificationSettings => ({ email: false, revision: 0, rules: [], follows: [] });
@@ -56,9 +75,14 @@ export function changeNotificationSettings(current: NotificationSettings, { chan
     return { next, result: { kind: 'preference', email: next.email, revision: next.revision } };
   }
   if ('listingId' in change) {
+    if (change.action === 'follow' && current.follows.includes(change.listingId)) return { result: { kind: 'empty' } };
     const follows = current.follows.filter((id) => id !== change.listingId);
-    if (change.action === 'follow') follows.push(change.listingId);
-    return { next: { ...current, follows }, result: { kind: 'empty' } };
+    const followedAt = { ...current.followedAt };
+    if (change.action === 'follow') {
+      follows.push(change.listingId);
+      Object.defineProperty(followedAt, change.listingId, { value: now, enumerable: true, configurable: true });
+    } else delete followedAt[change.listingId];
+    return { next: { ...current, follows, followedAt }, result: { kind: 'empty' } };
   }
   const existing = 'id' in change ? current.rules.find(({ id }) => id === change.id) : undefined;
   if ('id' in change && !existing) return { result: { kind: 'hidden' } };
@@ -67,14 +91,18 @@ export function changeNotificationSettings(current: NotificationSettings, { chan
   if (change.action === 'update' && change.revision !== notificationRevision(existing!.revision)) return { result: { kind: 'stale' } };
   const identity = hash(scope(change.input.source));
   if (rules.some((rule) => rule.event === change.input.event && hash(scope(rule.source)) === identity)) return { result: { kind: 'conflict' } };
-  const rule = { ...change.input, id: existing?.id ?? newId, revision: (existing?.revision ?? 0) + 1, createdAt: existing?.createdAt ?? now };
+  const effectiveAt = existing && !existing.paused && existing.event === change.input.event && hash(scope(existing.source)) === identity
+    ? existing.effectiveAt ?? existing.createdAt : now;
+  const rule = { ...change.input, id: existing?.id ?? newId, revision: (existing?.revision ?? 0) + 1,
+    createdAt: existing?.createdAt ?? now, effectiveAt };
   return { next: { ...current, rules: [...rules, rule] }, result: { kind: 'rule', rule } };
 }
 
-export function memoryPersonalNotifications(): PersonalNotifications {
+export function memoryPersonalNotifications(): PersonalNotifications & { snapshots(): Iterable<[string, NotificationSettings]> } {
   const settings = new Map<string, NotificationSettings>();
   const requests = new Map<string, { intent: string; result: ChangeResult }>();
   return {
+    snapshots: () => settings.entries(),
     async read(personId) { return structuredClone(settings.get(personId) ?? defaultNotificationSettings()); },
     async change(request) {
       const key = request.personId + ':' + request.key;

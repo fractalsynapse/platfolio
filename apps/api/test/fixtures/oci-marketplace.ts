@@ -62,7 +62,8 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
       const original = await publishVersion('0.1.0', platform.value);
       const candidate = await publishVersion('0.1.1', platform.value);
       store.readMarketplaceCatalogPublications = async () => records;
-      return { ...original, candidate };
+      let notification: ReturnType<typeof publishVersion> | undefined;
+      return { ...original, candidate, publishNotificationRelease: () => notification ??= publishVersion('0.1.2', platform.value) };
     },
   };
 }

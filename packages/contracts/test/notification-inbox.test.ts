@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchingInboxRule, observeAvailability, type AvailabilityObservation, type InboxSignal } from '../src/notification-inbox.ts';
-import type { NotificationSettings, PersonalRule } from '../src/personal-notifications.ts';
+import { marketplaceInboxSignal, matchingInboxRule, observeAvailability, workspaceInboxSignal,
+  type AvailabilityObservation, type InboxSignal } from '../src/notification-inbox.ts';
+import type { InstallationJournal } from '../src/installation-journal.ts';
+import { changeNotificationSettings, defaultNotificationSettings, notificationRequest, notificationRevision,
+  type NotificationSettings, type PersonalRule } from '../src/personal-notifications.ts';
 
 const scope = { teamId: 'internal', appId: 'app', environment: 'production', platformKind: 'shared_service' } as const;
 const time = (second: number) => new Date(Date.UTC(2026, 1, 1) + second * 1000).toISOString();
@@ -37,4 +40,49 @@ test('availability rejects duplicate samples, resets stale counts, and resolves 
   const recovered = observeAvailability(pinChange.state, sample(420, true, 'replacement'))!;
   assert.deepEqual(recovered.signal && 'resolves' in recovered.signal && recovered.signal.resolves, opened.signal?.id);
   assert.equal(observeAvailability(recovered.state, sample(480, true, 'replacement'))?.signal, undefined);
+});
+
+test('marketplace notifications begin at the active follow and rule window', () => {
+  let settings = defaultNotificationSettings();
+  const change = (action: Parameters<typeof notificationRequest>[2], second: number) => {
+    const result = changeNotificationSettings(settings, notificationRequest('person', String(second), action, 'release-rule', time(second)));
+    if (result.next) settings = result.next;
+  };
+  const listingId = 'starter-web';
+  const input = { source: { kind: 'marketplace_follow', publisherId: 'platfolio' }, event: 'release_published',
+    frequency: 'weekly', recipient: { kind: 'primary' }, paused: false } as const;
+  const signal = (second: number, publisher = 'platfolio') => marketplaceInboxSignal({ listingId, publisher, releaseId: 'immutable',
+    at: time(second), platformKind: 'starter_template' });
+  change({ action: 'create', input }, 0);
+  change({ action: 'follow', listingId }, 20);
+  assert.equal(matchingInboxRule(signal(19), settings), undefined);
+  assert.equal(matchingInboxRule(signal(21, 'different-publisher'), settings), undefined);
+  assert.equal(matchingInboxRule(signal(21), settings)?.id, 'release-rule');
+  change({ action: 'update', id: 'release-rule', revision: notificationRevision(1), input: { ...input, paused: true } }, 25);
+  change({ action: 'update', id: 'release-rule', revision: notificationRevision(2), input }, 30);
+  assert.equal(matchingInboxRule(signal(26), settings), undefined);
+  assert.equal(matchingInboxRule(signal(31), settings)?.id, 'release-rule');
+  change({ action: 'unfollow', listingId }, 40);
+  change({ action: 'follow', listingId }, 45);
+  assert.equal(matchingInboxRule(signal(31), settings), undefined);
+  assert.equal(matchingInboxRule(signal(46), settings)?.id, 'release-rule');
+});
+
+test('workspace alerts survive retry and bind to the approved launch or update operation', () => {
+  const row: InstallationJournal = { id: '91ae4449-c941-4fc1-8b96-f9e0a9fb413d', teamId: 'hub-team', personId: 'operator', name: 'workspace',
+    workspaceId: 'fixture-workspace', provider: 'railway', revision: 'a'.repeat(40), packageReleaseId: '0.1.0',
+    state: 'running', version: 2, requested: ['production'], submitted: ['production'], projectId: 'fixture-project',
+    environments: [], events: [], leaseUntil: time(5) };
+  assert.equal(workspaceInboxSignal(row, time(4)), undefined);
+  const expire = workspaceInboxSignal(row, time(6));
+  assert.equal(expire?.at, time(5));
+  assert.equal(expire?.partial, true);
+  const failed = workspaceInboxSignal({ ...row, state: 'failed', events: [{ at: time(3), step: 'Verify application', state: 'FAILED' }] }, time(6));
+  assert.equal(failed?.id, expire.id);
+  assert.equal(failed?.at, time(3));
+  assert.equal(workspaceInboxSignal({ ...row, removedAt: time(4) }, time(6)), undefined);
+  const update = workspaceInboxSignal({ ...row, updateOperationId: '25fcf4ec-47f6-4f4f-8d65-55a1d3ac0a4f',
+    maintenance: { action: 'update', environment: 'production', revision: 'b'.repeat(40) } }, time(6));
+  assert.equal(update?.action, 'update');
+  assert.notEqual(update?.id, expire.id);
 });

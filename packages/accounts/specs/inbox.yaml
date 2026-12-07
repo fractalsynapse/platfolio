@@ -3,6 +3,8 @@ inbox:
   signals:
     deployment: A persisted failed or verified application deployment transition.
     incident: Consecutive provider observations of an applied workload with a confirmed outage or recovery.
+    workspace: A failed hub launch or update, including an expired provisioning lease. Retry keeps the alert open until the workspace is verified.
+    release: An exact published release in the currently public marketplace catalog, with a matching follow and rule active at publication.
   delivery:
     critical: Open incidents reach current authorized operators even without an email rule.
     routine: A matching active rule creates one inbox entry per person and signal.
@@ -10,4 +12,4 @@ inbox:
   readState: Durable per-person state. Replaying the same request does not undo a newer read state.
   resolution: Independent of read state. A resolved incident leaves the critical view.
   environment: Fresh provider checks describe current health. Deployment evidence still identifies the applied pin.
-  authorization: Recheck current team membership on reads and read-state writes.
+  authorization: Recheck current team membership for operational events and the current published listing and release for marketplace events.

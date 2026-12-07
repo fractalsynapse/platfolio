@@ -8,7 +8,7 @@ import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import { postgresAppBuilds } from './postgres-app-builds.ts';
 import { postgresAppWork } from './postgres-app-work.ts';
-import { postgresTeamActivity, type WriteTeamActivity } from './postgres-team-activity.ts';
+import { activityTransaction, postgresTeamActivity, type WriteTeamActivity } from './postgres-team-activity.ts';
 import { recoverMarketplaceCatalogRelease } from './postgres-catalog-recovery.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
@@ -116,6 +116,7 @@ interface Row { [column: string]: unknown }
 export class PostgresStore implements Store {
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: NotificationInbox;
+  private readonly inbox: ReturnType<typeof postgresNotificationInbox>;
   readonly driver = 'postgres';
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
@@ -149,7 +150,9 @@ export class PostgresStore implements Store {
       signals: this.q('notification_signals'), items: this.q('notification_inbox_items'), requests: this.q('notification_inbox_requests'),
       membership: this.q('team_members'), settings: this.q('personal_notification_settings'), app: this.q('app_drafts'),
       environment: this.q('app_environments'), deployment: this.q('app_deployments'), availability: this.q('app_availability_checks'),
+      journals: this.q('installation_journals'),
     });
+    this.inbox = inbox;
     this.notificationInbox = inbox;
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
       environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity, inbox.publish);
@@ -720,14 +723,19 @@ export class PostgresStore implements Store {
       :
         `UPDATE ${table} SET version = $7, document = $8 WHERE id = $1 AND team_id = $2 AND person_id = $3
          AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`;
-    // The current journal and the specific approved operation advance in the same statement.
-    const result = next.packageReleaseId ? await this.pool.query(`WITH saved AS (${write} RETURNING id, team_id, document),
+    if (!next.packageReleaseId) return (await this.pool.query(write, fields)).rowCount === 1;
+    // Advance the approved operation and its alert with the same durable journal checkpoint.
+    return activityTransaction(this.pool, async (client) => {
+      const result = await client.query(`WITH saved AS (${write} RETURNING id, team_id, document),
       recorded AS (UPDATE ${this.q('workspace_reviews')} r SET operation = saved.document FROM saved
         WHERE r.id = COALESCE(saved.document->>'updateOperationId', saved.id::text)::uuid
           AND r.team_id = saved.team_id AND (r.approval_id IS NOT NULL OR
             (r.document->>'kind' = 'domain' AND r.document->'command'->>'action' = 'probe')) RETURNING r.id)
-      SELECT id FROM saved`, fields) : await this.pool.query(write, fields);
-    return result.rowCount === 1;
+      SELECT id FROM saved`, fields);
+      if (result.rowCount !== 1) return false;
+      if (next.state !== 'running') await this.inbox.workspace(client, next, new Date().toISOString());
+      return true;
+    });
   }
 
   describe() {

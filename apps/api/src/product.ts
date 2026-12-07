@@ -57,6 +57,7 @@ import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindNotificationSettings } from './notification-settings.ts';
 import { bindNotificationInbox } from './notification-inbox.ts';
+import { marketplaceNotificationCatalog, startMarketplaceNotifications } from './marketplace-notifications.ts';
 import { startAppAvailability } from './observe-app-availability.ts';
 
 function origin(value: string | undefined): string {
@@ -249,7 +250,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const notificationSettings = bindNotificationSettings(contract, context, config, publicOperations.getPlatform!, fetchKeys);
-      const notificationInbox = bindNotificationInbox(contract, context, id, siteOrigin);
+      const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
+      const notificationInbox = bindNotificationInbox(contract, context, id, siteOrigin, role === 'hub', notificationCatalog,
+        config.customerLaunch?.teamId);
+      const stopMarketplaceNotices = (role === 'hub' || acquisitions?.browse) && startMarketplaceNotifications(context.store.notificationInbox,
+        notificationCatalog, () => context.logger.warn('Could not refresh marketplace notifications. Will retry.'));
       const stopAvailability = customer && worker && startAppAvailability(context.store, customer.teamId, async (target) => {
         const response = await worker.call('hosting-observe', { ...target, settledOnly: true });
         return response.ok ? StateSnapshotSchema.safeParse(response.body).data : undefined;
@@ -363,6 +368,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (deploymentExecutor) await deploymentExecutor.close();
         if (builds) await builds.close();
         if (stopAvailability) await stopAvailability();
+        if (stopMarketplaceNotices) await stopMarketplaceNotices();
         await mcp.close();
       };
     },

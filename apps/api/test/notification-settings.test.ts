@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
@@ -104,18 +105,46 @@ test('personal settings enforce revisions, source membership, verified recipient
   const descriptor = { platformId: platform.value.id, version: '0.1.0', source: { repo: 'platfolio-fixtures/source-fixture', revision: 'a'.repeat(40) },
     installer: 'compose-source@1' as const, images: [] };
   let visibility: 'published' | 'unlisted' = 'published';
-  const publishedAt = new Date().toISOString();
-  t.mock.method(running.ctx.store, 'readMarketplaceCatalogPublications', async () => [{ platform: platform.value, descriptor, visibility,
-    releaseId: 'fixture-starter-release', firstPublishedAt: publishedAt, publishedAt, delivery: 'source',
-    composeDigest: 'sha256:' + 'b'.repeat(64), acquisitions: 0, publisher: 'fixture-publisher', summary: 'Starter Web' }]);
+  const firstPublishedAt = new Date().toISOString();
+  let newPublication: string | undefined;
+  t.mock.method(running.ctx.store, 'readMarketplaceCatalogPublications', async () => {
+    const common = { platform: platform.value, descriptor, visibility, firstPublishedAt, delivery: 'source' as const,
+      composeDigest: 'sha256:' + 'b'.repeat(64), acquisitions: 0, publisher: 'fixture-publisher', summary: 'Starter Web' };
+    return [{ ...common, releaseId: 'fixture-starter-release', publishedAt: firstPublishedAt }, ...(newPublication
+      ? [{ ...common, descriptor: { ...descriptor, version: '0.1.1' }, releaseId: 'fixture-starter-next', publishedAt: newPublication }] : [])];
+  });
   const followPath = { listingId: platform.value.id };
   assert.equal((await client.PUT('/account/platform-follows/{listingId}', { params: { path: followPath, header: key() } })).response.status, 204);
   assert.deepEqual((await client.GET('/account/platform-follows')).data?.items.map(({ id }) => id), [platform.value.id]);
   assert.deepEqual((await other.GET('/account/platform-follows')).data, { items: [] });
+  const subscribed = await client.POST('/account/notification-rules', { params: { header: key() }, body: {
+    source: { kind: 'marketplace_follow', ...followPath }, event: 'release_published', frequency: 'weekly', recipient: { kind: 'primary' }, paused: false,
+  } });
+  assert.ok(subscribed.data);
+  assert.deepEqual((await client.GET('/account/notifications')).data, { items: [], totalUnread: 0 });
+  await delay(5);
+  newPublication = new Date().toISOString();
+  const until = Date.now() + 19000;
+  let result = await client.GET('/account/notifications');
+  while (!result.data?.items.length && Date.now() < until) {
+    await delay(200);
+    result = await client.GET('/account/notifications');
+  }
+  assert.equal(result.data?.totalUnread, 1);
+  const notice = result.data?.items[0];
+  assert.ok(notice);
+  assert.ok(notice.event.link?.href.endsWith('/releases/fixture-starter-next'));
+  assert.equal(notice.event.summary, 'Starter Web 0.1.1 published');
+  assert.deepEqual((await other.GET('/account/notifications')).data, { items: [], totalUnread: 0 });
   visibility = 'unlisted';
   assert.deepEqual((await client.GET('/account/platform-follows')).data, { items: [] });
+  assert.deepEqual((await client.GET('/account/notifications')).data, { items: [], totalUnread: 0 });
+  assert.equal((await client.PUT('/account/notifications/{notificationId}', {
+    params: { path: { notificationId: notice.id }, header: key() }, body: { read: true },
+  })).response.status, 404);
   assert.equal((await other.PUT('/account/platform-follows/{listingId}', { params: { path: followPath, header: key() } })).response.status, 404);
   assert.equal((await client.DELETE('/account/platform-follows/{listingId}', { params: { path: followPath, header: key() } })).response.status, 204);
   visibility = 'published';
+  assert.equal((await client.GET('/account/notifications')).data?.items[0]?.read, false);
   assert.deepEqual((await client.GET('/account/platform-follows')).data, { items: [] });
 });

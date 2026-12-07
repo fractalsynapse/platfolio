@@ -2,6 +2,44 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
 import { captureLayout } from './capture-layout.ts';
 
+export async function verifyMarketplaceReleaseNotification(page: Page) {
+  const listing = page.url();
+  await page.getByRole('button', { name: 'Follow platform', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Unfollow platform', exact: true })).toBeVisible();
+  await page.goto('/dashboard/account/notifications?add=1');
+  const editor = page.getByRole('form', { name: 'Add notification rule' });
+  await editor.getByRole('combobox', { name: 'Source', exact: true }).selectOption('marketplace_follow');
+  await editor.getByRole('combobox', { name: 'Platform', exact: true }).selectOption({ label: 'Starter Web OCI' });
+  await editor.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByRole('link', { name: 'Edit New release rule' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open notification inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'No notifications yet' })).toBeVisible();
+  const published = await page.request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/fixture/publish-release-notification');
+  expect(published.status()).toBe(201);
+  const { version } = await published.json() as { version: string };
+  await page.getByRole('link', { name: 'Unread', exact: true }).click();
+  await page.getByLabel('Activity', { exact: true }).selectOption('release_published');
+  await expect(page).toHaveURL(/[?&]event=release_published/);
+  const notice = page.getByRole('button', { name: `Starter Web OCI ${version} published`, exact: true });
+  await expect.poll(async () => {
+    await page.reload();
+    return notice.count();
+  }, { timeout: 20_000 }).toBe(1);
+  const filtered = page.url();
+  await notice.click();
+  await expect(page).toHaveURL(/\/dashboard\/teams\/[^/]+\/marketplace\?.*release=.*&from=/);
+  await expect(page.getByRole('heading', { name: version, exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to notifications' }).click();
+  await expect(page).toHaveURL(filtered);
+  await expect(page.getByRole('heading', { name: 'You’re caught up' })).toBeVisible();
+  await page.getByRole('link', { name: 'Notification rules', exact: true }).click();
+  await page.getByRole('link', { name: 'Edit New release rule' }).click();
+  await page.getByRole('button', { name: 'Remove rule' }).click();
+  await page.goto(listing);
+  await page.getByRole('button', { name: 'Unfollow platform', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Follow platform', exact: true })).toBeVisible();
+}
+
 export async function verifyNotificationInbox(page: Page, info: TestInfo) {
   const deployment = page.url();
   const fixture = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE ?? '{}') as { database: string; teamId: string };

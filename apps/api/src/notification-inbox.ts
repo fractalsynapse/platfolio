@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -5,23 +6,62 @@ import { inboxRequestKey, type InboxItem } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
+import type { marketplaceNotificationCatalog } from './marketplace-notifications.ts';
 
 type Notification = components['schemas']['Notification'];
 const titles = {
   incident_opened: 'is unavailable', incident_resolved: 'recovered', deployment_failed: 'deployment failed', release_applied: 'release deployed',
 } as const;
 
-export function bindNotificationInbox(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string) {
+export function bindNotificationInbox(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string,
+  hub: boolean, catalog: ReturnType<typeof marketplaceNotificationCatalog>, marketplaceTeamId?: string) {
   const { store } = context;
   const inbox = store.notificationInbox;
   async function project(personId: string, records: InboxItem[]): Promise<Notification[]> {
     if (!records.length) return [];
     const teams = new Map((await store.readTeamDirectory(personId)).map(({ team }) => [team.id, team.name]));
     const apps = new Map<string, ReturnType<typeof store.findAppDraft>>();
-    return (await Promise.all(records.map(async ({ signal, read, resolved }) => {
-      const { id, kind, teamId, appId, recordId, environment, at } = signal;
+    const workspaces = new Map<string, ReturnType<typeof store.readTeamSpokeJournals>>();
+    const listings = new Map<string, ReturnType<typeof catalog.listing>>();
+    // A disconnected or slow hub cannot delay local operator alerts past the web gateway's request deadline.
+    const deadline = Date.now() + 2500;
+    let budget: Promise<undefined> | undefined;
+    const publicRead = <T>(request: () => Promise<T>) => Date.now() >= deadline ? Promise.resolve(undefined) :
+      Promise.race([request().catch(() => undefined), budget ??= delay(Math.max(1, deadline - Date.now()), undefined, { ref: false })]);
+    async function present({ signal, read, resolved }: InboxItem): Promise<Notification | undefined> {
+      const { id, at } = signal;
+      if ('listingId' in signal) {
+        const { listingId, releaseId } = signal;
+        const request = listings.get(listingId) ?? publicRead(() => catalog.listing(listingId));
+        listings.set(listingId, request);
+        const listing = await request;
+        if (!listing) return;
+        const release = await publicRead(() => catalog.release(listingId, releaseId));
+        if (!release) return;
+        const team = (marketplaceTeamId ? teams.get(marketplaceTeamId) : undefined) ?? teams.values().next().value;
+        const path = hub ? '/marketplace/' + encodeURIComponent(listingId) + '/releases/' + encodeURIComponent(releaseId)
+          : team ? '/dashboard/teams/' + encodeURIComponent(team) + '/marketplace?' + new URLSearchParams({ listing: listingId, release: releaseId }) : undefined;
+        if (!path) return;
+        return { id, read, severity: 'routine', alertState: 'none', event: { id, type: signal.kind,
+          target: { installationId }, recordedAt: at, summary: listing.title + ' ' + release.version + ' published',
+          link: { rel: 'release', href: new URL(path, siteOrigin).href, label: 'Open release' } } };
+      }
+      const { teamId, environment } = signal;
       const team = teams.get(teamId);
       if (!team) return;
+      if ('spokeId' in signal) {
+        const { spokeId, action, partial, name } = signal;
+        const current = workspaces.get(teamId) ?? store.readTeamSpokeJournals(teamId, personId);
+        workspaces.set(teamId, current);
+        if (!(await current)?.some(({ id }) => id === spokeId)) return;
+        const path = '/dashboard/teams/' + encodeURIComponent(team) + '/spokes/' + encodeURIComponent(spokeId);
+        const summary = name + (action === 'update' ? ' update needs recovery' : partial ? ' launch stopped partway' : ' launch is blocked');
+        return { id, read, severity: 'critical', alertState: resolved ? 'resolved' : 'open', event: { id, type: signal.kind,
+          target: { installationId, teamId, spokeId, environment }, recordedAt: at, summary,
+          link: { rel: action === 'update' ? 'workspace-recovery' : 'workspace-launch', href: new URL(path, siteOrigin).href,
+            label: action === 'update' ? 'Review recovery' : 'Review launch' } } };
+      }
+      const { appId, recordId, kind } = signal;
       const key = teamId + '/' + appId;
       const appRequest = apps.get(key) ?? store.findAppDraft(teamId, { id: appId });
       apps.set(key, appRequest);
@@ -37,11 +77,17 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
           label: deployment ? 'Open deployment' : 'Open environment' } },
         read, severity: incident ? 'critical' : 'routine', alertState: incident ? (resolved ? 'resolved' : 'open') : 'none' };
       return item;
-    }))).filter((entry) => entry !== undefined);
+    }
+    const visible: Notification[] = [];
+    for (let index = 0; index < records.length; index += 10) {
+      for (const item of await Promise.all(records.slice(index, index + 10).map(present))) if (item) visible.push(item);
+    }
+    return visible;
   }
 
   return {
     list: bindOperatorReader(contract, context, 'listNotifications', async (personId, { query }) => {
+      if (hub) await inbox.refreshWorkspaceAlerts(personId, new Date().toISOString());
       const visible = await project(personId, await inbox.list(personId));
       visible.sort((left, right) => right.event.recordedAt.localeCompare(left.event.recordedAt) || right.id.localeCompare(left.id));
       const filtered = visible.filter(({ event, read, alertState, severity }) => (!query.event || event.type === query.event) &&
@@ -52,12 +98,17 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
     }),
     mark: bindProtectedOperation(contract, context, 'markNotification', async ({ operator, path, headers, body }) => {
       const personId = operator.person.id;
-      const result = await inbox.mark(personId, String(path.notificationId), inboxRequestKey(headers.get('Idempotency-Key')!),
+      const id = String(path.notificationId);
+      const current = await inbox.get(personId, id);
+      if (!current) return { status: 404 };
+      const [visible] = await project(personId, [current]);
+      if (!visible) return { status: 404 };
+      const result = await inbox.mark(personId, id, inboxRequestKey(headers.get('Idempotency-Key')!),
         (body as components['schemas']['NotificationRead']).read);
       if (result.status !== 'marked') return result.status === 'missing' ? { status: 404 } :
         { status: 409, reason: 'This request was already used for a different read state' };
-      const [item] = await project(personId, [result.item]);
-      return item ? { status: 200, body: item } : { status: 404 };
+      const { read, resolved } = result.item;
+      return { status: 200, body: { ...visible, read, alertState: resolved ? 'resolved' : visible.alertState } };
     }),
   };
 }

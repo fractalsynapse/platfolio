@@ -38,7 +38,7 @@ import { AppDomainExecutionSchema } from './app-domain.ts';
 import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
   type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
-import { memoryPersonalNotifications } from './personal-notifications.ts';
+import { memoryPersonalNotifications, type PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -81,8 +81,9 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
-  readonly personalNotifications = memoryPersonalNotifications();
-  private readonly inbox = memoryNotificationInbox(this, this.personalNotifications);
+  private readonly personalSettings = memoryPersonalNotifications();
+  readonly personalNotifications: PersonalNotifications = this.personalSettings;
+  private readonly inbox = memoryNotificationInbox(this, this.personalSettings);
   readonly notificationInbox: NotificationInbox = this.inbox;
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
   private readonly appBuilds = new Map<string, AppBuild>();
@@ -790,6 +791,7 @@ export class MemoryStore implements Store {
       const document = review.document as { kind?: string; command?: { action?: string } };
       if (review.approvalId || (document.kind === 'domain' && document.command?.action === 'probe')) review.operation = copy(result.data);
     }
+    if (next.packageReleaseId && next.state !== 'running') await this.inbox.workspace(result.data, this.clock());
     return true;
   }
 

@@ -88,6 +88,18 @@ test('a private workspace launch returns from Railway and resumes the same revie
     await page.reload();
     return page.getByRole('button', { name: 'Resume launch' }).count();
   }).toBe(1);
+  await page.goto('/dashboard');
+  const critical = page.getByRole('region', { name: 'Critical notifications' });
+  await expect(critical.getByRole('button', { name: name + ' launch stopped partway' })).toBeVisible();
+  await page.getByRole('link', { name: /^Inbox/ }).click();
+  const row = page.getByRole('listitem').filter({ hasText: name + ' launch stopped partway' });
+  await expect(row.getByText('Launch blocked', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('hub-inbox.png'), fullPage: true });
+  await row.getByRole('button', { name: 'Review launch' }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to notifications' }).click();
+  await expect(row.getByRole('button', { name: /Mark unread/ })).toBeVisible();
+  await page.goto(operation);
   await page.getByRole('button', { name: 'Reconnect Railway' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
   await expect(page).toHaveURL(operation);
@@ -97,6 +109,9 @@ test('a private workspace launch returns from Railway and resumes the same revie
     return page.getByRole('heading', { name: 'Private workspace ready' }).count();
   }).toBe(1);
   await expect(page).toHaveURL(operation);
+  await page.goto('/dashboard');
+  await expect(critical.getByRole('button', { name: name + ' launch stopped partway' })).toHaveCount(0);
+  await page.goto(operation);
   await page.getByRole('link', { name: 'View private workspace' }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');

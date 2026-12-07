@@ -21,11 +21,18 @@ const descriptions: Record<string, string> = {
   deployment_failed: 'Open the deployment to review why it failed.',
   release_applied: 'Platfolio verified the image applied to this environment.',
 };
+const alertTypes = {
+  'workspace-launch': { label: 'Launch blocked', description: 'Open the launch to review what Railway verified and resume from the saved step.' },
+  'workspace-recovery': { label: 'Recovery required', description: 'Open the workspace to review the update and recover the saved deployment.' },
+} as const;
 ---
 <ul class:list={['panel notification-rows', critical && 'notification-critical']}>
   {items.map(({ id, event, read, alertState }) => {
     const { teamId, environment } = event.target;
-    const scope = [teams.find(({ id: team }) => team === teamId)?.displayName, environment ? environmentName(environment) : undefined].filter(Boolean).join(' · ');
+    const workspace = event.link?.rel === 'workspace-launch' || event.link?.rel === 'workspace-recovery' ? alertTypes[event.link.rel] : undefined;
+    const scope = event.type === 'release_published' ? 'Followed platform' :
+      [teams.find(({ id: team }) => team === teamId)?.displayName, environment ? environmentName(environment) : undefined].filter(Boolean).join(' · ');
+    const description = workspace?.description ?? descriptions[event.type];
     const kind = alertState === 'open' ? 'critical' : event.type === 'deployment_failed' ? 'problem' : event.type === 'incident_resolved' ? 'recovery' : 'update';
     return <li class="notification-item">
       <span class:list={['notification-icon', kind]} aria-hidden="true">{kind === 'recovery' ? '✓' : kind === 'update' ? '↓' : '!'}</span>
@@ -35,11 +42,11 @@ const descriptions: Record<string, string> = {
           <div class="notification-item-title">
             {!read && <span class="notification-unread" aria-label="Unread" role="img"></span>}
             {event.link ? <button type="submit" class="notification-link" name="action" value="open">{event.summary}</button> : <strong>{event.summary}</strong>}
-            {alertState === 'open' && !dashboard && <StatusChip tone="danger">Active outage</StatusChip>}
+            {alertState === 'open' && !dashboard && <StatusChip tone="danger">{workspace?.label ?? 'Active outage'}</StatusChip>}
             {alertState === 'resolved' && <StatusChip tone="success">Resolved</StatusChip>}
           </div>
           {scope && <p class="muted">{scope}</p>}
-          {descriptions[event.type] && <p>{descriptions[event.type]}</p>}
+          {description && <p>{description}</p>}
         </div>
         <div class="notification-item-actions">
           <ObservationTime value={event.recordedAt} compact />

@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `9e0fb5ca8cf41c67`.
- * MINOR 26.2.0 -> 26.3.0 (surface diff: 0 removed, 0 widened, 54 added, 11 reordered)
+ * Derived from the baseline digest `f70ea87086649967`.
+ * MAJOR 26.3.0 -> 27.0.0 (surface diff: 2 removed, 8 widened, 40 added, 10 reordered); acknowledged: The internal inbox signal union now represents workspace incidents and public releases. Coordinate hub and spoke images at the staged checkpoint.
  */
-export const CONTRACT_VERSION: string = '26.3.0';
+export const CONTRACT_VERSION: string = '27.0.0';

@@ -431,12 +431,25 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal(original.data?.site, 'https://private-site.up.railway.app');
     assert.equal(original.data?.packageReleaseId, release.id);
     await waitFor(update.data.id, 'failed');
+    const notices = (actor = headers, view: 'all' | 'critical' = 'critical') => rest.GET('/account/notifications', { headers: actor, params: { query: { view } } });
+    const alert = (await notices()).data?.items[0];
+    assert.ok(alert);
+    assert.equal(alert.event.link?.rel, 'workspace-recovery');
+    assert.ok(alert.event.link?.href.endsWith('/spokes/' + priorId));
+    assert.equal(alert.alertState, 'open');
+    assert.deepEqual((await notices(outsiderHeaders)).data, { items: [], totalUnread: 0 });
+    const mark = await rest.PUT('/account/notifications/{notificationId}', { headers,
+      params: { path: { notificationId: alert.id }, header: { 'Idempotency-Key': 'fixture-read-workspace-recovery' } }, body: { read: true } });
+    assert.equal(mark.data?.read, true);
+    assert.equal((await notices()).data?.items[0]?.id, alert.id);
     const activeSpoke = () => rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: { ...path, spokeId: priorId } } });
     assert.equal((await activeSpoke()).data?.packageReleaseId, priorReleaseId);
     const retried = await rest.POST('/operations/{operationId}/retries', { headers: interactive, params: { path: { operationId: update.data.id },
       header: { 'Idempotency-Key': 'fixture-continue-update' } } });
     assert.equal(retried.data?.id, update.data.id);
     const completedUpdate = await waitFor(update.data.id, 'succeeded');
+    assert.deepEqual((await notices()).data, { items: [], totalUnread: 0 });
+    assert.equal((await notices(headers, 'all')).data?.items.find(({ id }) => id === alert.id)?.alertState, 'resolved');
     assert.deepEqual(completedUpdate.observed, release.pin);
     assert.equal(updates, 2);
     assert.equal((await activeSpoke()).data?.packageReleaseId, release.id);
@@ -444,6 +457,15 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal((await reviewUpdate('stale-after-update')).response.status, 409);
     assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: update.data.id } })).structuredContent,
       { ok: true, result: completedUpdate });
+
+    const interrupted = { ...claimedLaunch, id: randomUUID(), name: 'fixture-expired-launch', version: 0,
+      state: 'running' as const, leaseUntil: new Date(Date.now() - 1000).toISOString() };
+    assert.ok(await app.ctx.store.saveInstallationJournal(interrupted));
+    const expired = (await notices()).data?.items.find(({ event }) => event.target.spokeId === interrupted.id);
+    assert.equal(expired?.alertState, 'open');
+    assert.equal(expired?.event.recordedAt, interrupted.leaseUntil);
+    assert.ok(await app.ctx.store.saveInstallationJournal({ ...interrupted, version: 1, state: 'ready', removedAt: new Date().toISOString() }));
+    assert.deepEqual((await notices()).data, { items: [], totalUnread: 0 });
 
     const disconnectInput = { action: 'disconnect' as const, connectionId: connection.id };
     const previewDisconnect = (key: string, credentials = headers) => rest.POST('/teams/{teamId}/connection-plans', {

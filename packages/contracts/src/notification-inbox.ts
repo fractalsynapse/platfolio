@@ -1,34 +1,65 @@
 import { createHash } from 'node:crypto';
 import type { AppDeploymentRecord } from './app-deployment.ts';
 import type { AppDraft } from './app-draft.ts';
+import type { InstallationJournal } from './installation-journal.ts';
 import type { NotificationSettings, PersonalRule } from './personal-notifications.ts';
 
 type AppScope = Pick<AppDeploymentRecord, 'teamId' | 'appId' | 'environment'> & { platformKind: AppDraft['kind'] };
-export type InboxSignal = AppScope & { id: string; recordId: string; at: string } & (
+export type AppInboxSignal = AppScope & { id: string; recordId: string; at: string } & (
   | { kind: 'deployment_failed' | 'release_applied' | 'incident_opened' }
   | { kind: 'incident_resolved'; resolves: string }
 );
+export type WorkspaceInboxSignal = { id: string; at: string; kind: 'incident_opened'; teamId: string; spokeId: string;
+  environment: 'production'; action: 'launch' | 'update'; name: string; partial: boolean };
+export type MarketplaceInboxSignal = { id: string; at: string; kind: 'release_published'; listingId: string; releaseId: string;
+  publisher: string; platformKind: AppDraft['kind'] };
+export type InboxSignal = AppInboxSignal | WorkspaceInboxSignal | MarketplaceInboxSignal;
 export type InboxItem = { signal: InboxSignal; read: boolean; resolved: boolean };
 export type AvailabilityObservation = AppScope & { deploymentId: string; at: string; passing: boolean };
 export type AvailabilityState = { at: string; deploymentId: string; failedSamples: number; opened?: string };
 export type MarkInboxResult = { status: 'marked'; item: InboxItem } | { status: 'missing' | 'conflict' };
 export interface NotificationInbox {
   list(personId: string): Promise<InboxItem[]>;
+  get(personId: string, signalId: string): Promise<InboxItem | undefined>;
   mark(personId: string, signalId: string, key: string, read: boolean): Promise<MarkInboxResult>;
   observe(observation: AvailabilityObservation): Promise<void>;
   availability(scope: Pick<AvailabilityObservation, 'teamId' | 'appId' | 'environment'> & { personId: string }): Promise<AvailabilityState | undefined>;
+  refreshWorkspaceAlerts(personId: string, now: string): Promise<void>;
+  followedPublications(): Promise<Array<{ listingId: string; since: string }>>;
+  publishRelease(record: Omit<MarketplaceInboxSignal, 'id' | 'kind'>): Promise<void>;
 }
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const inboxRequestKey = (key: string) => hash(key);
 
+export function marketplaceInboxSignal(record: Omit<MarketplaceInboxSignal, 'id' | 'kind'>): MarketplaceInboxSignal {
+  return { ...record, kind: 'release_published', id: 'notice-' + hash(['release', record.listingId, record.releaseId]) };
+}
+
+export function workspaceInboxSignal(row: InstallationJournal, now: string): WorkspaceInboxSignal | undefined {
+  if (!row.packageReleaseId || row.removedAt || row.maintenance && row.maintenance.action !== 'update') return;
+  const expired = row.state === 'running' && row.leaseUntil <= now;
+  if (row.state !== 'failed' && !expired) return;
+  const action = row.maintenance?.action === 'update' ? 'update' : 'launch';
+  const at = expired ? row.leaseUntil : row.events.findLast(({ state }) => state === 'FAILED')?.at ?? now;
+  return { kind: 'incident_opened', at, id: 'notice-' + hash(['workspace', row.id, row.updateOperationId ?? row.id]),
+    spokeId: row.id, teamId: row.teamId, environment: 'production', action, name: row.name, partial: Boolean(row.projectId) };
+}
+
 export function matchingInboxRule(signal: InboxSignal, settings: NotificationSettings): PersonalRule | undefined {
   const frequency = { immediate: 0, daily: 1, weekly: 2 };
-  const specificity = (source: PersonalRule['source']) => source.kind !== 'managed' ? 0 :
-    source.environment ? 3 : source.appId ? 2 : source.platformKind ? 1 : 0;
-  return settings.rules.filter(({ paused, source, event, createdAt }) => !paused && event === signal.kind && createdAt <= signal.at &&
-    source.kind === 'managed' && source.teamId === signal.teamId && (!source.platformKind || source.platformKind === signal.platformKind) &&
-    (!source.appId || source.appId === signal.appId) && (!source.environment || source.environment === signal.environment))
+  const specificity = (source: PersonalRule['source']) => source.kind !== 'managed'
+    ? (source.listingId ? 4 : source.platformKind ? 2 : 0) + (source.publisherId ? 1 : 0)
+    : source.environment ? 3 : source.appId ? 2 : source.platformKind ? 1 : 0;
+  return settings.rules.filter(({ paused, source, event, effectiveAt, createdAt }) => {
+    if (paused || event !== signal.kind || (effectiveAt ?? createdAt) > signal.at) return false;
+    if ('listingId' in signal) return source.kind === 'marketplace_follow' && settings.follows.includes(signal.listingId) &&
+      (settings.followedAt?.[signal.listingId] ?? '') <= signal.at && (!source.listingId || source.listingId === signal.listingId) &&
+      (!source.publisherId || source.publisherId === signal.publisher) && (!source.platformKind || source.platformKind === signal.platformKind);
+    return source.kind === 'managed' && source.teamId === signal.teamId &&
+      (!source.platformKind || 'platformKind' in signal && source.platformKind === signal.platformKind) &&
+      (!source.appId || 'appId' in signal && source.appId === signal.appId) && (!source.environment || source.environment === signal.environment);
+  })
     .sort((a, b) => specificity(b.source) - specificity(a.source) || frequency[a.frequency] - frequency[b.frequency] ||
       a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0];
 }

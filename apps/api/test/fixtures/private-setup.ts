@@ -182,6 +182,12 @@ try {
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {
+    if (incoming.method === 'POST' && incoming.url === '/fixture/publish-release-notification') {
+      incoming.resume();
+      void published.publishNotificationRelease().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ version }))).catch(() => outgoing.writeHead(503).end());
+      return;
+    }
     const [, buildId, buildRun] = /^\/fixture\/build-report\/([a-f0-9-]{36})\/(production|staging|update)$/.exec(incoming.url ?? '') ?? [];
     if (incoming.method === 'POST' && buildId && (buildRun === 'production' || buildRun === 'staging' || buildRun === 'update')) {
       incoming.resume();

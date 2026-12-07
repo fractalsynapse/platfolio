@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Workspace launch and marketplace release notifications (#288)
+
+Resume a blocked workspace directly from the hub inbox. Follow a marketplace
+platform and create a release rule to receive new public releases in your
+installation’s inbox, with a link to the exact version.
+
 ### Added — Notification inbox and critical dashboard alerts (#288)
 
 Review scoped deployment updates and provider-observed incidents, filter the
