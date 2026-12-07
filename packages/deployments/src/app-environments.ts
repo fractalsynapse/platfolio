@@ -92,18 +92,37 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const result = describe(draft);
     const current = await store.latestAppDeployment(address);
     if (!current?.observed?.length) return result;
-    const [evidence, availability] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
+    const [recorded, availability] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
       store.notificationInbox.availability(address)]);
-    const review = evidence?.review as DeploymentReview | undefined;
-    if (review?.kind !== 'deployment' || !review.plan.proposed) return result;
+    const review = recorded?.review as DeploymentReview | undefined;
+    const applied = review?.plan.proposed;
+    if (review?.kind !== 'deployment' || !applied) return result;
     const age = availability ? Date.now() - Date.parse(availability.at) : Infinity;
     const fresh = availability?.deploymentId === current.id && age >= -5000 && age <= 180_000 ? availability : undefined;
-    const state = !fresh ? 'unknown' : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
-    return { ...result, state, applied: review.plan.proposed,
-      ...(review.plan.targetConnection ? { hostingConnectionId: review.plan.targetConnection } : {}),
-      evidence: [{ source: 'provider', freshness: 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
-        ...(fresh ? [{ source: 'provider' as const, freshness: 'current' as const, observedAt: fresh.at,
-          result: state === 'healthy' ? 'verified' as const : state === 'degraded' ? 'failed' as const : 'pending' as const }] : [])] };
+    // A successful resume already has fresh provider and health evidence before the next availability poll.
+    const resumeAge = Date.now() - Date.parse(current.updatedAt);
+    const verifiedResume = current.action === 'resume' && resumeAge >= -5000 && resumeAge <= 180_000;
+    const state = current.action === 'stop_keep_data' ? 'stopped'
+      : !fresh ? verifiedResume ? 'healthy' : 'unknown'
+        : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
+    const evidence: Environment['evidence'] = [
+      { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
+    ];
+    if (fresh) evidence.push({ source: 'provider', freshness: 'current', observedAt: fresh.at,
+      result: state === 'healthy' ? 'verified' : state === 'degraded' ? 'failed' : 'pending' });
+    const { retainedPlacement, plan } = review;
+    if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
+      const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;
+      evidence.push({ ...proof, link: { rel: 'retained-lifecycle', href: plan.review.href },
+        reference: state === 'stopped' ? 'Workloads stopped and storage retained' : 'Same storage and release verified after resume' });
+      for (const volume of retainedPlacement.volumes) {
+        const service = retainedPlacement.workloads.find(({ serviceId }) => serviceId === volume.serviceId);
+        const mount = (service?.name ? service.name + ' · ' : '') + volume.mountPath;
+        evidence.push({ ...proof, link: { rel: 'retained-volume', href: plan.review.href }, reference: mount.slice(0, 256) });
+      }
+    }
+    return { ...result, state, applied,
+      ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}), evidence: evidence.slice(0, 100) };
   }
 
   async function connectionIssue(scope: AppDraftScope, id: string | undefined) {

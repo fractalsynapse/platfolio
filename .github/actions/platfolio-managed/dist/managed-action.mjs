@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "31.1.0";
+var CONTRACT_VERSION = "32.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26776,10 +26776,7 @@ function readRetainedPlacement(input2) {
 }
 async function resumeRailwayWorkloads(input2) {
   const { saved, recipe, instances, sleep, deploy, read, healthy, interval, deadline } = input2;
-  for (const row of saved.workloads) {
-    const current = instances.get(row.serviceId);
-    if (!current || !current.deploymentsStopped && (!current.deploymentId || current.deploymentId === row.deploymentId || !starting.has(current.status) && current.status !== "live")) throw changed();
-  }
+  requireRetainedState(saved, instances);
   for (const row of saved.workloads) {
     const service = recipe.services.find(({ name: name2 }) => name2 === row.name);
     const digest5 = row.image.slice(row.image.lastIndexOf("@") + 1);
@@ -26794,6 +26791,12 @@ async function resumeRailwayWorkloads(input2) {
       }
       await sleep(interval);
     }
+  }
+}
+function requireRetainedState(saved, instances, beforeStart = false) {
+  for (const row of saved.workloads) {
+    const current = instances.get(row.serviceId);
+    if (!current || !current.deploymentsStopped && (beforeStart || !current.deploymentId || current.deploymentId === row.deploymentId || !starting.has(current.status) && current.status !== "live")) throw changed();
   }
 }
 
@@ -27509,8 +27512,8 @@ var RailwayInfraProvider = class {
     });
     return (await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved)).placement;
   }
-  async resumeRetainedEnvironment(instanceId, pin2, recipe, saved, bindingVariables = {}) {
-    const { credential, instances } = await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
+  async inspectResume(instanceId, pin2, recipe, saved, bindingVariables) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
     for (const service of recipe.services) {
       const required2 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
@@ -27523,6 +27526,15 @@ var RailwayInfraProvider = class {
       const configured = await this.configVariableNames(saved.projectId, saved.environmentId, row.serviceId, true);
       if (required2.some((name2) => !configured.includes(name2))) throw new Error("The saved environment is missing required configuration");
     }
+    return scope;
+  }
+  async reviewRetainedResume(instanceId, pin2, recipe, saved, bindingVariables) {
+    const scope = await this.inspectResume(instanceId, pin2, recipe, saved, bindingVariables);
+    requireRetainedState(saved, scope.instances, true);
+    return scope.placement;
+  }
+  async resumeRetainedEnvironment(instanceId, pin2, recipe, saved, bindingVariables = {}) {
+    const { credential, instances } = await this.inspectResume(instanceId, pin2, recipe, saved, bindingVariables);
     await resumeRailwayWorkloads({
       saved,
       instances,
@@ -29330,7 +29342,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release", "rollback_images", "restore"]),
+  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release", "rollback_images", "restore", "stop_keep_data", "resume"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
@@ -30222,6 +30234,12 @@ var appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: 
 var RetainedLifecycleCommandSchema = external_exports.discriminatedUnion("mode", [
   external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("review_stop") }),
   external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("stop"), saved: RailwayRetainedPlacementSchema }),
+  external_exports.strictObject({
+    ...appBackupInput,
+    mode: external_exports.literal("review_resume"),
+    saved: RailwayRetainedPlacementSchema,
+    bindingVariables: external_exports.record(appSecretName, external_exports.array(appSecretName).max(100))
+  }),
   external_exports.strictObject({
     ...appBackupInput,
     mode: external_exports.literal("resume"),

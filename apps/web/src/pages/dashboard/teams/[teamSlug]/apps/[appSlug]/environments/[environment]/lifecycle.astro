@@ -16,7 +16,10 @@ const { app, team, teams, client } = scope;
 if (team.role !== 'owner') return Astro.rewrite('/404');
 const path = { teamId: team.id, appId: app.id, environment };
 const pointId = Astro.url.searchParams.get('point');
-const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST' && !pointId;
+const form = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : null;
+const action = form?.get('lifecycleAction');
+const retainedChange = action === 'stop_keep_data' || action === 'resume';
+const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST' && !pointId && !retainedChange;
 const cursor = Astro.url.searchParams.get('cursor');
 const pointsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points' as const;
 const [current, inventory, configuration, selected] = await Promise.all([
@@ -33,12 +36,23 @@ const base = routes.environment(environment);
 const lifecycle = base + '/lifecycle';
 const verified = lastProviderDeployment(current.data);
 const pin = current.data.applied;
+const stopped = current.data.state === 'stopped';
+const retainedEvidence = current.data.evidence.find(({ link }) => link?.rel === 'retained-lifecycle');
+const resumed = !stopped && Boolean(retainedEvidence);
+const retainedVolumes = current.data.evidence.filter(({ link }) => link?.rel === 'retained-volume').flatMap(({ reference }) => reference ?? []);
+const imageSources = [...new Set(pin?.images?.flatMap(({ repository }) => repository ?? []) ?? [])];
 const requestKey = randomUUID();
 let error: string | undefined;
 const point = selected?.data;
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData().catch(() => null);
-  if (pointId) {
+  if (retainedChange) {
+    const response = pin && form?.get('pin') === pin.digest && await client.POST(
+      '/teams/{teamId}/apps/{appId}/environments/{environment}/plans', { params: { path, header: {
+        'Idempotency-Key': String(form.get('requestKey') ?? ''),
+      } }, body: { action, expectedAppliedDigest: pin.digest } }).catch(() => null);
+    if (response && response.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
+    error = response ? response.error?.detail ?? 'Platfolio couldn’t review this change.' : 'The applied release changed. Review the environment again.';
+  } else if (pointId) {
     const response = point?.status === 'verified' && pin && form && await client.POST(
       '/teams/{teamId}/apps/{appId}/environments/{environment}/plans', { params: { path, header: {
         'Idempotency-Key': String(form.get('requestKey') ?? ''),
@@ -65,7 +79,15 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
 <Workspace title={title} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={base}>{environmentName(environment)}</a> / <span aria-current="page">Lifecycle</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.displayName} · {environmentName(environment)}</p></header>
+  <header class="workspace-heading workspace-heading-actions">
+    <div><h1 class="workspace-title">{title} {stopped && !review && !point && <StatusChip tone="neutral">Stopped</StatusChip>}</h1>
+      <p>{app.displayName} · {environmentName(environment)}</p></div>
+    {stopped && pin && !review && !point && <form method="post">
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <input type="hidden" name="pin" value={pin.digest} />
+      <button name="lifecycleAction" value="resume" class="button primary" type="submit">Review resume</button>
+    </form>}
+  </header>
   <EnvironmentNavigation path={base} lifecycle />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {review ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
@@ -110,16 +132,39 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
       <a href={'/dashboard/operations/' + encodeURIComponent(point.id)}>View checkpoint operation</a><a href={lifecycle}>Back to Lifecycle</a>
     </div>
   </section> : <>
-  <section class="workspace-block">
+  {pin && (stopped || resumed) && <section class="workspace-block workspace-full retained-lifecycle">
+    <p class="workspace-notice"><strong>{environmentName(environment)} {stopped ? 'is stopped. Storage is retained.' : 'resumed on the saved release.'}</strong></p>
+    <div class="workspace-launch-layout">
+      <div>
+        <h2>Saved deployment</h2>
+        <WorkspaceFacts stacked>
+          <div><dt>Environment</dt><dd>{app.displayName} · {environmentName(environment)}</dd></div>
+          <div><dt>Railway project</dt><dd>{app.slug}</dd></div>
+          {retainedVolumes.length > 0 && <div><dt>Retained storage</dt><dd class="workspace-wrap-code">{retainedVolumes.join(', ')}</dd></div>}
+          <div><dt>Saved release</dt><dd>{deploymentPin(pin)}</dd></div>
+          {imageSources.length > 0 && <div><dt>Verified image source</dt><dd class="workspace-wrap-code">{imageSources.join(', ')}</dd></div>}
+        </WorkspaceFacts>
+      </div>
+      <div>
+        <h2>Latest lifecycle activity</h2>
+        <WorkspaceFacts stacked><div><dt>{stopped ? 'Stopped with storage retained' : 'Resume verified'}
+          <StatusChip tone="success">{stopped ? 'Recorded' : 'Verified'}</StatusChip></dt>
+          <dd>{retainedEvidence?.observedAt && <ObservationTime value={retainedEvidence.observedAt} />}</dd>
+          <dd>{verified?.reference && <a href={base + '/deployments/' + encodeURIComponent(verified.reference)}>View verification evidence</a>}</dd>
+        </div></WorkspaceFacts>
+      </div>
+    </div>
+  </section>}
+  {!stopped && <section class="workspace-block">
     <h2>Image rollback</h2>
     <p>Review the current verified deployment and choose an earlier image pin from the same environment.</p>
     <div class="workspace-actions">
       {verified?.reference && <a class="button primary" href={base + '/deployments/' + encodeURIComponent(verified.reference)}>Review verified deployment</a>}
       <a href={base + '/deployments'}>View deployment history</a>
     </div>
-  </section>
+  </section>}
   <section class="workspace-block workspace-full">
-    <div class="workspace-heading-actions"><h2>Restore points</h2>{verified && pin && <a class="button primary" href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}</div>
+    <div class="workspace-heading-actions"><h2>Restore points</h2>{verified && pin && !stopped && <a class="button primary" href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}</div>
     {inventory?.data ? inventory.data.items.length ? <ul class="panel workspace-list">
       {inventory.data.items.map((item) => <li>
         <div><strong><ObservationTime value={item.capturedAt} /></strong><span>{item.pin && deploymentPin(item.pin)}</span></div>
@@ -130,10 +175,21 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
     : <p class="workspace-notice">Restore point inventory is unavailable for this environment.</p>}
     {inventory?.data?.nextCursor && <a href={lifecycle + '?cursor=' + encodeURIComponent(inventory.data.nextCursor)}>Older restore points</a>}
   </section>
+  {pin && !stopped && <section class="workspace-block workspace-full">
+    <h2>Stop or remove</h2>
+    <p>Stop workloads in {environmentName(environment)} and keep the attached storage and current release.</p>
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <input type="hidden" name="pin" value={pin.digest} />
+      <button name="lifecycleAction" value="stop_keep_data" class="button secondary" type="submit">Review stop with data retained</button>
+    </form>
+  </section>}
   </>}
 </Workspace>
 <style>
   .checkpoint-description { padding: .85rem; }
   .checkpoint-review h2 { font-size: 1.125rem; margin: 0 0 .45rem; }
   .checkpoint-review form, .workspace-block > .workspace-actions { margin-block: .85rem; }
+  .retained-lifecycle > .workspace-notice { margin-block-end: 1rem; }
+  .retained-lifecycle dt :global(.status-chip) { margin-inline-start: .35rem; }
 </style>

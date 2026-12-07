@@ -5,7 +5,7 @@ import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { ImageRollbackResultSchema, ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider,
+import { ImageRollbackResultSchema, ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, RailwayRetainedPlacementSchema,
   MarketplaceRecoveryResultSchema, MarketplaceRecoveryPreparedSchema, StateSnapshotSchema } from '@platfolio/contracts';
 import { configuredIdentityMail, customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
@@ -185,6 +185,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const response = await worker.call('hosting-redeploy-reviewed', input);
           if (response.ok) return ReviewedRedeployResultSchema.safeParse(response.body).data;
         },
+        async retainedLifecycle(input) {
+          const response = await worker.call('hosting-retained-lifecycle', input);
+          if (response.ok) return (input.mode === 'resume' ? StateSnapshotSchema : RailwayRetainedPlacementSchema).safeParse(response.body).data;
+          if (response.status !== 409) return;
+          const code = (response.detail as { code?: unknown } | undefined)?.code;
+          if (code === 'recovery-placement-changed') return 'pin_changed';
+          if (code === 'recovery-image-unavailable') return 'registry';
+        },
         async stage(target, plan, previous) {
           const response = await worker.call('hosting-staging-release', { target, plan, previous });
           if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
@@ -281,7 +289,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return retained?.status === 200 && retained.body.status === 'verified_offline';
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes,
         deploymentExecutor ? deploymentExecutor.previewRollback : undefined,
-        deploymentExecutor ? deploymentExecutor.previewRestore : undefined);
+        deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
+        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool };

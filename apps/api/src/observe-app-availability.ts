@@ -20,7 +20,8 @@ export async function observeAppliedAppAvailability(store: AvailabilityStore, te
     await store.withAppDeploymentExecution(appId, async () => {
       const environments = await store.listAppEnvironments(teamId, appId);
       const applied = (await Promise.all(environments.map(({ name: environment }) => store.latestAppDeployment({ teamId, appId, environment }))))
-        .filter((record): record is AppDeploymentRecord => Boolean(record?.observed?.length && record.projectId));
+        .filter((record): record is AppDeploymentRecord =>
+          Boolean(record?.observed?.length && record.projectId && record.action !== 'stop_keep_data'));
       if (!applied.length) return;
       const snapshot = await read({ id: appId, teamId, name, provider: 'railway' });
       if (!snapshot) return;

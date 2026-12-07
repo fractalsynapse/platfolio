@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, type ReviewedImageRollback, type Store } from '@platfolio/contracts';
+import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, type RailwayRetainedPlacement, type ReviewedImageRollback, type Store } from '@platfolio/contracts';
 import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
@@ -10,6 +10,7 @@ import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
 import { reviewAppRestore, type AppRestore, type CheckRestore } from './app-restore.ts';
+import { retainedLifecycleAction, retainedLifecycleReviews, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 
 type Plan = components['schemas']['Plan'];
 type Connection = components['schemas']['Connection'];
@@ -34,6 +35,7 @@ export type DeploymentReview = {
   rollbackProbe?: ReviewedImageRollback['probe'];
   rollbackWitness?: ImageRollbackResult['witness'];
   restore?: AppRestore;
+  retainedPlacement?: RailwayRetainedPlacement;
   stagingMappingRevision?: string;
   redeployService?: string;
   mappingRevision: string;
@@ -57,7 +59,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
   checkRetained?: CheckRetainedRelease,
   checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>, checkVolumes?: CheckVolumes,
   checkRollback?: (review: DeploymentReview, personId: string) => Promise<{ witness: ImageRollbackResult['witness'] } | { blocker: Plan['blockers'][number] }>,
-  checkRestore?: CheckRestore) {
+  checkRestore?: CheckRestore, inspectRetainedLifecycle?: InspectRetainedLifecycle) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
 
@@ -79,6 +81,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const saved = await store.reserveWorkspaceReview({ id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document: review });
     return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
   }
+
+  const retained = retainedLifecycleReviews(store, siteOrigin, readConnection, reserve, inspectRetainedLifecycle);
 
   async function redeploy(address: Address, input: Intent, requestKey: string, mappingRevision: string) {
     const current = await store.latestAppDeployment(address);
@@ -369,6 +373,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const environments = await store.listAppEnvironments(teamId, appId);
     const settings = environments.find(({ name }) => name === environment);
     if (!app || !settings) return { status: 404 } as const;
+    if (retainedLifecycleAction(input.action)) return retained(address, input, hash(key), settings.revision);
+    if ((await store.latestAppDeployment(address))?.action === 'stop_keep_data') {
+      return { status: 422, reason: 'Resume the stopped environment before changing its deployment.' } as const;
+    }
     if (input.action === 'restore') return reviewAppRestore(store, siteOrigin, installationId, address, app, input, hash(key), settings.revision, checkRestore);
     if (input.action === 'rollback_images') return rollback(address, input, hash(key), app, settings.revision);
     if (input.action === 'stage_release') return stage(address, input, hash(key), app, settings);

@@ -46,6 +46,9 @@ test('stop and resume keep the same staging storage and verify a new deployment 
   assert.ok(stopped.services.filter(({ environment }) => environment === 'staging').every(({ status }) => status === 'removed'));
   assert.deepEqual(stopped.services.filter(({ environment }) => environment === 'production'), originalProduction);
   assert.deepEqual(mock.volumes, originalVolumes);
+  const beforeReview = mock.deploys;
+  assert.deepEqual(await provider.reviewRetainedResume(instanceId, pin, recipe, retained, {}), retained);
+  assert.equal(mock.deploys, beforeReview, 'the resume review does not start a workload');
   const resumed = await provider.resumeRetainedEnvironment(instanceId, pin, recipe, retained);
   assert.ok(resumed.services.filter(({ environment }) => environment === 'staging').every(({ status }) => status === 'live'));
   const database = retained.workloads.find(({ name }) => name === 'app-db')!;

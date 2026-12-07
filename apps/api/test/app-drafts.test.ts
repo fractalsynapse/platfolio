@@ -16,6 +16,7 @@ import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyPlacedS
 import { verifyAppDomains } from './fixtures/app-domain-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
+import { verifyRetainedLifecycle } from './fixtures/retained-lifecycle-acceptance.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
@@ -399,6 +400,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await verifyNotificationInbox(running!.ctx.store, client(), auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
   await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.domainWrites);
+  await verifyRetainedLifecycle({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
+    outside: auth('outside-team'), worker: delivery.lifecycle, store: running!.ctx.store, personId: owner.value.person.id });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);

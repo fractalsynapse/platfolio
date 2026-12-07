@@ -10,7 +10,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   actorId: z.string().min(1).max(160),
   appId: z.uuid(),
   environment: z.string().min(1).max(63),
-  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release', 'rollback_images', 'restore']),
+  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release', 'rollback_images', 'restore', 'stop_keep_data', 'resume']),
   state: z.enum(['queued', 'applying', 'failed', 'uncertain', 'succeeded', 'cancelled']),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

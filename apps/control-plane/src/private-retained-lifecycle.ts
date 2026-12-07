@@ -36,8 +36,11 @@ export function privateRetainedLifecycle(team: string, sources: ReleaseSources, 
       if (input.mode === 'stop') return driver.stopRetainedEnvironment(target.id, pin, deployed, input.saved);
 
       const images = resolved.map(({ name, image, digest }) => ({ service: name, image: image + '@' + digest }));
-      const access = await authorizeReviewedImages(sources, target, images, credentials);
+      const access = await authorizeReviewedImages(sources, target, images, credentials, input.mode === 'review_resume');
       if (access !== 'ready') throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
+      if (input.mode === 'review_resume') {
+        return driver.reviewRetainedResume(target.id, pin, deployed, input.saved, input.bindingVariables);
+      }
       return driver.resumeRetainedEnvironment(target.id, pin, deployed, input.saved, input.bindingVariables);
     }, undefined, Boolean(sources.upstream));
   };

@@ -105,11 +105,7 @@ export async function resumeRailwayWorkloads<T extends Instance>(input: {
   deploy: (serviceId: string) => Promise<void>;
 }) {
   const { saved, recipe, instances, sleep, deploy, read, healthy, interval, deadline } = input;
-  for (const row of saved.workloads) {
-    const current = instances.get(row.serviceId);
-    if (!current || !current.deploymentsStopped && (!current.deploymentId || current.deploymentId === row.deploymentId ||
-      !starting.has(current.status) && current.status !== 'live')) throw changed();
-  }
+  requireRetainedState(saved, instances);
   // Database rows come first in the reviewed placement. Reuse the same service and mounted volume.
   for (const row of saved.workloads) {
     const service = recipe.services.find(({ name }) => name === row.name);
@@ -127,5 +123,13 @@ export async function resumeRailwayWorkloads<T extends Instance>(input: {
       }
       await sleep(interval);
     }
+  }
+}
+
+export function requireRetainedState(saved: RailwayRetainedPlacement, instances: ReadonlyMap<string, Instance>, beforeStart = false) {
+  for (const row of saved.workloads) {
+    const current = instances.get(row.serviceId);
+    if (!current || !current.deploymentsStopped && (beforeStart || !current.deploymentId || current.deploymentId === row.deploymentId ||
+      !starting.has(current.status) && current.status !== 'live')) throw changed();
   }
 }

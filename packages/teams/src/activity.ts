@@ -15,6 +15,10 @@ const labels: Record<TeamActivityType, string> = {
   deployment_blocked: 'Deployment blocked', deployment_unconfirmed: 'Deployment needs confirmation', deployment_cancelled: 'Deployment cancelled',
   plan_approved: 'Approved a change', connection_completed: 'Connection change completed',
 };
+const lifecycleLabels = {
+  stop_keep_data: { deployment_requested: 'Requested stop with data retained', deployment_verified: 'Stopped with storage retained' },
+  resume: { deployment_requested: 'Requested resume', deployment_verified: 'Resume verified on the saved release' },
+} as const;
 
 function cursorId(cursor: string, scope: string) {
   try {
@@ -33,7 +37,9 @@ export function teamActivity(store: ActivityStore, installationId: string, siteO
     const teamId = team.team.id;
     const target = { installationId, teamId, ...(appId ? { appId } : {}), ...(environment ? { environment } : {}) };
     const category = teamActivityTypes[type];
-    const summary = type === 'deployment_verified' && change === 'redeploy' ? 'Redeploy verified' : labels[type];
+    const lifecycle = change === 'stop_keep_data' || change === 'resume' ? lifecycleLabels[change] : undefined;
+    const summary = type === 'deployment_verified' && change === 'redeploy' ? 'Redeploy verified'
+      : type === 'deployment_verified' || type === 'deployment_requested' ? lifecycle?.[type] ?? labels[type] : labels[type];
     const path = `/dashboard/teams/${encodeURIComponent(team.team.name)}`;
     let link: Event['link'];
     if ((category === 'deployment' || category === 'build') && appId && environment) {

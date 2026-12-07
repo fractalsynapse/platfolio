@@ -50,6 +50,9 @@ async function applyRecoveryEvent() {
 }
 
 function operationName(query: string) {
+  if (/latestDeployment \{ id status \} activeDeployments \{ id status \}/.test(query)) {
+    return 'environment.removableDeployments';
+  }
   const top = /\{\s*(\w+)/.exec(query)?.[1];
   if (top === 'project' || top === 'environment') {
     const child = new RegExp(top + '\\([^)]*\\)\\s*\\{\\s*(\\w+)').exec(query)?.[1];

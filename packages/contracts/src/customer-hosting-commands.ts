@@ -92,6 +92,8 @@ const appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin
 export const RetainedLifecycleCommandSchema = z.discriminatedUnion('mode', [
   z.strictObject({ ...appBackupInput, mode: z.literal('review_stop') }),
   z.strictObject({ ...appBackupInput, mode: z.literal('stop'), saved: RailwayRetainedPlacementSchema }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('review_resume'), saved: RailwayRetainedPlacementSchema,
+    bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }),
   z.strictObject({ ...appBackupInput, mode: z.literal('resume'), saved: RailwayRetainedPlacementSchema,
     bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }),
 ]);

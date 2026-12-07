@@ -17,7 +17,7 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
-import { readRetainedPlacement, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
+import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
@@ -895,9 +895,9 @@ export class RailwayInfraProvider implements InfraProvider {
     return (await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved)).placement;
   }
 
-  async resumeRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
-    saved: RailwayRetainedPlacement, bindingVariables: Readonly<Record<string, string[]>> = {}) {
-    const { credential, instances } = await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
+  private async inspectResume(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved: RailwayRetainedPlacement, bindingVariables: Readonly<Record<string, string[]>>) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
     // The same service rows retain credentials. Check declared names and bindings before starting any workload.
     for (const service of recipe.services) {
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
@@ -908,6 +908,19 @@ export class RailwayInfraProvider implements InfraProvider {
       const configured = await this.configVariableNames(saved.projectId, saved.environmentId, row.serviceId, true);
       if (required.some((name) => !configured.includes(name))) throw new Error('The saved environment is missing required configuration');
     }
+    return scope;
+  }
+
+  async reviewRetainedResume(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved: RailwayRetainedPlacement, bindingVariables: Readonly<Record<string, string[]>>) {
+    const scope = await this.inspectResume(instanceId, pin, recipe, saved, bindingVariables);
+    requireRetainedState(saved, scope.instances, true);
+    return scope.placement;
+  }
+
+  async resumeRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved: RailwayRetainedPlacement, bindingVariables: Readonly<Record<string, string[]>> = {}) {
+    const { credential, instances } = await this.inspectResume(instanceId, pin, recipe, saved, bindingVariables);
     await resumeRailwayWorkloads({
       saved, instances, recipe, sleep: this.sleep, deadline: Date.now() + this.deployTimeoutMs, interval: this.pollIntervalMs,
       read: (id) => this.instanceStatus(saved.projectId, saved.environmentId, id, credential),

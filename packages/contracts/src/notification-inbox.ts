@@ -70,7 +70,8 @@ export function deploymentInboxSignal(record: AppDeploymentRecord, previous: App
   platformKind: AppDraft['kind']): InboxSignal | undefined {
   if (record.state === previous) return;
   const kind = record.state === 'failed' && record.reason !== 'secret_required' ? 'deployment_failed'
-    : record.state === 'succeeded' && record.observed?.length && record.action !== 'redeploy' ? 'release_applied' : undefined;
+    : record.state === 'succeeded' && record.observed?.length &&
+      !['redeploy', 'stop_keep_data', 'resume'].includes(record.action) ? 'release_applied' : undefined;
   if (!kind) return;
   const { teamId, appId, environment, id, revision, updatedAt } = record;
   return { kind, teamId, appId, environment, platformKind, recordId: id, at: updatedAt, id: 'notice-' + hash([kind, id, revision]) };

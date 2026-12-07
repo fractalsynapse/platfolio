@@ -2,7 +2,7 @@ import type { HostingTarget, Store } from '@platfolio/contracts';
 import { buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import type { AppCheckpointAddress } from '../../contracts/src/app-checkpoint-journal.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { switchEvidence } from './deployment-execution.ts';
+import { switchEvidence } from './deployment-evidence.ts';
 import type { ReadConnection } from './deployment-reviews.ts';
 import { rollbackDeployment } from './image-rollback.ts';
 import { verifiedBuildPin } from './verified-build.ts';

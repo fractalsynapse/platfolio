@@ -6,6 +6,7 @@ import ImageRollbackReview from '../../../features/deployment/ImageRollbackRevie
 import { environmentName } from '../../../features/deployment/app-overview.ts';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
+import RetainedLifecycleReview from '../../../features/deployment/RetainedLifecycleReview.astro';
 import ObservationTime from '../../../features/deployment/ObservationTime.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -28,9 +29,13 @@ const staging = plan.action === 'stage_release';
 const promotion = plan.action === 'promote_release';
 const rollback = plan.action === 'rollback_images';
 const restore = plan.action === 'restore';
+const resume = plan.action === 'resume';
+const stop = plan.action === 'stop_keep_data';
+const retained = resume || stop;
+const lifecycle = restore || retained;
 const imageUpdate = staging || promotion || rollback;
 const appDomain = plan.action.endsWith('_app_domain');
-const deployment = (plan.action === 'deploy' || redeploy || imageUpdate || restore) && plan.scope.appId && plan.scope.environment
+const deployment = (plan.action === 'deploy' || redeploy || imageUpdate || lifecycle) && plan.scope.appId && plan.scope.environment
   ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;
 const appId = plan.scope.appId;
 const app = (deployment || appDomain) && appId ? await client.GET('/teams/{teamId}/apps/{appId}', {
@@ -44,7 +49,7 @@ const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
+const title = stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const environmentPath = app && app.data && plan.scope.environment ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
   '/environments/' + encodeURIComponent(plan.scope.environment) : undefined;
@@ -54,7 +59,7 @@ const stagingEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel 
 const productionEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'production-deployment') : undefined;
 const rollbackBack = rollback && plan.evidence?.find(({ link }) => link?.rel === 'current-deployment')?.link;
 const recoveryPoint = restore ? plan.evidence?.find(({ link }) => link?.rel === 'restore-point') : undefined;
-const back = rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (restore ? '/lifecycle' : appDomain ? '/domains' : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
+const back = rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (lifecycle ? '/lifecycle' : appDomain ? '/domains' : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
@@ -79,10 +84,10 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback ? teamPath + '/deployments' : back}>
-  {(rollback || restore) && environmentPath ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+  {(rollback || lifecycle) && environmentPath ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={teamPath + '/apps'}>Apps</a> / <a href={environmentPath.split('/environments/')[0]}>{app?.data?.displayName}</a> /
     <a href={environmentPath}>{environmentName(deployment?.environment ?? '')}</a> /
-    <a href={environmentPath + (restore ? '/lifecycle' : '/deployments')}>{restore ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Review</span>
+    <a href={environmentPath + (lifecycle ? '/lifecycle' : '/deployments')}>{lifecycle ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Review</span>
   </nav> : !launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>}
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
     <p>{deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
@@ -92,17 +97,18 @@ if (Astro.request.method === 'POST') {
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
   {restore && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + '/lifecycle'} />}
-  <section class:list={['workspace-block', (rollback || restore) && 'workspace-full', launch && 'launch-review']}>
+  <section class:list={['workspace-block', (rollback || lifecycle) && 'workspace-full', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
     {staging && <p class="workspace-notice">Deploy the acquired release to staging. Production keeps its current release.</p>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
     {!rollback && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
-      <h2>{restore ? 'Before you can restore' : 'Before you can deploy'}</h2>
+      <h2>{stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : 'Before you can deploy'}</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
-    {rollback && environmentPath ? <ImageRollbackReview {plan} app={app?.data?.displayName ?? ''} /> : restore ? <>
+    {retained ? <RetainedLifecycleReview {plan} target={app?.data?.displayName + ' · ' + environmentName(deployment?.environment ?? '')} />
+    : rollback && environmentPath ? <ImageRollbackReview {plan} app={app?.data?.displayName ?? ''} /> : restore ? <>
       <h2>Restore scope</h2>
       <WorkspaceFacts>
         <div><dt>Environment</dt><dd>{app?.data?.displayName} · {environmentName(deployment?.environment ?? '')}</dd></div>
@@ -160,9 +166,9 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
         {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+          type="submit">{stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
-        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{restore ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

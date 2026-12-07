@@ -4,7 +4,7 @@ import { MarketplaceRecoveryCheckpointSchema, MarketplaceReleasePinSchema, type 
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { switchEvidence } from './deployment-execution.ts';
+import { switchEvidence } from './deployment-evidence.ts';
 import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.ts';
 import { sameDeploymentRecipe } from './hosting-plan.ts';
 import { rollbackDeployment } from './image-rollback.ts';
