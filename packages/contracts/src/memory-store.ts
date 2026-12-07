@@ -16,7 +16,7 @@ import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorPr
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
+import { ineligibleSharedFollows, staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
@@ -85,7 +85,17 @@ export class MemoryStore implements Store {
   private readonly inbox = memoryNotificationInbox(this, this.personalSettings);
   readonly personalNotifications: PersonalNotifications = {
     read: this.personalSettings.read,
-    change: (request) => this.personalSettings.change(request, this.inbox.wake),
+    change: (request) => this.personalSettings.change(request, (personId, now) => {
+      const { change } = request;
+      this.inbox.wake(personId, now);
+      if (change.action === 'unfollow') {
+        const current = this.personProfiles.get(personId);
+        if (current?.profile.sharedFollowIds?.includes(change.listingId)) {
+          this.personProfiles.set(personId, { revision: current.revision + 1,
+            profile: { ...current.profile, sharedFollowIds: current.profile.sharedFollowIds.filter((id) => id !== change.listingId) } });
+        }
+      }
+    }),
   };
   readonly notificationInbox: NotificationInbox = this.inbox;
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
@@ -1406,9 +1416,14 @@ export class MemoryStore implements Store {
       err({ code: 'conflict', reason: 'The profile request is already in use' });
     const previous = this.personProfiles.get(input.personId);
     if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
+    const sharedFollowIds = input.profile.sharedFollowIds ?? previous?.profile.sharedFollowIds;
+    if (input.profile.sharedFollowIds?.length) {
+      const follows = new Set(this.personalSettings.follows(input.personId));
+      if (input.profile.sharedFollowIds.some((id) => !follows.has(id))) return err({ code: 'conflict', reason: ineligibleSharedFollows });
+    }
     const same = [...this.personProfiles].some(([personId, { profile }]) => personId !== input.personId && profile.handle === input.profile.handle);
     if (same) return err({ code: 'conflict', reason: 'This username is already in use' });
-    const result = { profile: copy(input.profile), revision: input.revision + 1 };
+    const result = { profile: copy({ ...input.profile, ...(sharedFollowIds ? { sharedFollowIds } : {}) }), revision: input.revision + 1 };
     this.personProfiles.set(input.personId, result);
     if (input.avatar) this.profileAvatars.set(input.personId, { ...input.avatar, image: input.avatar.image.slice() });
     else if (previous?.profile.avatarUrl !== result.profile.avatarUrl) this.profileAvatars.delete(input.personId);

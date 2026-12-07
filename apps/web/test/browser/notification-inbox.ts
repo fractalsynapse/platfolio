@@ -3,11 +3,13 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
 import { captureLayout } from './capture-layout.ts';
 import { notificationEmail } from './local-mail.ts';
+import { shareProfileFollow, verifyFollowRemoved } from './profile-follows.ts';
 
-export async function verifyMarketplaceReleaseNotification(page: Page) {
+export async function verifyMarketplaceReleaseNotification(page: Page, info: TestInfo) {
   const listing = page.url();
   await page.getByRole('button', { name: 'Follow platform', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Unfollow platform', exact: true })).toBeVisible();
+  const profile = await shareProfileFollow(page, info);
   await page.goto('/dashboard/account/notifications?add=1');
   const editor = page.getByRole('form', { name: 'Add notification rule' });
   await editor.getByRole('combobox', { name: 'Source', exact: true }).selectOption('marketplace_follow');
@@ -44,6 +46,7 @@ export async function verifyMarketplaceReleaseNotification(page: Page) {
   await page.goto(listing);
   await page.getByRole('button', { name: 'Unfollow platform', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Follow platform', exact: true })).toBeVisible();
+  await verifyFollowRemoved(page, profile, listing);
 }
 
 export async function verifyNotificationInbox(page: Page, info: TestInfo) {

@@ -3,7 +3,6 @@ import { InvalidCursor, resolveNode, validateAgainst, validateResponse, type Spe
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { integrationCatalog, publicCatalog } from '@platfolio/catalog';
-import { accountProfiles } from '@platfolio/accounts';
 import type { KernelContext } from '@platfolio/kernel';
 
 type Installation = components['schemas']['Installation'];
@@ -17,7 +16,6 @@ export type RemoteCatalog = (path: string, query: Groups['query']) => Promise<ob
 
 export function publicReaders(context: KernelContext, installation: Installation, remoteCatalog?: RemoteCatalog): Record<string, Reader> {
   const catalog = async () => publicCatalog(await context.store.readMarketplaceCatalogPublications());
-  const profiles = accountProfiles(context.store);
   return {
     getInstallation: async () => installation,
     listIntegrations: async ({ query }) => integrationCatalog.list(query),
@@ -35,8 +33,17 @@ export function publicReaders(context: KernelContext, installation: Installation
       const profile = await context.store.readPublicTeamPresentation(handle);
       if (profile) return { handle, ...profile };
     },
-    getPublicPerson: async ({ path }) => profiles.published(String(path.handle)),
   };
+}
+
+export async function marketplaceOrigin(contract: ProductContract, installation: Installation, hub: RemoteCatalog | undefined) {
+  if (installation.role === 'hub') return installation.origin;
+  const body = await hub?.('/system', {});
+  if (!validateResponse(contract.api, 'getInstallation', 200, body).ok) throw new Error('Hub address is unavailable');
+  const system = body as Installation;
+  const url = new URL(system.origin);
+  if (system.role !== 'hub' || url.origin !== system.origin) throw new Error('Hub address is invalid');
+  return url.origin;
 }
 
 function problem(status: 400 | 404 | 503, code: Problem['code'], title: string): Outcome {

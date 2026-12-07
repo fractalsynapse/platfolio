@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
 import { validateResponse } from '@platfolio/api-contract';
+import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -16,7 +17,7 @@ import { readAvatarAsset } from './avatar-assets.ts';
 import { invitationRoutes } from './invitations.ts';
 import { describeProblem, productProblem } from './product-problem.ts';
 import { bindOperatorReader } from './operator-reader.ts';
-import { bindPublicReader, publicReaders, toolArguments } from './public-operations.ts';
+import { bindPublicReader, marketplaceOrigin, publicReaders, toolArguments } from './public-operations.ts';
 import { bindTeamOperations } from './team-operations.ts';
 import { memberRoutes } from './team-members.ts';
 import { bindWorkspaceReaders } from './workspaces.ts';
@@ -250,8 +251,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
-      const notificationSettings = bindNotificationSettings(contract, context, config, publicOperations.getPlatform!, fetchKeys);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
+      const notificationSettings = bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys);
+      const profiles = accountProfiles(context.store, siteOrigin, {
+        listing: notificationCatalog.listing, origin: () => marketplaceOrigin(contract, installation, acquisitions?.browse),
+      });
+      publicOperations.getPublicPerson = ({ path }) => profiles.published(String(path.handle));
       const notificationInbox = bindNotificationInbox(contract, context, id, siteOrigin, role === 'hub', notificationCatalog,
         config.customerLaunch?.teamId);
       const notificationDirectory = configuredIdentityMail(config, fetchKeys)?.directory;
@@ -329,7 +334,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         });
       }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
-        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
+        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, notificationInbox.mark,
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),

@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { changeNotificationSettings, defaultNotificationSettings, type NotificationSettings, type PersonalNotifications } from './personal-notifications.ts';
 
 type Result = Awaited<ReturnType<PersonalNotifications['change']>>;
-type Tables = { people: string; settings: string; requests: string; inboxItems: string };
+type Tables = { people: string; settings: string; requests: string; inboxItems: string; profiles: string };
 
 export function postgresPersonalNotifications(pool: Pool, tables: Tables): PersonalNotifications {
   async function read(query: Pool | PoolClient, personId: string) {
@@ -27,6 +27,10 @@ export function postgresPersonalNotifications(pool: Pool, tables: Tables): Perso
           if (next) {
             await client.query(`INSERT INTO ${tables.settings} (person_id, settings) VALUES ($1, $2)
               ON CONFLICT (person_id) DO UPDATE SET settings = EXCLUDED.settings`, [personId, next]);
+            if (request.change.action === 'unfollow') await client.query(`UPDATE ${tables.profiles}
+              SET profile = jsonb_set(profile, '{sharedFollowIds}', (profile->'sharedFollowIds') - $2::text),
+                revision = revision + 1 WHERE person_id = $1 AND (profile->'sharedFollowIds') ? $2`,
+            [personId, request.change.listingId]);
             // Changing the recipient or cadence also invalidates any plans a dispatcher has not started.
             await client.query(`UPDATE ${tables.inboxItems}
               SET email_due_at = LEAST(email_due_at, $2), email_lease = NULL, email_lease_until = NULL

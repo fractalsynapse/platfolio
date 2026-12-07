@@ -64,6 +64,7 @@ export {
 } from './identity-conformance.ts';
 export type { HubSignInTrust, Person, TeamMember } from './persistence.ts';
 export { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
+export { ineligibleSharedFollows } from './person-profile.ts';
 export { initialTeamPresentation, lastOwnerRequired, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 export {

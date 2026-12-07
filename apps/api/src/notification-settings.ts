@@ -8,10 +8,9 @@ import { nextNotificationDigest, notificationRequest, notificationRevision, type
 import type { KernelContext } from '@platfolio/kernel';
 import type { Operator } from './operator.ts';
 import { bindProtectedOperation, type OperatorInput } from './protected-operation.ts';
-import type { Groups } from './public-operations.ts';
 
 type Types = components['schemas'];
-type ReadListing = (input: Groups) => Promise<object | undefined>;
+type ReadListing = (id: string) => Promise<Types['Listing'] | undefined>;
 type Source = NotificationRuleInput['source'];
 const managedEvent = new Set(['incident_opened', 'incident_resolved', 'deployment_failed', 'release_applied']);
 const followedEvent = new Set(['release_published', 'proposal_delivered']);
@@ -25,7 +24,7 @@ function ruleView(rule: PersonalRule, enabled: boolean, emails: Types['EmailEntr
 }
 
 export function bindNotificationSettings(contract: ProductContract, context: KernelContext, config: { issuer: string; jwksUri?: string },
-  readListing: ReadListing, request: typeof fetch, now = () => new Date()) {
+  listing: ReadListing, request: typeof fetch, now = () => new Date()) {
   const { store } = context;
   const settings = store.personalNotifications;
   const emailDirectory = keycloakEmails(operatorEmailSource(config, request));
@@ -33,10 +32,6 @@ export function bindNotificationSettings(contract: ProductContract, context: Ker
     if (operator.claims.issuer !== config.issuer || operator.claims.clientId !== 'platfolio-web') return;
     const result = await emailDirectory.addresses(operator.person.id, operator.credential).catch(() => undefined);
     return result && 'list' in result ? result.list : undefined;
-  }
-  async function listing(id: string): Promise<Types['Listing'] | undefined> {
-    const value = await readListing({ path: { listingId: id }, query: {} }) as Types['Listing'] | undefined;
-    return value?.id === id && value.status === 'published' ? value : undefined;
   }
   async function followed(ids: string[]) {
     const visible: Types['Listing'][] = [];

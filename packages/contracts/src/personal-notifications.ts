@@ -100,12 +100,14 @@ export function changeNotificationSettings(current: NotificationSettings, { chan
 
 export function memoryPersonalNotifications(): Pick<PersonalNotifications, 'read'> & {
   snapshots(): Iterable<[string, NotificationSettings]>;
+  follows(personId: string): readonly string[];
   change(request: Request, wake?: (personId: string, now: string) => void): Promise<ChangeResult>;
 } {
   const settings = new Map<string, NotificationSettings>();
   const requests = new Map<string, { intent: string; result: ChangeResult }>();
   return {
     snapshots: () => settings.entries(),
+    follows: (personId) => settings.get(personId)?.follows.slice() ?? [],
     async read(personId) { return structuredClone(settings.get(personId) ?? defaultNotificationSettings()); },
     async change(request, wake) {
       const key = request.personId + ':' + request.key;

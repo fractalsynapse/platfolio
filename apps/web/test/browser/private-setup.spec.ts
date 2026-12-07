@@ -301,7 +301,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await openSection(page, 'Team', 'Marketplace');
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
-  await verifyMarketplaceReleaseNotification(page);
+  await verifyMarketplaceReleaseNotification(page, info);
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Acquire release' })).toBeVisible();
   await page.getByRole('button', { name: 'Acquire release' }).click();

@@ -117,6 +117,26 @@ test('personal settings enforce revisions, source membership, verified recipient
   assert.equal((await client.PUT('/account/platform-follows/{listingId}', { params: { path: followPath, header: key() } })).response.status, 204);
   assert.deepEqual((await client.GET('/account/platform-follows')).data?.items.map(({ id }) => id), [platform.value.id]);
   assert.deepEqual((await other.GET('/account/platform-follows')).data, { items: [] });
+  const publicApi = createProductClient({ baseUrl: endpoint });
+  const publicPath = { handle: 'notification-reader' };
+  const publicProfile = () => publicApi.GET('/profiles/people/{handle}', { params: { path: publicPath } });
+  const saveSharing = async (target: typeof client, sharedFollowIds: string[], visible = true) => {
+    const profile = await target.GET('/account/profile');
+    return target.PUT('/account/profile', { params: { header: { ...key(), 'If-Match': profile.response.headers.get('ETag')! } },
+      body: { displayName: 'Notification reader', handle: publicPath.handle, public: visible, sharedFollowIds } });
+  };
+  assert.equal((await saveSharing(other, [followPath.listingId])).response.status, 422);
+  assert.equal((await saveSharing(client, [], true)).response.status, 200);
+  assert.deepEqual((await publicProfile()).data?.following ?? [], []);
+  assert.equal((await saveSharing(client, [followPath.listingId])).response.status, 200);
+  const following = (await publicProfile()).data?.following;
+  assert.equal(following?.length, 1);
+  assert.equal(following[0]?.listingId, followPath.listingId);
+  assert.equal(following[0]?.publisher.handle, 'fixture-publisher');
+  assert.equal(following[0]?.link.href, 'https://fixture.test/marketplace/' + followPath.listingId);
+  assert.equal((await saveSharing(client, [followPath.listingId], false)).response.status, 200);
+  assert.equal((await publicProfile()).response.status, 404);
+  assert.equal((await saveSharing(client, [followPath.listingId])).response.status, 200);
   const subscribed = await client.POST('/account/notification-rules', { params: { header: key() }, body: {
     source: { kind: 'marketplace_follow', ...followPath }, event: 'release_published', frequency: 'weekly', recipient: { kind: 'primary' }, paused: false,
   } });
@@ -137,6 +157,8 @@ test('personal settings enforce revisions, source membership, verified recipient
   assert.equal(notice.event.summary, 'Starter Web 0.1.1 published');
   assert.deepEqual((await other.GET('/account/notifications')).data, { items: [], totalUnread: 0 });
   visibility = 'unlisted';
+  assert.deepEqual((await publicProfile()).data?.following ?? [], []);
+  assert.equal((await saveSharing(client, [followPath.listingId])).response.status, 422);
   assert.deepEqual((await client.GET('/account/platform-follows')).data, { items: [] });
   assert.deepEqual((await client.GET('/account/notifications')).data, { items: [], totalUnread: 0 });
   assert.equal((await client.PUT('/account/notifications/{notificationId}', {
@@ -147,4 +169,9 @@ test('personal settings enforce revisions, source membership, verified recipient
   visibility = 'published';
   assert.equal((await client.GET('/account/notifications')).data?.items[0]?.read, false);
   assert.deepEqual((await client.GET('/account/platform-follows')).data, { items: [] });
+  assert.deepEqual((await publicProfile()).data?.following ?? [], []);
+  assert.equal((await client.PUT('/account/platform-follows/{listingId}', { params: { path: followPath, header: key() } })).response.status, 204);
+  assert.deepEqual((await publicProfile()).data?.following ?? [], []);
+  assert.deepEqual((await client.GET('/account/profile')).data?.sharedFollowIds ?? [], []);
+
 });

@@ -12,7 +12,7 @@ import { activityTransaction, postgresTeamActivity, type WriteTeamActivity } fro
 import { recoverMarketplaceCatalogRelease } from './postgres-catalog-recovery.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
-import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
+import { ineligibleSharedFollows, staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -145,7 +145,7 @@ export class PostgresStore implements Store {
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
     this.personalNotifications = postgresPersonalNotifications(this.pool, {
       people: this.q('persons'), settings: this.q('personal_notification_settings'), requests: this.q('personal_notification_requests'),
-      inboxItems: this.q('notification_inbox_items'),
+      inboxItems: this.q('notification_inbox_items'), profiles: this.q('person_profiles'),
     });
     const inbox = postgresNotificationInbox(this.pool, {
       signals: this.q('notification_signals'), items: this.q('notification_inbox_items'), requests: this.q('notification_inbox_requests'),
@@ -1538,10 +1538,17 @@ export class PostgresStore implements Store {
         [input.proof.id, input.personId]);
       if (replay) return replay.request_hash === input.proof.contentHash ? ok(replay.result) :
         err({ code: 'conflict', reason: 'The profile request is already in use' });
-      const { rows: [previous] } = await client.query<{ revision: number }>(
-        `SELECT revision FROM ${this.q('person_profiles')} WHERE person_id = $1`, [input.personId]);
+      const { rows: [previous] } = await client.query<ProfileSnapshot>(
+        `SELECT profile, revision FROM ${this.q('person_profiles')} WHERE person_id = $1`, [input.personId]);
       if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
-      const result = { profile: input.profile, revision: input.revision + 1 };
+      const selected = input.profile.sharedFollowIds;
+      if (selected?.length) {
+        const { rowCount } = await client.query(`SELECT 1 FROM ${this.q('personal_notification_settings')}
+          WHERE person_id = $1 AND (settings->'follows') ?& $2::text[]`, [input.personId, selected]);
+        if (!rowCount) return err({ code: 'conflict', reason: ineligibleSharedFollows });
+      }
+      const sharedFollowIds = selected ?? previous?.profile.sharedFollowIds;
+      const result = { profile: { ...input.profile, ...(sharedFollowIds ? { sharedFollowIds } : {}) }, revision: input.revision + 1 };
       await client.query(`INSERT INTO ${this.q('person_profiles')} AS previous (person_id, handle, profile, revision, avatar_id, avatar_image)
         VALUES ($1,$2,$3::jsonb,$4,$5,$6) ON CONFLICT (person_id) DO UPDATE
         SET handle = EXCLUDED.handle, profile = EXCLUDED.profile, revision = EXCLUDED.revision,
