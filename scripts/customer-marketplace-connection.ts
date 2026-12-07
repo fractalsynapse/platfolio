@@ -6,7 +6,8 @@ import {
   MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitionInput,
 } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
-import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
+import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, sharedServiceDiscoveryPath, type SharedServiceQuery,
+  type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import type { components } from '../packages/api-contract/src/generated/product.d.ts';
 
 const { template, version, revision } = FREE_STARTER_RELEASE;
@@ -288,6 +289,19 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return { status: 200, body: { receipt, acquisition: acquired.data } } as const;
   }
 
+  async function sharedServices(query: SharedServiceQuery) {
+    if (!hub || !managed) return { status: 404 };
+    if (await bao.status() !== 'ready') return { status: 503 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 404 };
+    const url = new URL(sharedServiceDiscoveryPath, hub);
+    for (const [name, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(name, String(value));
+    const response = await request(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + managed.sharedServiceDiscoveryProof(query, grant.reauthorizationId) } });
+    if (!response.ok) return { status: [400, 404].includes(response.status) ? response.status : 503 };
+    return { status: 200, body: await response.json() as unknown };
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
@@ -304,5 +318,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, pullGrant };
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, pullGrant };
 }

@@ -176,6 +176,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit']),
       z.union([z.string().max(2048), z.number().int()])),
   })),
+  command('marketplace-shared-services', z.strictObject({
+    serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
+    capability: z.string().min(1).max(120).optional(), contractVersion: z.string().min(1).max(64).optional(),
+    limit: z.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(2048).optional(),
+  })),
   command('marketplace-product-acquire', z.strictObject({
     releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     orderId: z.uuid().optional(), requestKey: z.string().min(16).max(160),

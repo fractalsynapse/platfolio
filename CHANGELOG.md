@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review and discover shared services (#288)
+
+Owners can approve an exact service contract for discovery inside the private
+workspace. The opted-in hub and spoke can use marketplace enrollment for discovery
+of reviewed public and selected-team advertisements.
+
 ### Added — Draft a service contract from Dependencies (#288)
 
 Choose an app environment and save a service name, contract version, and proposed

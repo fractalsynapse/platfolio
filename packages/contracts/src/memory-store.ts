@@ -52,6 +52,7 @@ import { reasonOf } from './persistence.ts';
 import { memoryAppCheckpoints } from './app-checkpoint-journal.ts';
 import { memoryRegistryHandovers } from './registry-handover-store.ts';
 import { memoryServiceDrafts } from './service-drafts.ts';
+import { memoryServiceAdvertisements } from './service-advertisements.ts';
 import { memoryTeamBackupPolicy } from './team-backup-policy.ts';
 import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
@@ -89,7 +90,8 @@ export interface MemoryStoreOptions {
 export class MemoryStore implements Store {
   readonly appCheckpoints = memoryAppCheckpoints();
   readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());
-  readonly serviceDrafts = memoryServiceDrafts(this);
+  readonly serviceDrafts = memoryServiceDrafts(this, () => this.clock());
+  readonly serviceAdvertisements = memoryServiceAdvertisements((id) => this.closed ? undefined : this.marketplaceLinks.get(id));
   readonly teamBackupPolicy = memoryTeamBackupPolicy();
   private readonly personalSettings = memoryPersonalNotifications();
   private readonly inbox = memoryNotificationInbox(this, this.personalSettings);

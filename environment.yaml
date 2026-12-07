@@ -521,6 +521,14 @@ variables:
     enum: ['on', 'off']
     deployedTo: railway:variable
     note: "Set to off to pause team backup reconciliation and hide the policy controls. Existing provider schedules continue running."
+  - name: PLATFOLIO_CROSS_SPOKE_SERVICES
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Opt in to reviewed shared-service publication and discovery. Draft creation stays available on the spoke."
   - name: PLATFOLIO_STAGING_RECOVERY_SPOKE
     kind: value
     secret: false

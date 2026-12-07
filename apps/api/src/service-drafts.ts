@@ -1,12 +1,24 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
+import { validateResponse } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import { serviceDrafts } from '@platfolio/deployments/service-drafts';
+import { servicePublications, type RemoteServiceDirectory } from '@platfolio/deployments/service-publications';
+import type { customerLaunch } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
+import { bindRecordTool } from './record-tool.ts';
 
-export function bindServiceDrafts(contract: ProductContract, context: KernelContext, installationId: string) {
+export function bindServiceDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, enabled: boolean,
+  installed?: { worker: ReturnType<typeof customerLaunch>; teamId: string }) {
   const drafts = serviceDrafts(context.store.serviceDrafts);
+  const remote: RemoteServiceDirectory | undefined = installed && { teamId: installed.teamId, async read(query) {
+    const reply = await installed.worker.call('marketplace-shared-services', query);
+    if (reply.status === 400 || reply.status === 404) return { status: reply.status };
+    if (!reply.ok || !validateResponse(contract.api, 'discoverSpokeSharedServices', 200, reply.body).ok) return { status: 503 };
+    return { status: 200, body: reply.body as components['schemas']['ServiceContractPage'] };
+  } };
+  const publication = enabled ? servicePublications(context.store, installationId, siteOrigin, Date.now, remote) : undefined;
   const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
     teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });
   return {
@@ -14,5 +26,14 @@ export function bindServiceDrafts(contract: ProductContract, context: KernelCont
       drafts.list(address(personId, path), Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined)),
     route: bindProtectedOperation(contract, context, 'draftService', ({ operator, path, body, headers }) =>
       drafts.save(address(operator.person.id, path), body as components['schemas']['ServiceWrite'], headers.get('Idempotency-Key')!)),
+    publication: publication && {
+      ...publication,
+      readers: [bindOperatorReader(contract, context, 'discoverServices', (personId, { query }) => publication.discover(personId, query)),
+        bindOperatorReader(contract, context, 'getService', (personId, { path }) => publication.read(personId, String(path.serviceId)))],
+      route: bindProtectedOperation(contract, context, 'planServicePublication', ({ operator, path, body, headers }) =>
+        publication.plan(address(operator.person.id, path), body as components['schemas']['ServicePublish'], headers.get('Idempotency-Key')!)),
+      tool: bindRecordTool(contract, 'planServicePublication', (args, personId) =>
+        publication.plan(address(personId, args), args.input as components['schemas']['ServicePublish'], String(args.requestKey)), 'preview'),
+    },
   };
 }

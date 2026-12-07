@@ -48,9 +48,50 @@ async function verifyDrafts(store: Store, reconnect: () => Store) {
     assert.equal(await reopened.serviceDrafts.list({ ...address, personId: stranger }), undefined);
     assert.deepEqual(await reopened.serviceDrafts.list({ ...address, environment: 'staging' }), []);
     assert.deepEqual(await reopened.serviceDrafts.list({ ...address, installationId: 'unrelated-spoke' }), []);
+    await verifyPublication(store, reopened, address, owner);
   } finally {
     if (reopened !== store) await reopened.close();
   }
+}
+
+async function verifyPublication(store: Store, reopened: Store, address: Parameters<Store['serviceDrafts']['list']>[0], owner: string) {
+  const { installationId, teamId, appId, environment } = address;
+  const saved = await store.serviceDrafts.save({ ...address, id: randomUUID(), requestKey: 'sha256:' + 'b'.repeat(64), input: {
+    name: 'Workspace Identity', capability: 'identity', version: '1.0', audience: 'workspace', availability: 'connect_running',
+  } });
+  assert.equal(saved.status, 'saved');
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), []);
+  const scope = { installationId, teamId, appId, environment };
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.parse(createdAt) + 600_000).toISOString();
+  async function reserve(document: object) {
+    const id = randomUUID();
+    assert.ok(await store.reserveWorkspaceReview({ id, teamId, actorId: owner, digest, requestKey: id, intentDigest: digest, expiresAt, document }));
+    return { id, approvalId: randomUUID() };
+  }
+  const deployment = await reserve({ kind: 'deployment', mappingRevision: 'initial', plan: { scope, action: 'deploy' } });
+  assert.ok(await store.approveWorkspaceReview(deployment.id, owner, digest, deployment.approvalId, createdAt));
+  const running = await store.reserveAppDeployment({ ...scope, ...deployment, actorId: owner, mappingRevision: 'initial', action: 'deploy', createdAt });
+  assert.ok(running);
+  const active = await store.writeAppDeployment({ ...running, revision: 1, state: 'succeeded', observed: [{ service: 'web', digest, deploymentId: 'fixture-web' }] });
+  assert.ok(active);
+  const selection = { kind: 'service-publication', serviceId: saved.draft.id, deploymentId: active.id, deploymentRevision: active.revision, plan: { scope } };
+  const review = await reserve(selection);
+  const request = { ...address, ...selection, planId: review.id, approvalId: review.approvalId, digest };
+  assert.equal(await store.serviceDrafts.publish(request), undefined);
+  assert.ok(await store.approveWorkspaceReview(review.id, owner, digest, review.approvalId, createdAt));
+  assert.ok(await store.writeAppDeployment({ ...active, revision: 2 }));
+  assert.equal(await reopened.serviceDrafts.publish(request), undefined);
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), []);
+  const refresh = await reserve({ ...selection, deploymentRevision: 2 });
+  assert.ok(await store.approveWorkspaceReview(refresh.id, owner, digest, refresh.approvalId, createdAt));
+  const confirmed = { ...request, planId: refresh.id, approvalId: refresh.approvalId, deploymentRevision: 2 };
+  const [first, retry] = await Promise.all([store.serviceDrafts.publish(confirmed), reopened.serviceDrafts.publish(confirmed)]);
+  assert.ok(first?.publication);
+  assert.deepEqual(retry, first);
+  assert.deepEqual(await reopened.serviceDrafts.publication(installationId, owner, refresh.id), first);
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), [first]);
+  assert.deepEqual(await reopened.serviceDrafts.discover('unrelated-installation'), []);
 }
 
 test('a private service draft is isolated by app environment, with stable retries and owner-only writes', async () => {

@@ -270,6 +270,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'registry-managed-key-revoke':
         return await registryCommands(command, reply);
       case 'marketplace-product-browse':
+      case 'marketplace-shared-services':
       case 'marketplace-product-acquire':
       case 'marketplace-verify-receipt':
       case 'marketplace-verify-install': {

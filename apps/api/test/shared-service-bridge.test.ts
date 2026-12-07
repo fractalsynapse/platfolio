@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { createIdentityFixture, dropSchema } from '@platfolio/contracts';
+import type { components } from '@platfolio/api-contract/product-types';
+import { boot, configFromEnv } from '@platfolio/control-plane';
+import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, sharedServiceDiscoveryPath,
+  spokeMarketplaceEnrollment, type SharedServiceQuery } from '@platfolio/workspaces/marketplace-enrollment';
+import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
+import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
+import { productGateway } from '../src/product.ts';
+
+test('live hub scope limits what a spoke worker can discover, with replay and disconnect checks', async (t) => {
+  const identity = createIdentityFixture();
+  const secret = randomBytes(32).toString('base64url');
+  const hub = 'https://services.fixture.test';
+  const database = process.env.PLATFOLIO_DB_URL;
+  const schema = 'service_bridge_' + randomUUID().replaceAll('-', '');
+  if (database) {
+    process.env.PLATFOLIO_DB_SCHEMA = schema;
+    process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  }
+  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+    PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub, PLATFOLIO_IDENTITY_ISSUER: identity.issuer,
+    PLATFOLIO_IDENTITY_AUDIENCE: identity.audience, PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
+    PLATFOLIO_HUB_BOOTSTRAP_KEY: secret, PLATFOLIO_CROSS_SPOKE_SERVICES: 'on', HOST: '127.0.0.1', PORT: '0' };
+  const config = configFromEnv(env);
+  const keys: typeof fetch = async () => Response.json({ keys: [identity.jwk] });
+  const app = await boot(config, keys, [productGateway(config, env, keys)]);
+  t.after(async () => { await app.stop(); if (database) await dropSchema(database, schema); });
+  const { store } = app.ctx;
+  const base = 'http://127.0.0.1:' + String(app.address.port);
+  const path = sharedServiceDiscoveryPath;
+
+  async function enroll(name: string) {
+    const actor = await store.resolvePerson({ issuer: identity.issuer, subject: name });
+    assert.ok(actor.ok);
+    const placement = { spokeId: randomUUID(), intentId: randomUUID(), hubTeamId: 'team-' + name,
+      actorId: actor.value.person.id, hub };
+    const { hubTeamId, spokeId } = placement;
+    assert.ok((await store.seedInstallationTeam({ id: hubTeamId, personId: placement.actorId, name, displayName: name })).ok);
+    const proof = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, placement), hub);
+    const registryDigest = marketplaceCredentialDigest(proof.credential);
+    assert.ok(await store.issueMarketplaceEnrollment(hubTeamId, spokeId, 'fixture-code', new Date(Date.now() + 60_000).toISOString()));
+    assert.ok(await store.redeemMarketplaceEnrollment(spokeId, 'fixture-code', registryDigest, new Date().toISOString()));
+    const grant: MarketplaceGrant = { hub, installationId: spokeId, credential: proof.credential, claimed: true };
+    const worker = customerMarketplaceConnection(hub, {
+      status: async () => 'ready', readMarketplaceGrant: async () => ({ grant, version: 1 }),
+      async writeMarketplaceGrant() { throw new Error('Discovery must not write to Vault'); },
+    }, async (resource, init) => {
+      const url = new URL(String(resource));
+      assert.equal(url.origin, hub);
+      return fetch(new URL(url.pathname + url.search, base), init);
+    }, proof);
+    return { placement, proof, worker, registryDigest };
+  }
+
+  const provider = await enroll('provider');
+  const consumer = await enroll('consumer');
+  const outsider = await enroll('outsider');
+  const requestKey = 'fixture-service-publish';
+  const advertisement: components['schemas']['ServiceAdvertisement'] = { serviceId: 'identity-selected', name: 'Selected identity',
+    capability: 'oidc', version: '1', description: 'Reviewed identity service', availability: 'connect_running',
+    audience: 'allowed_teams', allowedHubTeamIds: [consumer.placement.hubTeamId] };
+  const publicAd = { ...advertisement, serviceId: 'identity-public', name: 'Public identity', audience: 'public' as const };
+  delete publicAd.allowedHubTeamIds;
+  function publish(input: typeof advertisement, token = provider.proof.sharedServicePublicationProof({ ...input, requestKey }),
+    serviceId = input.serviceId) {
+    return fetch(base + path + '/' + serviceId, { method: 'PUT',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'Idempotency-Key': requestKey },
+      body: JSON.stringify(input) });
+  }
+  const get = (query: SharedServiceQuery, token = consumer.proof.sharedServiceDiscoveryProof(query), hiddenTeam?: string) => {
+    const url = new URL(base + path);
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
+    if (hiddenTeam) url.searchParams.set('teamId', hiddenTeam);
+    return fetch(url, { headers: { authorization: 'Bearer ' + token } });
+  };
+  assert.equal((await fetch(base + path)).status, 401);
+  assert.deepEqual(await (await get({})).json(), { items: [] });
+  assert.equal((await publish(advertisement, provider.proof.proof())).status, 401);
+  assert.equal((await publish(advertisement, undefined, 'mismatched-service')).status, 422);
+  assert.equal((await publish({ ...advertisement, name: 'Modified' },
+    provider.proof.sharedServicePublicationProof({ ...advertisement, requestKey }))).status, 401);
+  assert.equal((await publish({ ...advertisement, availability: 'deploy_release', releaseId: 'unknown-release' })).status, 422);
+  const [first, retry] = await Promise.all([publish(advertisement), publish(advertisement)]);
+  assert.equal(first.status, 200);
+  assert.equal(retry.status, 200);
+  const published = await first.json();
+  assert.deepEqual(await retry.json(), published);
+  assert.deepEqual(published, { id: advertisement.serviceId, name: advertisement.name, capability: 'oidc', version: '1',
+    audience: 'allowed_teams', availability: 'connect_running', publicationState: 'published' });
+  assert.equal((await publish({ ...advertisement, name: 'Alternate' })).status, 409);
+  assert.equal((await publish(advertisement, outsider.proof.sharedServicePublicationProof({ ...advertisement, requestKey }))).status, 404);
+  assert.equal((await publish(publicAd)).status, 200);
+
+  const page1 = await consumer.worker.sharedServices({ capability: 'oidc', limit: 1 });
+  assert.equal(page1.status, 200);
+  const { items, nextCursor } = page1.body as components['schemas']['ServiceContractPage'];
+  assert.deepEqual(items.map(({ id }) => id), [publicAd.serviceId]);
+  assert.ok(nextCursor);
+  const page2 = await consumer.worker.sharedServices({ capability: 'oidc', limit: 1, cursor: nextCursor });
+  assert.deepEqual(page2.body, { items: [published] });
+  const outsiderProof = outsider.proof.sharedServiceDiscoveryProof({ capability: 'oidc', limit: 1, cursor: nextCursor });
+  assert.equal((await get({ capability: 'oidc', limit: 1, cursor: nextCursor }, outsiderProof)).status, 400);
+  const filter = { serviceId: advertisement.serviceId };
+  const forbidden = await get(filter, outsider.proof.sharedServiceDiscoveryProof(filter), consumer.placement.hubTeamId);
+  assert.deepEqual(await forbidden.json(), { items: [] });
+  assert.equal((await get(filter, consumer.proof.sharedServiceDiscoveryProof({}))).status, 401);
+  assert.deepEqual((await consumer.worker.sharedServices(filter)).body, { items: [published] });
+  assert.deepEqual((await consumer.worker.sharedServices({ contractVersion: '2' })).body, { items: [] });
+
+  assert.ok(await store.revokeMarketplaceCredential(consumer.placement.spokeId, consumer.registryDigest));
+  assert.equal((await consumer.worker.sharedServices(filter)).status, 404);
+  assert.ok(await store.revokeMarketplaceCredential(provider.placement.spokeId, provider.registryDigest));
+  assert.deepEqual((await outsider.worker.sharedServices({})).body, { items: [] });
+});

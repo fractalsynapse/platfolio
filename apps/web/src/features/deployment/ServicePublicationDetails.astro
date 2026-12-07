@@ -1,0 +1,34 @@
+---
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+
+interface Props { changes: string[]; app: string; environment: string }
+const { changes, app, environment } = Astro.props;
+const rows = changes.flatMap((line) => {
+  const separator = line.indexOf(' · ');
+  return separator > 0 ? [{ label: line.slice(0, separator), value: line.slice(separator + 3) }] : [];
+});
+const fields = new Map<string, string[]>();
+for (const { label, value } of rows) fields.set(label, [...(fields.get(label) ?? []), value]);
+---
+<p class="workspace-notice"><strong>Review who can discover this service</strong><br />
+  Access requires approval for a specific consumer environment.</p>
+<div class="workspace-launch-layout publication-details">
+  <section><h2>Visible in discovery</h2>
+    <WorkspaceFacts stacked>{Array.from(fields, ([label, values]) => <div>
+      <dt>{label}</dt><dd class="publication-value">{values.join(label === 'Description' ? '' : ', ')}</dd>
+    </div>)}</WorkspaceFacts>
+  </section>
+  <section><h2>Provider-side record</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Deployment</dt><dd>{app} · {environment}</dd></div>
+      <div><dt>Private runtime data</dt><dd>Runtime addresses, credentials, and consumer records stay with their workspaces.</dd></div>
+      <div><dt>First connection</dt><dd>Wait for a scoped access request.</dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+
+<style>
+  .publication-details { margin-block: 1rem; }
+  .publication-details h2 { margin: 0 0 .55rem; font-size: 1.1rem; }
+  .publication-value { white-space: pre-wrap; }
+</style>

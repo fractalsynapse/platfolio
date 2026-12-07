@@ -13,3 +13,21 @@ idempotency:
   keyScope: [ installation, team, actor ]
   sameIntent: original_draft
   changedIntent: conflict
+publication:
+  input: ../../../docs/openapi.yaml#/components/schemas/ServicePublish
+  plan: ../../../docs/openapi.yaml#/components/schemas/Plan
+  operation: ../../../docs/openapi.yaml#/components/schemas/Operation
+  approval: existing_owner_review
+  binds: [ service_id, contract_version, reviewed_draft, deployment_id, deployment_revision ]
+  readBack: durable_service_record
+  retry: original_publication_plan
+discovery:
+  state: published
+  workspaceAudience: current_workspace_member
+  runningService: confirmed_applied_deployment
+  hubDirectory:
+    result: ../../../docs/openapi.yaml#/components/schemas/ServiceContractPage
+    workerAuthority: active_marketplace_enrollment
+    operatorAuthority: current_connected_workspace_team_member
+    visibleAudiences: [ public, eligible_hub_team ]
+    filterBeforePagination: true

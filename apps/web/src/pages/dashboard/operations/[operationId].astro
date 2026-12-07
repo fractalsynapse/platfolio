@@ -18,6 +18,7 @@ import { readWorkspaceTeams } from '../../../server/team.ts';
 import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
 import { installationRole } from '../../../server/installation.ts';
+import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -49,6 +50,7 @@ const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
+const publication = operation.action === 'publish_service';
 const backupPolicy = operation.action === 'set_backup_policy';
 const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
@@ -146,7 +148,7 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain || checkpoint || appHealth || handover) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
@@ -210,7 +212,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, removalSpoke] = await Promise.all([
-  (disconnect || restore || removingSpoke) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || publication) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   removingSpoke && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -226,8 +228,26 @@ const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'rai
 const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
+if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
+const publicationDetails = publication && reviewed && reviewed.data ? reviewed.data.changes.filter((line) => /^(Contract|Availability|Audience) · /.test(line)) : [];
 ---
-{handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
+{publication && team && routes && app && app.data && environmentPage ? <Workspace title="Service contract published" {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Publication record</span></nav>
+  <WorkspaceHeading title="Service contract published" description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone="success">Published</StatusChip>
+  </WorkspaceHeading>
+  <p class="workspace-notice" style="background: var(--success-bg); color: var(--success)"><strong>Workspace publication verified</strong><br />
+    The saved record matches the reviewed contract. Access still requires approval for each consumer environment.</p>
+  <section aria-labelledby="service-publication-evidence">
+    <h2 id="service-publication-evidence">Publication evidence</h2>
+    <ul class="panel workspace-list">
+      {publicationDetails.map((line) => <li><div>{line}</div><StatusChip tone="success">Verified</StatusChip></li>)}
+      <li><div>Consumer access</div><StatusChip>Review required</StatusChip></li>
+    </ul>
+  </section>
+  <p><a class="button primary" href={environmentPage + '/dependencies'}>Open provided service</a></p>
+</Workspace> : handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
   {team} teams={teams ?? []} navigationPath={routes.apps}>
   <AppHandover record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}
     apps={routes.apps} app={routes.app} {environmentPage} lifecycle={environmentPage + '/lifecycle'}

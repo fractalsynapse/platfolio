@@ -281,7 +281,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [App dependencies](#app-dependencies) · [Environment dependencies](#dependencies) · [Spoke marketplace](#team-marketplace) · [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`requestBinding`](openapi.yaml#L4414) · [`receiveSharedService`](openapi.yaml#L6756)
+**Relevant OpenAPI operations** [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`requestBinding`](openapi.yaml#L4414) · [`discoverSpokeSharedServices`](openapi.yaml#L6756) · [`receiveSharedService`](openapi.yaml#L6795)
 
 **Product MCP** [`platfolio_discover_shared_services`](mcp.yaml#L1120) · [`platfolio_get_shared_service`](mcp.yaml#L1166)
 
@@ -557,7 +557,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Team overview](#team) · [Feedback dock](#feedback-dock) · [Submit feedback](#feedback-submit) · [Track my feedback](#feedback-list) · [Feedback status](#feedback-thread) · [Support](#support) · [Feedback and conversation](#support-report)
 
-**Relevant OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7308) · [`exchangeFeedbackHandoff`](openapi.yaml#L7349) · [`uploadFeedbackAttachment`](openapi.yaml#L7383) · [`submitFeedback`](openapi.yaml#L7456) · [`listFeedbackMessages`](openapi.yaml#L7526) · [`replyToFeedback`](openapi.yaml#L7557) · [`sendClarification`](openapi.yaml#L7787)
+**Relevant OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7347) · [`exchangeFeedbackHandoff`](openapi.yaml#L7388) · [`uploadFeedbackAttachment`](openapi.yaml#L7422) · [`submitFeedback`](openapi.yaml#L7495) · [`listFeedbackMessages`](openapi.yaml#L7565) · [`replyToFeedback`](openapi.yaml#L7596) · [`sendClarification`](openapi.yaml#L7826)
 
 **Product MCP** —
 
@@ -569,7 +569,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Support](#support) · [Support agent](#support-agent) · [Feedback and conversation](#support-report) · [Proposal draft](#proposal-draft) · [Technical review](#review-queue) · [Proposal](#proposal) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`configureSupportAgent`](openapi.yaml#L7956) · [`authorizeSupportAgent`](openapi.yaml#L8004) · [`readSupportIntake`](openapi.yaml#L8524) · [`getSupportIssueEvidence`](openapi.yaml#L8486) · [`writeSupportDraft`](openapi.yaml#L8562) · [`sendSupportAgentMessage`](openapi.yaml#L8610) · [`writeSupportTemplate`](openapi.yaml#L8662) · [`planProposalDecision`](openapi.yaml#L8244) · [`receiveProposal`](openapi.yaml#L5865)
+**Relevant OpenAPI operations** [`configureSupportAgent`](openapi.yaml#L7995) · [`authorizeSupportAgent`](openapi.yaml#L8043) · [`readSupportIntake`](openapi.yaml#L8563) · [`getSupportIssueEvidence`](openapi.yaml#L8525) · [`writeSupportDraft`](openapi.yaml#L8601) · [`sendSupportAgentMessage`](openapi.yaml#L8649) · [`writeSupportTemplate`](openapi.yaml#L8701) · [`planProposalDecision`](openapi.yaml#L8283) · [`receiveProposal`](openapi.yaml#L5865)
 
 **Product MCP** —
 
@@ -583,7 +583,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Development subscriptions](#subscriptions) · [Contributors](#contributors) · [Proposals](#proposals) · [Proposal](#proposal) · [Review change](#review-plan) · [Operation](#operation) · [Notifications](#notifications)
 
-**Relevant OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6386) · [`planSubscription`](openapi.yaml#L6420) · [`getTeamCredits`](openapi.yaml#L6971) · [`receiveStripeEvent`](openapi.yaml#L6664) · [`setContributor`](openapi.yaml#L7197) · [`listContributors`](openapi.yaml#L7160)
+**Relevant OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6386) · [`planSubscription`](openapi.yaml#L6420) · [`getTeamCredits`](openapi.yaml#L7010) · [`receiveStripeEvent`](openapi.yaml#L6664) · [`setContributor`](openapi.yaml#L7236) · [`listContributors`](openapi.yaml#L7199)
 
 **Product MCP** [`platfolio_list_contributors`](mcp.yaml#L1619)
 
@@ -595,7 +595,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Submit feedback](#feedback-submit) · [Track my feedback](#feedback-list) · [Feedback status](#feedback-thread) · [Feedback dock](#feedback-dock) · [Proposal](#proposal) · [Proposals](#proposals) · [Development subscriptions](#subscriptions) · [Proposal draft](#proposal-draft) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`setFeedbackCredits`](openapi.yaml#L7599) · [`reserveCredits`](openapi.yaml#L6796) · [`settleCredits`](openapi.yaml#L6832) · [`getPersonalVote`](openapi.yaml#L7007) · [`setPersonalVote`](openapi.yaml#L7038) · [`getTeamVote`](openapi.yaml#L7078) · [`setTeamVote`](openapi.yaml#L7113)
+**Relevant OpenAPI operations** [`setFeedbackCredits`](openapi.yaml#L7638) · [`reserveCredits`](openapi.yaml#L6835) · [`settleCredits`](openapi.yaml#L6871) · [`getPersonalVote`](openapi.yaml#L7046) · [`setPersonalVote`](openapi.yaml#L7077) · [`getTeamVote`](openapi.yaml#L7117) · [`setTeamVote`](openapi.yaml#L7152)
 
 **Product MCP** —
 
@@ -607,7 +607,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Proposals](#proposals) · [Proposal](#proposal) · [Feedback and conversation](#support-report) · [Proposal draft](#proposal-draft) · [Technical review](#review-queue) · [Review and delivery](#proposal-review) · [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Release](#marketplace-release) · [Review change](#review-plan) · [Operation](#operation) · [Notifications](#notifications) · [Feedback status](#feedback-thread)
 
-**Relevant OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8327) · [`setTechnicalReview`](openapi.yaml#L8397) · [`trackProposalDelivery`](openapi.yaml#L8441) · [`recordBuildArtifacts`](openapi.yaml#L5929) · [`planPublication`](openapi.yaml#L5659) · [`receiveProposal`](openapi.yaml#L5865) · [`listNotifications`](openapi.yaml#L1308)
+**Relevant OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8366) · [`setTechnicalReview`](openapi.yaml#L8436) · [`trackProposalDelivery`](openapi.yaml#L8480) · [`recordBuildArtifacts`](openapi.yaml#L5929) · [`planPublication`](openapi.yaml#L5659) · [`receiveProposal`](openapi.yaml#L5865) · [`listNotifications`](openapi.yaml#L1308)
 
 **Product MCP** [`platfolio_plan_release_publication`](mcp.yaml#L2009)
 
@@ -946,7 +946,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`listProposals`](openapi.yaml#L6874)
+**OpenAPI operations** [`listProposals`](openapi.yaml#L6913)
 
 **MCP tools pointing to this surface** [`platfolio_list_proposals`](mcp.yaml#L1554)
 
@@ -964,9 +964,9 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Proposals](#proposals)
 
-**OpenAPI operations** [`getProposal`](openapi.yaml#L6914) · [`getPersonalCredits`](openapi.yaml#L6939) · [`getPersonalVote`](openapi.yaml#L7007) · [`setPersonalVote`](openapi.yaml#L7038) · [`getTeamCredits`](openapi.yaml#L6971) · [`getTeamVote`](openapi.yaml#L7078) · [`setTeamVote`](openapi.yaml#L7113)
+**OpenAPI operations** [`getProposal`](openapi.yaml#L6953) · [`getPersonalCredits`](openapi.yaml#L6978) · [`getPersonalVote`](openapi.yaml#L7046) · [`setPersonalVote`](openapi.yaml#L7077) · [`getTeamCredits`](openapi.yaml#L7010) · [`getTeamVote`](openapi.yaml#L7117) · [`setTeamVote`](openapi.yaml#L7152)
 
-**Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5865) · [`reserveCredits`](openapi.yaml#L6796) · [`settleCredits`](openapi.yaml#L6832)
+**Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5865) · [`reserveCredits`](openapi.yaml#L6835) · [`settleCredits`](openapi.yaml#L6871)
 
 **MCP tools pointing to this surface** [`platfolio_get_proposal`](mcp.yaml#L1590)
 
@@ -1000,7 +1000,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`listContributors`](openapi.yaml#L7160)
+**OpenAPI operations** [`listContributors`](openapi.yaml#L7199)
 
 **MCP tools pointing to this surface** [`platfolio_list_contributors`](mcp.yaml#L1619)
 
@@ -2153,7 +2153,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6386) · [`planSubscription`](openapi.yaml#L6420) · [`getTeamCredits`](openapi.yaml#L6971) · [`setContributor`](openapi.yaml#L7197)
+**OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6386) · [`planSubscription`](openapi.yaml#L6420) · [`getTeamCredits`](openapi.yaml#L7010) · [`setContributor`](openapi.yaml#L7236)
 
 **Related OpenAPI operations** [`receiveStripeEvent`](openapi.yaml#L6664)
 
@@ -2503,7 +2503,7 @@ Show the first recorded blocker and its next action when the viewer can read the
 
 **OpenAPI operations** [`listBindings`](openapi.yaml#L4338) · [`listProvidedServices`](openapi.yaml#L4203) · [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`listServiceRequests`](openapi.yaml#L4374) · [`requestBinding`](openapi.yaml#L4414) · [`decideBindingRequest`](openapi.yaml#L4460) · [`planBindingChange`](openapi.yaml#L4510)
 
-**Related OpenAPI operations** [`receiveSharedService`](openapi.yaml#L6756)
+**Related OpenAPI operations** [`discoverSpokeSharedServices`](openapi.yaml#L6756) · [`receiveSharedService`](openapi.yaml#L6795)
 
 **MCP tools pointing to this surface** [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_discover_shared_services`](mcp.yaml#L1120) · [`platfolio_get_shared_service`](mcp.yaml#L1166) · [`platfolio_plan_binding`](mcp.yaml#L1916) · [`platfolio_plan_service_publication`](mcp.yaml#L1963)
 
@@ -2723,7 +2723,7 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`getEmbed`](openapi.yaml#L7241) · [`configureEmbed`](openapi.yaml#L7270) · [`beginFeedbackHandoff`](openapi.yaml#L7308) · [`listTriageReports`](openapi.yaml#L7680) · [`listProposalDrafts`](openapi.yaml#L8089) · [`listReviewQueue`](openapi.yaml#L8327)
+**OpenAPI operations** [`getEmbed`](openapi.yaml#L7280) · [`configureEmbed`](openapi.yaml#L7309) · [`beginFeedbackHandoff`](openapi.yaml#L7347) · [`listTriageReports`](openapi.yaml#L7719) · [`listProposalDrafts`](openapi.yaml#L8128) · [`listReviewQueue`](openapi.yaml#L8366)
 
 **MCP tools pointing to this surface** —
 
@@ -2743,9 +2743,9 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`getTriageReport`](openapi.yaml#L7718) · [`listTriageMessages`](openapi.yaml#L7752) · [`getTriageAttachment`](openapi.yaml#L7833) · [`sendClarification`](openapi.yaml#L7787) · [`triageFeedback`](openapi.yaml#L7874) · [`draftProposal`](openapi.yaml#L8120)
+**OpenAPI operations** [`getTriageReport`](openapi.yaml#L7757) · [`listTriageMessages`](openapi.yaml#L7791) · [`getTriageAttachment`](openapi.yaml#L7872) · [`sendClarification`](openapi.yaml#L7826) · [`triageFeedback`](openapi.yaml#L7913) · [`draftProposal`](openapi.yaml#L8159)
 
-**Related OpenAPI operations** [`sendSupportAgentMessage`](openapi.yaml#L8610)
+**Related OpenAPI operations** [`sendSupportAgentMessage`](openapi.yaml#L8649)
 
 **MCP tools pointing to this surface** —
 
@@ -2772,9 +2772,9 @@ The maintainer reviews the proposed public content. The underlying feedback and 
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`getProposalDraft`](openapi.yaml#L8162) · [`reviseProposalDraft`](openapi.yaml#L8200) · [`planProposalDecision`](openapi.yaml#L8244)
+**OpenAPI operations** [`getProposalDraft`](openapi.yaml#L8201) · [`reviseProposalDraft`](openapi.yaml#L8239) · [`planProposalDecision`](openapi.yaml#L8283)
 
-**Related OpenAPI operations** [`writeSupportDraft`](openapi.yaml#L8562) · [`receiveProposal`](openapi.yaml#L5865)
+**Related OpenAPI operations** [`writeSupportDraft`](openapi.yaml#L8601) · [`receiveProposal`](openapi.yaml#L5865)
 
 **MCP tools pointing to this surface** —
 
@@ -2802,9 +2802,9 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`getSupportAgent`](openapi.yaml#L7916) · [`configureSupportAgent`](openapi.yaml#L7956) · [`authorizeSupportAgent`](openapi.yaml#L8004) · [`disconnectSupportAgent`](openapi.yaml#L8050) · [`draftRepositoryTemplate`](openapi.yaml#L8289)
+**OpenAPI operations** [`getSupportAgent`](openapi.yaml#L7955) · [`configureSupportAgent`](openapi.yaml#L7995) · [`authorizeSupportAgent`](openapi.yaml#L8043) · [`disconnectSupportAgent`](openapi.yaml#L8089) · [`draftRepositoryTemplate`](openapi.yaml#L8328)
 
-**Related OpenAPI operations** [`getSupportIssueEvidence`](openapi.yaml#L8486) · [`readSupportIntake`](openapi.yaml#L8524) · [`writeSupportDraft`](openapi.yaml#L8562) · [`sendSupportAgentMessage`](openapi.yaml#L8610) · [`writeSupportTemplate`](openapi.yaml#L8662)
+**Related OpenAPI operations** [`getSupportIssueEvidence`](openapi.yaml#L8525) · [`readSupportIntake`](openapi.yaml#L8563) · [`writeSupportDraft`](openapi.yaml#L8601) · [`sendSupportAgentMessage`](openapi.yaml#L8649) · [`writeSupportTemplate`](openapi.yaml#L8701)
 
 **MCP tools pointing to this surface** —
 
@@ -2832,7 +2832,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8327)
+**OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8366)
 
 **MCP tools pointing to this surface** —
 
@@ -2850,7 +2850,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 **Parent** [Technical review](#review-queue)
 
-**OpenAPI operations** [`getReview`](openapi.yaml#L8359) · [`setTechnicalReview`](openapi.yaml#L8397) · [`trackProposalDelivery`](openapi.yaml#L8441)
+**OpenAPI operations** [`getReview`](openapi.yaml#L8398) · [`setTechnicalReview`](openapi.yaml#L8436) · [`trackProposalDelivery`](openapi.yaml#L8480)
 
 **Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5865)
 
@@ -2880,7 +2880,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 The iframe uses a reporter-bound handoff and can send optional attachments. The host owns the frozen application snapshot shown in the feedback dock.
 
-**OpenAPI operations** [`exchangeFeedbackHandoff`](openapi.yaml#L7349) · [`uploadFeedbackAttachment`](openapi.yaml#L7383) · [`submitFeedback`](openapi.yaml#L7456)
+**OpenAPI operations** [`exchangeFeedbackHandoff`](openapi.yaml#L7388) · [`uploadFeedbackAttachment`](openapi.yaml#L7422) · [`submitFeedback`](openapi.yaml#L7495)
 
 **MCP tools pointing to this surface** —
 
@@ -2898,7 +2898,7 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 **Parent** [Submit feedback](#feedback-submit)
 
-**OpenAPI operations** [`listFeedback`](openapi.yaml#L7429)
+**OpenAPI operations** [`listFeedback`](openapi.yaml#L7468)
 
 **MCP tools pointing to this surface** —
 
@@ -2916,9 +2916,9 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 **Parent** [Track my feedback](#feedback-list)
 
-**OpenAPI operations** [`getFeedback`](openapi.yaml#L7496) · [`listFeedbackMessages`](openapi.yaml#L7526) · [`getReporterAttachment`](openapi.yaml#L7643) · [`replyToFeedback`](openapi.yaml#L7557) · [`setFeedbackCredits`](openapi.yaml#L7599)
+**OpenAPI operations** [`getFeedback`](openapi.yaml#L7535) · [`listFeedbackMessages`](openapi.yaml#L7565) · [`getReporterAttachment`](openapi.yaml#L7682) · [`replyToFeedback`](openapi.yaml#L7596) · [`setFeedbackCredits`](openapi.yaml#L7638)
 
-**Related OpenAPI operations** [`reserveCredits`](openapi.yaml#L6796) · [`settleCredits`](openapi.yaml#L6832)
+**Related OpenAPI operations** [`reserveCredits`](openapi.yaml#L6835) · [`settleCredits`](openapi.yaml#L6871)
 
 **MCP tools pointing to this surface** —
 
@@ -2976,7 +2976,7 @@ The dock is part of the host layout and contains the spoke feedback iframe. Use 
 
 **OpenAPI operations** —
 
-**Related OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7308) · [`exchangeFeedbackHandoff`](openapi.yaml#L7349)
+**Related OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7347) · [`exchangeFeedbackHandoff`](openapi.yaml#L7388)
 
 **MCP tools pointing to this surface** —
 
@@ -3327,9 +3327,10 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`issueSpokeReceipt`](openapi.yaml#L5805) | `POST /bridge/marketplace/acquisitions` | `hub` · `installation` · `record` | [Add app](#app-new) (related) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) | — |
 | [`acceptPublication`](openapi.yaml#L5835) | `POST /bridge/marketplace/publications` | `hub` · `installation` · `record` | [Hub publishing](#hub-publishing) (related) · [Listing and releases](#listing-editor) (related) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) | — |
 | [`receiveProposal`](openapi.yaml#L5865) | `PUT /bridge/proposals/{proposalId}` | `hub` · `installation` · `record` | [Proposal draft](#proposal-draft) (related) · [Review and delivery](#proposal-review) (related) · [Proposal](#proposal) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`receiveSharedService`](openapi.yaml#L6756) | `PUT /bridge/shared-services/{serviceId}` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | — |
-| [`reserveCredits`](openapi.yaml#L6796) | `POST /bridge/priority-credit-reservations` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`settleCredits`](openapi.yaml#L6832) | `PUT /bridge/priority-credit-reservations/{reservationId}` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`discoverSpokeSharedServices`](openapi.yaml#L6756) | `GET /bridge/shared-services` | `hub` · `installation` · `read` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | — |
+| [`receiveSharedService`](openapi.yaml#L6795) | `PUT /bridge/shared-services/{serviceId}` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | — |
+| [`reserveCredits`](openapi.yaml#L6835) | `POST /bridge/priority-credit-reservations` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`settleCredits`](openapi.yaml#L6871) | `PUT /bridge/priority-credit-reservations/{reservationId}` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
 
 ### Operations for Worker ingress
 
@@ -3337,12 +3338,12 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | --- | --- | --- | --- | --- | --- |
 | [`recordWorkerEvent`](openapi.yaml#L5899) | `POST /worker/operation-events` | `spoke` · `worker` · `record` | [Operation](#operation) (related) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) · [2.3](#23-connect-the-marketplace-during-guided-setup) · [2.4](#24-discover-an-integration-and-reuse-its-connection) · [2.5](#25-inspect-repair-or-disconnect-an-integration) · [2.6](#26-update-the-spoke-itself) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.2](#32-bring-an-existing-compose-project) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.3](#43-configure-secrets-and-domains) · [4.4](#44-change-application-specific-settings) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.2](#62-use-the-included-registry-or-connect-an-existing-one) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) (via page) | — |
 | [`recordBuildArtifacts`](openapi.yaml#L5929) | `POST /worker/release-artifacts` | `spoke` · `worker` · `record` | [Operation](#operation) (related) · [Listing and releases](#listing-editor) (related) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`recordWorkerProcessingReport`](openapi.yaml#L8710) | `PUT /worker/processing-report` | `spoke` · `worker` · `record` | [Environment overview](#environment) (evidence) | [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.5](#45-follow-health-notifications-and-activity) | — |
-| [`getSupportIssueEvidence`](openapi.yaml#L8486) | `GET /teams/{teamId}/support/projects/{projectId}/worker/issue-evidence` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_issue_evidence`](mcp.yaml#L2384) (worker) |
-| [`readSupportIntake`](openapi.yaml#L8524) | `GET /teams/{teamId}/support/projects/{projectId}/worker/intake` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_intake`](mcp.yaml#L2422) (worker) |
-| [`writeSupportDraft`](openapi.yaml#L8562) | `POST /teams/{teamId}/support/projects/{projectId}/worker/proposal-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Proposal draft](#proposal-draft) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_proposal`](mcp.yaml#L2460) (worker) |
-| [`sendSupportAgentMessage`](openapi.yaml#L8610) | `POST /teams/{teamId}/support/projects/{projectId}/worker/reports/{reportId}/messages` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Feedback and conversation](#support-report) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_send_clarification`](mcp.yaml#L2498) (worker) |
-| [`writeSupportTemplate`](openapi.yaml#L8662) | `POST /teams/{teamId}/support/projects/{projectId}/worker/template-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_repository_template`](mcp.yaml#L2544) (worker) |
+| [`recordWorkerProcessingReport`](openapi.yaml#L8749) | `PUT /worker/processing-report` | `spoke` · `worker` · `record` | [Environment overview](#environment) (evidence) | [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.5](#45-follow-health-notifications-and-activity) | — |
+| [`getSupportIssueEvidence`](openapi.yaml#L8525) | `GET /teams/{teamId}/support/projects/{projectId}/worker/issue-evidence` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_issue_evidence`](mcp.yaml#L2384) (worker) |
+| [`readSupportIntake`](openapi.yaml#L8563) | `GET /teams/{teamId}/support/projects/{projectId}/worker/intake` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_intake`](mcp.yaml#L2422) (worker) |
+| [`writeSupportDraft`](openapi.yaml#L8601) | `POST /teams/{teamId}/support/projects/{projectId}/worker/proposal-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Proposal draft](#proposal-draft) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_proposal`](mcp.yaml#L2460) (worker) |
+| [`sendSupportAgentMessage`](openapi.yaml#L8649) | `POST /teams/{teamId}/support/projects/{projectId}/worker/reports/{reportId}/messages` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Feedback and conversation](#support-report) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_send_clarification`](mcp.yaml#L2498) (worker) |
+| [`writeSupportTemplate`](openapi.yaml#L8701) | `POST /teams/{teamId}/support/projects/{projectId}/worker/template-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_repository_template`](mcp.yaml#L2544) (worker) |
 
 ### Operations for Commerce
 
@@ -3373,63 +3374,63 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listProposals`](openapi.yaml#L6874) | `GET /proposals` | `hub` · `public` · `read` | [Proposals](#proposals) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_proposals`](mcp.yaml#L1554) |
-| [`getProposal`](openapi.yaml#L6914) | `GET /proposals/{proposalId}` | `hub` · `public` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_get_proposal`](mcp.yaml#L1590) |
-| [`getPersonalCredits`](openapi.yaml#L6939) | `GET /account/projects/{projectId}/credits` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`getTeamCredits`](openapi.yaml#L6971) | `GET /teams/{teamId}/projects/{projectId}/credits` | `hub` · `owner` · `read` | [Proposal](#proposal) · [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
-| [`getPersonalVote`](openapi.yaml#L7007) | `GET /account/proposals/{proposalId}/vote` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`setPersonalVote`](openapi.yaml#L7038) | `PUT /account/proposals/{proposalId}/vote` | `hub` · `session` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`getTeamVote`](openapi.yaml#L7078) | `GET /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`setTeamVote`](openapi.yaml#L7113) | `PUT /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`listContributors`](openapi.yaml#L7160) | `GET /projects/{projectId}/contributors` | `hub` · `public` · `read` | [Contributors](#contributors) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | [`platfolio_list_contributors`](mcp.yaml#L1619) |
-| [`setContributor`](openapi.yaml#L7197) | `PUT /teams/{teamId}/projects/{projectId}/contributor` | `hub` · `owner` · `record` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`listProposals`](openapi.yaml#L6913) | `GET /proposals` | `hub` · `public` · `read` | [Proposals](#proposals) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_proposals`](mcp.yaml#L1554) |
+| [`getProposal`](openapi.yaml#L6953) | `GET /proposals/{proposalId}` | `hub` · `public` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_get_proposal`](mcp.yaml#L1590) |
+| [`getPersonalCredits`](openapi.yaml#L6978) | `GET /account/projects/{projectId}/credits` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`getTeamCredits`](openapi.yaml#L7010) | `GET /teams/{teamId}/projects/{projectId}/credits` | `hub` · `owner` · `read` | [Proposal](#proposal) · [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`getPersonalVote`](openapi.yaml#L7046) | `GET /account/proposals/{proposalId}/vote` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`setPersonalVote`](openapi.yaml#L7077) | `PUT /account/proposals/{proposalId}/vote` | `hub` · `session` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`getTeamVote`](openapi.yaml#L7117) | `GET /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`setTeamVote`](openapi.yaml#L7152) | `PUT /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`listContributors`](openapi.yaml#L7199) | `GET /projects/{projectId}/contributors` | `hub` · `public` · `read` | [Contributors](#contributors) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | [`platfolio_list_contributors`](mcp.yaml#L1619) |
+| [`setContributor`](openapi.yaml#L7236) | `PUT /teams/{teamId}/projects/{projectId}/contributor` | `hub` · `owner` · `record` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
 
 ### Operations for Feedback
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getEmbed`](openapi.yaml#L7241) | `GET /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `member` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`configureEmbed`](openapi.yaml#L7270) | `PUT /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `owner` · `record` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`beginFeedbackHandoff`](openapi.yaml#L7308) | `POST /teams/{teamId}/support/projects/{projectId}/embed/handoffs` | `spoke` · `interactive_team_owner` · `handoff` | [Support](#support) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`exchangeFeedbackHandoff`](openapi.yaml#L7349) | `POST /support/projects/{projectId}/session` | `spoke` · `provider_callback` · `handoff` | [Submit feedback](#feedback-submit) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`uploadFeedbackAttachment`](openapi.yaml#L7383) | `POST /support/projects/{projectId}/attachments` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`listFeedback`](openapi.yaml#L7429) | `GET /support/projects/{projectId}/reports` | `spoke` · `reporter` · `read` | [Track my feedback](#feedback-list) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) (via page) | — |
-| [`submitFeedback`](openapi.yaml#L7456) | `POST /support/projects/{projectId}/reports` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`getFeedback`](openapi.yaml#L7496) | `GET /support/projects/{projectId}/reports/{reportId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`listFeedbackMessages`](openapi.yaml#L7526) | `GET /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`replyToFeedback`](openapi.yaml#L7557) | `POST /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`setFeedbackCredits`](openapi.yaml#L7599) | `PUT /support/projects/{projectId}/reports/{reportId}/credits` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`getReporterAttachment`](openapi.yaml#L7643) | `GET /support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`listTriageReports`](openapi.yaml#L7680) | `GET /teams/{teamId}/support/projects/{projectId}/reports` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`getTriageReport`](openapi.yaml#L7718) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`listTriageMessages`](openapi.yaml#L7752) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`sendClarification`](openapi.yaml#L7787) | `POST /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`getTriageAttachment`](openapi.yaml#L7833) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`triageFeedback`](openapi.yaml#L7874) | `PUT /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/triage` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`getEmbed`](openapi.yaml#L7280) | `GET /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `member` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`configureEmbed`](openapi.yaml#L7309) | `PUT /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `owner` · `record` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`beginFeedbackHandoff`](openapi.yaml#L7347) | `POST /teams/{teamId}/support/projects/{projectId}/embed/handoffs` | `spoke` · `interactive_team_owner` · `handoff` | [Support](#support) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`exchangeFeedbackHandoff`](openapi.yaml#L7388) | `POST /support/projects/{projectId}/session` | `spoke` · `provider_callback` · `handoff` | [Submit feedback](#feedback-submit) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`uploadFeedbackAttachment`](openapi.yaml#L7422) | `POST /support/projects/{projectId}/attachments` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`listFeedback`](openapi.yaml#L7468) | `GET /support/projects/{projectId}/reports` | `spoke` · `reporter` · `read` | [Track my feedback](#feedback-list) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) (via page) | — |
+| [`submitFeedback`](openapi.yaml#L7495) | `POST /support/projects/{projectId}/reports` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`getFeedback`](openapi.yaml#L7535) | `GET /support/projects/{projectId}/reports/{reportId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`listFeedbackMessages`](openapi.yaml#L7565) | `GET /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`replyToFeedback`](openapi.yaml#L7596) | `POST /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`setFeedbackCredits`](openapi.yaml#L7638) | `PUT /support/projects/{projectId}/reports/{reportId}/credits` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`getReporterAttachment`](openapi.yaml#L7682) | `GET /support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`listTriageReports`](openapi.yaml#L7719) | `GET /teams/{teamId}/support/projects/{projectId}/reports` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`getTriageReport`](openapi.yaml#L7757) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`listTriageMessages`](openapi.yaml#L7791) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`sendClarification`](openapi.yaml#L7826) | `POST /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`getTriageAttachment`](openapi.yaml#L7872) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`triageFeedback`](openapi.yaml#L7913) | `PUT /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/triage` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
 
 ### Operations for Support agent
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getSupportAgent`](openapi.yaml#L7916) | `GET /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `read` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`configureSupportAgent`](openapi.yaml#L7956) | `PUT /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
-| [`authorizeSupportAgent`](openapi.yaml#L8004) | `POST /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
-| [`disconnectSupportAgent`](openapi.yaml#L8050) | `DELETE /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`listProposalDrafts`](openapi.yaml#L8089) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`draftProposal`](openapi.yaml#L8120) | `POST /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`getProposalDraft`](openapi.yaml#L8162) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `read` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`reviseProposalDraft`](openapi.yaml#L8200) | `PUT /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `record` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`planProposalDecision`](openapi.yaml#L8244) | `POST /teams/{teamId}/support/projects/{projectId}/proposal-decision-plans` | `spoke` · `owner` · `preview` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
-| [`draftRepositoryTemplate`](openapi.yaml#L8289) | `POST /teams/{teamId}/support/projects/{projectId}/templates/drafts` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`getSupportAgent`](openapi.yaml#L7955) | `GET /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `read` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`configureSupportAgent`](openapi.yaml#L7995) | `PUT /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
+| [`authorizeSupportAgent`](openapi.yaml#L8043) | `POST /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
+| [`disconnectSupportAgent`](openapi.yaml#L8089) | `DELETE /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`listProposalDrafts`](openapi.yaml#L8128) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`draftProposal`](openapi.yaml#L8159) | `POST /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`getProposalDraft`](openapi.yaml#L8201) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `read` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`reviseProposalDraft`](openapi.yaml#L8239) | `PUT /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `record` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`planProposalDecision`](openapi.yaml#L8283) | `POST /teams/{teamId}/support/projects/{projectId}/proposal-decision-plans` | `spoke` · `owner` · `preview` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
+| [`draftRepositoryTemplate`](openapi.yaml#L8328) | `POST /teams/{teamId}/support/projects/{projectId}/templates/drafts` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
 
 ### Operations for Technical reviews
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listReviewQueue`](openapi.yaml#L8327) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue` | `spoke` · `owner` · `read` | [Support](#support) · [Technical review](#review-queue) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`getReview`](openapi.yaml#L8359) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `read` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`setTechnicalReview`](openapi.yaml#L8397) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`trackProposalDelivery`](openapi.yaml#L8441) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`listReviewQueue`](openapi.yaml#L8366) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue` | `spoke` · `owner` · `read` | [Support](#support) · [Technical review](#review-queue) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`getReview`](openapi.yaml#L8398) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `read` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`setTechnicalReview`](openapi.yaml#L8436) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`trackProposalDelivery`](openapi.yaml#L8480) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
 
 ## Contract review
 
@@ -3437,11 +3438,19 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 P6.1 starts with spoke-local drafts. `draftService` and `listProvidedServices` use the selected app and environment. A draft stays out of discovery until a matching owner-approved publication is applied. Verify that siblings and teams outside the scope cannot read or change the record and that identical retries preserve its identity. [Provider workflow](#51-expose-and-share-a-service-contract) · [Provider mockups](#dependencies)
 
-Three gaps affect the reviewed screens and cross-spoke acceptance. The provider request list returns `ServiceRequest` rows without a request ID for `decideBindingRequest`. `ServiceContract` has no publication state for the Draft and Published states shown on the Dependencies page. The existing hub bridge accepts service advertisements but defines no authenticated relay for provider requests or decisions. Keep credentials, endpoints and private consumer details in the spokes. Review the smallest explicit contract changes for these gaps before extending the locked interfaces. [Provider requests](openapi.yaml#L4376) · [Service contract](openapi.yaml#L10135) · [Hub advertisement ingress](openapi.yaml#L6758)
+Three gaps affect the reviewed screens and cross-spoke acceptance. The provider request list returns `ServiceRequest` rows without a request ID for `decideBindingRequest`. `ServiceContract` has no publication state for the Draft and Published states shown on the Dependencies page. The existing hub bridge accepts service advertisements but defines no authenticated relay for provider requests or decisions. Keep credentials, endpoints and private consumer details in the spokes. Review the smallest explicit contract changes for these gaps before extending the locked interfaces. [Provider requests](openapi.yaml#L4376) · [Service contract](openapi.yaml#L10174) · [Hub advertisement ingress](openapi.yaml#L6797)
 
 The maintainer approved `ServiceContract.publicationState` (`draft`, `published`, or `retired`), `ServiceRequest.id` (an opaque ID accepted by the decision operation), and `ServiceAdvertisement.name` (the display name shown in the owner's publication review) for OpenAPI `0.1.12` and MCP `0.1.8`. The existing MCP result schemas inherit the approved service projection. External discovery exposes only published contracts in the selected audience. The relay design needs its own review before changing the bridge endpoints.
 
 Use the existing Plan, Approval, and Operation records for publication. Bind the review digest to the approved service version, description, intended audience, and provider environment. For a running service, recheck that the current deployment still matches the review before applying. For an installable service, resolve the release before advertising it. A failed hub read-back leaves external publication unconfirmed. Verify that a retry reuses the same publication and that deployment pins stay usable. [Publication plan](openapi.yaml#L4288) · [Review change](#review-plan) · [Operation](#operation)
+
+### Cross-spoke discovery contract
+
+The locked `receiveSharedService` operation accepts reviewed advertisements from a marketplace-enrolled spoke. The locked discovery operations expect an operator authenticated by the serving installation. A spoke's local operator credential cannot sign in to the hub. Hub sign-in linking remains optional and should stay independent of marketplace enrollment. [Advertisement ingress](openapi.yaml#L6797) · [Discovery](openapi.yaml#L4130) · [Hub sign-in](#55-enable-optional-hub-sign-in-and-link-an-account)
+
+The maintainer approved the hub-only `discoverSpokeSharedServices` operation in OpenAPI `0.1.13`. It uses `InstallationGrant` and the `cross_spoke_services` feature. The proof binds the query and endpoint, including the optional service ID for exact lookup. The hub resolves the team from the active enrollment, filters the audience before pagination, and returns the locked `ServiceContractPage` fields. The spoke worker makes the request on behalf of the locally signed-in operator. The existing operator routes and MCP tools serve local and eligible hub results. [Discovery bridge](openapi.yaml#L6756) · [Placement proof](../packages/workspaces/src/marketplace-enrollment.ts) · [Consumer discover mockups](#dependencies)
+
+### Cross-spoke access relay design
 
 For that relay review, use the existing marketplace enrollment to authenticate each sender and recipient. Bind messages to the advertised service, contract version, intended receiving spoke, request ID, and message purpose. Keep consumer app and environment details inside the sealed message addressed to the provider spoke. The provider's approved decision returns to the original consumer scope. Each spoke writes its own durable request state. Replaying a message must leave the same state, and a revoked enrollment must lose relay access. A sealed message alone does not authenticate the sender. Prove sender identity separately and verify the claimed scope after decryption. [Existing enrollment proof](../packages/workspaces/src/marketplace-enrollment.ts) · [Sealed box sender properties](https://doc.libsodium.org/doc/classical_cryptography/sealed_boxes.md)
 
@@ -3449,7 +3458,7 @@ Treat approval, credential delivery, and network verification as separate result
 
 The maintainer approved the three contracts together at `b986011f586211c4645d05d66da5ffc4582216e3`. Version `0.1.0` is the implementation baseline. The following scenarios describe the expected contract behavior. Local schema validation supports this review. Hosted results belong to implementation acceptance. [Shared governance](sitemap.yaml#L4) · [Architecture](architecture.md)
 
-The maintainer approved `Invitation.teamDisplayName` on December 5, 2026 for OpenAPI `0.1.1`. It is an optional display field for owners and verified invite recipients. The existing route, acceptance proof, and MCP tool surface stay as specified. [Invitation schema](openapi.yaml#L9100) · [Invitations](#invitations)
+The maintainer approved `Invitation.teamDisplayName` on December 5, 2026 for OpenAPI `0.1.1`. It is an optional display field for owners and verified invite recipients. The existing route, acceptance proof, and MCP tool surface stay as specified. [Invitation schema](openapi.yaml#L9139) · [Invitations](#invitations)
 
 The maintainer approved the OpenBao recovery contract update on December 5, 2026. OpenAPI `0.1.2` exposes the spoke worker’s public encryption key in `VaultStatus` and lets the original local owner download the encrypted recovery file for its initialization operation. Sitemap `0.1.1` binds the download to guided owner setup. The private key stays in the owner's browser and saved key file. The hub and MCP have no recovery access. [OpenAPI](openapi.yaml#L2153) · [Owner setup](#owner-setup)
 
@@ -3459,13 +3468,13 @@ The maintainer approved the attached volume picker on December 6, 2026. OpenAPI 
 
 The maintainer approved the private registry connection on December 6, 2026. OpenAPI `0.1.5` allows the interactive spoke owner to identify an HTTPS registry, repository, and exact digest. The browser encrypts the pull credential and its scope to the spoke worker. The worker verifies the image before saving the connection in its Vault. OpenAPI and MCP `0.1.3` return repository scope and verification evidence. Existing included storage and retained release pins keep their own delivery path. [Container registry](#registry) · [Registry connection workflow](#62-use-the-included-registry-or-connect-an-existing-one)
 
-The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spoke saves the verified platform display title when available and the exact version from the acquired descriptor. HTTP and the existing MCP tools share the same saved receipt fields. A previously acquired receipt can always show its version from the saved descriptor. [Acquired release](#receipt) · [OpenAPI receipt](openapi.yaml#L10679)
+The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spoke saves the verified platform display title when available and the exact version from the acquired descriptor. HTTP and the existing MCP tools share the same saved receipt fields. A previously acquired receipt can always show its version from the saved descriptor. [Acquired release](#receipt) · [OpenAPI receipt](openapi.yaml#L10718)
 
 The maintainer approved the read-only domain evidence fields for OpenAPI `0.1.7` and MCP `0.1.4`. App domain listings include the observed provider addresses of the deployed public services. DNS records carry the provider’s zone, full name, and record status. Both gateways show the scoped evidence. [App domains](#app-domains) · [Workspace domains](#spoke-domains)
 
 The maintainer approved the configuration-only review for OpenAPI `0.1.8` and MCP `0.1.5`. The plan names one saved nonsensitive setting and binds it to the current deployment, selected service, and applied pin. Both gateways show the proposed literal, the prior recorded literal when available, and the exact service image. An interactive owner must approve the exact plan before it can change provider state. [App settings workflow](#44-change-application-specific-settings)
 
-The maintainer approved spoke-only private worker reporting for OpenAPI `0.1.9`. An assignment allows the deployed worker to report readiness, completed jobs, and sample time to its own spoke. The spoke checks the exact applied service and keeps the original pin. Existing scoped REST and MCP environment reads show the report and age. The hub and MCP accept no report writes or credentials. [Worker ingress](openapi.yaml#L8710) · [Environment overview](#environment) · [Launch workflow](#34-review-deploy-and-verify-the-first-environment)
+The maintainer approved spoke-only private worker reporting for OpenAPI `0.1.9`. An assignment allows the deployed worker to report readiness, completed jobs, and sample time to its own spoke. The spoke checks the exact applied service and keeps the original pin. Existing scoped REST and MCP environment reads show the report and age. The hub and MCP accept no report writes or credentials. [Worker ingress](openapi.yaml#L8749) · [Environment overview](#environment) · [Launch workflow](#34-review-deploy-and-verify-the-first-environment)
 
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |

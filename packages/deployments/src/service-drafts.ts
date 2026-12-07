@@ -7,9 +7,10 @@ import type { ServiceDraft, ServiceEnvironment } from '../../contracts/src/servi
 type ServiceInput = components['schemas']['ServiceWrite'];
 type Address = ServiceEnvironment & { personId: string };
 
-function summary({ id, input }: ServiceDraft): components['schemas']['ServiceContract'] {
+export function serviceContract({ id, input, publication }: ServiceDraft): components['schemas']['ServiceContract'] {
   const { name, version, capability, audience, availability } = input;
-  return { id, name, version, capability, audience, availability, publicationState: 'draft' };
+  return { id, name, version, capability, audience, availability, publicationState: publication ? 'published' : 'draft',
+    ...(publication?.releaseId ? { releaseId: publication.releaseId } : {}) };
 }
 
 export function serviceDrafts(store: Store['serviceDrafts']) {
@@ -20,7 +21,7 @@ export function serviceDrafts(store: Store['serviceDrafts']) {
       const { installationId, teamId, appId, environment, personId } = address;
       const ordered = drafts.sort((a, b) => a.id.localeCompare(b.id));
       const page = paginateById(ordered, limit, cursor, ['service-drafts', installationId, teamId, appId, environment, personId]);
-      return { status: 200, body: { ...page, items: page.items.map(summary) } } as const;
+      return { status: 200, body: { ...page, items: page.items.map(serviceContract) } } as const;
     },
     async save(address: Address, input: ServiceInput, key: string) {
       const { name, version, capability, audience, availability, allowedHubTeamIds, publicDescription } = input;
@@ -36,7 +37,7 @@ export function serviceDrafts(store: Store['serviceDrafts']) {
         ...(allowedHubTeamIds?.length ? { allowedHubTeamIds: [...new Set(allowedHubTeamIds)].sort() } : {}),
         ...(publicDescription?.trim() ? { publicDescription: publicDescription.trim() } : {}),
       } });
-      if (result.status === 'saved') return { status: 201, body: summary(result.draft) } as const;
+      if (result.status === 'saved') return { status: 201, body: serviceContract(result.draft) } as const;
       if (result.status === 'hidden') return { status: 404 } as const;
       if (result.status === 'forbidden') return { status: 403, reason: 'A team owner must save service drafts.' } as const;
       return { status: 409, reason: 'These draft details differ from the original request.' } as const;

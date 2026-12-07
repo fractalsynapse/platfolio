@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parse } from 'yaml';
 import { createIdentityFixture, signToken } from '@platfolio/contracts';
+import type { components } from '@platfolio/api-contract/product-types';
 import { boot, configFromEnv } from '@platfolio/control-plane';
-import { marketplaceEnrollmentPath } from '@platfolio/workspaces/marketplace-enrollment';
+import { marketplaceCredentialDigest, marketplaceEnrollmentPath, marketplaceEnrollmentPlacement, sharedServiceDiscoveryPath,
+  spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
 import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
@@ -185,6 +187,7 @@ try {
     PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_API_ORIGIN: hubOrigin, PLATFOLIO_SITE_ORIGIN: hubOrigin,
     PLATFOLIO_IDENTITY_ISSUER: hubIdentity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: hubIdentity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: hubIdentity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: hubSecret,
+    PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_ARTIFACT_ORIGIN: marketplaceOci.config.origin, PLATFOLIO_ARTIFACT_BACKEND: marketplaceOci.config.backend,
     PLATFOLIO_ARTIFACT_KEY: marketplaceOci.config.key };
   // Only the private API child uses the disposable PostgreSQL. The bridge has a separate hub store.
@@ -195,6 +198,27 @@ try {
   const hubConfig = configFromEnv(hubEnv);
   hub = await boot(hubConfig, keys, [productGateway(hubConfig, hubEnv, keys)]);
   const { placement, workerConfig } = await seedMarketplaceLaunch(hub.ctx.store, hubIdentity.issuer, hubOrigin, hubSecret);
+  const publisher = await hub.ctx.store.resolvePerson({ issuer: hubIdentity.issuer, subject: 'fixture-service-publisher' });
+  assert.ok(publisher.ok);
+  const publisherTeam = 'team-service-publisher';
+  const publisherSpoke = randomUUID();
+  const publisherId = publisher.value.person.id;
+  const publisherGrant = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(hubSecret, { hub: hubOrigin,
+    intentId: randomUUID(), spokeId: publisherSpoke, hubTeamId: publisherTeam, actorId: publisherId }), hubOrigin);
+  assert.ok((await hub.ctx.store.seedInstallationTeam({ id: publisherTeam, personId: publisherId,
+    name: 'fixture-service-publisher', displayName: 'Fixture service publisher' })).ok);
+  const publisherCode = randomSecret();
+  assert.ok(await hub.ctx.store.issueMarketplaceEnrollment(publisherTeam, publisherSpoke, publisherCode, new Date(Date.now() + 60_000).toISOString()));
+  assert.ok(await hub.ctx.store.redeemMarketplaceEnrollment(publisherSpoke, publisherCode,
+    marketplaceCredentialDigest(publisherGrant.credential), new Date().toISOString()));
+  const advertisement: components['schemas']['ServiceAdvertisement'] = { serviceId: 'fixture-shared-identity', name: 'Northline Identity',
+    version: '1.0', capability: 'identity', audience: 'allowed_teams', allowedHubTeamIds: [placement.hubTeamId],
+    description: 'Reviewed sign-in service for invited teams.', availability: 'connect_running' };
+  const advertisementKey = 'fixture-identity-advertisement';
+  const advertised = await fetch(origin(hub.address.port) + sharedServiceDiscoveryPath + '/' + advertisement.serviceId, { method: 'PUT',
+    headers: { authorization: 'Bearer ' + publisherGrant.sharedServicePublicationProof({ ...advertisement, requestKey: advertisementKey }),
+      'Idempotency-Key': advertisementKey, 'content-type': 'application/json' }, body: JSON.stringify(advertisement) });
+  assert.equal(advertised.status, 200);
   const published = await marketplaceOci.publish(hub.ctx.store, placement.hubTeamId);
   const buildReport = await browserBuildReport({ ...published, api: origin(apiPort), team: 'team-' + owner,
     source: origin(hubRegistryBackendPort), registry: origin(registryPort) });
@@ -253,6 +277,7 @@ try {
   proxy = server;
   await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(hubPort, '127.0.0.1', done); });
   const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
+    PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
     PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite,

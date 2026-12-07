@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "41.1.0";
+var CONTRACT_VERSION = "42.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30644,6 +30644,13 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
       external_exports.union([external_exports.string().max(2048), external_exports.number().int()])
     )
   })),
+  command("marketplace-shared-services", external_exports.strictObject({
+    serviceId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
+    capability: external_exports.string().min(1).max(120).optional(),
+    contractVersion: external_exports.string().min(1).max(64).optional(),
+    limit: external_exports.number().int().min(1).max(100).optional(),
+    cursor: external_exports.string().min(1).max(2048).optional()
+  })),
   command("marketplace-product-acquire", external_exports.strictObject({
     releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     orderId: external_exports.uuid().optional(),
@@ -30920,6 +30927,16 @@ var ServiceDraftInputSchema = external_exports.strictObject({
   allowedHubTeamIds: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).array().max(100).optional(),
   publicDescription: external_exports.string().min(1).max(2e3).optional()
 });
+
+// packages/contracts/src/service-advertisements.ts
+var identifier2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescription: true }).extend({
+  serviceId: identifier2,
+  description: external_exports.string().min(1).max(2e3),
+  audience: external_exports.enum(["public", "allowed_teams"]),
+  availability: external_exports.enum(["connect_running", "deploy_release"]),
+  releaseId: identifier2.optional()
+}).refine(({ audience, allowedHubTeamIds, availability, releaseId }) => audience === "allowed_teams" === Boolean(allowedHubTeamIds?.length) && availability === "deploy_release" === Boolean(releaseId));
 
 // packages/contracts/src/team-backup-policy.ts
 var TeamBackupPolicySchema = external_exports.strictObject({

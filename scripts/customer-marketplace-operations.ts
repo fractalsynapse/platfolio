@@ -3,7 +3,7 @@ import type { customerMarketplaceConnection } from './customer-marketplace-conne
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 
 type MarketplaceCommand = Extract<CustomerHostingCommand, {
-  action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-verify-receipt' | 'marketplace-verify-install';
+  action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-verify-receipt' | 'marketplace-verify-install';
 }>;
 
 export function customerMarketplaceOperations(teamId: string, marketplace: ReturnType<typeof customerMarketplaceConnection>,
@@ -17,6 +17,8 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
     switch (command.action) {
       case 'marketplace-product-browse':
         return marketplace.browseProduct(command.body.path, command.body.query as Record<string, string | number>);
+      case 'marketplace-shared-services':
+        return marketplace.sharedServices(command.body);
       case 'marketplace-product-acquire': {
         const { requestKey, releaseId, orderId } = command.body;
         return marketplace.acquireProduct({ releaseId, ...(orderId ? { orderId } : {}) }, requestKey);

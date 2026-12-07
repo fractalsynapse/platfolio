@@ -20,15 +20,16 @@ import { presentRegistryHandoverPlan } from '@platfolio/deployments/registry-han
 import { HandoverSelectionSchema, type HandoverSelection } from '../../../packages/contracts/src/handover-evidence.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
+import type { ServicePublicationReview } from '@platfolio/deployments/service-publications';
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
-  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection;
+  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const release = spokePackage(config.installation?.configuration, config.build);
@@ -88,6 +89,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
           ? { status: 200, body: presentRegistryHandoverPlan(stored, selection.data, siteOrigin) } : { status: 404 };
       }
       if (review.kind === 'app-health') return { status: 404 };
+      if (review.kind === 'service-publication' && (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
       if (review.kind === 'spoke-restore') return await recovery?.readPlan(operator, review) ?? { status: 404 };
       if (review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
       if (review.kind !== 'domain') return { status: 200, body: review.plan };
@@ -105,6 +107,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||
       operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };
+    if ('kind' in review && review.kind === 'service-publication') {
+      if (!servicePublicationAvailable || review.plan.scope.installationId !== installationId) return { status: 404 };
+      if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the publication blockers before approving.' };
+    }
     if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };
     if ('kind' in review && review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
     if ('kind' in review && review.kind === 'deployment') {

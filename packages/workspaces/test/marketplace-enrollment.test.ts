@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, marketplaceEnrollmentPath,
-  spokeMarketplaceEnrollment, verifyMarketplaceAcquisition, verifyMarketplaceEnrollment } from '../src/marketplace-enrollment.ts';
+  spokeMarketplaceEnrollment, verifyMarketplaceAcquisition, verifyMarketplaceEnrollment, verifySharedServiceDiscovery } from '../src/marketplace-enrollment.ts';
 
 test('fresh enrollment consent rotates the credential within the original spoke placement', () => {
   const secret = randomBytes(32).toString('base64url');
@@ -49,4 +49,25 @@ test('a marketplace acquisition proof is bound to the spoke, exact purchase requ
   assert.equal(verifyMarketplaceAcquisition(secret, hub, proof, { ...selection, orderId: randomUUID() }, now), undefined);
   assert.equal(verifyMarketplaceAcquisition(secret, hub, proof, { ...selection, requestKey: randomUUID() }, now), undefined);
   assert.equal(verifyMarketplaceAcquisition(secret, hub, proof, selection, now + 61_000), undefined);
+});
+
+test('a shared-service discovery proof binds the enrollment, hub origin, and exact search', () => {
+  const secret = randomBytes(32).toString('base64url');
+  const hub = 'https://hub.fixture.test';
+  const placement = { hub, intentId: randomUUID(), spokeId: randomUUID(), hubTeamId: 'team-fixture', actorId: 'owner-fixture' };
+  const worker = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, placement), hub);
+  const now = 1_800_000_000_000;
+  const renewal = randomUUID();
+  const query = { capability: 'identity', serviceId: 'service-fixture', limit: 30, cursor: 'page-fixture', contractVersion: '1.0' };
+  const proof = worker.sharedServiceDiscoveryProof(query, renewal, now);
+  const checked = verifySharedServiceDiscovery(secret, hub, proof, query, now);
+  assert.equal(checked?.spokeId, placement.spokeId);
+  assert.equal(checked?.hubTeamId, placement.hubTeamId);
+  assert.equal(checked?.registryDigest, marketplaceCredentialDigest(worker.credentialFor(renewal)));
+  for (const [field, value] of Object.entries({ serviceId: 'other-service', capability: 'search', limit: 25, cursor: 'other-page', contractVersion: '2.0' })) {
+    assert.equal(verifySharedServiceDiscovery(secret, hub, proof, { ...query, [field]: value }, now), undefined);
+  }
+  assert.equal(verifySharedServiceDiscovery(secret, 'https://wrong.fixture.test', proof, query, now), undefined);
+  assert.equal(verifySharedServiceDiscovery(secret, hub, worker.proof(now, renewal), query, now), undefined);
+  assert.equal(verifySharedServiceDiscovery(secret, hub, proof, query, now + 61_000), undefined);
 });

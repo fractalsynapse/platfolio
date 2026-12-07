@@ -8,9 +8,20 @@ const bridgeHeader = (operation: string) =>
 const lifetime = 60;
 export const marketplaceEnrollmentPath = '/api/v2/bridge/marketplace/enrollments';
 export const marketplaceAcquisitionPath = '/api/v2/bridge/marketplace/acquisitions';
+export const sharedServiceDiscoveryPath = '/api/v2/bridge/shared-services';
+export type SharedServiceQuery = { serviceId?: string | undefined; capability?: string | undefined; contractVersion?: string | undefined;
+  limit?: number | undefined; cursor?: string | undefined };
+const serviceQueryHash = ({ serviceId, capability, contractVersion, limit, cursor }: SharedServiceQuery) =>
+  createHash('sha256').update(JSON.stringify([serviceId ?? null, capability ?? null, contractVersion ?? null, limit ?? null, cursor ?? null])).digest('hex');
 type Acquisition = { releaseId: string; orderId?: string; requestKey: string };
 const selectionHash = ({ releaseId, orderId, requestKey }: Acquisition) =>
   createHash('sha256').update(JSON.stringify([releaseId, orderId ?? null, requestKey])).digest('hex');
+type Publication = { serviceId: string; requestKey: string; description: string; name: string; version: string; capability: string;
+  availability: string; audience: string; allowedHubTeamIds?: string[] | undefined; releaseId?: string | undefined };
+const servicePublicationPath = (id: string) => sharedServiceDiscoveryPath + '/' + encodeURIComponent(id);
+const servicePublicationHash = ({ requestKey, description, name, version, capability, availability, audience, allowedHubTeamIds, releaseId }: Publication) =>
+  createHash('sha256').update(JSON.stringify([requestKey, description, name, version, capability, availability, audience,
+    allowedHubTeamIds ?? null, releaseId ?? null])).digest('hex');
 
 export interface EnrollmentPlacement {
   intentId: string;
@@ -70,6 +81,12 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
     acquisitionProof(selection: Acquisition, reauthorizationId?: string, now = Date.now()) {
       return sign(marketplaceAcquisitionPath, 'acquisition', now, reauthorizationId, selectionHash(selection));
     },
+    sharedServiceDiscoveryProof(query: SharedServiceQuery, reauthorizationId?: string, now = Date.now()) {
+      return sign(sharedServiceDiscoveryPath, 'discover-shared-services', now, reauthorizationId, serviceQueryHash(query));
+    },
+    sharedServicePublicationProof(input: Publication, reauthorizationId?: string, now = Date.now()) {
+      return sign(servicePublicationPath(input.serviceId), 'publish-shared-service', now, reauthorizationId, servicePublicationHash(input));
+    },
   };
 }
 
@@ -105,4 +122,12 @@ export function verifyMarketplaceEnrollment(secret: string, hub: string, token: 
 
 export function verifyMarketplaceAcquisition(secret: string, hub: string, token: string, selection: Acquisition, now = Date.now()) {
   return verifyBridge(secret, hub, token, now, marketplaceAcquisitionPath, 'acquisition', selectionHash(selection));
+}
+
+export function verifySharedServiceDiscovery(secret: string, hub: string, token: string, query: SharedServiceQuery, now = Date.now()) {
+  return verifyBridge(secret, hub, token, now, sharedServiceDiscoveryPath, 'discover-shared-services', serviceQueryHash(query));
+}
+
+export function verifySharedServicePublication(secret: string, hub: string, token: string, input: Publication, now = Date.now()) {
+  return verifyBridge(secret, hub, token, now, servicePublicationPath(input.serviceId), 'publish-shared-service', servicePublicationHash(input));
 }

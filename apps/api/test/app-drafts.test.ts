@@ -38,6 +38,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const workerUrl = 'http://127.0.0.1:6001';
   const workerKey = 'local-test-worker-key-at-least-thirty-two-characters';
   const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_INSTALLATION_ROLE: 'private',
+    PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
     PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
     PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
@@ -77,6 +78,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const starterCommit = 'a1'.repeat(20);
   const starterTree = 'b1'.repeat(20);
   let marketplaceOnline = true;
+  let sharedServiceCatalog: components['schemas']['ServiceContractPage'] | undefined;
   const keys: typeof fetch = async (input, init) => {
     if (String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     if (String(input) === 'https://token.actions.githubusercontent.com/.well-known/jwks') return Response.json({ keys: [buildIdentity.jwk] });
@@ -130,6 +132,11 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'registry-release-status' || command.action === 'registry-release-sync') {
       assert.deepEqual(command.body, oci.acquisition);
       return retention.respond(command.action === 'registry-release-sync' ? 'sync' : 'status');
+    }
+    if (command.action === 'marketplace-shared-services') {
+      if (!sharedServiceCatalog) return new Response(null, { status: 404 });
+      const { serviceId } = command.body;
+      return Response.json({ items: sharedServiceCatalog.items.filter(({ id }) => !serviceId || id === serviceId) });
     }
     if (command.action === 'marketplace-product-browse') {
       if (!marketplaceOnline) return new Response(null, { status: 503 });
@@ -341,7 +348,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -422,7 +429,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
     client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
     teamId, release: shared.receipt, provider: sharedWorker.provider });
-  await verifyServiceDrafts(client(), processingScope, auth);
+  await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; });
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
   const reportWrites = sharedWorker.provider.writtenVariables.filter(({ name }) =>

@@ -13,14 +13,20 @@ export const ServiceDraftInputSchema = z.strictObject({
 });
 type ServiceDraftInput = z.infer<typeof ServiceDraftInputSchema>;
 export type ServiceEnvironment = { installationId: string; teamId: string; appId: string; environment: string };
-type Address = ServiceEnvironment & { personId: string };
-export type ServiceDraft = ServiceEnvironment & { id: string; input: ServiceDraftInput };
-export type ServiceDraftIntent = Address & { id: string; input: ServiceDraftInput; requestKey: string };
+export type ServiceAddress = ServiceEnvironment & { personId: string };
+export type PublishedService = { planId: string; publishedAt: string; releaseId?: string };
+export type ServiceDraft = ServiceEnvironment & { id: string; input: ServiceDraftInput; publication?: PublishedService };
+export type ServicePublicationProof = ServiceAddress & { serviceId: string; planId: string; approvalId: string; digest: string;
+  deploymentId: string; deploymentRevision: number; releaseId?: string };
+export type ServiceDraftIntent = ServiceAddress & { id: string; input: ServiceDraftInput; requestKey: string };
 type SaveResult = { status: 'saved'; draft: ServiceDraft } | { status: 'hidden' | 'forbidden' | 'conflict' };
 
 export interface ServiceDrafts {
-  list(address: Address): Promise<ServiceDraft[] | undefined>;
+  list(address: ServiceAddress): Promise<ServiceDraft[] | undefined>;
   save(intent: ServiceDraftIntent): Promise<SaveResult>;
+  publish(proof: ServicePublicationProof): Promise<ServiceDraft | undefined>;
+  publication(installationId: string, personId: string, planId: string): Promise<ServiceDraft | undefined>;
+  discover(installationId: string): Promise<ServiceDraft[]>;
 }
 
 export function sameServiceEnvironment(left: ServiceEnvironment, right: ServiceEnvironment) {
@@ -33,13 +39,21 @@ export function replayServiceDraft(previous: ServiceDraft, intent: ServiceDraftI
   return { status: 'saved', draft: structuredClone(previous) };
 }
 
-export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAppEnvironments'>): ServiceDrafts {
+export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'readWorkspaceReview' |
+  'latestAppDeployment' | 'hasAppRemovalFence'>, now: () => string): ServiceDrafts {
   const rows = new Map<string, ServiceDraft>();
-  async function admission({ teamId, appId, environment, personId }: Address) {
+  async function admission({ teamId, appId, environment, personId }: ServiceAddress) {
     const result = await store.getTeamMember(teamId, personId);
     if (result.ok && (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return result.value.role;
   }
   return {
+    async discover(installationId) {
+      return structuredClone([...rows.values()].filter((row) => row.installationId === installationId && row.publication && row.input.audience === 'workspace'));
+    },
+    async publication(installationId, personId, planId) {
+      const draft = [...rows.values()].find((row) => row.installationId === installationId && row.publication?.planId === planId);
+      if (draft && await admission({ ...draft, personId }) === 'owner') return structuredClone(draft);
+    },
     async list(address) {
       if (await admission(address)) return structuredClone([...rows.values()].filter((row) => sameServiceEnvironment(address, row)));
     },
@@ -55,5 +69,28 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
       rows.set(key, structuredClone(draft));
       return { status: 'saved', draft: structuredClone(draft) };
     },
+    async publish(proof) {
+      const { planId, approvalId, personId, digest, deploymentId, deploymentRevision, serviceId, releaseId } = proof;
+      const draft = [...rows.values()].find((row) => row.id === serviceId && sameServiceEnvironment(row, proof));
+      if (!draft || draft.input.audience !== 'workspace' || await admission(proof) !== 'owner') return;
+      const review = await store.readWorkspaceReview(planId, personId);
+      if (!review || review.approvalId !== approvalId || review.digest !== digest || review.teamId !== proof.teamId ||
+          !matchesServicePublication(review.document, proof)) return;
+      if (draft.publication?.planId === planId) return structuredClone(draft);
+      const current = await store.latestAppDeployment(proof);
+      if (!current || current.id !== deploymentId || current.revision !== deploymentRevision || !current.observed?.length ||
+          current.action === 'stop_keep_data' || current.action === 'remove' || await store.hasAppRemovalFence(proof.appId, proof.environment)) return;
+      if (draft.publication && draft.publication.planId !== planId || Date.parse(review.expiresAt) <= Date.parse(now())) return;
+      draft.publication ??= { planId, publishedAt: now(), ...(releaseId ? { releaseId } : {}) };
+      return structuredClone(draft);
+    },
   };
+}
+
+function matchesServicePublication(document: object, proof: ServicePublicationProof) {
+  const data = document as Partial<Pick<ServicePublicationProof, 'serviceId' | 'deploymentId' | 'deploymentRevision' | 'releaseId'>> &
+    { kind?: string; plan?: { scope?: ServiceEnvironment } };
+  return data.kind === 'service-publication' && data.serviceId === proof.serviceId && data.deploymentId === proof.deploymentId &&
+    data.deploymentRevision === proof.deploymentRevision && data.releaseId === proof.releaseId && data.plan?.scope &&
+    sameServiceEnvironment(data.plan.scope, proof);
 }

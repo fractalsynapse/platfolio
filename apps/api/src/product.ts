@@ -63,6 +63,7 @@ import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppHandover } from './app-handover.ts';
 import { bindServiceDrafts } from './service-drafts.ts';
+import { bindSharedServiceBridge } from './shared-service-bridge.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindAppHealth } from './app-health.ts';
 import { bindAppCheckpoints } from './app-checkpoints.ts';
@@ -96,11 +97,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const role = config.role === 'hub' ? 'hub' : 'spoke';
   const customDomainsEnabled = Boolean(role === 'hub' ? config.installation : config.customerLaunch) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
   const backupsEnabled = role === 'spoke' && Boolean(config.customerLaunch) && env.PLATFOLIO_CONTINUOUS_BACKUPS !== 'off';
+  const sharedServicesEnabled = env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' &&
+    (role === 'spoke' || Boolean(config.marketplaceEnabled && config.hubBootstrapKey));
   const installation: components['schemas']['Installation'] = {
     id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
     build: config.build.commit,
     capabilities: [...(config.marketplaceEnabled ? ['marketplace' as const] : []), ...(customDomainsEnabled ? ['custom_domains' as const] : []),
-      ...(backupsEnabled ? ['continuous_backups' as const] : [])],
+      ...(backupsEnabled ? ['continuous_backups' as const] : []), ...(sharedServicesEnabled ? ['cross_spoke_services' as const] : [])],
     commerceMode: config.stripeCheckout?.mode ?? 'off',
   };
   if (!validateResponse(contract.api, 'getInstallation', 200, installation).ok) {
@@ -283,17 +286,20 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return StateSnapshotSchema.safeParse(response.body).data ?? false;
         },
       });
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery);
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled);
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
-      const services = role === 'spoke' ? bindServiceDrafts(contract, context, id) : undefined;
+      const services = role === 'spoke' ? bindServiceDrafts(contract, context, id, siteOrigin, sharedServicesEnabled,
+        customer && worker ? { worker, teamId: customer.teamId } : undefined) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services?.publication);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
+      const sharedServiceBridge = role === 'hub' && sharedServicesEnabled && config.hubBootstrapKey
+        ? bindSharedServiceBridge(contract, context, config.hubBootstrapKey, apiOrigin) : undefined;
       const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
       const registry = bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal);
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
@@ -314,7 +320,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
-        planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool };
+        planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
+        planServicePublication: services?.publication?.tool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -353,6 +360,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
+        ...(services?.publication?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
@@ -422,9 +430,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
         ...(services ? [services.route] : []),
+        ...(services?.publication ? [services.publication.route] : []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
-        ...bootstrap, ...enrollment, ...setupRoutes]) {
+        ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (providerFlow) {

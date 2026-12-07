@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.12
+  version: 0.1.13
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -6747,6 +6747,45 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ListingPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/shared-services:
+    get:
+      operationId: discoverSpokeSharedServices
+      summary: Discover reviewed services for the hub team linked to the requesting spoke
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:read
+        effect: read
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - in: query
+          name: serviceId
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: capability
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - in: query
+          name: contractVersion
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Reviewed service contracts within the requesting enrollment's audience
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceContractPage" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }

@@ -14,13 +14,14 @@ import type { bindAppHandover } from './app-handover.ts';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindAppDomains } from './app-domains.ts';
+import type { bindServiceDrafts } from './service-drafts.ts';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
   domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
-  handover?: ReturnType<typeof bindAppHandover>) {
+  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>['publication']) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -36,6 +37,10 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && review.kind === 'app-health') return { status: 404 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
+      if ('kind' in review && review.kind === 'service-publication') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await services?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'registry-handover') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         const selection = HandoverSelectionSchema.safeParse(review);
@@ -86,10 +91,12 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
     async readOperation(personId: string, id: string) {
       const handoverOperation = await handover?.readOperation(personId, id);
       if (handoverOperation) return handoverOperation;
+      const publication = await services?.operation(personId, id);
+      if (publication) return publication;
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
-      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover')) return;
+      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover' || review.kind === 'service-publication')) return;
       if ('kind' in review && review.kind === 'app-domain') return domains?.operation(review, saved);
       if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);

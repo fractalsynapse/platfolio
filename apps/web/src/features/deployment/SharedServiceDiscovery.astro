@@ -1,0 +1,40 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props { page: string; capability: string; nextCursor?: string | undefined; items?: components['schemas']['ServiceContract'][] | undefined }
+const { page, capability, items, nextCursor } = Astro.props;
+const next = nextCursor ? new URLSearchParams({ discover: '1', capability, serviceCursor: nextCursor }) : undefined;
+const availability = { connect_running: 'Connect to a running service', deploy_release: 'Deploy a shared release', independent: 'Runs independently' };
+const source = { workspace: 'This workspace', allowed_teams: 'Available to your hub team', public: 'Public discovery' };
+---
+<form class="workspace-actions service-discovery-form" method="get" action={page} role="search" aria-label="Find shared services">
+  <input type="hidden" name="discover" value="1" />
+  <div><label for="service-search">Capability</label><input type="search" id="service-search" name="capability" maxlength="120" value={capability} placeholder="For example, identity" /></div>
+  <button type="submit" class="button secondary">Find services</button>
+</form>
+<section aria-labelledby="service-discovery-results">
+  <div class="discovery-results-heading"><h2 id="service-discovery-results">Matching services</h2>
+    {items && <span>{items.length} {items.length === 1 ? 'result' : 'results'}</span>}
+  </div>
+  {!items ? <p class="workspace-error" role="status">Discovery is unavailable. <a href={page + '?discover=1'}>Try again</a>.</p>
+    : items.length ? <ul class="panel workspace-list service-results">
+      {items.map((service) => <li>
+        <div><strong>{service.name}</strong><span>{source[service.audience]} · Contract {service.version}</span></div>
+        <div><StatusChip tone="success">Published</StatusChip>{service.availability && <span>{availability[service.availability]}</span>}</div>
+      </li>)}
+    </ul> : <p>No published services match this search.</p>}
+  {next && <p><a href={page + '?' + next.toString()}>Next services</a></p>}
+</section>
+<p><a href={page}>Back to Dependencies</a></p>
+
+<style>
+  .service-discovery-form { align-items: end; margin-block: 1rem; }
+  .service-discovery-form label { display: block; margin-block-end: .25rem; font-weight: 650; }
+  .service-discovery-form input[type='search'] { max-inline-size: 100%; border: 1px solid var(--control-border); border-radius: .4rem; padding: .62rem .65rem; background: var(--surface); color: var(--ink); }
+  .service-results li { align-items: start; flex-wrap: wrap; justify-content: space-between; }
+  .service-results span:not([data-tone]) { color: var(--muted); }
+  .discovery-results-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .65rem; margin-block-end: .55rem; }
+  .discovery-results-heading span { color: var(--muted); font-size: .85rem; }
+  h2 { margin: 0; font-size: 1.1rem; }
+</style>
