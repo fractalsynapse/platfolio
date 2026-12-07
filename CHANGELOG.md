@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Open the acquisition recorded for a deployment (#288)
+
+Verified release deployments link to the receipt recorded with their exact
+applied pin. Earlier deployments retain their own link after an upgrade.
+
 ### Changed — Make verified deployments easier to scan (#288)
 
 Deployment evidence presents service checks and applied facts together. Exact

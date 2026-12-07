@@ -126,6 +126,9 @@ export async function verifyProductionPromotion(page: Page, originalPin: string)
 
 async function verifyNewerRelease(page: Page, originalPin: string) {
   const staging = page.url();
+  const acquisition = page.getByRole('link', { name: 'View acquisition', exact: true });
+  const originalReceipt = await acquisition.getAttribute('href');
+  expect(originalReceipt).toBeTruthy();
   await openSection(page, 'Team', 'Marketplace');
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
   await page.getByRole('link', { name: 'Select release 0.1.1', exact: true }).click();
@@ -166,6 +169,11 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await expect(page.getByText(candidate, { exact: true }).first()).toBeVisible();
+  await expect(acquisition).toHaveAttribute('href', new URL(receipt).pathname);
+  const staged = page.url();
+  await page.goto(staging);
+  await expect(acquisition).toHaveAttribute('href', originalReceipt!);
+  await page.goto(staged);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'light'));
 }

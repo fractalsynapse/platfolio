@@ -32,6 +32,11 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+deploymentAcquisition:
+  scope: The stored review identifies one team receipt for the exact applied release, including its recipe digest.
+  ownership: The spoke receipt store binds the receipt to the local team. The signed hub receipt retains the hub team identity.
+  read: The verified deployment exposes its receipt through the existing receipt evidence link. The destination still checks team access.
+  history: Read the deployment’s recorded receipt after promotion, rollback, or restore. A source build or a record without matching receipt evidence supplies no acquisition link.
 deployedAddress:
   read: getEnvironment and platfolio_get_environment expose the same verified address.
   scope: A provider observation binds the address to the exact app, environment, and reviewed public service.

@@ -12,7 +12,7 @@ import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { restoreSelection } from './app-restore.ts';
-import { deploymentEvidence, deploymentObservation, deploymentRead, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
+import { deploymentEvidence, deploymentObservation, deploymentRead, deploymentReceiptEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
 import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
@@ -33,7 +33,7 @@ type RestoreIssue = 'restore_approval' | 'restore_writers' | 'restore_data' | 'r
 type RestoreRequest = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
-  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
+  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeam' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
   'hasAppRemovalDependants'>;
 export type DeploymentWorker = RedeployWorker & {
   checkVolumes: CheckVolumes;
@@ -448,9 +448,13 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (address.teamId !== teamId) return;
       const found = await store.readAppDeploymentEvidence(address);
       if (!found) return;
-      const { record, review } = found;
-      const { scope, proposed } = (review as DeploymentReview).plan;
-      return deploymentRead({ id: record.id, scope, state: record.state, evidence: deploymentEvidence(record),
+      const { record } = found;
+      const review = found.review as DeploymentReview;
+      const { scope, proposed } = review.plan;
+      const evidence = deploymentEvidence(record);
+      const receipt = evidence.length < 100 ? await deploymentReceiptEvidence(store, siteOrigin, record, review) : undefined;
+      if (receipt) evidence.push(receipt);
+      return deploymentRead({ id: record.id, scope, state: record.state, evidence,
         ...(address.personId === record.actorId ? { operationId: record.id } : {}),
         ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
       record, record.action, record.reason && deploymentProblems[record.reason].label);

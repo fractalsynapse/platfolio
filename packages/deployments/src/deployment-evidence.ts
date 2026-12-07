@@ -1,7 +1,8 @@
-import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot } from '@platfolio/contracts';
+import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
 import { railwayIngress } from '../../contracts/src/railway-app-domains.ts';
+import type { DeploymentReview } from './deployment-reviews.ts';
 
 type Operation = components['schemas']['Operation'];
 type Deployment = components['schemas']['Deployment'];
@@ -30,6 +31,27 @@ export function deploymentEvidence(record: Record): Operation['evidence'] {
   if (state === 'succeeded' && action === 'restore') evidence.push({ ...verified, reference: 'Replacement volume, application data and health' });
   if (state === 'succeeded' && action === 'resume') evidence.unshift({ ...verified, reference: 'Same storage and release verified after resume' });
   return evidence.slice(0, 100);
+}
+
+export function receiptEvidenceLink(siteOrigin: string, teamSlug: string, receiptId: string, label: string) {
+  const path = '/dashboard/teams/' + encodeURIComponent(teamSlug) + '/marketplace/acquisitions/' + encodeURIComponent(receiptId);
+  return { rel: 'receipt', href: new URL(path, siteOrigin).href, label };
+}
+
+export async function deploymentReceiptEvidence(store: Pick<Store, 'getTeam' | 'readSpokeAcquisition'>,
+  siteOrigin: string, record: Record, review: DeploymentReview): Promise<Operation['evidence'][number] | undefined> {
+  const { artifactReceiptId, plan } = review;
+  const applied = plan.proposed;
+  if (record.state !== 'succeeded' || record.action === 'stop_keep_data' || record.action === 'remove' ||
+      !record.observed?.length || !artifactReceiptId || applied?.kind !== 'release') return;
+  // The store scopes ownership to the spoke team. The signed receipt carries the hub's team ID.
+  const [found, team] = await Promise.all([store.readSpokeAcquisition(record.teamId, artifactReceiptId), store.getTeam(record.teamId)]);
+  if (!found || !team.ok) return;
+  const { receipt, acquisition } = found;
+  if (receipt.id !== artifactReceiptId || receipt.releaseId !== applied.releaseId ||
+      receipt.pin.kind !== 'release' || receipt.pin.digest !== applied.digest || receipt.pin.recipeDigest !== applied.recipeDigest) return;
+  return { source: 'platfolio', freshness: 'current', result: 'verified', observedAt: record.updatedAt,
+    reference: acquisition.release.version, link: receiptEvidenceLink(siteOrigin, team.value.name, receipt.id, 'View acquisition') };
 }
 
 function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observed'] {

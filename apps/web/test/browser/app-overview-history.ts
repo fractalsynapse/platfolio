@@ -4,7 +4,7 @@ import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyActivityPagination } from './activity-pagination.ts';
 
-export async function verifyDailyOperations(page: Page, info: TestInfo) {
+export async function verifyDailyOperations(page: Page, info: TestInfo, receiptUrl: string) {
   const actions = page.getByRole('navigation', { name: 'Deployment actions' });
   const openApp = actions.getByRole('link', { name: 'Open app', exact: true });
   await expect(openApp).toHaveAttribute('href', /^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
@@ -12,7 +12,13 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   const endpoint = (await openApp.getAttribute('href'))!;
   await expect(page.getByText('Images verified at deployment.', { exact: true })).toBeVisible();
   const details = page.getByRole('region', { name: 'Deployment evidence' });
-  await expect(details.locator('dt')).toHaveText(['Environment', 'Applied pin', 'Observation']);
+  await expect(details.locator('dt')).toHaveText(['Environment', 'Applied pin', 'Acquisition', 'Observation']);
+  const deployment = page.url();
+  await details.getByRole('link', { name: 'View acquisition', exact: true }).click();
+  await expect(page).toHaveURL(receiptUrl);
+  await expect(page.getByRole('heading', { name: 'Starter Web OCI 0.1.0', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(deployment);
   const service = page.getByRole('list', { name: 'Service checks' }).getByRole('listitem')
     .filter({ has: page.getByText('web', { exact: true }) });
   await expect(service).toContainText('Verified');

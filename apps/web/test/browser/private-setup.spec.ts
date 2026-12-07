@@ -358,7 +358,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await expectServiceImageDigest(page, /web · sha256:[a-f0-9]{64}/);
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
-  await verifyDailyOperations(page, info);
+  await verifyDailyOperations(page, info, ociReceipt);
   await verifyColdRedeployFromEvidence(page);
   const acquiredPin = await verifyAcquiredStaging(page, info);
   await verifyHeaderLabelReview(page, info);

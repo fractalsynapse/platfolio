@@ -15,7 +15,7 @@ import { verifiedServiceImage } from '../../../../../../../../../features/deploy
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
 import { productClient } from '../../../../../../../../../server/product.ts';
-import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
+import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
@@ -99,6 +99,12 @@ const rollbackTarget = activePin && applied && applied.digest !== activePin.dige
 const viewOperation = blocker && blockerAction?.href === operationPath ? undefined : operationPath;
 const showOptions = canRedeploy || rollbackTarget || viewOperation || buildRun || team.role === 'owner';
 const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
+const receiptEvidence = evidence.find(({ source, result, link }) =>
+  source === 'platfolio' && result === 'verified' && link?.rel === 'receipt');
+const serviceChecks = evidence.filter((observation) => observation !== receiptEvidence);
+const receiptPath = safeDestination(URL.parse(receiptEvidence?.link?.href ?? '')?.pathname ?? null, '');
+const receiptHref = deploymentVerified && applied?.kind === 'release' && receiptPath.startsWith(acquisitionPath + '/') &&
+  /^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(receiptPath.slice(acquisitionPath.length + 1)) ? receiptPath : undefined;
 const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
 }).catch(() => null);
@@ -151,7 +157,7 @@ if (Astro.request.method === 'POST') {
   <div class="workspace-launch-layout">
     <section>
       <h2>{build ? 'Build checks' : 'Service checks'}</h2>
-      {evidence.length ? <VerificationList observations={evidence} label={build ? 'Build checks' : 'Service checks'} showTime summarizeImages={deploymentVerified} /> : <p>Waiting for verified service evidence.</p>}
+      {serviceChecks.length ? <VerificationList observations={serviceChecks} label={build ? 'Build checks' : 'Service checks'} showTime summarizeImages={deploymentVerified} /> : <p>Waiting for verified service evidence.</p>}
     </section>
     <section class="panel panel-body deployment-facts" aria-labelledby="deployment-facts-title">
       <h2 id="deployment-facts-title">{build ? 'Image evidence' : 'Deployment evidence'}</h2>
@@ -159,6 +165,9 @@ if (Astro.request.method === 'POST') {
         <div><dt>Environment</dt><dd>{environmentName(environment)}</dd></div>
         {!matchedPin && <div><dt>Requested pin</dt><dd>{pinLabel(desired)}</dd></div>}
         {!build && <div><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></div>}
+        {receiptHref && <div><dt>Acquisition</dt><dd>
+          <a href={receiptHref}>View acquisition</a>
+        </dd></div>}
         {observedAt ? <div><dt>Observation</dt><dd><ObservationTime value={observedAt} /></dd></div> :
           recorded && <div><dt>Recorded</dt><dd><ObservationTime value={recorded.updatedAt ?? recorded.createdAt} /></dd></div>}
       </WorkspaceFacts>

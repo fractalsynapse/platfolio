@@ -10,9 +10,10 @@ import { verifyStageRelease } from './stage-release-acceptance.ts';
 import { verifyRollback } from './rollback-acceptance.ts';
 import { verifyPromotion } from './promote-release-acceptance.ts';
 
-export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery, withWorkerHeld }: {
+export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery, withWorkerHeld }: {
   plan: components['schemas']['Plan'];
   pin: components['schemas']['Pin'];
+  receiptId: string;
   client: () => ReturnType<typeof createProductClient>;
   auth: (subject: string, clientId?: string) => { Authorization: string };
   mcp: Client;
@@ -70,6 +71,7 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const sharedEvidence = await readDeployment('deployment-reviewer');
   assert.equal(sharedEvidence.data?.state, 'failed');
   assert.equal(sharedEvidence.data?.operationId, undefined);
+  assert.ok(!sharedEvidence.data?.evidence.some(({ link }) => link?.rel === 'receipt'));
   assert.deepEqual(Object.keys(sharedEvidence.data ?? {}).sort(), ['desired', 'evidence', 'id', 'scope', 'state']);
   const visibleRows = await client().GET('/teams/{teamId}/deployments', { headers: auth('deployment-reviewer'),
     params: { path: { teamId: deploymentPath.teamId }, query: { appId: deploymentPath.appId, environment: deploymentPath.environment } } });
@@ -88,6 +90,21 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const verified = await readDeployment('draft-owner');
   assert.deepEqual(verified.data?.desired, pin);
   assert.deepEqual(verified.data?.applied, pin);
+  async function expectReceipt(deployment: components['schemas']['Plan'], expectedReceipt: string, actor = 'draft-owner') {
+    const path = { ...deploymentPath, environment: deployment.scope.environment!, deploymentId: deployment.id };
+    const result = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+      headers: auth(actor), params: { path },
+    });
+    assert.equal(result.response.status, 200);
+    const links = result.data?.evidence.filter(({ link }) => link?.rel === 'receipt') ?? [];
+    assert.equal(links.length, 1, 'one exact deployed acquisition is linked');
+    assert.equal(new URL(links[0]!.link!.href).pathname, '/dashboard/teams/draft-workspace/marketplace/acquisitions/' + expectedReceipt);
+    assert.equal(result.data?.applied?.digest, deployment.proposed?.digest);
+    assert.equal((await client().GET('/teams/{teamId}/receipts/{receiptId}', {
+      headers: auth(actor), params: { path: { teamId: path.teamId, receiptId: expectedReceipt } },
+    })).data?.pin.digest, deployment.proposed?.digest);
+  }
+  await expectReceipt(plan, receiptId, 'deployment-reviewer');
   assert.equal((await readDeployment('outside-team')).response.status, 404);
   assert.equal((await readDeployment('draft-owner', 'staging')).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
@@ -151,7 +168,11 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const promotion = (production: typeof plan) => verifyPromotion({ current: staged, production, client, auth, mcp, delivery,
     withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
   const promoted = await promotion(plan);
+  await expectReceipt(promoted, delivery.candidate.receipt.id);
+  await expectReceipt(staged, delivery.candidate.receipt.id);
+  await expectReceipt(plan, receiptId);
   const productionRestore = await verifyAppRestore({ client, auth, mcp, delivery, original: plan, current: promoted, point: productionPoint });
+  await expectReceipt(productionRestore, receiptId);
   assert.deepEqual((await environmentView('draft-owner')).data?.applied, plan.proposed);
   const stage = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
     headers: auth('draft-owner'), params: { path: { ...target, environment: 'staging' } },

@@ -6,6 +6,7 @@ import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan, sameDeploymentRecipe } from './hosting-plan.ts';
 import { reviewAppConfiguration } from './app-configuration-review.ts';
+import { receiptEvidenceLink } from './deployment-evidence.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
@@ -170,7 +171,6 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
     const team = await store.getTeam(teamId);
     if (!team.ok) return { status: 404 } as const;
-    const receipt = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/marketplace/acquisitions/' + encodeURIComponent(acquisition.receiptId);
     const plan: Plan = {
       id, expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, current.id, release.source.digest, providerPlan?.planHash]),
       action: 'stage_release', approval: 'human', scope: { installationId, teamId, appId, environment },
@@ -179,7 +179,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
       evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id },
         { source: 'registry', freshness: retained ? 'current' : 'unknown', result: retained ? 'verified' : 'pending',
-          link: { rel: 'receipt', href: new URL(receipt, siteOrigin).href, label: 'Open release ' + release.manifest.metadata.version + ' acquisition' } }],
+          link: receiptEvidenceLink(siteOrigin, team.value.name, acquisition.receiptId,
+            'Open release ' + release.manifest.metadata.version + ' acquisition') }],
       changes: ['Switch the staging containers to the acquired ' + release.manifest.metadata.version + ' image digests.',
         'Keep the staging settings, bindings, domains, and attached data.', 'Production keeps its current release.'],
       ...(providerPlan ? { services: projection(providerPlan, 'update').slice(0, 100) } : {}),
@@ -463,8 +464,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }
+    const artifactReceiptId = release && packageRecord?.receipt.id;
     const plan: Plan = {
-      id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash]), expiresAt, action: 'deploy',
+      id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash, ...(artifactReceiptId ? [artifactReceiptId] : [])]),
+      expiresAt, action: 'deploy',
       scope: { installationId, teamId, appId, environment }, approval: 'human', blockers: blockers.slice(0, 100), changes: changes.slice(0, 100),
       ...(connection ? { targetConnection: connection } : {}),
       ...(providerPlan ? { services: projection(providerPlan, prior ? 'update' : 'create').slice(0, 100) } : {}),
@@ -473,6 +476,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     };
     const review: DeploymentReview = { kind: 'deployment', plan, mappingRevision: settings.revision,
       ...(prior ? { previousDeploymentId: prior.id } : {}), ...(build && verified ? { buildId: build.id } : {}),
+      ...(artifactReceiptId ? { artifactReceiptId } : {}),
       ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) };
     if (prior && !plan.blockers.length) {
       const blocker = await checkImageChange?.(review, personId);

@@ -28,6 +28,7 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await expectServiceImageDigest(page, initialStage);
   await page.goto(oldEvidence);
   await expectServiceImageDigest(page, production);
+  await expect(page.getByRole('link', { name: 'View acquisition', exact: true })).toHaveCount(0);
   await verifySavedDisk(page);
 }
 
