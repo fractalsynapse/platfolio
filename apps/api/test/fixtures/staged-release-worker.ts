@@ -17,6 +17,9 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let promotions = 0;
   let promotionBlocked: string | undefined;
   let visibleProduction = false;
+  let rollbacks = 0;
+  let rollbackBlocked: string | undefined;
+  let visibleRollback = false;
   const image = original.acquisition.release.images[0]!;
   const candidateImage = candidate.acquisition.release.images[0]!;
   const domains = domainWorker();
@@ -26,6 +29,9 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     domainWrites: domains.writes,
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,
+    rollbackAttempts: () => rollbacks,
+    blockRollback(reason?: string) { rollbackBlocked = reason; },
+    revealRollback() { visibleRollback = true; },
     blockPromotion(reason?: string) { promotionBlocked = reason; },
     revealProduction() { visibleProduction = true; },
     setRetained(available = true) { retained = available; },
@@ -96,6 +102,27 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         promotions++;
         installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
           ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-production' } : row) };
+        return new Response(null, { status: 503 });
+      }
+      if (command.action === 'hosting-rollback-images') {
+        const { target, plan, previous, witness, readOnly } = command.body;
+        const expected = { volumes: [] };
+        const [reference, digest] = image.split('@');
+        assert.equal(target.artifact?.receiptId, original.receipt.id);
+        assert.deepEqual(plan.environments.map(({ name }) => name), ['production']);
+        assert.equal(previous.projectId, installed?.projectExternalId);
+        assert.equal(previous.services[0]?.deploymentId, 'fixture-new-production');
+        assert.equal(plan.environments[0]?.services[0]?.image, reference);
+        if (rollbackBlocked) return Response.json({ code: rollbackBlocked }, { status: 409 });
+        if (readOnly === 'check') return Response.json({ snapshot: installed, witness: expected });
+        assert.deepEqual(witness, expected);
+        if (readOnly === 'verify') {
+          return visibleRollback ? Response.json({ snapshot: installed, witness: expected })
+            : Response.json({ code: 'rollback-unhealthy' }, { status: 409 });
+        }
+        rollbacks++;
+        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
+          ? { ...row, image, deployedDigest: digest!, deploymentId: 'fixture-restored-production' } : row) };
         return new Response(null, { status: 503 });
       }
       if (command.action === 'marketplace-product-acquire') {

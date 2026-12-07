@@ -39,7 +39,7 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
   <WorkspaceHeading {title} description={appKinds[app.kind]}>
     <StatusChip tone={status.tone}>{status.label}</StatusChip>
   </WorkspaceHeading>
-  <EnvironmentNavigation {path} />
+  <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
   {environment.state === 'unknown' && <section class="health-notice" aria-labelledby="unconfirmed-health">
     <h2 id="unconfirmed-health">Current health unconfirmed</h2>
     <p>Past deployments show which image was applied. Current service availability needs a fresh check.</p>

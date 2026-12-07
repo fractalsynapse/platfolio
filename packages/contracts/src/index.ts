@@ -243,3 +243,5 @@ export {
   type FeedbackCredit,
 } from './proposal-delivery.ts';
 export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './proposal-delivery.ts';
+
+export { ReviewedImageRollbackSchema, ImageRollbackResultSchema, type ReviewedImageRollback, type ImageRollbackResult } from './customer-hosting-commands.ts';

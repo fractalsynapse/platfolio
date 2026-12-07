@@ -138,7 +138,7 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
     <h1 class="workspace-title">Configuration</h1>
     <p>{app.displayName} · {environmentName(environment)}</p>
   </header>
-  <EnvironmentNavigation path={environmentPath} />
+  <EnvironmentNavigation path={environmentPath} lifecycle={team.role === 'owner'} />
   <section class="panel panel-body config-definition" aria-labelledby="definition-heading">
     <h2 id="definition-heading">Deployment definition</h2>
     <p class="muted">{definition.compose?.filename ?? 'Acquired release'} · Read only</p>

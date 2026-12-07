@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AppBuild } from './app-build.ts';
-import type { AppDeploymentRecord } from './app-deployment.ts';
+import { AppDeploymentRecordSchema, type AppDeploymentRecord } from './app-deployment.ts';
 import type { AuditEntry } from './persistence.ts';
 import type { StoredWorkspaceReview } from './workspace-review.ts';
 
@@ -18,7 +18,7 @@ export const teamActivityAction = (type: TeamActivityType) => 'activity.' + type
 const environment = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 export const teamActivityDetail = z.strictObject({
   recordId: z.uuid(), appId: z.uuid().optional(), environment: environment.optional(),
-  change: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release']).optional(),
+  change: AppDeploymentRecordSchema.shape.action.optional(),
 });
 
 function entry(type: TeamActivityType, teamId: string, at: string, details: z.infer<typeof teamActivityDetail>, actorId?: string): TeamActivityWrite {

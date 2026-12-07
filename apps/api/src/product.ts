@@ -5,7 +5,7 @@ import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, StateSnapshotSchema } from '@platfolio/contracts';
+import { ImageRollbackResultSchema, ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, StateSnapshotSchema } from '@platfolio/contracts';
 import { configuredIdentityMail, customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
@@ -205,6 +205,18 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             case 'recovery-image-unavailable': return 'registry';
           }
         },
+        async rollback(input) {
+          const response = await worker.call('hosting-rollback-images', input);
+          if (response.ok) return ImageRollbackResultSchema.safeParse(response.body).data;
+          if (response.status !== 409) return;
+          switch ((response.detail as { code?: unknown } | undefined)?.code) {
+            case 'rollback-changed': return 'pin_changed';
+            case 'existing-volume-changed': return 'volume_changed';
+            case 'rollback-unhealthy': return 'rollback_unhealthy';
+            case 'rollback-recovery-required': return 'recovery_required';
+            case 'recovery-image-unavailable': return 'registry';
+          }
+        },
         async observe(target) {
           const response = await worker.call('hosting-observe', target);
           if (!response.ok) return false;
@@ -235,7 +247,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
           return retained?.status === 200 && retained.body.status === 'verified_offline';
-        }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes);
+        }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes,
+        deploymentExecutor ? deploymentExecutor.previewRollback : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool };

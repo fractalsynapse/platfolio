@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "28.1.0";
+var CONTRACT_VERSION = "29.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25740,6 +25740,9 @@ var MintingRailwayCredentials = class {
     return found.node.id;
   }
 };
+
+// packages/contracts/src/railway-provider.ts
+import { createHash as createHash2 } from "node:crypto";
 
 // packages/contracts/src/railway-template.ts
 async function readRailwayTemplate({ transport, credential }, code) {
@@ -26549,6 +26552,9 @@ var StagingMarketplaceReleaseSchema = external_exports.object({
   }).strict().optional()
 }).strict();
 var releaseSwitchBlockers = {
+  "rollback-changed": "The selected environment changed since its last verified deployment.",
+  "rollback-unhealthy": "The restored images have not passed health checks.",
+  "rollback-recovery-required": "Verify the current data schema or select a compatible recovery checkpoint in Lifecycle.",
   "existing-volume-changed": "A selected disk no longer owns its reviewed mount. Check the original attachment before retrying.",
   "staging-unhealthy": "Staging has not passed the health check. Check the app and verify the saved operation again.",
   "staging-changed": "Staging no longer runs the verified deployment. Verify the release in staging again before promotion.",
@@ -27054,11 +27060,14 @@ var RailwayInfraProvider = class {
     if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup)) || restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
     return target2.volumeInstanceId;
   }
-  async readStagingRecoveryProbe(snapshot, input2) {
+  readStagingRecoveryProbe(snapshot, input2) {
+    return this.readRecoveryProbe(snapshot, input2, "staging");
+  }
+  async readRecoveryProbe(snapshot, input2, environment3) {
     const probe = MarketplaceRecoveryDeclarationSchema.parse(input2);
-    const name2 = physicalServiceName(probe.service, "staging");
+    const name2 = physicalServiceName(probe.service, environment3);
     const host = snapshot.domains.find((domain4) => domain4.targetService === name2 && domain4.certificateStatus === "issued" && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4.host))?.host;
-    if (!host || !snapshot.services.some((service) => service.name === name2 && service.environment === "staging" && service.status === "live")) {
+    if (!host || !snapshot.services.some((service) => service.name === name2 && service.environment === environment3 && service.status === "live")) {
       throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
     }
     try {
@@ -27120,6 +27129,28 @@ var RailwayInfraProvider = class {
       options
     );
   }
+  async readRollbackVolumes(instanceId, pin2) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin2.projectId || !this.ownsBoundProject(project)) throw new ReleaseSwitchBlocked("rollback-changed");
+    const credential = await this.credentials.workspace();
+    const environment3 = (await this.environments(project.id, credential)).find(({ name: name2 }) => name2 === pin2.environment);
+    if (!environment3) throw new ReleaseSwitchBlocked("rollback-changed");
+    try {
+      const placements = await this.volumeInstances(project.id, environment3.id, credential);
+      if (placements.some(({ isPendingDeletion }) => isPendingDeletion)) throw new Error("Storage is scheduled for deletion");
+      return placements.map(({ volumeId, serviceId, mountPath }) => createHash2("sha256").update(JSON.stringify([volumeId, serviceId, mountPath])).digest("hex")).sort();
+    } catch {
+      throw new ReleaseSwitchBlocked("existing-volume-changed");
+    }
+  }
+  switchRollbackImages(instanceId, previous, candidate, readOnly) {
+    return this.switchReleaseImages(instanceId, previous, candidate, {}, void 0, {
+      rollback: true,
+      strictPrevious: true,
+      reuseUnchanged: true,
+      ...readOnly ? { readOnly } : {}
+    });
+  }
   async releaseHealthy(service, healthPath) {
     const host = service.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
     if (!host) return true;
@@ -27135,10 +27166,10 @@ var RailwayInfraProvider = class {
       return false;
     }
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false } = {}) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
     const environmentName = previous.environment;
-    const unhealthy = () => new ReleaseSwitchBlocked(staging ? "production-unhealthy" : "staging-unhealthy");
-    const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
+    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : staging ? "production-unhealthy" : "staging-unhealthy");
+    const changed = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
       throw staging || strictPrevious ? changed() : new Error("The verified staging project no longer matches.");
@@ -27179,7 +27210,7 @@ var RailwayInfraProvider = class {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment3.id, job.id, true);
       if (job.required.some((name2) => !configured.includes(name2))) {
-        throw staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
+        throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
       }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
@@ -28899,7 +28930,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release"]),
+  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release", "rollback_images"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
@@ -28920,7 +28951,9 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
     "staging_changed",
     "staging_unhealthy",
     "production_configuration",
-    "production_unhealthy"
+    "production_unhealthy",
+    "rollback_unhealthy",
+    "recovery_required"
   ]).optional()
 });
 
@@ -29700,7 +29733,7 @@ var teamActivityDetail = external_exports.strictObject({
   recordId: external_exports.uuid(),
   appId: external_exports.uuid().optional(),
   environment: environment2.optional(),
-  change: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release"]).optional()
+  change: AppDeploymentRecordSchema.shape.action.optional()
 });
 var reviewScope = external_exports.object({ kind: external_exports.string().optional(), plan: external_exports.object({ scope: external_exports.object({
   appId: external_exports.uuid().optional(),
@@ -29767,6 +29800,19 @@ var ReviewedRedeploySchema = boundEnvironment.extend({
   checkOnly: external_exports.literal(true).optional()
 });
 var ReviewedRedeployResultSchema = external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]);
+var rollbackWitness = external_exports.strictObject({
+  volumes: external_exports.array(external_exports.string().min(1).max(160)).max(100),
+  recordDigest: external_exports.string().regex(/^[a-f0-9]{64}$/).optional()
+});
+var ReviewedImageRollbackSchema = external_exports.strictObject({
+  target: HostingTargetSchema,
+  plan: InfraPlanSchema,
+  previous: ImageSwitchPinSchema,
+  probe: MarketplaceRecoveryDeclarationSchema.optional(),
+  witness: rollbackWitness.optional(),
+  readOnly: external_exports.enum(["check", "verify"]).optional()
+}).refine(({ witness, readOnly }) => readOnly === "check" || witness !== void 0);
+var ImageRollbackResultSchema = external_exports.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
 var command = (action, body) => external_exports.object({ action: external_exports.literal(action), body }).strict();
 var PrivateRegistryKeyInputSchema = external_exports.object({ label: external_exports.string().trim().min(1).max(80) }).strict();
 var PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: external_exports.uuid(), createdAt: external_exports.iso.datetime() });
@@ -29917,6 +29963,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command("hosting-rollback-images", ReviewedImageRollbackSchema),
   command("hosting-stage-build", external_exports.strictObject({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,

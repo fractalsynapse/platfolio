@@ -1,7 +1,8 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { captureLayout } from './capture-layout.ts';
 import { openSection } from './section-link.ts';
 
-export async function verifyAcquiredStaging(page: Page) {
+export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   const production = page.url();
   const pin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
   await page.getByRole('link', { name: 'Open configuration' }).click();
@@ -24,10 +25,40 @@ export async function verifyAcquiredStaging(page: Page) {
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
   await verifyNewerRelease(page, pin!);
+  const staging = page.url();
   await verifyProductionPromotion(page, pin!);
+  await verifyImageRollback(page, info, production, staging, pin!);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+}
+
+async function verifyImageRollback(page: Page, info: TestInfo, previous: string, staging: string, original: string) {
+  await page.goto(previous);
+  await page.getByRole('button', { name: 'Review image rollback' }).click();
+  await expect(page.getByRole('heading', { name: 'Review image rollback' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View previous deployment' })).toHaveAttribute('href', new URL(previous).pathname);
+  await expect(page.getByText('Retained digests verified')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await captureLayout(page, info, 'image-rollback-review');
+  await page.getByRole('button', { name: 'Roll back images' }).click();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 45_000 }).toBe('Image rollback verified');
+  const progress = page.getByRole('list').filter({ hasText: 'Approval recorded' });
+  await expect(progress.getByText('Matched', { exact: true })).toBeVisible();
+  await expect(progress.getByText('Verify application health', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View production deployments' })).toHaveAttribute('href',
+    new URL(previous).pathname.split('/deployments/')[0] + '/deployments');
+  await captureLayout(page, info, 'image-rollback-operation');
+  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await expect(page).toHaveURL(/\/environments\/production\/deployments\//);
+  await page.getByText('Show exact pins').click();
+  await expect(page.getByText(original, { exact: true })).toBeVisible();
+  await page.goto(staging);
+  await page.getByText('Show exact pins').click();
+  await expect(page.getByText(original, { exact: true })).toHaveCount(0);
 }
 
 export async function verifyProductionPromotion(page: Page, originalPin: string) {

@@ -35,7 +35,7 @@ const description = app.displayName + ' · ' + environmentName(environment);
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={path}>{environmentName(environment)}</a> / <span aria-current="page">Deployments</span></nav>
   <WorkspaceHeading title="Deployments" {description} />
-  <EnvironmentNavigation {path} />
+  <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
   <section aria-labelledby="recent-deployments">
     <h2 id="recent-deployments">Recent deployments</h2>
     {items.length ? <ul class="panel workspace-list deployment-history">

@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `af5266f4c1c3148e`.
- * MINOR 28.0.0 -> 28.1.0 (surface diff: 0 removed, 0 widened, 4 added, 0 reordered)
+ * Derived from the baseline digest `49d94618ebeb3334`.
+ * MAJOR 28.1.0 -> 29.0.0 (surface diff: 4 removed, 0 widened, 75 added, 0 reordered); acknowledged: The coordinated spoke API and worker now admit rollback in their deployment journal and RPC command union. The locked product contracts already define this action.
  */
-export const CONTRACT_VERSION: string = '28.1.0';
+export const CONTRACT_VERSION: string = '29.0.0';

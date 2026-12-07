@@ -418,6 +418,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         }
         return;
       }
+      case 'hosting-rollback-images':
       case 'hosting-stage-build':
       case 'hosting-promote-build':
       case 'hosting-promote-release': {

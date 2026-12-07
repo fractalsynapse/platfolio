@@ -1,10 +1,12 @@
 ---
+import type { components } from '@platfolio/api-contract/product-types';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
 import { appRoutes, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
+import { productClient } from '../../../../../../../../../server/product.ts';
 import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
@@ -46,6 +48,16 @@ const production = mayPromote && await client.GET('/teams/{teamId}/apps/{appId}/
 }).catch(() => null);
 const productionPin = production && production.data?.applied;
 const canPromote = mayPromote && productionPin && productionPin.digest !== applied?.digest;
+const supportedRollback = Boolean(canRedeploy && !build && (environment === 'production' || environment === 'staging'));
+const active = supportedRollback && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.id, environment } },
+}).catch(() => null);
+const activePin = active && active.data?.applied;
+const earlier = activePin && activePin.digest === applied?.digest && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
+  params: { path: { teamId: team.id, appId: app.id, environment }, query: { limit: 20 } },
+}).catch(() => null);
+const rollbackTarget = activePin && applied && applied.digest !== activePin.digest ? deploymentId
+  : earlier && earlier.data?.items.find((record) => record.state === 'succeeded' && record.applied && record.applied.digest !== activePin?.digest)?.id;
 const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
 const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
@@ -57,12 +69,18 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const staging = form?.get('action') === 'stage_release';
   const promote = form?.get('action') === 'promote_release';
-  if (staging && !canStage || promote && !mayPromote) return Astro.rewrite('/404');
+  const rollback = form?.get('action') === 'rollback_images';
+  if (staging && !canStage || promote && !mayPromote || rollback && !supportedRollback) return Astro.rewrite('/404');
   const candidateReleaseId = String(form?.get('releaseId') ?? '');
-  const body = promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
+  const body: components['schemas']['LifecyclePlanInput'] = rollback
+    ? { action: 'rollback_images', previousDeploymentId: String(form?.get('previousDeploymentId') ?? ''),
+      expectedAppliedDigest: String(form?.get('currentDigest') ?? '') }
+    : promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
     expectedAppliedDigest: String(form?.get('productionDigest') ?? '') }
     : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId } : { action: 'redeploy' as const }) };
-  const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+  const planner = rollback && Astro.locals.identity.state === 'authenticated'
+    ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
+  const reviewed = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
     body,
     params: { path: { teamId: team.id, appId: app.id, environment: promote ? 'production' : environment },
       header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
@@ -127,6 +145,12 @@ if (Astro.request.method === 'POST') {
     {canRedeploy && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <button type="submit" class="button primary">Review cold redeploy</button>
+    </form>}
+    {rollbackTarget && activePin && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="previousDeploymentId" value={rollbackTarget} />
+      <input type="hidden" name="currentDigest" value={activePin.digest} />
+      <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
     {operationId && <a class="button primary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}

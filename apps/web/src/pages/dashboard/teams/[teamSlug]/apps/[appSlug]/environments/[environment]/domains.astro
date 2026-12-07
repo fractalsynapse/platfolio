@@ -73,7 +73,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
     / <a href={environment}>{environmentName(name)}</a> / <span aria-current="page">Domains</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
-  <EnvironmentNavigation path={environment} />
+  <EnvironmentNavigation path={environment} lifecycle={team.role === 'owner'} />
   {!adding && attached.length === 1 && <AppDomainStatus domain={attached[0]!} {owner} />}
   <div class="workspace-launch-layout app-domain-layout">
     <section aria-labelledby="custom-domains">

@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import Workspace from '../../../layouts/Workspace.astro';
+import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
+import { environmentName } from '../../../features/deployment/app-overview.ts';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -22,7 +24,8 @@ const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const redeploy = plan.action === 'redeploy';
 const staging = plan.action === 'stage_release';
 const promotion = plan.action === 'promote_release';
-const imageUpdate = staging || promotion;
+const rollback = plan.action === 'rollback_images';
+const imageUpdate = staging || promotion || rollback;
 const appDomain = plan.action.endsWith('_app_domain');
 const deployment = (plan.action === 'deploy' || redeploy || imageUpdate) && plan.scope.appId && plan.scope.environment
   ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;
@@ -38,7 +41,7 @@ const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
+const title = rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const environmentPath = app && app.data && plan.scope.environment ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
   '/environments/' + encodeURIComponent(plan.scope.environment) : undefined;
@@ -46,7 +49,8 @@ const previousDeploymentId = redeploy || staging ? plan.evidence?.find(({ source
 const receipt = staging ? plan.evidence?.find(({ link }) => link?.rel === 'receipt')?.link : undefined;
 const stagingEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'staging-deployment') : undefined;
 const productionEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'production-deployment') : undefined;
-const back = environmentPath ? environmentPath + (appDomain ? '/domains' : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
+const rollbackBack = rollback && plan.evidence?.find(({ link }) => link?.rel === 'current-deployment')?.link;
+const back = rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (appDomain ? '/domains' : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
@@ -70,25 +74,30 @@ if (Astro.request.method === 'POST') {
   } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
 }
 ---
-<Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={back}>
-  {!launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>}
+<Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback ? teamPath + '/deployments' : back}>
+  {rollback && environmentPath ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href={teamPath + '/apps'}>Apps</a> / <a href={environmentPath.split('/environments/')[0]}>{app?.data?.displayName}</a> /
+    <a href={environmentPath}>{environmentName(deployment?.environment ?? '')}</a> /
+    <a href={environmentPath + '/deployments'}>Deployments</a> / <span aria-current="page">Review</span>
+  </nav> : !launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>}
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{deployment ? app?.data?.displayName + ' · ' + deployment.environment : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+    <p>{deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
       : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
       : 'Review which apps use this Railway connection and which actions require fresh access.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
-  <section class:list={['workspace-block', launch && 'launch-review']}>
+  <section class:list={['workspace-block', rollback && 'workspace-full', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
     {staging && <p class="workspace-notice">Deploy the acquired release to staging. Production keeps its current release.</p>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
-    {plan.blockers.length > 0 && <section aria-label="Deployment blockers">
+    {!rollback && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>Before you can deploy</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
+    {rollback && environmentPath ? <ImageRollbackReview {plan} app={app?.data?.displayName ?? ''} /> : <>
     {launch ? <>
       <p class="workspace-kicker">Configure <span aria-hidden="true">›</span> <strong>Review</strong> <span aria-hidden="true">›</span> Launch</p>
       <h2>Launch target</h2>
@@ -131,13 +140,15 @@ if (Astro.request.method === 'POST') {
         {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
         {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
     </li>)}</ul>}
-    <form method="post" class="workspace-form">
+    </>}
+    <form method="post" class:list={['workspace-form', rollback && 'rollback-approval']}>
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
         {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
-        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+          type="submit">{rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
+        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>
@@ -148,4 +159,5 @@ if (Astro.request.method === 'POST') {
   .launch-review > h2, .launch-review > .workspace-kicker { margin-bottom: .7rem; }
   .launch-review-panels, .launch-review > .workspace-notice, .launch-review > form { margin-top: 1rem; }
   .launch-review-panels .workspace-highlight > p { margin-bottom: .35rem; }
+  .rollback-approval { margin-top: 1rem; }
 </style>

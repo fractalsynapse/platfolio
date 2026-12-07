@@ -72,6 +72,9 @@ export const StagingMarketplaceReleaseSchema = z.object({
 }).strict();
 
 export const releaseSwitchBlockers = {
+  'rollback-changed': 'The selected environment changed since its last verified deployment.',
+  'rollback-unhealthy': 'The restored images have not passed health checks.',
+  'rollback-recovery-required': 'Verify the current data schema or select a compatible recovery checkpoint in Lifecycle.',
   'existing-volume-changed': 'A selected disk no longer owns its reviewed mount. Check the original attachment before retrying.',
   'staging-unhealthy': 'Staging has not passed the health check. Check the app and verify the saved operation again.',
   'staging-changed': 'Staging no longer runs the verified deployment. Verify the release in staging again before promotion.',

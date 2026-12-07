@@ -1,17 +1,18 @@
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
   ReleaseSwitchBlocked, existingVolumeSelections, physicalServiceName,
   planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
-  type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
+  type ImageRollbackResult, type ReviewedImageRollback, type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
+import { railwayImageRollback } from './reviewed-image-rollback.ts';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
-type RegistryCredential = { username: string; password: string };
-type RetainedSource = { images: ReadonlyMap<string, string>; credential(): Promise<RegistryCredential> };
-type ReleaseSources = {
+export type RegistryCredential = { username: string; password: string };
+export type RetainedSource = { images: ReadonlyMap<string, string>; credential(): Promise<RegistryCredential> };
+export type ReleaseSources = {
   built?(target: HostingTarget): Promise<RegistryCredential>;
   verifyBuild?(target: HostingTarget): Promise<void>;
   upstream?: { forImages(images: readonly string[]): Promise<Map<string, RegistryCredential>>;
@@ -28,7 +29,8 @@ type VolumeChoices = Extract<CustomerHostingCommand, { action: 'hosting-volume-c
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
 export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
-  command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' | 'hosting-stage-build' }>) {
+  command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' | 'hosting-stage-build' | 'hosting-rollback-images' }>) {
+  if (command.action === 'hosting-rollback-images') return hosting.rollbackImages(command.body);
   if (command.action === 'hosting-stage-build') return hosting.stageBuild(command.body);
   if (command.action === 'hosting-promote-build') return hosting.promoteBuild(command.body);
   const { target, plan, previous, staged, bindingVariables, stagedBindingVariables, ...review } = command.body;
@@ -48,6 +50,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       review?: ReviewedPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     stageBuild(command: BuildStaging): ReturnType<RailwayInfraProvider['switchStagingBuildImages']>;
     promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
+    rollbackImages(command: ReviewedImageRollback): Promise<ImageRollbackResult>;
     verifyVolumes(command: VolumeCheck): Promise<boolean>;
     listVolumes(command: VolumeChoices): ReturnType<RailwayInfraProvider['listExistingVolumes']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
@@ -278,6 +281,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review) {
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables, ...review });
     },
+    rollbackImages: railwayImageRollback(team, { perform, sources, requireBoundVolumes, aliasServices, authorize }),
     async stageBuild({ target, plan, previous, readOnly }) {
       if (previous.environment !== 'staging' || !usesStagingBuild(target, plan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
       return withBuildImages(target, readOnly, [plan], (driver) => driver.switchStagingBuildImages(target.id, previous, plan.environments[0]!.services, readOnly));

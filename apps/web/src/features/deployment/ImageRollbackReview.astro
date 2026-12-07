@@ -1,0 +1,64 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import { environmentName } from './app-overview.ts';
+interface Props { plan: components['schemas']['Plan']; app: string }
+const { plan, app } = Astro.props;
+const from = plan.evidence?.find(({ link }) => link?.rel === 'current-deployment');
+const to = plan.evidence?.find(({ link }) => link?.rel === 'rollback-target');
+const registry = plan.evidence?.some(({ source, result }) => source === 'registry' && result === 'verified');
+const blocked = plan.blockers.length > 0;
+const environment = plan.scope.environment ?? '';
+---
+<div class="workspace-notice" class:list={{ 'workspace-error': blocked }}>
+  {blocked ? <section aria-label="Deployment blockers">
+    <strong>Review the rollback requirements</strong>
+    {plan.blockers.map(({ message }) => <p>{message}</p>)}
+  </section> : <>
+    <strong>Return {environment} to the previous verified release</strong>
+    <p>Platfolio will deploy the retained images for {to?.link?.label}. The app may be briefly unavailable during the restart.</p>
+  </>}
+</div>
+<div class="workspace-launch-layout rollback-review">
+  <section>
+    <h2>{environmentName(environment)} release</h2>
+    <div class="rollback-pins">
+      <div class="panel"><small>Current {environment} release</small><strong>{from?.link?.label}</strong></div>
+      <div class="panel"><small>Rollback target</small><strong>{to?.link?.label}</strong></div>
+    </div>
+    <h2>What will change</h2>
+    <WorkspaceFacts stacked>
+      {plan.services?.filter(({ imageDigest }) => imageDigest).map(({ service, imageDigest }) => <div>
+        <dt>{service} image</dt><dd class="workspace-wrap-code"><code>{imageDigest}</code></dd>
+      </div>)}
+      <div><dt>{environment === 'production' ? 'Staging' : 'Production'}</dt><dd>Keeps its active release.</dd></div>
+      <div><dt>{environmentName(environment)} data and settings</dt><dd>{blocked ? 'Review the requirements before applying the earlier images.' : 'Current data, configuration, and dependencies stay in place.'}</dd></div>
+    </WorkspaceFacts>
+  </section>
+  <section>
+    <h2>Previous deployment</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>{environmentName(environment)} evidence</dt>
+      <dd>{to?.link && <a href={new URL(to.link.href, Astro.url).pathname}>View previous deployment</a>}</dd></div>
+      <div><dt>Image source</dt><dd><StatusChip tone={registry ? 'success' : 'neutral'}>{registry ? 'Retained digests verified' : 'Awaiting verification'}</StatusChip></dd></div>
+    </WorkspaceFacts>
+    <h2>Recovery checks</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Current deployment</dt><dd>{from?.link && <a href={new URL(from.link.href, Astro.url).pathname}>{from.link.label}</a>}</dd></div>
+      <div><dt>Storage and data compatibility</dt><dd><StatusChip tone={blocked ? 'attention' : 'success'}>{blocked ? 'Needs review' : 'Verified'}</StatusChip></dd></div>
+      <div><dt>Railway target</dt><dd>{app} · {environment}</dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+<style>
+  .workspace-notice p { margin: .25rem 0 0; }
+  .workspace-notice.workspace-error { background: var(--attention-bg); color: var(--attention); border: 0; }
+  .rollback-review { margin-top: 1rem; }
+  .rollback-review h2 { margin: .65rem 0 .35rem; font-size: 1.1rem; }
+  .rollback-pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .rollback-pins > div { padding: .65rem; background: var(--subtle); }
+  .rollback-pins > div + div { background: var(--selected); }
+  .rollback-pins strong { display: block; margin: .2rem 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+  .rollback-pins small { color: var(--muted); font-weight: 650; }
+</style>

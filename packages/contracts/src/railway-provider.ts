@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.ts';
 import {
   HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
@@ -663,12 +664,16 @@ export class RailwayInfraProvider implements InfraProvider {
     return target.volumeInstanceId;
   }
 
-  async readStagingRecoveryProbe(snapshot: StateSnapshot, input: MarketplaceRecoveryDeclaration) {
+  readStagingRecoveryProbe(snapshot: StateSnapshot, input: MarketplaceRecoveryDeclaration) {
+    return this.readRecoveryProbe(snapshot, input, 'staging');
+  }
+
+  async readRecoveryProbe(snapshot: StateSnapshot, input: MarketplaceRecoveryDeclaration, environment: 'staging' | 'production') {
     const probe = MarketplaceRecoveryDeclarationSchema.parse(input);
-    const name = physicalServiceName(probe.service, 'staging');
+    const name = physicalServiceName(probe.service, environment);
     const host = snapshot.domains.find((domain) => domain.targetService === name &&
       domain.certificateStatus === 'issued' && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain.host))?.host;
-    if (!host || !snapshot.services.some((service) => service.name === name && service.environment === 'staging' && service.status === 'live')) {
+    if (!host || !snapshot.services.some((service) => service.name === name && service.environment === environment && service.status === 'live')) {
       throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
     }
     try {
@@ -729,6 +734,26 @@ export class RailwayInfraProvider implements InfraProvider {
       { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables }, options);
   }
 
+  async readRollbackVolumes(instanceId: string, pin: ImageSwitchPin) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin.projectId || !this.ownsBoundProject(project)) throw new ReleaseSwitchBlocked('rollback-changed');
+    const credential = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, credential)).find(({ name }) => name === pin.environment);
+    if (!environment) throw new ReleaseSwitchBlocked('rollback-changed');
+    try {
+      const placements = await this.volumeInstances(project.id, environment.id, credential);
+      if (placements.some(({ isPendingDeletion }) => isPendingDeletion)) throw new Error('Storage is scheduled for deletion');
+      return placements.map(({ volumeId, serviceId, mountPath }) => createHash('sha256')
+        .update(JSON.stringify([volumeId, serviceId, mountPath])).digest('hex')).sort();
+    } catch { throw new ReleaseSwitchBlocked('existing-volume-changed'); }
+  }
+
+  switchRollbackImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[], readOnly?: 'check' | 'verify') {
+    return this.switchReleaseImages(instanceId, previous, candidate, {}, undefined, {
+      rollback: true, strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}),
+    });
+  }
+
   private async releaseHealthy(service: InstanceInfo, healthPath?: string): Promise<boolean> {
     // Only probe provider-generated public domains. Custom domains and redirect destinations are owner-controlled.
     const host = service.domainHosts.find((domain) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain));
@@ -747,11 +772,11 @@ export class RailwayInfraProvider implements InfraProvider {
   private async switchReleaseImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
     staging?: { pin: ImageSwitchPin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
-    { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false }:
-      { recovery?: boolean; strictPrevious?: boolean; readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean } = {}): Promise<StateSnapshot> {
+    { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false }:
+      { recovery?: boolean; strictPrevious?: boolean; readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean; rollback?: boolean } = {}): Promise<StateSnapshot> {
     const environmentName = previous.environment;
-    const unhealthy = () => new ReleaseSwitchBlocked(staging ? 'production-unhealthy' : 'staging-unhealthy');
-    const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
+    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? 'rollback-unhealthy' : staging ? 'production-unhealthy' : 'staging-unhealthy');
+    const changed = () => rollback ? new ReleaseSwitchBlocked('rollback-changed') : staging ? new ReleaseSwitchBlocked('production-changed')
       : strictPrevious ? new ReleaseSwitchBlocked('staging-changed') : new Error('The staging deployment changed since the last verified pin.');
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) ||
@@ -794,7 +819,7 @@ export class RailwayInfraProvider implements InfraProvider {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment.id, job.id, true);
       if (job.required.some((name) => !configured.includes(name))) {
-        throw staging ? new ReleaseSwitchBlocked('production-configuration') : new Error('The staging service is missing required configuration.');
+        throw rollback ? new ReleaseSwitchBlocked('rollback-changed') : staging ? new ReleaseSwitchBlocked('production-configuration') : new Error('The staging service is missing required configuration.');
       }
     }
     const deadline = Date.now() + this.deployTimeoutMs;

@@ -6,6 +6,7 @@ import type { createProductClient } from '@platfolio/ui/sdk';
 import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deployment-acceptance.ts';
 import type { stagedReleaseWorker } from './staged-release-worker.ts';
 import { verifyStageRelease } from './stage-release-acceptance.ts';
+import { verifyRollback } from './rollback-acceptance.ts';
 import { verifyPromotion } from './promote-release-acceptance.ts';
 
 export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery, withWorkerHeld }: {
@@ -131,6 +132,7 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
   await verifyPromotion({ current: staged, production: plan, client, auth, mcp, delivery,
     withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
+  await verifyRollback({ current: staged, production: plan, client, auth, mcp, delivery });
   const first = await history('draft-owner');
   const cursor = first.data?.nextCursor;
   assert.ok(cursor);

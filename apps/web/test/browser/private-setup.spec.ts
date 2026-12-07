@@ -19,7 +19,7 @@ import { verifyMarketplaceReleaseNotification, verifyNotificationInbox } from '.
 import { verifyNotificationSettings } from './notification-settings.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(210_000);
+  test.setTimeout(240_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
@@ -360,7 +360,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
   await verifyDailyOperations(page, info);
   await verifyColdRedeployFromEvidence(page);
-  await verifyAcquiredStaging(page);
+  await verifyAcquiredStaging(page, info);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
   await page.reload();

@@ -5,7 +5,7 @@ import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { AppDomainCommandSchema, AppDomainServiceSchema } from './app-domain.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
-import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
+import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema, StateSnapshotSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 
@@ -72,6 +72,19 @@ export const ReviewedRedeploySchema = boundEnvironment.extend({
 export const ReviewedRedeployResultSchema = z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']);
 export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
 export type ReviewedRedeployResult = z.infer<typeof ReviewedRedeployResultSchema>;
+
+const rollbackWitness = z.strictObject({
+  volumes: z.array(z.string().min(1).max(160)).max(100),
+  recordDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+});
+export const ReviewedImageRollbackSchema = z.strictObject({
+  target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
+  probe: MarketplaceRecoveryDeclarationSchema.optional(), witness: rollbackWitness.optional(),
+  readOnly: z.enum(['check', 'verify']).optional(),
+}).refine(({ witness, readOnly }) => readOnly === 'check' || witness !== undefined);
+export const ImageRollbackResultSchema = z.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
+export type ReviewedImageRollback = z.infer<typeof ReviewedImageRollbackSchema>;
+export type ImageRollbackResult = z.infer<typeof ImageRollbackResultSchema>;
 
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
@@ -209,6 +222,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command('hosting-rollback-images', ReviewedImageRollbackSchema),
   command('hosting-stage-build', z.strictObject({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
     readOnly: z.enum(['check', 'verify']).optional(),

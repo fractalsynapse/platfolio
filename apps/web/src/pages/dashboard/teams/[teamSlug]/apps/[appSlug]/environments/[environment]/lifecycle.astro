@@ -1,0 +1,47 @@
+---
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
+import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
+import { appRoutes, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../../../server/app.ts';
+import { sessionUnavailable } from '../../../../../../../../server/session.ts';
+const scope = await readAppPage(Astro);
+const environment = Astro.params.environment;
+if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+if (team.role !== 'owner') return Astro.rewrite('/404');
+const path = { teamId: team.id, appId: app.id, environment };
+const [current, inventory] = await Promise.all([
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points', { params: { path } }).catch(() => null),
+]);
+if (current?.response.status === 404) return Astro.rewrite('/404');
+if (!current?.data) return sessionUnavailable();
+const routes = appRoutes(team.slug, app.slug);
+const base = routes.environment(environment);
+const verified = lastProviderDeployment(current.data);
+---
+<Workspace title="Lifecycle" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={base}>{environmentName(environment)}</a> / <span aria-current="page">Lifecycle</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">Lifecycle</h1><p>{app.displayName} · {environmentName(environment)}</p></header>
+  <EnvironmentNavigation path={base} lifecycle />
+  <section class="workspace-block">
+    <h2>Image rollback</h2>
+    <p>Review the current verified deployment and choose an earlier image pin from the same environment.</p>
+    <div class="workspace-actions">
+      {verified?.reference && <a class="button primary" href={base + '/deployments/' + encodeURIComponent(verified.reference)}>Review verified deployment</a>}
+      <a href={base + '/deployments'}>View deployment history</a>
+    </div>
+  </section>
+  <section class="workspace-block">
+    <h2>Restore points</h2>
+    {inventory?.data ? inventory.data.items.length ? <WorkspaceFacts>
+      {inventory.data.items.map(({ capturedAt, status, pin }) => <div><dt><ObservationTime value={capturedAt} /></dt>
+        <dd>{status}{pin && <> · {deploymentPin(pin)}</>}</dd></div>)}
+    </WorkspaceFacts> : <p>No restore points have been recorded for this environment.</p>
+    : <p class="workspace-notice">Restore point inventory is unavailable for this environment.</p>}
+  </section>
+</Workspace>
