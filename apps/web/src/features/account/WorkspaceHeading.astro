@@ -7,7 +7,8 @@ const { title, description } = Astro.props;
 ---
 <header class="workspace-heading workspace-heading-actions">
   <div>
-    <h1 class="workspace-title">{title}</h1>
+    {Astro.slots.has('status') ? <div class="title-status"><h1 class="workspace-title">{title}</h1><slot name="status" /></div>
+      : <h1 class="workspace-title">{title}</h1>}
     {description && <p>{description}</p>}
   </div>
   <slot />
@@ -16,6 +17,7 @@ const { title, description } = Astro.props;
 <style>
   .workspace-heading { align-items: end; padding-block-end: .95rem; margin-block-end: 1rem; }
   p { font-size: .875rem; line-height: 1.5; }
+  .title-status { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .6rem; }
   .workspace-heading :global(.button) { min-block-size: 2.4rem; font-size: .875rem; }
   @media (pointer: coarse) { .workspace-heading :global(.button) { min-block-size: 2.75rem; } }
 </style>

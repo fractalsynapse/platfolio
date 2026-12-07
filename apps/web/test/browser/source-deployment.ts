@@ -123,5 +123,16 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await expectHeading('Deployment verified', 45_000);
   await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(digest);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  if (run === 'staging') {
+    const evidence = page.url();
+    await page.getByRole('link', { name: 'Open environment', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Compose from GitHub · Staging' })).toBeVisible();
+    const revision = page.getByRole('region', { name: 'Applied revision' });
+    await expect(revision).toContainText(commit.slice(0, 7));
+    await expect(revision.getByRole('link', { name: 'Source repository' })).toHaveAttribute('href', `https://github.com/${githubFixtureRepo}/tree/${commit}`);
+    await captureLayout(page, info, 'environment-applied-source');
+    await page.getByRole('link', { name: 'View deployment', exact: true }).click();
+    await expect(page).toHaveURL(evidence);
+  }
   return digest;
 }

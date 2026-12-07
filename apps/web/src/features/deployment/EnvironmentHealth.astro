@@ -1,0 +1,61 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from './ObservationTime.astro';
+import { verifiedServiceImage } from './service-image.ts';
+
+type Observation = components['schemas']['Observation'];
+interface Props {
+  endpoint?: Observation | undefined;
+  provider?: Observation | undefined;
+  deployment: Observation[];
+  hasWebEndpoint: boolean;
+}
+const { endpoint, provider, deployment, hasWebEndpoint } = Astro.props;
+const images = deployment.flatMap((observation) => {
+  const image = verifiedServiceImage(observation);
+  return image ? [{ ...image, observedAt: observation.observedAt }] : [];
+});
+const endpointStatus: { label: string; tone: 'attention' | 'success' | 'danger' | 'neutral' } = endpoint?.freshness === 'stale' ? { label: 'Check overdue', tone: 'attention' }
+  : endpoint?.result === 'verified' ? { label: 'Passed', tone: 'success' }
+  : endpoint?.result === 'failed' ? { label: 'Failed', tone: 'danger' }
+  : { label: endpoint ? 'Unconfirmed' : 'Awaiting check', tone: 'neutral' };
+const providerRunning = provider?.result === 'verified';
+const providerFailed = provider?.result === 'failed';
+const endpointDescription = endpoint?.freshness === 'stale' ? (endpoint.result === 'failed' ? 'Last known result failed' : 'Last known result passed')
+  : endpoint?.result === 'verified' ? 'HTTPS responded successfully'
+    : endpoint?.result === 'failed' ? 'The HTTPS readiness check failed' : 'Current endpoint availability is unconfirmed';
+---
+<section aria-labelledby="service-health">
+  <h2 id="service-health">Service health</h2>
+  {endpoint || hasWebEndpoint || images.length || provider ? <ul class="panel workspace-list health-checks">
+    {(endpoint || hasWebEndpoint) && <li>
+      <div><strong>Web availability</strong><small class="muted">Platfolio probe · {endpointDescription}
+        {endpoint?.observedAt && <> · <ObservationTime value={endpoint.observedAt} compact /></>}</small></div>
+      <StatusChip tone={endpointStatus.tone}>{endpointStatus.label}</StatusChip>
+    </li>}
+    {provider && (!providerRunning || !images.length) && <li>
+      <div><strong>Hosting provider</strong><small class="muted">Railway observation
+        {provider.observedAt && <> · <ObservationTime value={provider.observedAt} compact /></>}</small></div>
+      <StatusChip tone={providerFailed ? 'danger' : providerRunning ? 'success' : 'attention'}>
+        {providerFailed ? 'Workload unavailable' : providerRunning ? 'Running' : 'Unconfirmed'}
+      </StatusChip>
+    </li>}
+    {images.map(({ name, observedAt }) => {
+      const time = providerRunning ? provider?.observedAt : observedAt;
+      return <li>
+        <div><strong>{name === 'web' ? 'Web service' : name}</strong>
+          <small class="muted">Railway · {providerRunning ? 'Running the expected image' : 'Image verified at deployment'}
+            {time && <> · <ObservationTime value={time} compact /></>}</small></div>
+        <StatusChip tone={providerRunning ? 'success' : 'neutral'}>{providerRunning ? 'Running' : 'Last verified'}</StatusChip>
+      </li>;
+    })}
+  </ul> : <p class="panel panel-body muted">Service checks appear after a deployment is verified.</p>}
+</section>
+
+<style>
+  .health-checks { margin: 0; }
+  .health-checks li { justify-content: space-between; align-items: start; }
+  .health-checks li > div { min-inline-size: 0; overflow-wrap: anywhere; }
+  .health-checks li > :global(.status-chip) { flex: none; white-space: nowrap; }
+</style>

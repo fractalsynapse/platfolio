@@ -10,12 +10,12 @@ import EnvironmentNavigation from '../../../../../../../../../features/deploymen
 import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
-import { appRoutes, deployedWebUrl, deploymentLabels, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, deployedWebUrl, deploymentLabels, deploymentPlacement, deploymentReceipt, environmentName, sameAppliedPin } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { verifiedServiceImage } from '../../../../../../../../../features/deployment/service-image.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
 import { productClient } from '../../../../../../../../../server/product.ts';
-import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
@@ -36,8 +36,7 @@ const verifiedImages = evidence.flatMap((item) => {
 });
 const deploymentVerified = !build && state === 'succeeded' && Boolean(applied) && verifiedImages.length > 0;
 const observedAt = verifiedImages.find((item) => item.observedAt)?.observedAt;
-const matchedPin = applied && applied.kind === desired?.kind && applied.digest === desired.digest &&
-  applied.releaseId === desired.releaseId && applied.sourceCommit === desired.sourceCommit;
+const matchedPin = sameAppliedPin(applied, desired);
 const needsAttention = state === 'failed' || state === 'uncertain';
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const routes = appRoutes(team.slug, app.slug);
@@ -99,14 +98,10 @@ const rollbackTarget = activePin && applied && applied.digest !== activePin.dige
 const viewOperation = blocker && blockerAction?.href === operationPath ? undefined : operationPath;
 const showOptions = canRedeploy || rollbackTarget || viewOperation || buildRun || team.role === 'owner';
 const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
-const receiptEvidence = evidence.find(({ source, result, link }) =>
-  source === 'platfolio' && result === 'verified' && link?.rel === 'receipt');
-const placementEvidence = evidence.find(({ source, result, link }) =>
-  source === 'provider' && result === 'verified' && link?.rel === 'railway-project');
-const serviceChecks = evidence.filter((observation) => observation !== receiptEvidence && observation !== placementEvidence);
-const receiptPath = safeDestination(URL.parse(receiptEvidence?.link?.href ?? '')?.pathname ?? null, '');
-const receiptHref = deploymentVerified && applied?.kind === 'release' && receiptPath.startsWith(acquisitionPath + '/') &&
-  /^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(receiptPath.slice(acquisitionPath.length + 1)) ? receiptPath : undefined;
+const receipt = deploymentReceipt(evidence, team.slug);
+const placementEvidence = deploymentPlacement(evidence);
+const serviceChecks = evidence.filter(({ link }) => link?.rel !== 'receipt' && link?.rel !== 'railway-project');
+const receiptHref = deploymentVerified && applied?.kind === 'release' ? receipt?.href : undefined;
 const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
 }).catch(() => null);

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Show the applied revision and service checks on an environment (#288)
+
+Open the exact acquisition or source revision from the environment overview.
+View the endpoint probe and Railway workload observations with their check times,
+then return to the verified deployment or its history.
+
 ### Fixed — Keep app health separate from provider status (#288)
 
 A confirmed endpoint failure stays visible when another endpoint cannot be

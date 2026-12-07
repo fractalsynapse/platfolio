@@ -69,8 +69,16 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   await page.getByRole('link', { name: 'Production', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Starter Web OCI · Production' })).toBeVisible();
   await expect(page.getByText('Healthy', { exact: true })).toBeVisible();
+  const applied = page.getByRole('region', { name: 'Applied revision' });
+  await expect(applied.getByRole('link', { name: '0.1.0', exact: true })).toHaveAttribute('href', new URL(receiptUrl).pathname);
+  await expect(page.getByRole('link', { name: 'Open app', exact: true })).toHaveAttribute('href', endpoint);
+  const health = page.getByRole('region', { name: 'Service health' });
+  const webService = health.getByRole('listitem').filter({ hasText: 'Web service' });
+  await expect(webService).toContainText('Railway · Running the expected image');
+  await expect(webService.locator('time')).toBeVisible();
+  await expect(health.getByRole('listitem').filter({ hasText: 'Web availability' })).toContainText('Awaiting check');
   const hosting = page.getByRole('region', { name: 'Hosting and evidence' });
-  await expect(hosting).toContainText('Availability checked');
+  await expect(hosting).toContainText('Local Railway fixture / starter-web-oci');
   await expect(hosting).toContainText('Applied pin');
   await expect(hosting.getByRole('link', { name: new URL(endpoint).hostname, exact: true })).toHaveAttribute('href', endpoint);
   const environmentOverview = page.url();
@@ -80,8 +88,8 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   await expect(page.getByText('Health unconfirmed', { exact: true })).toBeVisible();
   await expect(warning).toContainText('The last endpoint check has expired.');
   await expect(warning).toContainText('Last checked');
-  await expect(hosting).toContainText('Check overdue');
-  await expect(hosting).toContainText('Availability checked');
+  await expect(health.getByRole('listitem').filter({ hasText: 'Web availability' })).toContainText('Check overdue');
+  await expect(webService).toContainText('Running the expected image');
   await expect(hosting).toContainText('Applied pin');
   await captureLayout(page, info, 'environment-health-overdue');
   await page.getByRole('button', { name: 'Check health', exact: true }).click();
@@ -91,9 +99,14 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   await captureLayout(page, info, 'environment-health-check');
   await page.getByRole('link', { name: 'Back to environment' }).click();
   await expect(page).toHaveURL(environmentOverview);
-  await expect(hosting).toContainText('Endpoint health');
+  await expect(health).toContainText('Web availability');
   await expect(hosting).toContainText('Applied pin');
-  if (endpointFailed) await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+  if (endpointFailed) {
+    await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+    await expect(warning.getByRole('heading', { name: 'Web endpoint unavailable' })).toBeVisible();
+    await expect(webService).toContainText('Running the expected image');
+    await captureLayout(page, info, 'environment-endpoint-unavailable');
+  }
   await page.goto('/dashboard');
   const recent = page.getByRole('region', { name: 'Recently opened' });
   const destination = recent.getByRole('link', { name: /open starter web oci.*production/i });

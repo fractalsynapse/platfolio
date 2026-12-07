@@ -5,9 +5,11 @@ import StatusChip from '../../../../../../../../features/account/StatusChip.astr
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
+import EnvironmentHealth from '../../../../../../../../features/deployment/EnvironmentHealth.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
-import { appKinds, appRoutes, deploymentPin, environmentRemovalEvidence, environmentStatus, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { appKinds, appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
+  environmentStatus, environmentName, lastProviderDeployment, sameAppliedPin, sourceRepositoryHref } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
@@ -32,12 +34,14 @@ if (!removed && app.state !== 'archived' && Astro.request.method === 'GET') {
   await rememberEnvironment(Astro.cookies, { teamId: team.id, appId: app.id, environment: environment.name });
 }
 const observed = lastProviderDeployment(environment);
-const currentHealth = environment.evidence.find(({ source, freshness }) => source === 'provider' && freshness === 'current');
+const provider = environment.evidence.find(({ source, freshness, reference, link }) =>
+  source === 'provider' && freshness === 'current' && !reference && !link);
 const endpointCheck = environment.evidence.find(({ source }) => source === 'application');
-const deployment = observed?.reference && path + '/deployments/' + encodeURIComponent(observed.reference);
+const deploymentId = observed?.reference;
+const deployment = deploymentId && path + '/deployments/' + encodeURIComponent(deploymentId);
 const recordedAt = observed?.observedAt;
 const applied = environment.applied;
-const desired = environment.desired?.digest !== applied?.digest ? environment.desired : undefined;
+const desired = sameAppliedPin(environment.desired, applied) ? undefined : environment.desired;
 const canCheck = team.role === 'owner' && applied && !removed && environment.state !== 'stopped';
 let checkError: string | undefined;
 let requestKey = randomUUID().toString();
@@ -54,21 +58,48 @@ if (Astro.request.method === 'POST') {
   if (!result || result.response.status === 503) requestKey = key;
   checkError = result?.error?.detail ?? 'Platfolio couldn’t check this environment. Try again.';
 }
+const [record, definition] = await Promise.all([
+  deploymentId ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+    params: { path: { teamId: team.id, appId: app.id, environment: name, deploymentId } },
+  }).then(({ data }) => appliedDeployment(data, environment, team.id, app.id)).catch(() => undefined) : undefined,
+  applied?.kind === 'source' ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', {
+    params: { path: { teamId: team.id, appId: app.id } },
+  }).then(({ data }) => data?.compose).catch(() => undefined) : undefined,
+]);
+const evidence = record?.evidence ?? [];
+const receipt = applied?.kind === 'release' ? deploymentReceipt(evidence, team.slug) : undefined;
+const placement = deploymentPlacement(evidence)?.reference;
+const revision = applied && (receipt?.version ?? deploymentPin(applied));
+const repository = applied && sourceRepositoryHref(applied, definition);
+const stopped = environment.state === 'stopped';
+const endpointFailed = endpointCheck?.result === 'failed' && endpointCheck.freshness === 'current';
+const bothPassed = endpointCheck?.result === 'verified' && endpointCheck.freshness === 'current' && provider?.result === 'verified';
+const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', tone: 'danger', time: endpointCheck.observedAt,
+  description: provider?.result === 'verified' ? 'The HTTPS check failed. Railway still reports the expected workloads running.' : 'The HTTPS check failed. Check the running app and try again.' }
+  : provider?.result === 'failed' ? { heading: 'Hosting unavailable', tone: 'danger', time: provider.observedAt,
+    description: 'Railway reports a workload unavailable. Review the deployment and check again.' }
+  : bothPassed ? { heading: 'Health checks passed', tone: 'success', time: endpointCheck.observedAt,
+    description: 'The endpoint responded over HTTPS. Railway reports the expected workloads running.' }
+  : environment.state === 'unknown' ? { heading: 'Current health unconfirmed', tone: 'attention', time: endpointCheck?.observedAt,
+    description: endpointCheck?.freshness === 'stale' ? 'The last endpoint check has expired. Run a fresh check to confirm availability.'
+      : endpointCheck?.freshness === 'unknown' ? 'The last check could not confirm the endpoint. Run the check again.'
+      : endpointCheck?.result === 'verified' ? 'The endpoint responded over HTTPS. Railway availability still needs a fresh observation.'
+      : 'Past deployments show which image was applied. Current service availability needs a fresh check.' } : undefined;
 ---
 <Workspace title={title} team={team} teams={teams}>
   <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> / <span aria-current="page">{label}</span></nav>
   <WorkspaceHeading {title} description={appKinds[app.kind]}>
-    <StatusChip tone={status.tone}>{status.label}</StatusChip>
+    <StatusChip slot="status" tone={status.tone}>{status.label}</StatusChip>
+    {environment.state === 'healthy' && environment.webUrl &&
+      <a class="button primary" href={environment.webUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
   </WorkspaceHeading>
   <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
-  {(environment.state === 'unknown' || canCheck) && <section class:list={['health-action', { 'health-notice': environment.state === 'unknown' }]} aria-label="Environment health">
-    {environment.state === 'unknown' && <div>
-      <h2 id="unconfirmed-health">{endpointCheck?.freshness === 'current' ? 'Provider availability unconfirmed' : 'Current health unconfirmed'}</h2>
-      <p>{endpointCheck?.freshness === 'stale' ? 'The last endpoint check has expired. Run a fresh check to confirm availability.'
-        : endpointCheck?.freshness === 'unknown' ? 'The last check could not confirm the endpoint. Run the check again.'
-          : 'Past deployments show which image was applied. Current service availability needs a fresh check.'}</p>
-      {endpointCheck?.observedAt && <p>Last checked <ObservationTime value={endpointCheck.observedAt} /></p>}
+  {(healthNotice || canCheck) && <section class:list={['health-action', { 'health-notice': healthNotice }]} data-tone={healthNotice?.tone} aria-label="Environment health">
+    {healthNotice && <div>
+      <h2>{healthNotice.heading}</h2>
+      <p>{healthNotice.description}</p>
+      {healthNotice.time && <p>Last checked <ObservationTime value={healthNotice.time} /></p>}
     </div>}
     {canCheck && <form method="post">
       <input type="hidden" name="requestKey" value={requestKey} />
@@ -76,30 +107,39 @@ if (Astro.request.method === 'POST') {
     </form>}
   </section>}
   {checkError && <p class="workspace-error" role="alert">{checkError}</p>}
-  <div class="workspace-launch-layout">
-    <section aria-labelledby="recent-deployment">
-      <div class="workspace-heading-actions"><h2 id="recent-deployment">Last verified deployment</h2>
-        <a href={path + '/deployments'}>Deployment history</a></div>
-      {removed?.link ? <p>Railway confirmed removal. <a href={new URL(removed.link.href).pathname}>View removal evidence</a></p>
-      : deployment ? <WorkspaceFacts>
-        <div><dt>Result</dt><dd><StatusChip tone="success">Verified</StatusChip>
-          {recordedAt && <> · <ObservationTime value={recordedAt} /></>}</dd></div>
-        <div><dt>Record</dt><dd><a href={deployment}>View deployment</a></dd></div>
-      </WorkspaceFacts> : <p>No deployment has been verified in this environment.</p>}
-    </section>
+  {applied && <section class="panel applied-summary" aria-label="Applied revision">
+    <span class="muted">{stopped ? 'Retained revision' : applied.kind === 'release' ? 'Active release' : 'Applied source'}</span>
+    {receipt ? <a href={receipt.href}>{revision}</a> : applied.kind === 'source' ? <code>{revision}</code> : <strong>{revision}</strong>}
+    {repository && <a href={repository} target="_blank" rel="noreferrer">Source repository</a>}
+  </section>}
+  <div class="workspace-launch-layout environment-evidence">
+    <div class="primary-evidence">
+      {applied && !stopped && <EnvironmentHealth endpoint={endpointCheck} provider={provider} deployment={evidence} hasWebEndpoint={Boolean(environment.webUrl)} />}
+      <section aria-labelledby="recent-deployment">
+        <div class="workspace-heading-actions"><h2 id="recent-deployment">{stopped ? 'Last verified operation' : 'Last verified deployment'}</h2>
+          <a href={path + '/deployments'}>Deployment history</a></div>
+        {removed?.link ? <p>Railway confirmed removal. <a href={new URL(removed.link.href).pathname}>View removal evidence</a></p>
+        : deployment ? <WorkspaceFacts stacked>
+          <div><dt>Result</dt><dd><StatusChip tone="success">Verified</StatusChip>
+            {recordedAt && <> · <ObservationTime value={recordedAt} /></>}</dd></div>
+          {revision && <div><dt>Revision</dt><dd>{revision}</dd></div>}
+          <div><dt>Record</dt><dd><a href={deployment}>View deployment</a></dd></div>
+        </WorkspaceFacts> : <p>No deployment has been verified in this environment.</p>}
+      </section>
+    </div>
     <section aria-labelledby="hosting-evidence">
       <h2 id="hosting-evidence">Hosting and evidence</h2>
       <WorkspaceFacts stacked>
-        <div><dt>Applied pin</dt><dd>{applied ? <details class="workspace-wrap-code">
-          <summary>{deploymentPin(applied)}</summary><code>{applied.digest}</code>
-        </details> : removed ? 'Environment removed' : 'Awaiting verification'}</dd></div>
+        <div><dt>{stopped ? 'Retained pin' : 'Applied pin'}</dt><dd>{applied ? <>
+          {recordedAt && <ObservationTime value={recordedAt} />}{recordedAt && deployment && ' · '}
+          {deployment && <a href={deployment}>Deployment record</a>}
+          <details class="workspace-wrap-code"><summary>Show exact pin</summary>
+            {applied.sourceCommit && <div>Commit <code>{applied.sourceCommit}</code></div>}
+            <div>Digest <code>{applied.digest}</code></div>
+          </details></> : removed ? 'Environment removed' : 'Awaiting verification'}</dd></div>
         {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}
-        {environment.hostingConnectionId === 'railway' && <div><dt>Hosting</dt><dd>Railway</dd></div>}
-        {currentHealth?.observedAt && <div><dt>{removed ? 'Removal verified' : 'Availability checked'}</dt><dd><ObservationTime value={currentHealth.observedAt} /></dd></div>}
-        {endpointCheck?.observedAt && <div><dt>Endpoint health</dt><dd><StatusChip tone={endpointCheck.freshness !== 'current' ? 'neutral' :
-          endpointCheck.result === 'verified' ? 'success' : 'attention'}>{endpointCheck.freshness === 'stale' ? 'Check overdue' :
-          endpointCheck.result === 'verified' ? 'Verified' : endpointCheck.result === 'failed' ? 'Check failed' : 'Unconfirmed'}</StatusChip>
-          {' · '}<ObservationTime value={endpointCheck.observedAt} /></dd></div>}
+        {environment.hostingConnectionId === 'railway' && <div><dt>Hosting</dt><dd>Railway{placement && ' · ' + placement}</dd></div>}
+        {removed?.observedAt && <div><dt>Removal verified</dt><dd><ObservationTime value={removed.observedAt} /></dd></div>}
         {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl}>{new URL(environment.webUrl).host}</a></dd></div>}
       </WorkspaceFacts>
     </section>
@@ -107,10 +147,17 @@ if (Astro.request.method === 'POST') {
 </Workspace>
 
 <style>
-  h2 { margin-block: 0 .6rem; }
-  .health-notice { color: var(--attention); background: var(--attention-bg); padding: .7rem .85rem; margin-block-end: 1rem; border-radius: var(--radius); }
-  .health-notice h2 { font-size: 1rem; margin-block-end: .25rem; }
+  .environment-evidence :global(h2) { margin-block: 0 .6rem; font-size: 1.125rem; line-height: 1.333; }
+  .health-notice { color: var(--attention); background: var(--attention-bg); padding: .7rem .85rem; border-radius: var(--radius); }
+  .health-notice[data-tone='danger'] { color: var(--danger); background: var(--danger-bg); }
+  .health-notice[data-tone='success'] { color: var(--success); background: var(--success-bg); }
+  .health-notice h2 { font-size: 1rem; margin-block: 0 .25rem; }
   .health-notice p { margin: 0; }
   .health-action { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-block-end: 1rem; }
   .health-action form { margin-inline-start: auto; }
+  .applied-summary { display: flex; gap: .45rem .6rem; align-items: center; flex-wrap: wrap; padding: .6rem .8rem; margin-block-end: 1rem; }
+  .applied-summary .muted { font-weight: 650; }
+  .primary-evidence { display: grid; gap: 1rem; min-inline-size: 0; }
+  @container (width >= 40rem) { .environment-evidence { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); } }
+  @container (width < 40rem) { .health-notice form { margin-inline-start: 0; } }
 </style>
