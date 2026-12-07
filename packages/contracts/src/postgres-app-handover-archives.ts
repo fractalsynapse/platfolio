@@ -2,6 +2,16 @@ import type { Pool } from 'pg';
 import { appHandoverApproval, appHandoverPublication, appHandoverReadAddress, AppHandoverReviewSchema, verifiedHandoverArchive,
   type AppHandoverArchives } from './app-handover-archive.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
+import { appHandoverVerification, appHandoverVerificationInput, sameHandoverVerification } from './app-handover-verification.ts';
+
+type ArchiveRead = Parameters<AppHandoverArchives['read']>[0];
+type VerificationRow = { archive_digest: string; destination: string; recipient_id: string;
+  destination_checks: unknown; destination_verified_at: Date | null };
+
+function verification(row: VerificationRow | undefined) {
+  if (row?.destination_verified_at) return appHandoverVerification(row.archive_digest, row.destination, row.recipient_id,
+    row.destination_checks, row.destination_verified_at.toISOString());
+}
 
 export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceReviews['readWorkspaceReview'],
   tables: { archives: string; reviews: string; membership: string; deployments: string }): AppHandoverArchives {
@@ -10,6 +20,23 @@ export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceRev
     JOIN ${tables.membership} recipient ON recipient.team_id = r.team_id AND recipient.person_id = r.document->>'recipientId'
     WHERE r.id = $1 AND r.team_id = $2 AND r.actor_id = $3 AND r.approval_id = $4
       AND r.document->>'archiveDigest' = $5 AND r.document->>'kind' = 'app-handover'`;
+  const membership = `JOIN ${tables.membership} m ON m.team_id = r.team_id AND m.person_id = $5`;
+  const scope = `r.approval_id IS NOT NULL AND r.document->>'kind' = 'app-handover'
+    AND a.id = $1 AND r.team_id = $2 AND r.document->>'appId' = $3 AND r.document->>'environment' = $4
+    AND r.document->>'archiveDigest' = a.archive_digest`;
+  const recipient = `r.document->>'recipientId' = m.person_id`;
+  const approver = `(r.actor_id = m.person_id AND m.role = 'owner')`;
+  const scopedArchive = `FROM ${tables.archives} a JOIN ${tables.reviews} r ON r.id = a.id ${membership} WHERE ${scope}`;
+  const verificationFields = `a.archive_digest, r.document->>'destination' AS destination, r.document->>'recipientId' AS recipient_id,
+    a.destination_checks, a.destination_verified_at`;
+  const scopeArgs = ({ id, teamId, appId, environment, personId }: ArchiveRead) => [id, teamId, appId, environment, personId];
+
+  async function selectVerification(input: ArchiveRead, ownerMayRead: boolean) {
+    const policy = ownerMayRead ? `(${recipient} OR ${approver})` : recipient;
+    const { rows } = await pool.query<VerificationRow>(
+      `SELECT ${verificationFields} ${scopedArchive} AND ${policy}`, scopeArgs(input));
+    return verification(rows[0]);
+  }
 
   const published = async (input: Parameters<AppHandoverArchives['published']>[0]) => {
     const parsed = appHandoverApproval(input);
@@ -44,15 +71,29 @@ export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceRev
     async read(input) {
       const parsed = appHandoverReadAddress(input);
       if (!parsed.success) return;
-      const { id, teamId, appId, environment, personId } = parsed.data;
-      const { rows } = await pool.query<{ archive: Buffer; archive_digest: string; created_at: Date }>(`SELECT a.archive, a.archive_digest, a.created_at
-        FROM ${tables.archives} a JOIN ${tables.reviews} r ON r.id = a.id AND r.approval_id IS NOT NULL
-        JOIN ${tables.membership} m ON m.team_id = r.team_id AND m.person_id = $5
-        WHERE a.id = $1 AND r.team_id = $2 AND r.document->>'appId' = $3 AND r.document->>'environment' = $4
-          AND r.document->>'recipientId' = m.person_id AND r.document->>'archiveDigest' = a.archive_digest`,
-      [id, teamId, appId, environment, personId]);
+      const { rows } = await pool.query<{ archive: Buffer; archive_digest: string; created_at: Date }>(
+        `SELECT a.archive, a.archive_digest, a.created_at ${scopedArchive} AND ${recipient}`, scopeArgs(parsed.data));
       const row = rows[0];
       if (row) return verifiedHandoverArchive(row.archive, row.archive_digest, row.created_at.toISOString());
+    },
+    async recordDestination(input, confirmation) {
+      const address = appHandoverReadAddress(input);
+      const parsed = appHandoverVerificationInput(confirmation);
+      if (!address.success || !parsed.success) return;
+      const { archiveDigest, destination, checks } = parsed.data;
+      const { rows } = await pool.query<VerificationRow>(`UPDATE ${tables.archives} a
+        SET destination_checks = $8, destination_verified_at = statement_timestamp()
+        FROM ${tables.reviews} r ${membership}
+        WHERE r.id = a.id AND ${scope} AND ${recipient} AND a.destination_checks IS NULL
+          AND a.archive_digest = $6 AND r.document->>'destination' = $7
+          AND (r.document->>'restorePointId' IS NOT NULL) = $9::boolean
+        RETURNING ${verificationFields}`, [...scopeArgs(address.data), archiveDigest, destination, checks, checks.data === 'confirmed']);
+      const result = verification(rows[0]) ?? await selectVerification(address.data, false);
+      if (result && sameHandoverVerification(result, parsed.data)) return result;
+    },
+    async readDestination(input) {
+      const parsed = appHandoverReadAddress(input);
+      if (parsed.success) return selectVerification(parsed.data, true);
     },
   };
 }

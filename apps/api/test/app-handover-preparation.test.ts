@@ -123,6 +123,12 @@ test('preparation binds an acquired package to the verified release, registry, o
   assert.equal(result.status, 200);
   assert.deepEqual((await archives.read(download))?.archive, ready.bundle.archive);
   assert.equal(await archives.read({ ...download, personId: teammate }), undefined);
+  const confirmed = await archives.recordDestination(download, { archiveDigest: reviewed.archiveDigest, destination: reviewed.destination,
+    checks: { checksums: true, data: 'not-applicable', identity: 'not-applicable', health: true } });
+  assert.ok(confirmed);
+  assert.equal(confirmed.recipientId, recipient);
+  assert.equal(confirmed.recordedAt, clock());
+  assert.equal(current, applied);
   const expiring = await handover.preview(address, selection, 'handover-expiring-preview');
   if (expiring.status !== 200) assert.fail('Expected a second review');
   const expiringApproval = randomUUID();
@@ -154,6 +160,8 @@ test('preparation binds an acquired package to the verified release, registry, o
     status: 422, reason: 'Choose a current member of this team as the next operator.',
   });
   assert.equal(await archives.read(download), undefined);
+  assert.equal(await archives.readDestination(download), undefined);
+  assert.deepEqual(await archives.readDestination({ ...download, personId: owner }), confirmed);
   assert.ok((await journal.putTeamMember({ teamId, personId: recipient, role: 'member' })).ok);
   assert.ok((await journal.putTeamMember({ teamId, personId: teammate, role: 'owner' })).ok);
   duringVerification = () => journal.changeTeamMember(teamId, teammate, owner, null);

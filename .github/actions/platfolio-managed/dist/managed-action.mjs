@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "35.2.0";
+var CONTRACT_VERSION = "35.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30682,6 +30682,15 @@ var AppCheckpointJobSchema = external_exports.strictObject({
   expiresAt: external_exports.iso.datetime(),
   prepared: AppCheckpointIntentSchema.omit({ id: true, mode: true }).optional(),
   result: AppCheckpointResultSchema.optional()
+});
+
+// packages/contracts/src/app-handover-verification.ts
+var reportedCheck = external_exports.enum(["confirmed", "not-applicable"]);
+var checksSchema = external_exports.strictObject({ checksums: external_exports.literal(true), data: reportedCheck, identity: reportedCheck, health: external_exports.literal(true) });
+var submission = external_exports.strictObject({
+  archiveDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  destination: external_exports.string().min(1).max(160),
+  checks: checksSchema
 });
 
 // packages/contracts/src/app-handover-archive.ts

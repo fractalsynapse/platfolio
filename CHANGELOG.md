@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Record destination checks for a reviewed app handover (#288)
+
+The spoke records the named recipient’s checks against the published package and
+selected destination. A retry returns the original record. The approving owner
+can review the result before deciding whether to move traffic or retire grants.
+
 ### Added — Bind handover approval to the exact package (#288)
 
 The internal handover review records the recipient, destination, applied pin, and

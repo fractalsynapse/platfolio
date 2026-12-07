@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Store } from './persistence.ts';
+import { appHandoverVerificationInput, sameHandoverVerification,
+  type AppHandoverVerification, type AppHandoverVerificationInput } from './app-handover-verification.ts';
 
 const sha256 = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const address = z.strictObject({ id: z.uuid(), teamId: z.string().min(1).max(160), appId: z.uuid(),
@@ -25,6 +27,8 @@ export interface AppHandoverArchives {
   publish(input: ArchivePublication): Promise<boolean>;
   published(input: ArchiveApproval): Promise<boolean>;
   read(input: ArchiveRead): Promise<AppHandoverArchive | undefined>;
+  recordDestination(input: ArchiveRead, verification: AppHandoverVerificationInput): Promise<AppHandoverVerification | undefined>;
+  readDestination(input: ArchiveRead): Promise<AppHandoverVerification | undefined>;
 }
 
 export const appHandoverReadAddress = (input: ArchiveRead) => address.safeParse(input);
@@ -48,7 +52,8 @@ export function verifiedHandoverArchive(archive: Uint8Array, expectedDigest: str
 
 export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceReview' | 'latestAppDeployment' | 'getTeamMember'>,
   now: () => string): AppHandoverArchives {
-  const archives = new Map<string, AppHandoverArchive & { scope: Omit<ArchiveRead, 'personId'>; recipientId: string }>();
+  const archives = new Map<string, AppHandoverArchive & { scope: Omit<ArchiveRead, 'personId'>; recipientId: string; ownerId: string;
+    destination: string; hasRestorePoint: boolean; verification?: AppHandoverVerification }>();
 
   async function approval({ id, teamId, actorId, approvalId, archiveDigest }: ArchiveApproval) {
     const review = await store.readWorkspaceReview(id, actorId);
@@ -64,6 +69,16 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
     return owner.ok && owner.value.role === 'owner' && recipient.ok;
   }
 
+  async function scopedArchive(input: ArchiveRead, ownerMayRead: boolean) {
+    const parsed = appHandoverReadAddress(input);
+    if (!parsed.success) return;
+    const { id, teamId, appId, environment, personId } = parsed.data;
+    const row = archives.get(id);
+    if (row?.scope.teamId !== teamId || row.scope.appId !== appId || row.scope.environment !== environment) return;
+    const member = await store.getTeamMember(teamId, personId);
+    if (member.ok && (personId === row.recipientId || ownerMayRead && personId === row.ownerId && member.value.role === 'owner')) return row;
+  }
+
   return {
     async publish(input) {
       const candidate = appHandoverPublication(input);
@@ -72,7 +87,7 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
       const granted = await approval(candidate);
       if (!granted) return false;
       const { review, approved } = granted;
-      const { appId, environment, recipientId, deploymentId, deploymentRevision } = approved;
+      const { appId, environment, recipientId, deploymentId, deploymentRevision, destination, restorePointId } = approved;
       const scope = { id, teamId, appId, environment };
       const [allowed, active] = await Promise.all([authorized(teamId, actorId, recipientId), store.latestAppDeployment(scope)]);
       if (!allowed) return false;
@@ -80,7 +95,8 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
       if (previous) return previous.digest === archiveDigest;
       const createdAt = now();
       if (Date.parse(review.expiresAt) <= Date.parse(createdAt) || active?.id !== deploymentId || active.revision !== deploymentRevision) return false;
-      archives.set(id, { archive, digest: archiveDigest, createdAt, scope, recipientId });
+      archives.set(id, { archive, digest: archiveDigest, createdAt, scope, recipientId, ownerId: actorId,
+        destination, hasRestorePoint: Boolean(restorePointId) });
       return true;
     },
     async published(input) {
@@ -91,12 +107,21 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
       return archives.get(parsed.data.id)?.digest === parsed.data.archiveDigest;
     },
     async read(input) {
-      const parsed = appHandoverReadAddress(input);
+      const row = await scopedArchive(input, false);
+      if (row) return verifiedHandoverArchive(row.archive, row.digest, row.createdAt);
+    },
+    async recordDestination(input, confirmation) {
+      const parsed = appHandoverVerificationInput(confirmation);
       if (!parsed.success) return;
-      const { id, teamId, appId, environment, personId } = parsed.data;
-      const row = archives.get(id);
-      if (row?.scope.teamId !== teamId || row.scope.appId !== appId || row.scope.environment !== environment || row.recipientId !== personId) return;
-      if ((await store.getTeamMember(teamId, personId)).ok) return verifiedHandoverArchive(row.archive, row.digest, row.createdAt);
+      const row = await scopedArchive(input, false);
+      const { archiveDigest, destination, checks } = parsed.data;
+      if (!row || row.digest !== archiveDigest || row.destination !== destination ||
+          row.hasRestorePoint !== (checks.data === 'confirmed')) return;
+      row.verification ??= { ...parsed.data, recipientId: row.recipientId, recordedAt: now() };
+      if (sameHandoverVerification(row.verification, parsed.data)) return structuredClone(row.verification);
+    },
+    async readDestination(input) {
+      return structuredClone((await scopedArchive(input, true))?.verification);
     },
   };
 }
