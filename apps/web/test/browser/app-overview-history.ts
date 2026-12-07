@@ -21,11 +21,15 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await expect(hosting).toContainText('Applied pin');
   const environmentOverview = page.url();
   await page.getByRole('button', { name: 'Check health', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Endpoint health (unconfirmed|check failed)/ })).toBeVisible();
+  const checkResult = page.getByRole('heading', { name: /Endpoint health (unconfirmed|check failed)/ });
+  await expect(checkResult).toBeVisible();
+  const endpointFailed = (await checkResult.textContent())?.includes('check failed');
+  await captureLayout(page, info, 'environment-health-check');
   await page.getByRole('link', { name: 'Back to environment' }).click();
   await expect(page).toHaveURL(environmentOverview);
   await expect(hosting).toContainText('Endpoint health');
   await expect(hosting).toContainText('Applied pin');
+  if (endpointFailed) await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
   await page.goto('/dashboard');
   const recent = page.getByRole('region', { name: 'Recently opened' });
   const destination = recent.getByRole('link', { name: /open starter web oci.*production/i });
