@@ -46,19 +46,23 @@ export function privateAppRestore(team: string, { sources, perform, aliasService
         return { volumeInstanceId };
       }
       if (reviewStep === 'inspect') {
-        await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables, true);
+        await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables, 'inspect');
         return { volumeInstanceId };
       }
       if (reviewStep === 'apply' && volumeInstanceId !== replacementVolumeId) {
         throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
       }
+      const verifyVolume = async () => {
+        const observed = await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep));
+        if (observed !== volumeInstanceId) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+      };
       await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
-      const snapshot = await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables);
+      const snapshot = await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables, { beforeWrite: verifyVolume });
       const observed = await driver.readStagingRecoveryProbe(snapshot, probe);
-      if (observed.recordDigest !== data.recordDigest ||
-          volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep))) {
+      if (observed.recordDigest !== data.recordDigest) {
         throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
       }
+      await verifyVolume();
       return { volumeInstanceId, snapshot };
     });
   };

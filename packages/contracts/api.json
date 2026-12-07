@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "36.0.0",
-  "bump": "MAJOR 35.4.0 -> 36.0.0 (surface diff: 0 removed, 1 widened, 25 added, 0 reordered); acknowledged: The private hosting probe now accepts the configured readiness path. The API and worker deploy together from this candidate.",
-  "digest": "ab3b18e0a3bee09c",
+  "version": "37.0.0",
+  "bump": "MAJOR 36.0.0 -> 37.0.0 (surface diff: 0 removed, 1 widened, 2 added, 0 reordered); acknowledged: The private Railway recovery adapter now requires a volume guard for writes. The worker and provider ship together and the product contracts stay unchanged.",
+  "digest": "c0188944a07a0b77",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -16348,6 +16348,7 @@
     "railway-provider.d.ts: applyPlan(plan: InfraPlan): Promise<ApplyResult>;",
     "railway-provider.d.ts: backup?: {",
     "railway-provider.d.ts: backups: {",
+    "railway-provider.d.ts: beforeWrite: () => Promise<void>;",
     "railway-provider.d.ts: callback: string;",
     "railway-provider.d.ts: captureAppCheckpoint(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number], input: AppCheckpointIntent): Promise<{",
     "railway-provider.d.ts: capturedAt: string;",
@@ -16592,7 +16593,7 @@
     "railway-provider.d.ts: strictPrevious?: boolean;",
     "railway-provider.d.ts: switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>, strictPrevious?: boolean): Promise<StateSnapshot>;",
     "railway-provider.d.ts: switchProductionImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[], staged: ImageSwitchPin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables?: Readonly<Record<string, string[]>>, options?: {",
-    "railway-provider.d.ts: switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>, inspect?: boolean): Promise<StateSnapshot>;",
+    "railway-provider.d.ts: switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>, mode: 'inspect' | {",
     "railway-provider.d.ts: switchRollbackImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[], readOnly?: 'check' | 'verify'): Promise<{",
     "railway-provider.d.ts: switchStagingBuildImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[], readOnly?: 'check' | 'verify'): Promise<StateSnapshot>;",
     "railway-provider.d.ts: switchStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[]): Promise<StateSnapshot>;",

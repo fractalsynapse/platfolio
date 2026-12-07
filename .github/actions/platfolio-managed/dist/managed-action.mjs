@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "36.0.0";
+var CONTRACT_VERSION = "37.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27397,7 +27397,7 @@ var RailwayInfraProvider = class {
       ...readOnly ? { readOnly } : {}
     });
   }
-  async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables, inspect = false) {
+  async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables, mode) {
     if (previous.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return this.switchReleaseImages(
       instanceId,
@@ -27405,7 +27405,7 @@ var RailwayInfraProvider = class {
       candidate,
       bindingVariables,
       void 0,
-      { recovery: true, ...inspect ? { readOnly: "check" } : {} }
+      mode === "inspect" ? { recovery: true, readOnly: "check" } : { recovery: true, beforeRecoveryWrite: mode.beforeWrite }
     );
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}, options = {}) {
@@ -27711,7 +27711,7 @@ var RailwayInfraProvider = class {
     await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
     return this.readState(instanceId);
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
     const environmentName = previous.environment;
     const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : staging ? "production-unhealthy" : "staging-unhealthy");
     const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
@@ -27760,6 +27760,14 @@ var RailwayInfraProvider = class {
     }
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
+    const verifyStoppedWriter = async (job, expectedImage) => {
+      await beforeRecoveryWrite?.();
+      const current = await this.instanceStatus(project.id, environment3.id, job.id, credential);
+      if (!current || current.instanceId !== job.observed.instanceId || current.image !== expectedImage || current.hasRepository) {
+        throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+      }
+      if (!current.deploymentsStopped) throw new MarketplaceRecoveryBlocked("recovery-writers-running");
+    };
     if (staging) {
       const stagedEnvironment = environments.find(({ name: name2 }) => name2 === "staging");
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
@@ -27796,6 +27804,7 @@ var RailwayInfraProvider = class {
       const placement = { environmentId: environment3.id, serviceId: job.id };
       let observed = job.observed;
       if (job.observed.image !== job.image) {
+        if (recovery) await verifyStoppedWriter(job, job.observed.image);
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image },
           registryCredentials: job.registryCredentials
@@ -27803,6 +27812,7 @@ var RailwayInfraProvider = class {
         observed = await this.instanceStatus(project.id, environment3.id, job.id, credential) ?? observed;
       }
       if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || recovery && observed.deploymentsStopped)) {
+        if (recovery) await verifyStoppedWriter(job, job.image);
         if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);

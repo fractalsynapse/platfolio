@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Recheck storage and writers before restoring an app (#288)
+
+The private worker confirms the reviewed Railway replacement and stopped workload
+before changing the image source or starting the saved release.
+
 ### Fixed — Guide the operator to the unfinished DNS record (#288)
 
 App Domains shows when the routing CNAME is verified and the TXT ownership record

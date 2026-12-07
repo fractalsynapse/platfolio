@@ -41,8 +41,10 @@ appRestore:
   stagingRailwayHandoff: Start with a verified data probe and a complete checkpoint of the
     single managed PostgreSQL attachment. The owner stops staging writers and approves the
     exact backup replacement on Railway. The spoke checks the original backup, the replacement
-    attachment at the same service and mount, and writer state before deployment. A new image
-    deployment and a matching application read-back are required for success.
+    attachment at the same service and mount, and writer state before changing the image source
+    or starting a deployment. Stop if that attachment, service instance, or stopped source has
+    changed between inspection and either write. A new image deployment and a matching
+    application read-back are required for success.
 wholeSpokeBoundary:
   http: getSpokeBackupStatus, setSpokeBackupPolicy, listSpokeRestorePoints, planSpokeRestore
   offline: The owner needs the recovery manifest and instructions outside the failed workspace.

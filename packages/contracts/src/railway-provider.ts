@@ -726,10 +726,10 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
-    bindingVariables: Readonly<Record<string, string[]>>, inspect = false): Promise<StateSnapshot> {
+    bindingVariables: Readonly<Record<string, string[]>>, mode: 'inspect' | { beforeWrite: () => Promise<void> }): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined,
-      { recovery: true, ...(inspect ? { readOnly: 'check' as const } : {}) });
+      mode === 'inspect' ? { recovery: true, readOnly: 'check' } : { recovery: true, beforeRecoveryWrite: mode.beforeWrite });
   }
 
   async switchProductionImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
@@ -1035,8 +1035,9 @@ export class RailwayInfraProvider implements InfraProvider {
   private async switchReleaseImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
     staging?: { pin: ImageSwitchPin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
-    { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false }:
-      { recovery?: boolean; strictPrevious?: boolean; readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean; rollback?: boolean } = {}): Promise<StateSnapshot> {
+    { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false }:
+      { recovery?: boolean; beforeRecoveryWrite?: () => Promise<void>; strictPrevious?: boolean;
+        readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean; rollback?: boolean } = {}): Promise<StateSnapshot> {
     const environmentName = previous.environment;
     const unhealthy = () => new ReleaseSwitchBlocked(rollback ? 'rollback-unhealthy' : staging ? 'production-unhealthy' : 'staging-unhealthy');
     const changed = () => rollback ? new ReleaseSwitchBlocked('rollback-changed') : staging ? new ReleaseSwitchBlocked('production-changed')
@@ -1090,6 +1091,14 @@ export class RailwayInfraProvider implements InfraProvider {
     const verified = (seen: InstanceInfo | null | undefined, job: typeof jobs[number]) =>
       seen?.image === job.image && seen.status === 'live' && seen.observedDeployment?.digest === job.digest &&
       (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
+    const verifyStoppedWriter = async (job: typeof jobs[number], expectedImage: string) => {
+      await beforeRecoveryWrite?.();
+      const current = await this.instanceStatus(project.id, environment.id, job.id, credential);
+      if (!current || current.instanceId !== job.observed.instanceId || current.image !== expectedImage || current.hasRepository) {
+        throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+      }
+      if (!current.deploymentsStopped) throw new MarketplaceRecoveryBlocked('recovery-writers-running');
+    };
     if (staging) {
       const stagedEnvironment = environments.find(({ name }) => name === 'staging');
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked('staging-changed');
@@ -1128,12 +1137,14 @@ export class RailwayInfraProvider implements InfraProvider {
       const placement = { environmentId: environment.id, serviceId: job.id };
       let observed = job.observed;
       if (job.observed.image !== job.image) {
+        if (recovery) await verifyStoppedWriter(job, job.observed.image);
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image }, registryCredentials: job.registryCredentials!,
         });
         observed = await this.instanceStatus(project.id, environment.id, job.id, credential) ?? observed;
       }
       if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || (recovery && observed.deploymentsStopped))) {
+        if (recovery) await verifyStoppedWriter(job, job.image);
         if (this.deploymentsUsed >= this.deployBudget) throw new Error('The deployment budget is exhausted.');
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
