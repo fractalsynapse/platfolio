@@ -47,7 +47,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
     pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + createHash('sha256').update(draftCompose).digest('hex'),
       sourceCommit: descriptor.source.revision } };
-  const oci = fixtureOciAcquisition({ staging: true, requireSecret: true });
+  const oci = fixtureOciAcquisition({ staging: true, requireSecret: true, recovery: true });
   const shared = fixtureOciAcquisition({ shared: true });
   const retention = retentionWorker(oci);
   const checkpoint = checkpointWorker();
@@ -390,7 +390,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual(ociPreview.data?.proposed, oci.receipt.pin);
   await checkReviewedVariable(running!.ctx.store, ociPreview.data!.id, owner.value.person.id);
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
-    imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
+    imageDigest: oci.receipt.pin.images?.[0]?.digest }, { service: 'app-db', kind: 'storage', change: 'create' }]);
   const inboxScope = { ...ociPath, environment: 'production' };
   await prepareInboxRules(client(), auth('draft-owner'), inboxScope);
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,

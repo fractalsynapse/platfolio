@@ -15,8 +15,8 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { app, team, teams, client } = scope;
 if (team.role !== 'owner') return Astro.rewrite('/404');
 const path = { teamId: team.id, appId: app.id, environment };
-const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST';
 const pointId = Astro.url.searchParams.get('point');
+const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST' && !pointId;
 const cursor = Astro.url.searchParams.get('cursor');
 const pointsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points' as const;
 const [current, inventory, configuration, selected] = await Promise.all([
@@ -35,9 +35,17 @@ const verified = lastProviderDeployment(current.data);
 const pin = current.data.applied;
 const requestKey = randomUUID();
 let error: string | undefined;
+const point = selected?.data;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
-  if (!form || !verified || !pin || form.get('deployment') !== verified.reference) {
+  if (pointId) {
+    const response = point?.status === 'verified' && pin && form && await client.POST(
+      '/teams/{teamId}/apps/{appId}/environments/{environment}/plans', { params: { path, header: {
+        'Idempotency-Key': String(form.get('requestKey') ?? ''),
+      } }, body: { action: 'restore', restorePointId: pointId, expectedAppliedDigest: String(form.get('pin') ?? '') } }).catch(() => null);
+    if (response && response.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
+    error = response ? response.error?.detail ?? 'Platfolio couldn’t review this restore.' : 'Select a verified checkpoint and reopen the environment.';
+  } else if (!form || !verified || !pin || form.get('deployment') !== verified.reference) {
     error = 'The verified deployment changed. Review this environment again before creating a checkpoint.';
   } else {
     const response = await client.POST(pointsPath, { params: { path, header: {
@@ -47,7 +55,6 @@ if (Astro.request.method === 'POST') {
     error = response?.error?.detail ?? 'Platfolio couldn’t request the checkpoint. Check the environment and try again.';
   }
 }
-const point = selected?.data;
 const title = review ? 'Create checkpoint' : point ? 'Restore point' : 'Lifecycle';
 const status = { pending: ['Checking', 'neutral'], verified: ['Verified', 'success'],
   expired: ['Expired', 'attention'], invalid: ['Unavailable', 'attention'] } as const;
@@ -91,9 +98,17 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
       <div><dt>Captured</dt><dd><ObservationTime value={point.capturedAt} /></dd></div>
       {point.retainedUntil && <div><dt>Retained until</dt><dd><ObservationTime value={point.retainedUntil} /></dd></div>}
       {point.pin && <div><dt>Release pin</dt><dd class="workspace-wrap-code"><code>{point.pin.digest}</code></dd></div>}
+      {point.schemaVersion && <div><dt>Data schema</dt><dd>{point.schemaVersion}</dd></div>}
       <div><dt>Covered data</dt><dd>{point.dataScopes?.join(', ') || 'Awaiting verification'}</dd></div>
     </WorkspaceFacts>
-    <div class="workspace-actions"><a href={'/dashboard/operations/' + encodeURIComponent(point.id)}>View checkpoint operation</a><a href={lifecycle}>Back to Lifecycle</a></div>
+    <div class="workspace-actions">
+      {environment === 'staging' && point.status === 'verified' && point.schemaVersion && pin && <form method="post">
+        <input type="hidden" name="requestKey" value={requestKey} />
+        <input type="hidden" name="pin" value={pin.digest} />
+        <button class="button primary" type="submit">Review checkpoint restore</button>
+      </form>}
+      <a href={'/dashboard/operations/' + encodeURIComponent(point.id)}>View checkpoint operation</a><a href={lifecycle}>Back to Lifecycle</a>
+    </div>
   </section> : <>
   <section class="workspace-block">
     <h2>Image rollback</h2>

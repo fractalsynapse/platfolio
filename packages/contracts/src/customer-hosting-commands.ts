@@ -257,6 +257,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     checkpoint: MarketplaceRecoveryCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
+    reviewStep: z.enum(['prepare', 'inspect', 'apply']).optional(),
+    replacementVolumeId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
   }).strict()),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),

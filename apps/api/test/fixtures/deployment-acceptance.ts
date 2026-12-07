@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { recordStagingPoint, verifyAppRestore } from './app-restore-acceptance.ts';
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -129,10 +130,12 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.equal((await activity('draft-owner', { type: 'approval', cursor: firstEvent.data.nextCursor })).response.status, 400);
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
   const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
+  const point = await recordStagingPoint(client, auth('draft-owner'), current);
   const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
   await verifyPromotion({ current: staged, production: plan, client, auth, mcp, delivery,
     withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
   await verifyRollback({ current: staged, production: plan, client, auth, mcp, delivery });
+  await verifyAppRestore({ client, auth, mcp, delivery, original: current, current: staged, point });
   const first = await history('draft-owner');
   const cursor = first.data?.nextCursor;
   assert.ok(cursor);

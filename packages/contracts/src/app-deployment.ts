@@ -10,7 +10,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   actorId: z.string().min(1).max(160),
   appId: z.uuid(),
   environment: z.string().min(1).max(63),
-  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release', 'rollback_images']),
+  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release', 'rollback_images', 'restore']),
   state: z.enum(['queued', 'applying', 'failed', 'uncertain', 'succeeded', 'cancelled']),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -18,9 +18,11 @@ export const AppDeploymentRecordSchema = z.strictObject({
   attempts: z.number().int().min(0),
   projectId: z.string().min(1).max(160).optional(),
   previous: z.uuid().optional(),
+  restoredVolume: z.string().min(1).max(128).optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'secret_required', 'pin_changed', 'registry', 'volume_changed',
-    'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy', 'rollback_unhealthy', 'recovery_required']).optional(),
+    'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy', 'rollback_unhealthy', 'recovery_required',
+    'restore_approval', 'restore_writers', 'restore_data', 'restore_volume']).optional(),
 });
 export type AppDeploymentRecord = z.infer<typeof AppDeploymentRecordSchema>;
 

@@ -23,6 +23,7 @@ export function checkpointWorker() {
     reply(command: CustomerHostingCommand) {
       if (command.action !== 'hosting-app-backups') return;
       const { body } = command;
+      if (!body.target.build) return;
       if (body.mode === 'inventory' || body.mode === 'schedule' || body.mode === 'scheduled') {
         const scope = { projectId: body.pin.projectId, environmentId: 'source-' + body.pin.environment };
         if (body.pin.environment === 'staging') return Response.json({ ...scope, volumes: [], uncovered: [] });

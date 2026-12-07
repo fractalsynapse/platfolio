@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema, existingVolumeSelections, physicalServiceName, type ApplyResult, type HostingTarget, type ImageRollbackResult, type ReviewedImageRollback, type ImageSwitchPin, type InfraPlan,
-  type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
+  type CustomerHostingCommand, type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentAddress, AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
@@ -12,10 +12,11 @@ import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 import { needsCheckpoint, rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
+import { restoreSelection } from './app-restore.ts';
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
-type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId'>;
+type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'restoredVolume'>;
 type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed' | 'recovery_required';
 type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed' | 'rollback_unhealthy' | 'recovery_required';
 type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged: MarketplaceReleasePin } |
@@ -23,13 +24,16 @@ type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged:
 type StagingBuild = { origin: 'build-stage'; previous: ImageSwitchPin };
 type Rollback = { origin: 'rollback'; previous: ImageSwitchPin; probe?: ReviewedImageRollback['probe']; witness?: ImageRollbackResult['witness'] };
 type ImageChange = Promotion | StagingBuild | Rollback | { origin: 'acquired-stage'; previous: MarketplaceReleasePin };
+type RestoreIssue = 'restore_approval' | 'restore_writers' | 'restore_data' | 'restore_volume' | 'registry' | 'pin_changed';
+type RestoreRequest = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
-  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment'>;
+  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints'>;
 export type DeploymentWorker = {
   checkVolumes: CheckVolumes;
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
+  restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
   stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | 'volume_changed' | undefined>;
@@ -54,19 +58,24 @@ const messages = {
   recovery_required: needsCheckpoint,
   rollback_unhealthy: 'The restored images have not passed health checks. Verify the saved rollback again after the app recovers.',
   production_unhealthy: 'Railway has not confirmed the new production release is healthy. Check the app, then check promotion again.',
+  restore_approval: 'Approve the reviewed staging backup replacement in Railway, then check again.',
+  restore_writers: 'Stop staging app deployments in Railway, then check the saved restore again.',
+  restore_volume: 'Verify the selected backup and replacement volume at the reviewed mount in Railway.',
+  restore_data: 'The expected data or application health could not be verified. Check the restored app and retry verification.',
 };
 function issue(reason: NonNullable<Record['reason']>): NonNullable<Operation['blockers']>[number] {
   return {
     code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'volume_changed' ||
       reason === 'production_configuration' || reason === 'secret_required' || reason === 'recovery_required'
-      ? 'precondition_failed' : reason === 'connection_changed' ? 'provider_authorization_required'
+      ? 'precondition_failed' : reason === 'connection_changed' || reason === 'restore_approval' ? 'provider_authorization_required'
         : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
     message: messages[reason],
   };
 }
 const needsReview = (reason?: Record['reason']) => reason === 'settings_changed' || reason === 'pin_changed' ||
   reason === 'staging_changed' || reason === 'secret_required' || reason === 'recovery_required';
-const canCancel = (record: Record) => record.action === 'promote_release' && record.state === 'queued' && record.attempts === 0;
+const canCancel = (record: Record) => record.attempts === 0 && (record.action === 'promote_release' && record.state === 'queued' ||
+  record.action === 'restore' && (record.state === 'queued' || record.state === 'uncertain'));
 const evidence = (record: Record): Operation['evidence'] => (record.observed ?? []).map(({ service, digest }) => ({
   source: 'provider', freshness: 'current', observedAt: record.updatedAt, result: 'verified', reference: service + ' · ' + digest,
 }));
@@ -112,7 +121,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
       link: { rel: 'operation', href },
       blockers: reason ? [issue(reason)] : [],
-      evidence: evidence(record),
+      evidence: [...evidence(record), ...(record.action === 'restore' && record.state === 'succeeded' ? [{
+        source: 'provider' as const, result: 'verified' as const, freshness: 'current' as const, observedAt: record.updatedAt,
+        reference: 'Replacement volume, application data and health',
+      }] : [])].slice(0, 100),
       ...(review.plan.expected ? { before: review.plan.expected } : {}),
       cancellable: canCancel(record),
       retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),
@@ -192,6 +204,14 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!previous) return 'pin_changed';
       change = { origin: 'rollback', previous, ...(probe ? { probe } : {}),
         ...(review.rollbackWitness ? { witness: review.rollbackWitness } : {}) };
+    }
+    if (action === 'restore') {
+      if (!prior || !review.restore || !target.artifact) return 'pin_changed';
+      const selected = await restoreSelection(store, { teamId, appId: app.id, environment: scope.environment, personId: actorId },
+        app, review.restore.checkpoint.id);
+      if (selected.status !== 200 || !isDeepStrictEqual(selected.restore, review.restore) ||
+          selected.selected.review.providerPlan.planHash !== plan.planHash || selected.installed.record.id !== prior.id ||
+          candidate?.receipt.id !== selected.artifactReceiptId || selected.selected.pin.digest !== review.plan.proposed?.digest) return 'pin_changed';
     }
     if (action === 'promote_release') {
       const stageAddress = { teamId, appId: app.id, environment: 'staging' };
@@ -322,6 +342,30 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const { target, prior, change } = resolved;
     const plan = review.providerPlan!;
+    if (current.action === 'restore' && review.restore) {
+      const recovery = review.restore;
+      const sourceVolumeInstanceId = recovery.checkpoint.target.volumeInstanceId;
+      const request = { ...recovery, target, plan, bindingVariables: {}, sourceVolumeInstanceId };
+      const inspected = current.restoredVolume ? { volumeInstanceId: current.restoredVolume }
+        : await worker.restore({ ...request, reviewStep: 'inspect' });
+      if (typeof inspected !== 'object' || inspected.volumeInstanceId === sourceVolumeInstanceId) {
+        await write(current, { state: 'uncertain', attempts: current.attempts,
+          reason: typeof inspected === 'string' ? inspected : 'restore_volume' });
+        return;
+      }
+      const restoredVolume = inspected.volumeInstanceId;
+      const applying = await write(current, { state: 'applying', attempts: current.attempts + 1, restoredVolume });
+      if (!applying) return;
+      const result = await worker.restore({ ...request, reviewStep: 'apply', replacementVolumeId: restoredVolume });
+      const snapshot = typeof result === 'object' ? result.snapshot : undefined;
+      const observed = snapshot?.projectExternalId === recovery.previous.projectId && result && typeof result === 'object' &&
+        result.volumeInstanceId === restoredVolume ? serviceEvidence(plan, snapshot) : undefined;
+      const fresh = observed?.every(({ service, deploymentId }) =>
+        recovery.previous.services.some((item) => item.name === service && item.deploymentId !== deploymentId));
+      await write(applying, fresh && observed && snapshot ? { state: 'succeeded', attempts: applying.attempts, observed, projectId: snapshot.projectExternalId }
+        : { state: 'uncertain', attempts: applying.attempts, reason: typeof result === 'string' ? result : 'unconfirmed' });
+      return;
+    }
     if (current.action === 'rollback_images' && (change?.origin !== 'rollback' || !change.witness)) {
       await write(current, { state: 'failed', attempts: current.attempts, reason: 'pin_changed' });
       return;
@@ -355,6 +399,15 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
   });
 
   return {
+    async previewRestore(review: DeploymentReview, personId: string) {
+      const resolved = await resolve(review, personId);
+      if (typeof resolved === 'string') return issue(resolved);
+      if (!review.restore || !review.providerPlan) return issue('pin_changed');
+      const result = await worker.restore({ ...review.restore, target: resolved.target, plan: review.providerPlan,
+        bindingVariables: {}, reviewStep: 'prepare' });
+      if (typeof result === 'string') return issue(result);
+      if (result?.volumeInstanceId !== review.restore.checkpoint.target.volumeInstanceId) return issue('restore_volume');
+    },
     async previewImageChange(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return issue(resolved);
@@ -393,7 +446,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (typeof resolved === 'string') return { status: 412, reason: messages[resolved] } as const;
       const action = review.plan.action;
       if (action !== 'deploy' && action !== 'redeploy' && action !== 'stage_release' && action !== 'promote_release' &&
-        (action !== 'rollback_images' || !review.rollbackWitness)) {
+        (action !== 'rollback_images' || !review.rollbackWitness) && (action !== 'restore' || !review.restore)) {
         return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       }
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,

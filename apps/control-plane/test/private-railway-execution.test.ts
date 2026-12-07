@@ -295,13 +295,17 @@ test('recovery inventory stays on the verified staging deployment and its single
     project: { instanceId: target.id, name: target.name }, registryCredentials: () => ({ username: 'local', password: 'test-only' }),
     deployTimeoutMs: 100, pollIntervalMs: 1 });
   await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging', true), { code: 'recovery-approval-required' });
   attachment.id = 'mount-restored';
   attachment.volumeId = 'volume-restored';
   copyAvailable = false;
   await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
   copyAvailable = true;
   assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), 'mount-restored');
+  assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
+  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'another-mount', true), { code: 'recovery-backup-unavailable' });
   const candidate = [{ ...service, image: alias.split('@')[0]! }];
+  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, true), { code: 'recovery-writers-running' });
   await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}), /Stop the staging app/);
   const app = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === observed.deploymentId)!;
   app.status = 'REMOVING';
@@ -322,6 +326,9 @@ test('recovery inventory stays on the verified staging deployment and its single
     }
     return result as never;
   };
+  const beforeRestore = mock.deploys;
+  await driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, true);
+  assert.equal(mock.deploys, beforeRestore, 'inspection must leave the paused deployment untouched');
   const restored = await driver.switchRecoveredStagingImages(target.id, pin, candidate, {});
   const restoredApp = restored.services.find(({ name }) => name === observed.name);
   assert.notEqual(restoredApp?.deploymentId, observed.deploymentId);

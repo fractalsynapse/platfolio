@@ -644,11 +644,11 @@ export class RailwayInfraProvider implements InfraProvider {
     return MarketplaceRecoveryInventorySchema.parse({ target, backups: await this.recoveryBackups(target.volumeInstanceId, credential) });
   }
 
-  async verifyStagingRestoreVolume(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint, sourceVolumeInstanceId?: string) {
+  async verifyStagingRestoreVolume(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint, sourceVolumeInstanceId?: string, reviewed = false) {
     const before = checkpoint.target;
     const { target, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database);
     if (before.environmentId !== target.environmentId || before.databaseServiceId !== target.databaseServiceId ||
-        before.mountPath !== target.mountPath || sourceVolumeInstanceId === target.volumeInstanceId) {
+        before.mountPath !== target.mountPath || (reviewed && sourceVolumeInstanceId && sourceVolumeInstanceId !== before.volumeInstanceId)) {
       throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
     }
     const now = Date.now();
@@ -656,9 +656,17 @@ export class RailwayInfraProvider implements InfraProvider {
       Date.parse(backup.createdAt) === Date.parse(checkpoint.backup.createdAt) &&
       (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
     const original = await this.recoveryBackups(before.volumeInstanceId, credential);
+    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup))) {
+      throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    }
+    if (sourceVolumeInstanceId === target.volumeInstanceId) {
+      throw new MarketplaceRecoveryBlocked(reviewed ? 'recovery-approval-required' : 'recovery-backup-unavailable');
+    }
+    if (reviewed && (sourceVolumeInstanceId ? target.volumeId === before.volumeId : target.volumeId !== before.volumeId)) {
+      throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    }
     const restored = target.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target.volumeInstanceId, credential);
-    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup)) ||
-        restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    if (restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
     return target.volumeInstanceId;
   }
 
@@ -714,9 +722,10 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
-    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    bindingVariables: Readonly<Record<string, string[]>>, inspect = false): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { recovery: true });
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined,
+      { recovery: true, ...(inspect ? { readOnly: 'check' as const } : {}) });
   }
 
   async switchProductionImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
@@ -884,7 +893,8 @@ export class RailwayInfraProvider implements InfraProvider {
       const replay = observed.image === image && (deploying ||
         observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
       // An interrupted worker request may already have configured or deployed this exact image.
-      if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith('@' + old.digest) || observed.image === image))) {
+      if (recovery && (!replay || readOnly === 'check') &&
+        !(observed.deploymentsStopped && (observed.image.endsWith('@' + old.digest) || readOnly !== 'check' && observed.image === image))) {
         throw new MarketplaceRecoveryBlocked('recovery-writers-running');
       }
       if (!recovery && !expected && (strictPrevious && readOnly !== 'verify' || observed.image !== image)) throw changed();
@@ -936,7 +946,7 @@ export class RailwayInfraProvider implements InfraProvider {
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if ((staging || reuseUnchanged) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
+        if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
       const placement = { environmentId: environment.id, serviceId: job.id };
@@ -955,7 +965,7 @@ export class RailwayInfraProvider implements InfraProvider {
       for (;;) {
         const seen = await this.instanceStatus(project.id, environment.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if ((staging || reuseUnchanged) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
+          if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== 'live' && !IN_FLIGHT.has(seen.status)) {

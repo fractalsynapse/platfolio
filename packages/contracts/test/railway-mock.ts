@@ -52,6 +52,8 @@ export interface MockOptions {
   templateDeleteFailures?: number;
   /** Model a scheduled capture arriving for each newly enabled schedule. */
   simulateScheduledBackup?: boolean;
+  /** Model the managed Postgres template's attached data volume. */
+  simulateDatabaseVolume?: boolean;
 }
 
 interface MockService { id: string; projectId: string; name: string }
@@ -166,6 +168,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // that drops its own configuration is the same failure class as a stub that passes vacuously.
     this.options = {
       simulateScheduledBackup: options.simulateScheduledBackup ?? false,
+      simulateDatabaseVolume: options.simulateDatabaseVolume ?? false,
       completedOnly: options.completedOnly ?? false,
       allowWorkspaceServiceActions: options.allowWorkspaceServiceActions ?? false,
       templateRevealAfter: options.templateRevealAfter ?? 2,
@@ -658,6 +661,11 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           variables: new Set([...Object.keys(spec.variables ?? {}), ...TEMPLATE_DATABASE_VARIABLES]),
         });
         this.templateServiceIds.add(serviceId);
+        if (this.options.simulateDatabaseVolume && spec.source?.image?.includes('postgres')) {
+          const id = 'volume-' + this.sequence++;
+          this.volumes.push({ id, projectId: input.projectId, environmentId: input.environmentId, serviceId,
+            name: name + '-data', mountPath: '/var/lib/postgresql/data' });
+        }
         this.hiddenServices.set(serviceId, this.options.templateNeverReveals ? Number.MAX_SAFE_INTEGER : (this.options.templateRevealAfter ?? 2));
         return { templateDeployV2: { operationId: `op-${name}`, workflowId: `deployTemplate/${input.projectId}/mock` } } as T;
       }

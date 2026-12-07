@@ -455,7 +455,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         try {
           reply(200, await hosting.restoreRecovery(command.body, async (artifact) => Boolean(await registryRetention?.recoveryCopy(artifact))));
         } catch (error) {
-          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          if (!(error instanceof MarketplaceRecoveryBlocked || error instanceof ReleaseSwitchBlocked)) throw error;
           reply(409, { code: error.code });
         }
         return;

@@ -5,7 +5,8 @@ import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { ImageRollbackResultSchema, ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, StateSnapshotSchema } from '@platfolio/contracts';
+import { ImageRollbackResultSchema, ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider,
+  MarketplaceRecoveryResultSchema, MarketplaceRecoveryPreparedSchema, StateSnapshotSchema } from '@platfolio/contracts';
 import { configuredIdentityMail, customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
@@ -229,6 +230,21 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             case 'recovery-image-unavailable': return 'registry';
           }
         },
+        async restore(input) {
+          const response = await worker.call('hosting-recovery-apply', input);
+          if (response.ok) return (input.reviewStep === 'apply' ? MarketplaceRecoveryResultSchema : MarketplaceRecoveryPreparedSchema).safeParse(response.body).data;
+          if (response.status !== 409) return;
+          switch ((response.detail as { code?: unknown } | undefined)?.code) {
+            case 'recovery-approval-required': return 'restore_approval';
+            case 'recovery-writers-running': return 'restore_writers';
+            case 'recovery-backup-unavailable':
+            case 'recovery-storage-unsupported': return 'restore_volume';
+            case 'recovery-image-unavailable': return 'registry';
+            case 'staging-unhealthy':
+            case 'recovery-data-mismatch': return 'restore_data';
+            case 'recovery-placement-changed': return 'pin_changed';
+          }
+        },
         async observe(target) {
           const response = await worker.call('hosting-observe', target);
           if (!response.ok) return false;
@@ -260,7 +276,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const retained = await acquisitions?.readRetention(scope, receiptId);
           return retained?.status === 200 && retained.body.status === 'verified_offline';
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes,
-        deploymentExecutor ? deploymentExecutor.previewRollback : undefined);
+        deploymentExecutor ? deploymentExecutor.previewRollback : undefined,
+        deploymentExecutor ? deploymentExecutor.previewRestore : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool };

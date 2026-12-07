@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 import { openSection } from './section-link.ts';
+import { saveStagingCheckpoint, verifyStagingRestore } from './app-restore.ts';
 
 export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   const production = page.url();
@@ -24,10 +25,12 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+  const checkpoint = await saveStagingCheckpoint(page);
   await verifyNewerRelease(page, pin!);
   const staging = page.url();
   await verifyProductionPromotion(page, pin!);
   await verifyImageRollback(page, info, production, staging, pin!);
+  await verifyStagingRestore(page, info, checkpoint, pin!);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();

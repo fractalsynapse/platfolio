@@ -6,9 +6,10 @@ import { domainWorker } from './app-domain-acceptance.ts';
 
 export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>,
   requireSecret = false) {
-  const candidate = fixtureOciAcquisition({ staging: true, requireSecret, version: '0.1.1' });
-  const incompatible = fixtureOciAcquisition({ staging: true, requireSecret, version: '0.1.2', port: 8000 });
-  const foreign = fixtureOciAcquisition({ staging: true, requireSecret, version: '0.1.3', platformId: 'other-fixture-platform' });
+  const recipe = { staging: true, requireSecret, recovery: true };
+  const candidate = fixtureOciAcquisition({ ...recipe, version: '0.1.1' });
+  const incompatible = fixtureOciAcquisition({ ...recipe, version: '0.1.2', port: 8000 });
+  const foreign = fixtureOciAcquisition({ ...recipe, version: '0.1.3', platformId: 'other-fixture-platform' });
   let installed: StateSnapshot | undefined;
   let stagingAccepted: StateSnapshot | undefined;
   let retained = false;
@@ -20,6 +21,11 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let rollbacks = 0;
   let rollbackBlocked: string | undefined;
   let visibleRollback = false;
+  let restoreWrites = 0;
+  let swapped = false;
+  const volume = { scope: 'app-db', serviceId: 'fixture-postgres', volumeId: 'original-storage',
+    volumeInstanceId: 'original-attachment', mountPath: '/var/lib/postgresql/data' };
+  const data = { schema: 'starter-v1', recordDigest: 'ab'.repeat(32) };
   const image = original.acquisition.release.images[0]!;
   const candidateImage = candidate.acquisition.release.images[0]!;
   const domains = domainWorker();
@@ -30,6 +36,8 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,
     rollbackAttempts: () => rollbacks,
+    restoreWrites: () => restoreWrites,
+    confirmSwap() { swapped = true; },
     blockRollback(reason?: string) { rollbackBlocked = reason; },
     revealRollback() { visibleRollback = true; },
     blockPromotion(reason?: string) { promotionBlocked = reason; },
@@ -40,6 +48,30 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
       if (command.action === 'hosting-app-domains') return domains.reply(command, teamId);
       if (command.action === 'hosting-observe') return cold.observe(installed);
       if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
+      if (command.action === 'hosting-app-backups' && command.body.target.artifact) {
+        const { mode, pin } = command.body;
+        assert.equal(pin.environment, 'staging');
+        const scope = { projectId: 'fixture-project', environmentId: 'fixture-staging-env' };
+        if (mode === 'prepare') return Response.json({ ...scope, volumes: [{ ...volume, schedules: [] }], uncovered: [], data });
+        assert.equal(mode, 'checkpoint');
+        return Response.json({ ...scope, volumes: [{ ...volume, backup: { id: 'saved-backup', createdAt: new Date().toISOString() } }], data });
+      }
+      if (command.action === 'hosting-recovery-apply') {
+        const { target, plan, reviewStep, checkpoint, replacementVolumeId } = command.body;
+        assert.equal(target.artifact?.receiptId, original.receipt.id);
+        assert.equal(checkpoint.backup.id, 'saved-backup');
+        assert.deepEqual(checkpoint.data, data);
+        assert.deepEqual(plan.environments.map(({ name }) => name), ['staging']);
+        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: volume.volumeInstanceId });
+        if (!swapped) return Response.json({ code: 'recovery-approval-required' }, { status: 409 });
+        if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: 'replacement-attachment' });
+        assert.equal(replacementVolumeId, 'replacement-attachment');
+        if (restoreWrites) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
+        restoreWrites++;
+        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'staging'
+          ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: 'fixture-restored-staging' } : row) };
+        return new Response(null, { status: 503 });
+      }
       if (command.action === 'hosting-apply') {
         const { target, plan } = command.body;
         applies++;
@@ -106,7 +138,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
       }
       if (command.action === 'hosting-rollback-images') {
         const { target, plan, previous, witness, readOnly } = command.body;
-        const expected = { volumes: [] };
+        const expected = { volumes: ['fixture-production-volume'], recordDigest: data.recordDigest };
         const [reference, digest] = image.split('@');
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.deepEqual(plan.environments.map(({ name }) => name), ['production']);

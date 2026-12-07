@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Restore a staging app from a checkpoint (#288)
+
+Review the checkpoint and retained release in Lifecycle. After the owner
+approves the matching volume replacement in Railway, the spoke verifies the
+replacement, deploys the retained images, and checks data and health locally.
+
 ### Added — Workspace launch and marketplace release notifications (#288)
 
 Resume a blocked workspace directly from the hub inbox. Follow a marketplace

@@ -9,6 +9,7 @@ import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
+import { reviewAppRestore, type AppRestore, type CheckRestore } from './app-restore.ts';
 
 type Plan = components['schemas']['Plan'];
 type Connection = components['schemas']['Connection'];
@@ -17,7 +18,7 @@ export type DeploymentAddress = AppDraftScope & { appId: string; environment: st
 type Address = DeploymentAddress;
 type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
   'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'readAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence'>;
+  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'appCheckpoints'>;
 export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
 
 export type DeploymentReview = {
@@ -32,6 +33,7 @@ export type DeploymentReview = {
   rollbackTargetId?: string;
   rollbackProbe?: ReviewedImageRollback['probe'];
   rollbackWitness?: ImageRollbackResult['witness'];
+  restore?: AppRestore;
   stagingMappingRevision?: string;
   redeployService?: string;
   mappingRevision: string;
@@ -54,7 +56,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
   checkRedeploy?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>,
   checkRetained?: CheckRetainedRelease,
   checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>, checkVolumes?: CheckVolumes,
-  checkRollback?: (review: DeploymentReview, personId: string) => Promise<{ witness: ImageRollbackResult['witness'] } | { blocker: Plan['blockers'][number] }>) {
+  checkRollback?: (review: DeploymentReview, personId: string) => Promise<{ witness: ImageRollbackResult['witness'] } | { blocker: Plan['blockers'][number] }>,
+  checkRestore?: CheckRestore) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
 
@@ -366,6 +369,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const environments = await store.listAppEnvironments(teamId, appId);
     const settings = environments.find(({ name }) => name === environment);
     if (!app || !settings) return { status: 404 } as const;
+    if (input.action === 'restore') return reviewAppRestore(store, siteOrigin, installationId, address, app, input, hash(key), settings.revision, checkRestore);
     if (input.action === 'rollback_images') return rollback(address, input, hash(key), app, settings.revision);
     if (input.action === 'stage_release') return stage(address, input, hash(key), app, settings);
     if (input.action === 'promote_release') return promote(address, input, hash(key), app, settings, environments.find(({ name }) => name === 'staging'));
