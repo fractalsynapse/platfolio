@@ -9,6 +9,7 @@ import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalS
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 import { AppCheckpointIntentSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
+import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -88,6 +89,14 @@ export type ReviewedImageRollback = z.infer<typeof ReviewedImageRollbackSchema>;
 export type ImageRollbackResult = z.infer<typeof ImageRollbackResultSchema>;
 
 const appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: ImageSwitchPinSchema };
+export const RetainedLifecycleCommandSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...appBackupInput, mode: z.literal('review_stop') }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('stop'), saved: RailwayRetainedPlacementSchema }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('resume'), saved: RailwayRetainedPlacementSchema,
+    bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }),
+]);
+export type RetainedLifecycleCommand = z.infer<typeof RetainedLifecycleCommandSchema>;
+
 export const AppBackupCommandSchema = z.discriminatedUnion('mode', [
   z.strictObject({ ...appBackupInput, mode: z.literal('inventory') }),
   BackupScheduleChangeSchema.extend({ ...appBackupInput, mode: z.literal('schedule') }),
@@ -263,6 +272,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
   command('hosting-redeploy-reviewed', ReviewedRedeploySchema),
+  command('hosting-retained-lifecycle', RetainedLifecycleCommandSchema),
 ]);
 
 export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [

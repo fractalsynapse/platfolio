@@ -391,7 +391,9 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       }
       case 'environment.removableDeployments': {
         const edges = [...this.instances].filter(([key]) => key.startsWith(`${String(v.environmentId)}:`))
-          .map(([, instance]) => ({ node: {
+          .map(([key, instance]) => ({ node: {
+            id: instance.instanceId,
+            serviceId: key.slice(String(v.environmentId).length + 1),
             source: { image: instance.image },
             activeDeployments: [],
             latestDeployment: instance.deploymentId ? { id: instance.deploymentId, status: instance.status } : null,
@@ -653,6 +655,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           instanceId: `inst-${this.sequence++}`,
           status: 'DEPLOYING',
           image: spec.source?.image ?? '',
+          deploymentId: `template-dep-${serviceId}`,
+          deployedDigest: spec.source?.image?.split('@')[1] ?? `sha256:${'0'.repeat(64)}`,
           numReplicas: 1,
           domains: [],
           polls: 0,

@@ -127,3 +127,18 @@ imageRollback:
   verification: Record the restored pin only when provider read-back and application health agree.
     Where a data probe is declared, check data again before reporting success. Keep the change scoped
     to the selected environment and reconcile a lost response against the same provider deployment.
+
+retainedLifecycle:
+  scope: One verified application environment on its original hosting connection.
+  stopReview: Bind the applied image pin, provider project and environment, workload placements,
+    and exact volume and mount placements to the review before any provider write. Managed database
+    templates require an observed digest so resumption cannot advance a mutable tag.
+  stopApply: Remove only runtime deployments from the selected environment. Compare the reviewed
+    storage and service identities after the stop before recording retained storage.
+  resumeApply: Recheck the saved workload sources, required configuration and storage placements.
+    Start existing services without provisioning replacements. Verify fresh deployment health
+    and the original storage and application image pins before reporting success.
+  journal: A verified stop records the saved recipe, placement and applied pin. A verified resume
+    keeps that pin and replaces its runtime evidence with the new deployment identities.
+  state: Display stopped only after positive provider read-back. A planned stop does not open
+    an outage notification. While stopped, require Resume before a new deployment can start.

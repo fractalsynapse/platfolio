@@ -246,4 +246,6 @@ export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './p
 
 export { ReviewedImageRollbackSchema, ImageRollbackResultSchema, type ReviewedImageRollback, type ImageRollbackResult } from './customer-hosting-commands.ts';
 export { AppBackupCommandSchema, type AppBackupCommand } from './customer-hosting-commands.ts';
+export { RetainedLifecycleCommandSchema, type RetainedLifecycleCommand } from './customer-hosting-commands.ts';
+export { RailwayRetainedPlacementSchema, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 export * from './app-recovery.ts';

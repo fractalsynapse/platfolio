@@ -17,6 +17,7 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
+import { readRetainedPlacement, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
@@ -178,7 +179,9 @@ interface EnvironmentNode { id: string; name: string }
 interface ProjectNode { id: string; name: string; description?: string }
 interface InstanceInfo {
   instanceId: string;
+  deploymentId?: string;
   observedDeployment?: { id: string; digest: string };
+  hasRepository: boolean;
   rawStatus?: string | undefined;
   status: ServiceStateStatus;
   deploymentsStopped: boolean;
@@ -856,6 +859,83 @@ export class RailwayInfraProvider implements InfraProvider {
     } catch { return false; }
   }
 
+  async reviewRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number]) {
+    return (await this.inspectRetainedEnvironment(instanceId, pin, recipe)).placement;
+  }
+
+  private async inspectRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved?: RailwayRetainedPlacement) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin.projectId || !this.ownsBoundProject(project) || recipe.name !== pin.environment) {
+      throw new Error('The reviewed Railway project or environment changed');
+    }
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === pin.environment);
+    if (!environment) throw new Error('The reviewed Railway environment is unavailable');
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const [inventory, instances, volumes] = await Promise.all([
+      this.listServices(project.id, workspace),
+      this.environmentInstances(project.id, environment.id, credential),
+      this.volumeInstances(project.id, environment.id, credential),
+    ]);
+    const idFor = (name: string) => inventory.find((entry) => entry.name === physicalServiceName(name, environment.name))?.id;
+    const placement = readRetainedPlacement({ projectId: project.id, environmentId: environment.id,
+      pin, recipe, idFor, instances, volumes, ...(saved ? { saved } : {}) });
+    return { environment, credential, placement, instances };
+  }
+
+  async stopRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved: RailwayRetainedPlacement) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
+    await stopRailwayDeployments({
+      transport: this.transport, credential: scope.credential, sleep: this.sleep,
+      read: () => this.readRemovableDeployments(saved.projectId, saved.environmentId, scope.credential, saved),
+      attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)), intervalMs: this.pollIntervalMs,
+    });
+    return (await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved)).placement;
+  }
+
+  async resumeRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved: RailwayRetainedPlacement, bindingVariables: Readonly<Record<string, string[]>> = {}) {
+    const { credential, instances } = await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
+    // The same service rows retain credentials. Check declared names and bindings before starting any workload.
+    for (const service of recipe.services) {
+      const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
+        ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable),
+        ...(bindingVariables[service.name] ?? [])];
+      const row = saved.workloads.find(({ name }) => name === service.name)!;
+      if (!required.length) continue;
+      const configured = await this.configVariableNames(saved.projectId, saved.environmentId, row.serviceId, true);
+      if (required.some((name) => !configured.includes(name))) throw new Error('The saved environment is missing required configuration');
+    }
+    await resumeRailwayWorkloads({
+      saved, instances, recipe, sleep: this.sleep, deadline: Date.now() + this.deployTimeoutMs, interval: this.pollIntervalMs,
+      read: (id) => this.instanceStatus(saved.projectId, saved.environmentId, id, credential),
+      healthy: (seen, path) => this.releaseHealthy(seen, path),
+      deploy: async (serviceId) => {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error('The deployment budget is exhausted.');
+        const row = saved.workloads.find((entry) => entry.serviceId === serviceId)!;
+        const current = await this.instanceStatus(saved.projectId, saved.environmentId, serviceId, credential);
+        if (!current?.deploymentsStopped || current.instanceId !== row.instanceId ||
+            ![row.image, row.sourceImage].includes(current.image) ||
+            current.hasRepository) throw new Error('The reviewed workload changed before startup');
+        const access = { transport: this.transport, credential };
+        const placement = { environmentId: saved.environmentId, serviceId };
+        const registryCredentials = this.registryCredentials?.(row.image);
+        if (registryCredentials || current.image !== row.image) {
+          await configureRailwayService(access, placement, {
+            ...(registryCredentials ? { registryCredentials } : {}),
+            ...(current.image !== row.image ? { source: { image: row.image } } : {}),
+          });
+        }
+        this.deploymentsUsed += 1;
+        await deployRailwayService(access, placement);
+      },
+    });
+    await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
+    return this.readState(instanceId);
+  }
+
   private async switchReleaseImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
     staging?: { pin: ImageSwitchPin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
@@ -1067,26 +1147,40 @@ export class RailwayInfraProvider implements InfraProvider {
     };
   }
 
-  private async readRemovableDeployments(projectId: string, environmentId: string, credential: RailwayCredential): Promise<RailwayDeployment[]> {
-    type Row = { source: { repo?: string } | null; latestDeployment: RailwayDeployment | null; activeDeployments: RailwayDeployment[] };
+  private async readRemovableDeployments(projectId: string, environmentId: string, credential: RailwayCredential,
+    retained?: RailwayRetainedPlacement): Promise<RailwayDeployment[]> {
+    type Row = { id: string; serviceId: string; source: { repo?: string; image?: string } | null;
+      latestDeployment: RailwayDeployment | null; activeDeployments: RailwayDeployment[] };
     let after: string | null = null;
     const deployments: RailwayDeployment[] = [];
+    const checked = new Set<string>();
     do {
       const data: { environment: { serviceInstances: { edges: { node: Row }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } | null } =
         await this.transport.graphql({
           operation: 'environment.removableDeployments',
           credential,
-          query: 'query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100, after: $after) { edges { node { source { repo } latestDeployment { id status } activeDeployments { id status } } } pageInfo { hasNextPage endCursor } } } }',
+          query: 'query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100, after: $after) { edges { node { id serviceId source { repo image } latestDeployment { id status } activeDeployments { id status } } } pageInfo { hasNextPage endCursor } } } }',
           variables: { projectId, environmentId, after },
         });
       const page = data.environment?.serviceInstances;
       if (!page) throw new Error('Railway did not return a service inventory');
       for (const { node } of page.edges) {
         if (node.source?.repo) throw new Error('Disconnect automatic repository deployment before stopping the app');
-        deployments.push(...node.activeDeployments);
-        if (node.latestDeployment) deployments.push(node.latestDeployment);
+        const active = [...node.activeDeployments, ...(node.latestDeployment ? [node.latestDeployment] : [])];
+        if (retained) {
+          const expected = retained.workloads.find(({ serviceId }) => serviceId === node.serviceId);
+          if (!expected || checked.has(node.serviceId) || expected.instanceId !== node.id ||
+              expected.sourceImage !== node.source?.image || active.some(({ id }) => id !== expected.deploymentId)) {
+            throw new Error('Railway workloads changed after the stop was reviewed');
+          }
+          checked.add(node.serviceId);
+        }
+        deployments.push(...active);
       }
-      if (!page.pageInfo.hasNextPage) return deployments;
+      if (!page.pageInfo.hasNextPage) {
+        if (retained && checked.size !== retained.workloads.length) throw new Error('The reviewed workload inventory is incomplete');
+        return deployments;
+      }
       if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error('Incomplete Railway service inventory');
       after = page.pageInfo.endCursor;
     } while (after);
@@ -1997,7 +2091,7 @@ export class RailwayInfraProvider implements InfraProvider {
       credential,
       // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
       // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image repo } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
       variables: { projectId, environmentId },
     });
     const out = new Map<string, InstanceInfo>();
@@ -2012,13 +2106,15 @@ export class RailwayInfraProvider implements InfraProvider {
         active?.some(({ id, status }) => id === deployment.id && status === 'SUCCESS') &&
         typeof deployedDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(deployedDigest)
         ? { id: deployment.id, digest: deployedDigest } : undefined;
-      const source = node.source as { image?: string } | null;
+      const source = node.source as { image?: string; repo?: string } | null;
       const domains = node.domains as {
         customDomains?: RailwayCustomDomain[];
         serviceDomains?: { id?: string; domain: string; syncStatus?: string | null }[];
       } | null;
       out.set(serviceId, {
         instanceId: typeof node.id === 'string' ? node.id : serviceId,
+        ...(deployment?.id ? { deploymentId: deployment.id } : {}),
+        hasRepository: Boolean(source?.repo),
         rawStatus: typeof deployment?.status === 'string' ? deployment.status : undefined,
         // After removal, Railway clears latestDeployment even though the source image remains configured.
         deploymentsStopped: active?.length === 0 &&

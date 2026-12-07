@@ -462,6 +462,14 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'hosting-redeploy-reviewed':
         reply(200, await hosting.redeployReviewed(command.body));
         return;
+      case 'hosting-retained-lifecycle':
+        try {
+          reply(200, await hosting.retainedLifecycle(command.body));
+        } catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
       case 'hosting-volume-check':
         reply(200, await hosting.verifyVolumes(command.body)); return;
       case 'hosting-volume-choices': {

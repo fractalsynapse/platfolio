@@ -4,8 +4,10 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
   type ImageRollbackResult, type ReviewedImageRollback, type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import { railwayImageRollback } from './reviewed-image-rollback.ts';
+import { authorizeReviewedImages } from './reviewed-image-access.ts';
 import { privateAppBackups } from './private-app-backups.ts';
 import { privateAppRestore } from './private-app-restore.ts';
+import { privateRetainedLifecycle } from './private-retained-lifecycle.ts';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -53,6 +55,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     rollbackImages(command: ReviewedImageRollback): Promise<ImageRollbackResult>;
     backups: ReturnType<typeof privateAppBackups>;
+    retainedLifecycle: ReturnType<typeof privateRetainedLifecycle>;
     verifyVolumes(command: VolumeCheck): Promise<boolean>;
     listVolumes(command: VolumeChoices): ReturnType<RailwayInfraProvider['listExistingVolumes']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
@@ -231,42 +234,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         });
         if (entries.some((entry) => entry === undefined)) return 'stale';
         const pins = entries.filter((entry) => entry !== undefined);
-        try {
-          if (!target.artifact && sources.upstream) {
-            const upstream = await sources.upstream.forImages(pins.map(({ image }) => image));
-            for (const [image, credential] of upstream) credentials.set(image, credential);
-          }
-          if (target.build) {
-            const built = new Map(target.build.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
-            if (!sources.built || target.build.images.some((image) =>
-              pins.some((pin) => pin.service === image.service && built.get(pin.service) !== pin.image))) return 'stale';
-            if (checkOnly) {
-              if (!sources.verifyBuild) return 'registry';
-              await sources.verifyBuild(target);
-            } else {
-              const credential = await sources.built(target);
-              for (const { service: name, image } of pins) if (built.get(name) === image) credentials.set(image, credential);
-            }
-          }
-          if (target.artifact) {
-            const upstream = pins.filter(({ image }) => target.artifact!.images.includes(image));
-            const local = pins.filter(({ image }) => !target.artifact!.images.includes(image));
-            if (local.length) {
-              const retained = await sources.retained(target.artifact, true);
-              if (!retained) return 'registry';
-              const available = new Set(retained.images.values());
-              if (local.some(({ image }) => !available.has(image))) return 'stale';
-              if (!checkOnly) {
-                const credential = await retained.credential();
-                for (const { image } of local) credentials.set(image, credential);
-              }
-            }
-            if (upstream.length) {
-              const credential = await sources.published(target.artifact, true);
-              for (const { image } of upstream) credentials.set(image, credential);
-            }
-          }
-        } catch { return 'registry'; }
+        const access = await authorizeReviewedImages(sources, target, pins, credentials, checkOnly);
+        if (access !== 'ready') return access;
         if (checkOnly) return 'ready';
         for (const pin of pins) {
           const result = await driver.redeploy({ instanceId: target.id, environment, service: pin.service }, pin.image, pin.deploymentId);
@@ -283,6 +252,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     },
     rollbackImages: railwayImageRollback(team, { perform, sources, requireBoundVolumes, aliasServices, authorize }),
     backups: privateAppBackups(team, sources, perform),
+    retainedLifecycle: privateRetainedLifecycle(team, sources, perform),
     async stageBuild({ target, plan, previous, readOnly }) {
       if (previous.environment !== 'staging' || !usesStagingBuild(target, plan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
       return withBuildImages(target, readOnly, [plan], (driver) => driver.switchStagingBuildImages(target.id, previous, plan.environments[0]!.services, readOnly));
