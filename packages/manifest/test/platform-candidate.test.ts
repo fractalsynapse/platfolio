@@ -255,7 +255,7 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   assert.deepEqual(artifactConfigFromEnv(runtime)?.r2, r2);
   assert.deepEqual(artifactConfigFromEnv(gatewayRuntime)?.r2, r2);
   assert.equal(stagingCatalogRecovery('hub', artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
-  assert.equal(runtime.PLATFOLIO_STAGING_SHARED_IDENTITY, 'on');
+  assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_STAGING_SHARED_IDENTITY')?.literal, 'on');
   assert.throws(() => hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
     undefined, undefined, undefined, undefined, true), /approved staging spoke/);
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
