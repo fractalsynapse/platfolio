@@ -38,12 +38,16 @@ const steps: { title: string; description: string; status: string; tone: Tone }[
 ];
 const title = ready ? 'Verify the updated workspace' : working ? 'Updating ' + spoke.name : 'Workspace update needs attention';
 const blocker = error ?? operation.blockers[0]?.message;
+const reference = 'Operation ' + operation.id.slice(0, 8);
 ---
-<nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href={team.href}>{team.displayName}</a> / <a href={workspacePage}>{spoke.name}</a> / <span aria-current="page">Update operation</span>
-</nav>
-<WorkspaceHeading {title} description={spoke.name + ' · Production'}>
+<ol class="update-breadcrumb" aria-label="Breadcrumb" role="list">
+  <li><a href={team.href}>{team.displayName}</a><span aria-hidden="true">/</span></li>
+  <li><a href={workspacePage}>{spoke.name}</a><span aria-hidden="true">/</span></li>
+  <li aria-current="page">Update operation</li>
+</ol>
+<WorkspaceHeading {title} stackStatus>
   <StatusChip slot="status" tone={stage}>{ready ? 'Needs owner check' : working ? 'Applying' : 'Needs attention'}</StatusChip>
+  <Fragment slot="description">{spoke.name} · Production · <span title={operation.id}>{reference}</span></Fragment>
 </WorkspaceHeading>
 <OperationProgress {working} {revision} watch={canRetry} />
 <p class="workspace-notice update-notice" data-tone={stage}>
@@ -63,7 +67,7 @@ const blocker = error ?? operation.blockers[0]?.message;
 </section>
 <div class="workspace-actions update-actions">
   {working && <a class="button primary" href={operationUrl}>Refresh update status</a>}
-  {ready && spoke.site && <a class="button primary" href={spoke.site} target="_blank" rel="noreferrer">Verify in {spoke.name} ↗</a>}
+  {ready && spoke.site && <a class="button primary" href={spoke.site} target="_blank" rel="noreferrer">Verify in {spoke.name} <span aria-hidden="true">↗</span></a>}
   {canRetry && <>
     <form method="post"><input name="requestKey" type="hidden" value={randomUUID()} />
       <button type="submit" class="button primary">Resume update</button></form>
@@ -78,15 +82,25 @@ const blocker = error ?? operation.blockers[0]?.message;
 </details>}
 
 <style>
+  .update-breadcrumb { display: flex; flex-wrap: wrap; gap: .2rem .55rem; list-style: none; padding: 0; margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); }
+  .update-breadcrumb li { display: flex; align-items: baseline; gap: .55rem; min-inline-size: 0; }
+  .update-breadcrumb a { font-weight: 650; overflow-wrap: anywhere; }
   .update-notice { color: var(--info); background: var(--info-bg); border-color: transparent; margin: 0 0 1rem; }
   .update-notice[data-tone='attention'] { color: var(--attention); background: var(--attention-bg); }
-  h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
-  .update-steps li { align-items: flex-start; justify-content: space-between; gap: .5rem; padding: .55rem .75rem; font-size: .875rem; line-height: 1.35; }
+  h2 { font-size: 1rem; line-height: 1.25; margin-block: 0 .5rem; }
+  .update-steps { margin: 0; }
+  .update-steps li { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(34%); align-items: start; gap: .5rem; padding: .55rem .75rem; font-size: .875rem; line-height: 1.4; }
   .update-steps li > div { min-width: 0; overflow-wrap: anywhere; gap: .1rem; }
-  .update-steps li > :global(.status-chip) { flex-shrink: 0; }
-  .update-steps p { color: var(--muted); margin: 0; font-size: .875rem; line-height: 1.35; }
-  .update-actions { margin-block: 1rem; }
+  .update-steps p { color: var(--muted); margin: 0; font-size: .8125rem; line-height: 1.4; }
+  .update-actions { margin-block-start: 1rem; gap: .6rem .8rem; }
   .update-actions > a { max-width: 100%; overflow-wrap: anywhere; }
-  .update-evidence { margin-block: 1rem; }
-  .update-evidence summary { color: var(--muted); cursor: pointer; }
+  .update-actions > a:not(.button) { font-weight: 650; }
+  .update-actions .button { min-block-size: 2.5rem; font-size: .875rem; }
+  .update-evidence { margin-block-start: 1rem; }
+  .update-evidence summary { color: var(--muted); font-size: .8125rem; }
+  @container (width < 30rem) {
+    .update-steps li { gap: .4rem; padding-inline: .6rem; }
+    .update-actions { flex-direction: column; align-items: start; }
+    .update-actions .button { min-block-size: 2.75rem; }
+  }
 </style>

@@ -1,16 +1,18 @@
 ---
 import { installationRole } from '../../server/installation.ts';
+import type { LineIconName } from '@platfolio/ui/components/LineIcon.tsx';
 import SectionNavigation from './SectionNavigation.astro';
 
 interface Props { slug: string; owner?: boolean; backups?: boolean; path?: string | undefined }
 const base = '/dashboard/teams/' + encodeURIComponent(Astro.props.slug);
 const pathname = Astro.props.path ?? Astro.url.pathname;
-const workspace = [{ name: 'Overview', href: base, group: 'Workspace' }];
-const team = [{ name: 'Members', href: base + '/members', group: 'Team' },
-  { name: 'Activity', href: base + '/activity', group: 'Team' },
+const workspace = [{ name: 'Overview', href: base, group: 'Workspace', icon: 'workspace' as const }];
+const team: { name: string; href: string; group: string; icon?: LineIconName }[] = [
+  { name: 'Members', href: base + '/members', group: 'Team', icon: 'person' },
+  { name: 'Activity', href: base + '/activity', group: 'Team', icon: 'activity' },
   ...(Astro.props.backups ? [{ name: 'Backups', href: base + '/backups', group: 'Team' }] : []),
-  ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team' },
-    { name: 'Settings', href: base + '/settings', group: 'Team' }] : [])];
+  ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team', icon: 'identity' as const },
+    { name: 'Settings', href: base + '/settings', group: 'Team', icon: 'settings' as const }] : [])];
 const spoke = [{ name: 'Apps', href: base + '/apps', group: 'Workspace' },
   { name: 'Deployments', href: base + '/deployments', group: 'Workspace' },
   { name: 'Marketplace', href: base + '/marketplace', group: 'Workspace' }];
