@@ -22,12 +22,13 @@ export function customerServiceBindingConsumer(team: string, marketplace: Return
     if (busy.has(slot)) return { status: 409 } as const;
     busy.add(slot);
     try {
-      const auth = await network.credentials(installationId);
-      if (!auth) return { status: 409 } as const;
       const saved = await vault.read<BindingCheckpoint>('state', requestId, environment);
       const previous = saved.grant;
       if (previous && previous.scope !== scope || action === 'place' && (previous?.state === 'revoking' || previous?.state === 'revoked')) return { status: 409 } as const;
       if (action === 'revoke' && previous?.state === 'revoked') return { status: 200, body: { state: 'revoked' as const } } as const;
+      const auth = action === 'revoke' ? undefined : await network.credentials(installationId);
+      const privateKey = action === 'revoke' ? await marketplace.serviceBindingRevocationKey(installationId) : auth?.privateKey;
+      if (!privateKey) return { status: 409 } as const;
       if (action === 'place' && previous?.state === 'placed') {
         await deliver(target, environment, callback, 'verify');
         const { grant } = await vault.read<{ OIDC_ISSUER?: string }>('clients', requestId, environment);
@@ -39,7 +40,7 @@ export function customerServiceBindingConsumer(team: string, marketplace: Return
       const phase = action === 'place' ? 'placing' : 'revoking';
       const start = action !== 'check' && previous?.state !== phase;
       if (start) await vault.write('state', requestId, environment, { scope, state: phase }, saved.version);
-      const { status, output } = await network.send(input, action, auth.privateKey);
+      const { status, output } = await network.send(input, action, privateKey);
       if (!output) return { status: status === 409 ? 409 : 503 } as const;
       const version = saved.version + Number(start);
       if (action === 'check') return { status: 200, body: { state: output.state } } as const;
@@ -54,7 +55,7 @@ export function customerServiceBindingConsumer(team: string, marketplace: Return
       if (output.state !== 'placed' || !output.credentialEnvelope || !output.clientId) {
         return { status: 200, body: { state: output.state } } as const;
       }
-      const credential = await network.open(input, output, auth);
+      const credential = auth && await network.open(input, output, auth);
       if (!credential) return { status: 409 } as const;
       const stored = await vault.read('clients', requestId, environment);
       if (stored.grant && !isDeepStrictEqual(stored.grant, credential)) return { status: 409 } as const;

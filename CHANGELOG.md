@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep shared-service revocation available after marketplace disconnect (#288)
+
+Spoke owners can revoke an approved sign-in connection directly with its
+provider. Renewing marketplace enrollment for the same spoke preserves the
+peer keys used by its approved connections.
+
 ### Fixed — Resume shared-service access from discovery (#288)
 
 Discovery shows the saved access status for the selected app environment.

@@ -166,7 +166,11 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       if (!response.ok) return 'unavailable';
       const checked = await response.json() as components['schemas']['MarketplaceConnection'];
       if (checked.state !== 'connected' || checked.hubTeamId !== teamId || !await claim(placed)) return 'unavailable';
-      await bao.writeMarketplaceGrant({ ...placed, claimed: true }, version + (!grant && !renewal ? 1 : 0));
+      await bao.writeMarketplaceGrant({ ...placed, claimed: true,
+        // Approved providers already know these keys for this installation.
+        ...(grant?.serviceRelayKey ? { serviceRelayKey: grant.serviceRelayKey } : {}),
+        ...(grant?.serviceBindingSigningKey ? { serviceBindingSigningKey: grant.serviceBindingSigningKey } : {}),
+      }, version + (!grant && !renewal ? 1 : 0));
       return 'enrolled';
     } catch { return 'unavailable'; }
     finally { enrolling = false; }
@@ -384,6 +388,13 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     if (active(stored)) return stored.serviceBindingSigningKey;
   }
 
+  async function serviceBindingRevocationKey(installationId: string) {
+    if (managed?.spokeId !== installationId || await bao.status() !== 'ready') return;
+    const { grant } = await bao.readMarketplaceGrant();
+    // A disconnected spoke can still retire a client it was already authorized to use.
+    if (matchesPlacement(grant) && grant.claimed) return grant.serviceBindingSigningKey?.privateKey;
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
@@ -401,5 +412,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
     canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, pullGrant,
-    serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey };
+    serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
 }

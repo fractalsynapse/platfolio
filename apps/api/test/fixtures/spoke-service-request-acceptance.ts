@@ -439,6 +439,13 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   assert.equal((await decision('approve', 'platfolio-web', nextIncoming.id)).data?.state, 'approved');
   await until(async () => (await bindings()).data?.items.find(({ id, state }) => id === nextId && state === 'approved'), 'Consumer did not receive the new approval');
   await verifyConsumerDelivery(t, { buyer, bindingId: nextId, otherBindingId: bindingId, serviceId: input.serviceId, deployment, delivery, until,
+    async disconnect() {
+      const target = await consumer.worker.disconnectTarget();
+      assert.ok(target);
+      assert.equal(await consumer.worker.disconnectManaged(target.revision, randomUUID()), 'revoked');
+      assert.equal(await consumer.worker.serviceRelayIdentity(), undefined);
+      assert.equal((await consumer.worker.sharedServices({ serviceId: input.serviceId })).status, 404);
+    },
     ...(database ? { restart: buyer.restart } : {}) });
   assert.deepEqual(publisher.provider.writes, { create: 2, issue: 2, revoke: 2 });
   await verifySuccessorReview(t, buyer, deployment, successor, until, database ? buyer.restart : undefined);

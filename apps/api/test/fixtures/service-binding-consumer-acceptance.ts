@@ -86,10 +86,12 @@ type Consumer = {
   store: () => Pick<Store, 'hasAppRemovalDependants' | 'latestAppDeployment'>;
 };
 
-export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId, otherBindingId, serviceId, deployment, delivery, until, restart }: {
+export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId, otherBindingId, serviceId, deployment, delivery, until,
+  disconnect, restart }: {
   buyer: Consumer; bindingId: string; otherBindingId: string; serviceId: string; deployment: { id: string; pin: Plan['expected'] };
   delivery: ReturnType<typeof fixtureConsumerDelivery>;
   until: <T>(read: () => Promise<T | undefined>, description: string) => Promise<T>;
+  disconnect: () => Promise<void>;
   restart?: () => Promise<void>;
 }) {
   const headers = buyer.auth();
@@ -166,6 +168,7 @@ export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId,
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_service_bindings', arguments: buyer.path })).structuredContent,
     { ok: true, result: saved });
 
+  await disconnect();
   const revoke = await plan('revoke');
   assert.equal(revoke.response.status, 201, JSON.stringify(revoke.error));
   const revocation = await approve(revoke.data!);
