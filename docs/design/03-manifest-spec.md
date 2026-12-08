@@ -27,6 +27,11 @@ The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.
 
+In a private workspace, an owner can set an HTTP readiness path in an app
+environment’s hosting settings. The override applies to the selected public
+container and port. It appears in the deployment review and leaves the original
+Compose file and release recipe intact.
+
 When a source uses Compose `include`, inspection names that field as a blocker.
 The hosted plan needs one reviewed definition with all required services present.
 Docker Compose can continue loading the included files from the original project

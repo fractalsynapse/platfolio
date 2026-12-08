@@ -12,21 +12,26 @@ const { services, mappings, eligibleVolumes, allowSharedIdentity } = Astro.props
 ---
 {services.map((service, index) => {
   const saved = mappings.find(({ service: name }) => name === service.name);
-  return <fieldset class="panel hosting-service">
+  return <fieldset class="panel hosting-service" data-hosting-service>
     <legend>{service.name}</legend>
-    <label>Runtime <select name={index + '-runtime'}>
+    <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
       <option value="container" selected={saved?.runtime === 'container'}>Container</option>
       <option value="managed_postgres" selected={saved?.runtime === 'managed_postgres'}>Managed PostgreSQL</option>
       <option value="managed_redis" selected={saved?.runtime === 'managed_redis'}>Managed Redis</option>
     </select></label>
-    <label>Public access <select name={index + '-exposure'}>
+    <label>Public access <select name={index + '-exposure'} data-hosting-exposure>
       <option value="private" selected={saved?.exposure === 'private'}>Private</option>
       {service.containerPorts.length > 0 && <option value="https" selected={saved?.exposure === 'https'}>Public HTTPS</option>}
     </select></label>
-    {service.containerPorts.length > 0 ? <label>Container port <select name={index + '-port'}>
+    {service.containerPorts.length > 0 ? <label>Container port <select name={index + '-port'} data-hosting-port>
       <option value="">Choose a port</option>
       {service.containerPorts.map((port) => <option value={port} selected={port === saved?.containerPort}>{port}</option>)}
     </select></label> : <input type="hidden" name={index + '-port'} value="" />}
+    {service.containerPorts.length > 0 && <label data-hosting-readiness>
+      HTTP readiness path <input name={index + '-healthPath'} maxlength="256" value={saved?.healthPath}
+        placeholder="Use Compose or release default" spellcheck="false" autocomplete="off" />
+      <small>Optional. Use a path on this public container, such as <code>/healthz</code>.</small>
+    </label>}
     {allowSharedIdentity && service.containerPorts.length > 0 && <div>
       <label><input type="checkbox" name={index + '-sharedIdentity'} checked={saved?.sharedIdentity}
         aria-describedby={'shared-identity-help-' + index} /> Use Shared Identity</label>
@@ -66,6 +71,16 @@ const { services, mappings, eligibleVolumes, allowSharedIdentity } = Astro.props
 })}
 
 <script>
+for (const service of document.querySelectorAll<HTMLElement>('[data-hosting-service]')) {
+  const runtime = service.querySelector<HTMLSelectElement>('[data-hosting-runtime]');
+  const exposure = service.querySelector<HTMLSelectElement>('[data-hosting-exposure]');
+  const port = service.querySelector<HTMLSelectElement>('[data-hosting-port]');
+  const readiness = service.querySelector<HTMLElement>('[data-hosting-readiness]');
+  if (!runtime || !exposure || !port || !readiness) continue;
+  const update = () => { readiness.hidden = runtime.value !== 'container' || exposure.value !== 'https' || port.value === ''; };
+  service.addEventListener('change', update);
+  update();
+}
 for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting-input]')) {
   const name = source.closest('.hosting-input')?.querySelector<HTMLElement>('[data-hosting-name]');
   if (!name) continue;
@@ -79,5 +94,5 @@ for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting
 .hosting-service { display: grid; gap: .75rem; margin: 0; min-inline-size: 0; }
 .hosting-service legend { font-weight: 650; padding-inline: .4rem; }
 .hosting-input { display: grid; gap: .5rem; }
-.hosting-input [hidden] { display: none; }
+.hosting-service [hidden] { display: none; }
 </style>

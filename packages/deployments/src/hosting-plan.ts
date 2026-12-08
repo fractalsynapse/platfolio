@@ -25,6 +25,12 @@ type Placement = InfraPlan['environments'][number];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 const managedIdentityInputs = new Set<string>([...activeIdentityInputs, ...successorIdentityInputs, 'OIDC_APP_ACCOUNTS']);
 
+export function readinessMappingIssue({ healthPath, exposure, runtime, containerPort }: Mapping): string | undefined {
+  if (healthPath !== undefined && (exposure !== 'https' || runtime !== 'container' || containerPort === undefined)) {
+    return 'Set a readiness path on a public HTTPS container with a selected port.';
+  }
+}
+
 export function sharedIdentityMappingIssue(mappings: Mapping[], services: Pick<Definition['services'][number], 'name' | 'inputs'>[], acquired = false) {
   const enabled = mappings.find(({ sharedIdentity }) => sharedIdentity);
   if (!enabled) return;
@@ -57,6 +63,15 @@ export function matchesApprovedPlan(current: InfraPlan | undefined, approved: In
 }
 
 function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDraft, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
+  for (const mapping of draft.mappings.services) {
+    if (mapping.healthPath === undefined) continue;
+    const service = Object.hasOwn(manifest.spec.services, mapping.service) ? manifest.spec.services[mapping.service] : undefined;
+    const problem = readinessMappingIssue(mapping);
+    if (problem || !service?.public || service.port !== mapping.containerPort) {
+      return { issues: [issue(problem ?? 'Choose a declared port for this readiness path.', 'services.' + mapping.service + '.healthPath')] };
+    }
+    service.healthPath = mapping.healthPath;
+  }
   try {
     const existingVolumes = draft.mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
       volume.storage === 'existing' ? [{ name: volume.volume, service, resourceId: volume.resourceId }] : []));

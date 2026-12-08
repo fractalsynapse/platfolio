@@ -10,7 +10,7 @@ import { reportableWorkerServices } from '../../contracts/src/worker-report-gran
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
-import { sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
 
 type Environment = components['schemas']['Environment'];
 type Mappings = components['schemas']['HostingMappings'];
@@ -70,6 +70,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
   for (const item of mappings.services) {
     const service = detected.get(item.service);
     if (!service) return 'Choose services named in the Compose definition.';
+    const readinessIssue = readinessMappingIssue(item);
+    if (readinessIssue) return readinessIssue;
     if (item.exposure === 'https' && (item.runtime !== 'container' || item.containerPort === undefined)) {
       return 'Select a container and a declared TCP container port for HTTPS exposure.';
     }

@@ -363,10 +363,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
+  await page.getByLabel('HTTP readiness path').fill('/healthz');
   await page.getByRole('button', { name: 'Save and review deployment' }).click();
   await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proposed source or release' })).toBeVisible();
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
+  await expect(page.getByText('HTTP readiness path /healthz', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve and deploy' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

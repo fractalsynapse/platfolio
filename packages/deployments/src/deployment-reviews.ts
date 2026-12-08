@@ -48,12 +48,13 @@ export type DeploymentReview = {
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-function projection(plan: InfraPlan, change: 'create' | 'update' = 'create'): NonNullable<Plan['services']> {
+function projection(plan: InfraPlan, change: 'create' | 'update' = 'create', readinessOverrides?: Set<string>): NonNullable<Plan['services']> {
   const target = plan.environments[0]!;
   return [
-    ...target.services.map(({ name, digest }) => {
+    ...target.services.map(({ name, digest, healthPath }) => {
       const visible = target.domains.some(({ service }) => service === name);
-      return { service: name, kind: visible ? 'web' as const : 'worker' as const, change, public: visible, imageDigest: digest };
+      return { service: name, kind: visible ? 'web' as const : 'worker' as const, change, public: visible, imageDigest: digest,
+        ...(healthPath && readinessOverrides?.has(name) ? { healthPath } : {}) };
     }),
     ...target.databases.map(({ name }) => ({ service: name, kind: 'storage' as const, change: change === 'update' ? 'reuse' as const : 'create' as const })),
   ];
@@ -466,12 +467,13 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }
     const artifactReceiptId = release && packageRecord?.receipt.id;
+    const readinessOverrides = new Set(settings.mappings.services.filter(({ healthPath }) => healthPath !== undefined).map(({ service }) => service));
     const plan: Plan = {
       id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash, ...(artifactReceiptId ? [artifactReceiptId] : [])]),
       expiresAt, action: 'deploy',
       scope: { installationId, teamId, appId, environment }, approval: 'human', blockers: blockers.slice(0, 100), changes: changes.slice(0, 100),
       ...(connection ? { targetConnection: connection } : {}),
-      ...(providerPlan ? { services: projection(providerPlan, prior ? 'update' : 'create').slice(0, 100) } : {}),
+      ...(providerPlan ? { services: projection(providerPlan, prior ? 'update' : 'create', readinessOverrides).slice(0, 100) } : {}),
       ...(proposed ? { proposed } : {}), ...(prior && applied?.plan.proposed ? { expected: applied.plan.proposed } : {}),
       review: { rel: 'review', href },
     };

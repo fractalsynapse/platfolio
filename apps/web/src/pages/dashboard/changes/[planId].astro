@@ -260,10 +260,11 @@ if (Astro.request.method === 'POST') {
     {receipt && <p><a href={new URL(receipt.href).pathname}>{receipt.label ?? 'Open acquired release'}</a></p>}
     {stagingEvidence?.link && <p><a href={backLink}>View verified staging deployment</a></p>}
     {productionEvidence?.link && <p><a href={new URL(productionEvidence.link.href).pathname}>View previous production deployment</a></p>}
-    {!launch && !successor && !!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, public: exposed, kind }) => <li>
+    {!launch && !successor && !!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, healthPath, public: exposed, kind }) => <li>
       <div><strong>{service}</strong>
         {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
-        {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
+        {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}
+        {healthPath && <span>HTTP readiness path <code>{healthPath}</code></span>}</div>
     </li>)}</ul>}
     </>}
     <form method="post" class:list={['workspace-form', rollback && 'rollback-approval', (removalTarget || removingSpoke) && !plan.blockers.length && 'panel remove-confirmation']}>

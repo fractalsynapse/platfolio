@@ -58,6 +58,8 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await queue.getByLabel('Storage for jobs').selectOption('new');
   await web.getByLabel('Public access').selectOption('https');
   await web.getByLabel('Container port').selectOption('8080');
+  await web.getByLabel('HTTP readiness path').fill('/healthz');
+  await expect(queue.getByLabel('HTTP readiness path')).toHaveCount(0);
   await web.getByLabel('Source for DATABASE_URL').selectOption('db:connection_url');
   await db.getByLabel('Runtime').selectOption('managed_postgres');
   await db.getByLabel('Storage for data').selectOption('new');
@@ -65,6 +67,7 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
   await page.goto(settings);
   await expect(web.getByLabel('Public access')).toHaveValue('https');
+  await expect(web.getByLabel('HTTP readiness path')).toHaveValue('/healthz');
   await expect(web.getByLabel('Source for DATABASE_URL')).toHaveValue('db:connection_url');
   await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
   await expect(queue.getByLabel('Public access')).toHaveValue('private');

@@ -4307,6 +4307,11 @@ export interface components {
             storage: "existing";
             resourceId: components["schemas"]["Id"];
         };
+        /**
+         * @description An absolute HTTP path on the selected service, with no authority, query, fragment, or traversal.
+         * @example /realms/master
+         */
+        ReadinessPath: string;
         ServiceHostingMapping: {
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
@@ -4314,6 +4319,8 @@ export interface components {
             /** @enum {string} */
             exposure: "private" | "https";
             containerPort?: number;
+            /** @description Optional hosting override for a public HTTP container. Omission keeps the Compose or release readiness path. */
+            healthPath?: components["schemas"]["ReadinessPath"];
             /**
              * @description Reserve Shared Identity for this public container. An approved binding supplies the managed inputs separately.
              * @constant
@@ -4624,6 +4631,8 @@ export interface components {
             change: "create" | "update" | "reuse" | "stop" | "remove" | "verify";
             public?: boolean;
             imageDigest?: components["schemas"]["Digest"];
+            /** @description Explicit readiness override bound to this reviewed deployment plan. */
+            healthPath?: components["schemas"]["ReadinessPath"];
         };
         PlannedConfigurationChange: {
             name: string;

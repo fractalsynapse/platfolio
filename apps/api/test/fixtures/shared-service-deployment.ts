@@ -10,6 +10,7 @@ import type { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 type Acquired = ReturnType<typeof fixtureOciAcquisition>;
 const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+const readinessPath = '/realms/master';
 
 export function sharedServiceWorker(teamId: string, release: Acquired, workerKey: string) {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
@@ -47,6 +48,7 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
           assert.ok(result.failures.some(({ code }) => code === 'secret-unavailable'));
           return new Response(null, { status: 503 });
         }
+        assert.equal(command.body.plan.environments[0]?.services.find(({ name }) => name === 'web')?.healthPath, readinessPath);
         const result = await execution.bindInstance!(target)!.applyPlan(command.body.plan);
         if (loseFirstApplyResponse) {
           loseFirstApplyResponse = false;
@@ -99,7 +101,7 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
     headers: owner, params: { path, header: key() }, body: { name: 'production', hostingConnectionId: 'railway' },
   })).response.status, 201);
   const input = { action: 'deploy' as const, hostingConnectionId: 'railway' };
-  async function begin() {
+  async function begin(healthPath?: string) {
     const header = key();
     const review = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
       headers: owner, params: { path: scope, header }, body: input,
@@ -108,7 +110,8 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
     assert.deepEqual(review.data?.blockers, []);
     assert.deepEqual(review.data?.proposed, pin);
     assert.deepEqual(review.data?.services, [
-      { service: 'web', kind: 'web', change: 'create', public: true, imageDigest: pin.images?.find(({ service }) => service === 'web')?.digest },
+      { service: 'web', kind: 'web', change: 'create', public: true, imageDigest: pin.images?.find(({ service }) => service === 'web')?.digest,
+        ...(healthPath ? { healthPath } : {}) },
       { service: 'queue', kind: 'worker', change: 'create', public: false, imageDigest: pin.images?.find(({ service }) => service === 'queue')?.digest },
     ]);
     assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...scope, requestKey: header['Idempotency-Key'], input } }))
@@ -135,7 +138,21 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   assert.equal(cancelled.data?.state, 'cancelled', JSON.stringify(cancelled.error));
   assert.equal(provider.deploys, 0);
   assert.equal(provider.projects.size, 1);
-  const deployment = await begin();
+  const { data: initial } = await client().GET(mappingsPath, { headers: owner, params: { path: scope } });
+  assert.ok(initial);
+  const mappings = (healthPath: string): components['schemas']['HostingMappings'] => ({ ...initial.mappings,
+    services: [{ service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, healthPath, inputs: [], volumes: [] }],
+  });
+  const header = { ...key(), 'If-Match': initial.revision };
+  const save = (body: components['schemas']['HostingMappings']) => client().PUT(mappingsPath,
+    { headers: owner, params: { path: scope, header }, body });
+  assert.equal((await save(mappings('//other.fixture.test/'))).response.status, 400);
+  const configured = await save(mappings(readinessPath));
+  assert.equal(configured.response.status, 200, JSON.stringify(configured.error));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
+    ...scope, requestKey: header['Idempotency-Key'], revision: initial.revision, input: mappings(readinessPath),
+  } })).structuredContent, { ok: true, result: configured.data });
+  const deployment = await begin(readinessPath);
   const read = (headers = owner) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
     headers, params: { path: deployment },
   });
