@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
-import { AppAccessEnrollmentInspectionSchema, AppAccessGrantErrorSchema, AppAccessGrantInspectionSchema, type AppAccessExecution,
+import { AppAccessEnrollmentInspectionSchema, AppAccessGrantErrorSchema, AppAccessGrantInspectionSchema, AppAccessGrantSchema, type AppAccessExecution,
   type AppAccessGrantIntent } from '../../contracts/src/app-access-authority.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { appAccessTarget, AppAccessPlacement } from './app-access-target.ts';
@@ -68,7 +67,7 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
 
   return {
     async preview(personId: string, path: Record<string, unknown>, grantId: string, key: string) {
-      if (!z.uuid().safeParse(grantId).success) return { status: 404 } as const;
+      if (!AppAccessGrantSchema.shape.id.safeParse(grantId).success) return { status: 404 } as const;
       const access = await authorize(personId, path);
       if (access.status !== undefined) return { status: access.status } as const;
       const { placement, scope, current } = access;

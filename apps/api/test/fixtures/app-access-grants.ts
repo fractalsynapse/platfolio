@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { z } from 'zod';
 import type { AppAccessGrantIntent, AppAccessGrantSchema } from '../../../../packages/contracts/src/app-access-authority.ts';
 import { fixtureCallback } from './service-binding-provider-acceptance.ts';
 
 export function fixtureAppAccessGrants() {
-  type Grant = z.infer<typeof AppAccessGrantSchema>;
+  type Grant = ReturnType<typeof AppAccessGrantSchema.parse>;
   const grants = new Map<string, Grant>();
   const delivery = new Map<string, string>();
   const revisions = new Map<string, string>();

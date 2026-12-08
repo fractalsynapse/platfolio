@@ -9,11 +9,10 @@ import type { PreparedServiceMessage, SpokeServiceRequest } from '../../contract
 import type { ServiceRelayReceipt } from '../../contracts/src/service-relay.ts';
 import { incomingServiceRequestId } from '../../contracts/src/service-binding-peer.ts';
 import { bindingConsumerTarget } from './service-binding-target.ts';
-import type { z } from 'zod';
 
 type Types = components['schemas'];
-type Input = z.infer<typeof ServiceRelayPrepareSchema>;
-type Received = z.infer<typeof ReceivedServiceRelaySchema>;
+type Input = ReturnType<typeof ServiceRelayPrepareSchema.parse>;
+type Received = ReturnType<typeof ReceivedServiceRelaySchema.parse>;
 type Page = { items: Received[]; nextCursor?: string | undefined };
 type Relay = {
   prepare(input: Input): Promise<{ status: 200; prepared: PreparedServiceMessage } | { status: 404 | 409 | 422 | 503 }>;
@@ -118,7 +117,7 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
         consumer: payload.consumer, serviceId: route.serviceId, contractVersion: route.contractVersion, appName: payload.appName,
         teamName: payload.teamName, ...workspace, peerId, peerKey: item.senderKey, acceptedMessage: item.id, startedAt: item.acceptedAt,
         ...(payload.bindingAccess ? { bindingAccess: payload.bindingAccess } : {}) });
-      return saved?.acceptedMessage === item.id && saved.peerId === peerId && sameServiceEnvironment(saved.scope, scope);
+      return saved !== undefined && saved.acceptedMessage === item.id && saved.peerId === peerId && sameServiceEnvironment(saved.scope, scope);
     }
     const saved = await records.update({ installationId, id: route.requestId }, undefined, (record) => {
       if (record.direction !== 'outgoing' || record.peerId !== peerId || record.serviceId !== route.serviceId ||
