@@ -179,6 +179,15 @@ retirement, and successor preparation. The fixture supplies the worker verdicts
 for that browser flow. The local identity successor smoke checks those verdicts
 with Keycloak and Starter Web.
 
+For the current provider worker and its real credential storage, run
+`pnpm exec tsx scripts/smoke-shared-identity.ts /path/to/platfolio-starter-web`
+against a clean Starter Web checkout. The rehearsal interrupts the Vault write,
+retries the same client placement, and restarts the Vault and worker with the hub
+unreachable. It then cold-pulls the same image, signs in through Keycloak, and
+verifies client revocation. The local app receives the sealed credential through
+the fixture. [Product gateway acceptance](../apps/api/test/shared-service-bridge.test.ts)
+exercises the separate request, approval, and delivery path over HTTP and MCP.
+
 Pass `--hub-federation` to run the Sign-in administration and linked account
 checks with two local Keycloak instances. The fixture uses an explicitly
 registered test client and stops the hub issuer to test the spoke password.
