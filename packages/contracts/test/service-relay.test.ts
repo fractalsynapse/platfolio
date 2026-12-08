@@ -48,7 +48,9 @@ async function verifyRelay(store: Store, relay: ServiceRelay, clock: { now: numb
   }
 
   const [received, aging] = await Promise.all([send(), send()]);
+  assert.equal((await store.serviceAdvertisements.withdraw(provider, serviceId))?.serviceId, serviceId);
   const restarted = reconnect();
+  assert.equal(await restarted.target(consumer, serviceId, contractVersion), undefined);
   const inbox = await restarted.inbox(provider, undefined, 10);
   assert.equal(inbox?.length, 2);
   assert.ok(inbox?.some(({ id, envelope }) => id === received.id && envelope.ciphertext === received.envelope.ciphertext));

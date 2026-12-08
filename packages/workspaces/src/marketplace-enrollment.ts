@@ -24,6 +24,8 @@ const servicePublicationPath = (id: string) => sharedServiceDiscoveryPath + '/' 
 const servicePublicationHash = ({ requestKey, description, name, version, capability, availability, audience, allowedHubTeamIds, releaseId }: Publication) =>
   createHash('sha256').update(JSON.stringify([requestKey, description, name, version, capability, availability, audience,
     allowedHubTeamIds ?? null, releaseId ?? null])).digest('hex');
+type Withdrawal = Pick<Publication, 'serviceId' | 'requestKey'>;
+const serviceWithdrawalHash = ({ requestKey }: Withdrawal) => createHash('sha256').update(JSON.stringify(['DELETE', requestKey])).digest('hex');
 
 export interface EnrollmentPlacement {
   intentId: string;
@@ -89,6 +91,9 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
     sharedServicePublicationProof(input: Publication, reauthorizationId?: string, now = Date.now()) {
       return sign(servicePublicationPath(input.serviceId), 'publish-shared-service', now, reauthorizationId, servicePublicationHash(input));
     },
+    sharedServiceWithdrawalProof(input: Withdrawal, reauthorizationId?: string, now = Date.now()) {
+      return sign(servicePublicationPath(input.serviceId), 'withdraw-shared-service', now, reauthorizationId, serviceWithdrawalHash(input));
+    },
     serviceRelayProof(operation: ServiceRelayOperation, reauthorizationId?: string, now = Date.now()) {
       const { path, purpose, digest } = serviceRelayTarget(operation);
       return sign(path, purpose, now, reauthorizationId, digest);
@@ -136,6 +141,10 @@ export function verifySharedServiceDiscovery(secret: string, hub: string, token:
 
 export function verifySharedServicePublication(secret: string, hub: string, token: string, input: Publication, now = Date.now()) {
   return verifyBridge(secret, hub, token, now, servicePublicationPath(input.serviceId), 'publish-shared-service', servicePublicationHash(input));
+}
+
+export function verifySharedServiceWithdrawal(secret: string, hub: string, token: string, input: Withdrawal, now = Date.now()) {
+  return verifyBridge(secret, hub, token, now, servicePublicationPath(input.serviceId), 'withdraw-shared-service', serviceWithdrawalHash(input));
 }
 
 export function verifyServiceRelay(secret: string, hub: string, token: string, operation: ServiceRelayOperation, now = Date.now()) {

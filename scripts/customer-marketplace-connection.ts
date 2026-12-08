@@ -333,6 +333,25 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return { status: 200, body: expected };
   }
 
+  async function withdrawService(serviceId: string, requestKey: string) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 409 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 409 };
+    const proof = managed.sharedServiceWithdrawalProof({ serviceId, requestKey }, grant.reauthorizationId);
+    const response = await request(new URL(sharedServiceDiscoveryPath + '/' + encodeURIComponent(serviceId), hub), {
+      method: 'DELETE', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + proof, 'Idempotency-Key': requestKey },
+    });
+    if (response.status !== 200) return { status: 503 };
+    const retired = await response.json() as components['schemas']['ServiceContract'] | null;
+    if (retired?.id !== serviceId || retired.publicationState !== 'retired') return { status: 503 };
+    const readBack = await sharedServices({ serviceId });
+    const body = readBack.body;
+    if (readBack.status !== 200 || !body || typeof body !== 'object' || !('items' in body) || !Array.isArray(body.items) ||
+        body.items.length !== 0) return { status: 503 };
+    return { status: 200, body: retired };
+  }
+
   async function serviceRelay(operation: ServiceRelayOperation, expectedCredential?: string) {
     if (!hub || !managed || await bao.status() !== 'ready') return { status: 404 };
     const { grant } = await bao.readMarketplaceGrant();
@@ -411,6 +430,6 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, pullGrant,
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
     serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
 }

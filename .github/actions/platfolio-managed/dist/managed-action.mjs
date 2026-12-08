@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.4.0";
+var CONTRACT_VERSION = "46.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30958,6 +30958,10 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     hubTeamId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     requestKey: external_exports.uuid(),
     advertisement: ServiceAdvertisementSchema
+  })),
+  command("marketplace-withdraw-service", external_exports.strictObject({
+    requestKey: external_exports.uuid(),
+    serviceId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/)
   })),
   command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
   command("service-binding-provider", ServiceBindingProviderCommandSchema),

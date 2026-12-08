@@ -2900,7 +2900,11 @@ export interface paths {
         /** Index an approved service description and discoverability scope */
         put: operations["receiveSharedService"];
         post?: never;
-        delete?: never;
+        /**
+         * Withdraw the publishing installation's shared-service advertisement
+         * @description The installation grant binds the exact service path, DELETE method, and idempotency key. Repeating a withdrawal returns the same retired contract. Prior relay receipts and decisions remain available.
+         */
+        delete: operations["withdrawSharedService"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12192,6 +12196,35 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    withdrawSharedService: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                serviceId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retired advertisement owned by this enrolled installation and hub team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceContract"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

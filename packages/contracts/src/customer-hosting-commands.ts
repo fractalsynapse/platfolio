@@ -208,6 +208,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     hubTeamId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     requestKey: z.uuid(), advertisement: ServiceAdvertisementSchema,
   })),
+  command('marketplace-withdraw-service', z.strictObject({
+    requestKey: z.uuid(), serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+  })),
   command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
   command('service-binding-provider', ServiceBindingProviderCommandSchema),
   command('service-binding-consumer', ServiceBindingConsumerCommandSchema),

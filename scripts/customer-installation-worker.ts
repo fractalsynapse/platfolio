@@ -253,6 +253,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-product-browse':
       case 'marketplace-shared-services':
       case 'marketplace-publish-service':
+      case 'marketplace-withdraw-service':
       case 'marketplace-prepare-service-message':
       case 'marketplace-send-service-message':
       case 'marketplace-read-service-messages':
