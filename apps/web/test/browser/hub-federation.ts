@@ -59,12 +59,18 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
   await page.getByRole('link', { name: 'Sign-in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Workspace sign-in' })).toBeVisible();
   await captureLayout(page, info, 'federation-disabled');
+  await page.getByRole('link', { name: 'Open account sign-in methods' }).click();
+  await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Link hub account' })).toHaveCount(0);
+  await captureLayout(page, info, 'federation-method-disabled');
+  await page.goto(site + '/dashboard/administration?view=sign-in');
   await page.getByRole('link', { name: 'Review enabling' }).click();
   await page.getByRole('button', { name: 'Enable hub sign-in' }).click();
   await expect(page.getByRole('heading', { name: 'Hub sign-in is ready' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('link', { name: 'Back to Sign-in' }).click();
   await page.getByRole('link', { name: 'Open account sign-in methods' }).click();
   await expect(page.getByRole('button', { name: 'Link hub account' })).toBeVisible();
+  await expect(page.getByText('Unlinked', { exact: true })).toBeVisible();
   await captureLayout(page, info, 'federation-unlinked');
 
   const separate = await browser.newContext();
@@ -95,9 +101,34 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
     const linkedWorkspace = await linkedUser.request.get(site + '/dashboard/teams/workspace');
     expect(ownerWorkspace.status()).toBe(200);
     expect(linkedWorkspace.status()).toBe(200);
-    await page.getByRole('link', { name: 'Unlink', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Unlink your hub account?' })).toBeVisible();
-    await page.getByRole('button', { name: 'Unlink hub account' }).click();
+    const unlink = page.getByRole('link', { name: 'Unlink', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Unlink hub account?' });
+    const cancel = dialog.getByRole('link', { name: 'Cancel' });
+    const checkDialog = async () => {
+      await expect(dialog.and(page.locator('dialog:modal'))).toBeVisible();
+      await expect(cancel).toBeFocused();
+    };
+    const beforeDialog = page.url();
+    await unlink.focus();
+    await unlink.press('Enter');
+    await checkDialog();
+    await expect(page).toHaveURL(beforeDialog);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(unlink).toBeFocused();
+    await expect(page.getByText('Linked', { exact: true })).toBeVisible();
+
+    await page.goto(methods + '?confirm=unlink');
+    await checkDialog();
+    await cancel.click();
+    await expect(page).toHaveURL(methods);
+    await expect(unlink).toBeFocused();
+    await captureLayout(page, info, 'federation-confirm-unlink', { prepare: async () => {
+      await unlink.click();
+      await checkDialog();
+    } });
+    await unlink.click();
+    await dialog.getByRole('button', { name: 'Unlink hub account' }).click();
     await expect(page.getByText('Hub account unlinked.')).toBeVisible();
     await linkedUser.goto(methods);
     await expect(linkedUser.locator('#kc-login')).toBeVisible();

@@ -1,5 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
+import ConfirmationDialog from '@platfolio/ui/components/ConfirmationDialog.tsx';
+import SignInMethod from '../../../features/account/SignInMethod.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import Account from '../../../layouts/Account.astro';
@@ -51,44 +53,40 @@ const showFederation = isSpoke && (federation || result?.response.status === 404
 ---
 <Account title="Sign-in methods">
   <WorkspaceHeading title="Sign-in methods" description="Manage how you sign in to this installation." />
-  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {error && !confirmUnlink && <p class="workspace-error" role="alert">{error}</p>}
   {verified && <p class="workspace-notice" role="status">{linked ? 'Hub account linked.' : 'Hub account unlinked.'}</p>}
   <div class="panel sign-in-methods">
-    <ul class="workspace-list">
-      <li><div><strong>{isSpoke ? 'Private workspace password' : 'Platfolio Hub password'}</strong>
-        <span>{isSpoke ? 'Sign in directly to this workspace, including when the hub is unavailable.' : 'Sign in to your Platfolio Hub account.'}</span></div>
-        <a class="button secondary" href="/dashboard/account/password">Reset password</a></li>
-      {showFederation && <li><div>
-        <strong>Platfolio Hub account {linked && <StatusChip tone="success">Linked</StatusChip>}</strong>
-        <span>{linked ? 'Hub sign-in uses your existing private account.' : federation?.enabled ? 'Link your hub account to use it here.' : 'A workspace owner can enable hub sign-in.'}</span>
-      </div>
-        {linked && local && !confirmUnlink && <a class="button workspace-destructive" href={signInMethodsPath + '?confirm=unlink'}>Unlink</a>}
-        {!linked && federation?.enabled && local && canonical && <form method="post">
+    <ul>
+      <SignInMethod kind="password" title={isSpoke ? 'Private workspace password' : 'Platfolio Hub password'}
+        description={isSpoke ? 'Sign in directly to this workspace, including when the hub is unavailable.' : 'Sign in to your Platfolio Hub account.'}>
+        <a slot="action" class="button secondary" href="/dashboard/account/password">Reset password</a>
+      </SignInMethod>
+      {showFederation && <SignInMethod kind="hub" title="Platfolio Hub account"
+        description={linked ? 'Hub sign-in uses your existing private account.' : federation?.enabled
+          ? 'Link your hub account to use it here.' : 'A workspace owner can enable hub sign-in.'}>
+        <StatusChip slot="status" tone={linked ? 'success' : 'neutral'}>{linked ? 'Linked' : federation?.enabled ? 'Unlinked' : 'Unavailable'}</StatusChip>
+        {linked && local && <ConfirmationDialog slot="action" client:load
+          title="Unlink hub account?" description="Your private workspace account and password still work. This hub account will stop being a sign-in option here."
+          triggerLabel="Unlink" triggerClass="button unlink-trigger" confirmLabel="Unlink hub account"
+          reviewHref={signInMethodsPath + '?confirm=unlink'} cancelHref={signInMethodsPath} initiallyOpen={confirmUnlink}
+          fields={{ requestKey: randomUUID(), action: 'unlink' }} {...(confirmUnlink && error ? { error } : {})} />}
+        {!linked && federation?.enabled && local && canonical && <form slot="action" method="post">
           <input type="hidden" name="requestKey" value={randomUUID()} />
           <button class="button primary" type="submit" name="action" value="link">Link hub account</button>
         </form>}
-        {!linked && federation?.enabled && local && !canonical && <a href={new URL(signInMethodsPath, siteOrigin()).href}>Open the workspace’s original address</a>}
-      </li>}
+        {!linked && federation?.enabled && local && !canonical && <a slot="action" href={new URL(signInMethodsPath, siteOrigin()).href}>Open the workspace’s original address</a>}
+      </SignInMethod>}
     </ul>
-    {isSpoke && <p class="workspace-notice">Workspace membership controls access. Linking keeps your existing access and local password.</p>}
+    {isSpoke && (linked || federation?.enabled) && <p class="method-note">Workspace membership controls access. Linking keeps your existing access and local password.</p>}
   </div>
   {isSpoke && !local && <p class="workspace-notice">Sign out and use your private workspace password to change the link.</p>}
   {isSpoke && !showFederation && <p class="workspace-error" role="status">Platfolio couldn’t check hub sign-in. <a href={signInMethodsPath}>Check again</a></p>}
-  {confirmUnlink && <section class="workspace-block" aria-labelledby="unlink-title">
-    <h2 id="unlink-title">Unlink your hub account?</h2>
-    <p>New hub sign-ins will require linking again. Your private workspace password and membership stay active.</p>
-    <form method="post" class="workspace-actions">
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <button class="button workspace-destructive" type="submit" name="action" value="unlink">Unlink hub account</button>
-      <a class="button secondary" href={signInMethodsPath}>Cancel</a>
-    </form>
-  </section>}
 </Account>
 
 <style>
-  .sign-in-methods { overflow: hidden; }
-  .sign-in-methods ul { margin: 0; }
-  .sign-in-methods li { justify-content: space-between; gap: .75rem; padding: .85rem 1rem; flex-wrap: wrap; }
-  .sign-in-methods li span { color: var(--muted); }
-  .sign-in-methods .workspace-notice { border-radius: 0; margin: 0; }
+  .sign-in-methods ul { list-style: none; padding: 0; margin: 0; }
+  .method-note { margin: 0; padding: .7rem 1rem; background: var(--canvas); border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .875rem; line-height: 1.5; }
+  .sign-in-methods :global(.unlink-trigger) { border-color: var(--danger); color: var(--danger); background: var(--surface); }
+  .sign-in-methods :global(.unlink-trigger:hover) { background: var(--danger-bg); }
 </style>
