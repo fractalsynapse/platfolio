@@ -460,6 +460,15 @@ staging hub and an existing approved spoke or app for checks that need Railway.
 Provision a temporary hosted project only for an explicitly approved check. Remove
 that project when the check ends and verify its removal and any retained storage.
 
+## Operator identity memory
+
+The hub and spoke identity image starts Keycloak with a 128 MiB initial Java heap
+and a 1 GiB maximum. The setting applies even when the provider exposes a much
+larger memory budget to the JVM. The Compose service has a 2 GiB limit so there is
+room for native memory. Change `JAVA_OPTS_KC_HEAP` only when sizing a specific
+installation for its measured load. After a restart, check discovery and sign in
+with an existing local account. [Keycloak container memory](https://www.keycloak.org/server/containers#_specifying_different_memory_settings)
+
 ## Staging mail relay
 
 Each installation uses one SMTP relay for Keycloak account mail and Platfolio

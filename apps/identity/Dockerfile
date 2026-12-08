@@ -29,6 +29,9 @@ RUN mkdir classes \
 
 FROM keycloak
 
+# Keep the operator realm's heap bounded when the host exposes a large memory budget.
+ENV JAVA_OPTS_KC_HEAP="-Xms128m -Xmx1024m"
+
 # Platfolio owns the account UI. The account REST API is a separate Keycloak feature.
 COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 

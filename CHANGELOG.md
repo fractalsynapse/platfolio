@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Bound the operator sign-in service's Java heap (#288)
+
+Hub and private workspace identity containers use a 1 GiB maximum Java heap
+by default. Keycloak can start without sizing its heap against the full memory
+visible on the hosting node.
+
 ### Added — Review app enrollment and verify public registration (#288)
 
 Workspace owners can review and change how a deployed app enrolls its users.
