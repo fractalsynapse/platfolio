@@ -14,23 +14,20 @@ test('a retained OCI release reuses the service prepared for a missing secret', 
   plan.environments = [{ ...environment, services: [service], databases: [], domains: [], buckets: [] }];
   const published = service.image + '@' + service.digest;
   const retained = 'spoke.example.test/releases/web-fixture/1.0.0/web:verified@' + service.digest;
-  const target: HostingTarget = {
-    id: plan.instanceId, teamId: plan.teamId, name: 'prepared-app', provider: 'railway',
+  const target = {
+    id: plan.instanceId, teamId: plan.teamId, name: 'prepared-app', provider: 'railway', workspaceId: 'ws-1',
     artifact: { selection: { platformId: 'web-fixture', version: '1.0.0', descriptorDigest: 'sha256:' + '0'.repeat(64) },
       images: [published], receiptId: 'fixture-receipt' },
-  };
+  } satisfies HostingTarget;
   let hasRepository = false;
   const transport: NonNullable<RailwayProviderOptions['transport']> = {
     async graphql<T>(call: Parameters<typeof railway.graphql>[0]) {
       const response = await railway.graphql<T>(call);
-      if (call.operation === 'environment.serviceInstances') {
+      if (hasRepository && call.operation === 'environment.serviceInstances') {
         const { environment } = response as { environment: {
           serviceInstances: { edges: { node: { source: { image?: string; repo?: string } | null } }[] };
         } };
-        for (const { node } of environment.serviceInstances.edges) {
-          if (hasRepository) node.source = { repo: 'platfolio-fixtures/web' };
-          else if (!node.source?.image) node.source = null;
-        }
+        for (const { node } of environment.serviceInstances.edges) node.source = { repo: 'platfolio-fixtures/web' };
       }
       return response;
     },

@@ -13,6 +13,7 @@ const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/ho
 
 export function sharedServiceWorker(teamId: string, release: Acquired, workerKey: string) {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+  mock.placementWorkspaces.set('fixture-hosting-target', { id: 'fixture-hosting-target', name: 'Fixture Railway workspace' });
   const execution = privateRailwayExecution(teamId, async () => ({ token: 'fixture', workspaceId: 'fixture-hosting-target' }), {
     retained: async () => undefined,
     published: async ({ receiptId }) => {
@@ -21,6 +22,7 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
     },
   }, mock, workerKey);
   let target: HostingTarget | undefined;
+  let losePreparationResponse = true;
   let loseFirstApplyResponse = true;
   return {
     provider: mock,
@@ -34,6 +36,17 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
         assert.ok(queue);
         assert.equal(queue.port, undefined);
         assert.equal(queue.healthPath, undefined);
+        if (losePreparationResponse) {
+          losePreparationResponse = false;
+          const [environment] = command.body.plan.environments;
+          const prepared = { ...command.body.plan, environments: [{ ...environment!, services: environment!.services.map((service) => ({
+            ...service, secrets: [{ name: 'FIXTURE_BOOTSTRAP_SECRET', source: 'customer-held' as const }],
+          })) }] };
+          const { workerReport: _workerReport, ...preparedTarget } = target;
+          const result = await execution.bindInstance!(preparedTarget)!.applyPlan(prepared);
+          assert.ok(result.failures.some(({ code }) => code === 'secret-unavailable'));
+          return new Response(null, { status: 503 });
+        }
         const result = await execution.bindInstance!(target)!.applyPlan(command.body.plan);
         if (loseFirstApplyResponse) {
           loseFirstApplyResponse = false;
@@ -49,7 +62,8 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
         return Response.json(choices ?? null, { status: choices ? 200 : 503 });
       }
       if (command.action === 'hosting-observe' && target?.id === command.body.id) {
-        return Response.json(await execution.observeSettled(target));
+        return Response.json(await (command.body.settledOnly ? execution.observeSettled(target)
+          : execution.bindInstance!(target)!.readState(target.id)));
       }
       if (command.action === 'hosting-redeploy-reviewed' && target?.id === command.body.target.id) {
         return Response.json(await execution.redeployReviewed(command.body));
@@ -84,37 +98,55 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: owner, params: { path, header: key() }, body: { name: 'production', hostingConnectionId: 'railway' },
   })).response.status, 201);
-  const header = key();
   const input = { action: 'deploy' as const, hostingConnectionId: 'railway' };
-  const review = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
-    headers: owner, params: { path: scope, header }, body: input,
+  async function begin() {
+    const header = key();
+    const review = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+      headers: owner, params: { path: scope, header }, body: input,
+    });
+    assert.equal(review.response.status, 201, JSON.stringify(review.error));
+    assert.deepEqual(review.data?.blockers, []);
+    assert.deepEqual(review.data?.proposed, pin);
+    assert.deepEqual(review.data?.services, [
+      { service: 'web', kind: 'web', change: 'create', public: true, imageDigest: pin.images?.find(({ service }) => service === 'web')?.digest },
+      { service: 'queue', kind: 'worker', change: 'create', public: false, imageDigest: pin.images?.find(({ service }) => service === 'queue')?.digest },
+    ]);
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...scope, requestKey: header['Idempotency-Key'], input } }))
+      .structuredContent, { ok: true, result: review.data });
+    const reviewPath = { planId: review.data!.id };
+    const digest = review.data!.digest;
+    const approved = await client().POST('/plans/{planId}/approvals', {
+      headers: owner, params: { path: reviewPath, header: key() }, body: { digest },
+    });
+    assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
+    const request = () => client().POST('/plans/{planId}/applications', {
+      headers: owner, params: { path: reviewPath, header: key() }, body: { digest, approvalId: approved.data!.id },
+    });
+    const applies = await Promise.all([request(), request()]);
+    assert.ok(applies.every(({ data, response }) => response.status === 202 && data?.id === reviewPath.planId));
+    return { ...scope, deploymentId: reviewPath.planId };
+  }
+  const prepared = await begin();
+  const preparation = await waitForPreparedService(client, owner, prepared.deploymentId);
+  assert.equal(preparation.cancellable, true);
+  const cancelled = await client().POST('/operations/{operationId}/cancellation', {
+    headers: owner, params: { path: { operationId: prepared.deploymentId }, header: key() },
   });
-  assert.equal(review.response.status, 201, JSON.stringify(review.error));
-  assert.deepEqual(review.data?.blockers, []);
-  assert.deepEqual(review.data?.proposed, pin);
-  assert.deepEqual(review.data?.services, [
-    { service: 'web', kind: 'web', change: 'create', public: true, imageDigest: pin.images?.find(({ service }) => service === 'web')?.digest },
-    { service: 'queue', kind: 'worker', change: 'create', public: false, imageDigest: pin.images?.find(({ service }) => service === 'queue')?.digest },
-  ]);
-  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...scope, requestKey: header['Idempotency-Key'], input } }))
-    .structuredContent, { ok: true, result: review.data });
-
-  const reviewPath = { planId: review.data!.id };
-  const digest = review.data!.digest;
-  const approved = await client().POST('/plans/{planId}/approvals', {
-    headers: owner, params: { path: reviewPath, header: key() }, body: { digest },
-  });
-  assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
-  const request = () => client().POST('/plans/{planId}/applications', {
-    headers: owner, params: { path: reviewPath, header: key() }, body: { digest, approvalId: approved.data!.id },
-  });
-  const applies = await Promise.all([request(), request()]);
-  assert.ok(applies.every(({ data, response }) => response.status === 202 && data?.id === reviewPath.planId));
-  const deployment = { ...scope, deploymentId: reviewPath.planId };
+  assert.equal(cancelled.data?.state, 'cancelled', JSON.stringify(cancelled.error));
+  assert.equal(provider.deploys, 0);
+  assert.equal(provider.projects.size, 1);
+  const deployment = await begin();
   const read = (headers = owner) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
     headers, params: { path: deployment },
   });
   async function retryAfterResave() {
+    // The fixture lost its response after Railway started both pinned images.
+    // Even an owner cannot cancel after that boundary.
+    const cancel = (headers = owner) => client().POST('/operations/{operationId}/cancellation', {
+      headers, params: { path: { operationId: deployment.deploymentId }, header: key() },
+    });
+    assert.equal((await cancel(outside)).response.status, 404);
+    assert.equal((await cancel()).response.status, 409);
     const original = await client().GET(mappingsPath, { headers: owner, params: { path: scope } });
     assert.ok(original.data);
     const originalMappings = original.data.mappings;
@@ -160,6 +192,16 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
     await new Promise((resolve) => setTimeout(resolve, 50));
   } while (Date.now() < deadline);
   assert.fail(JSON.stringify((await read()).data));
+}
+
+async function waitForPreparedService(client: () => ReturnType<typeof createProductClient>, owner: { Authorization: string }, operationId: string) {
+  const deadline = Date.now() + 9000;
+  do {
+    const { data } = await client().GET('/operations/{operationId}', { headers: owner, params: { path: { operationId } } });
+    if (data?.state === 'uncertain') return data;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  assert.fail('The prepared deployment did not become uncertain');
 }
 
 async function verifyVolumeMapping(client: () => ReturnType<typeof createProductClient>, mcp: Client,

@@ -15,12 +15,12 @@ import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { restoreSelection } from './app-restore.ts';
 import { deploymentEvidence, deploymentObservation, deploymentPlacementEvidence, deploymentRead, deploymentReceiptEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
 import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
+import { canCancelBeforeDispatch, canCancelPrepared, deploymentOperation } from './deployment-operation.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
 import { inspectEnvironmentRemoval, runEnvironmentRemoval, type EnvironmentRemovalWorker } from './app-removal-execution.ts';
 import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } from './reviewed-redeploy.ts';
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
-
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
 type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' |
@@ -53,8 +53,6 @@ export type DeploymentWorker = RedeployWorker & {
     readOnly?: 'check' | 'verify'): Promise<StateSnapshot | ImageChangeError | undefined>;
 };
 
-const canCancel = (record: Record) => record.attempts === 0 && (record.action === 'promote_release' && record.state === 'queued' ||
-  record.action === 'restore' && (record.state === 'queued' || record.state === 'uncertain'));
 function releaseEvidence(record: Record, plan: InfraPlan, acquired: SpokeAcquiredRelease) {
   const { platformId, version, descriptorDigest } = acquired.acquisition.release;
   return MarketplaceReleasePinSchema.safeParse({
@@ -85,22 +83,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       updatedAt: now(), revision: record.revision + 1 });
   }
 
-  function operation(record: Record, review: DeploymentReview) {
-    const { id, state, reason, createdAt, updatedAt } = record;
-    const href = new URL('/dashboard/operations/' + id, siteOrigin).href;
-    const body: Operation = {
-      id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
-      link: { rel: 'operation', href },
-      blockers: reason ? [issue(reason)] : [],
-      evidence: deploymentEvidence(record),
-      ...(review.plan.expected ? { before: review.plan.expected } : {}),
-      cancellable: canCancel(record),
-      retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),
-      ...(state === 'succeeded' && record.action !== 'remove' && review.plan.proposed ? { observed: review.plan.proposed } : {}),
-    };
-    return { status: 202, body, location: href } as const;
-  }
-
+  const operation = (record: Record, review: DeploymentReview) => deploymentOperation(siteOrigin, record, review);
   async function resolve(review: DeploymentReview, actorId: string, retrying = false): Promise<
     { target: HostingTarget; prior: Record | undefined; change: ImageChange | undefined } | PriorError> {
     const { action, scope, targetConnection, blockers } = review.plan;
@@ -470,7 +453,14 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const record = await store.readAppDeployment(saved.id);
       if (!record || record.teamId !== teamId) return { status: 404 } as const;
       if (record.state === 'cancelled') return operation(record, review);
-      const stopped = canCancel(record) && await write(record, { state: 'cancelled', attempts: 0 });
+      const cancel = () => write(record, { state: 'cancelled', attempts: record.attempts, reason: undefined });
+      const stopped = canCancelBeforeDispatch(record) ? await cancel() : await store.withAppDeploymentExecution(record.appId, async () => {
+        const allowed = await canCancelPrepared(record, review, () => store.latestAppDeployment(record), async () => {
+          const resolved = await resolve(review, saved.actorId, true);
+          return typeof resolved === 'string' ? undefined : resolved.target;
+        }, (target) => worker.observe(target));
+        if (allowed) return cancel();
+      });
       if (stopped) return operation(stopped, review);
       const current = await store.readAppDeployment(saved.id);
       if (current?.state === 'cancelled') return operation(current, review);

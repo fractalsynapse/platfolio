@@ -9,6 +9,8 @@ change; entries describe merged intent, not aspirations.
 
 The spoke can attach the reviewed image to the empty Railway service it
 prepared for secret placement. Existing repository and image sources stay protected.
+An owner can cancel an uncertain initial acquired deployment after Railway
+confirms all its app services are still empty, then review the corrected configuration.
 
 ### Fixed — Locate unconfirmed Railway applies in worker logs (#288)
 
