@@ -24,11 +24,11 @@ import type { ServicePublicationReview } from '@platfolio/deployments/service-pu
 import type { ServiceBindingReview } from '@platfolio/deployments/service-binding-changes';
 import type { ServiceReplacementReview } from '@platfolio/deployments/service-binding-replacements';
 import type { ServiceRetirementReview } from '@platfolio/deployments/service-retirements';
-import type { AppAccessRevocationReview } from '@platfolio/deployments/app-access-reviews';
+import { isAppAccessReview, type AppAccessReview } from '@platfolio/deployments/app-access-reviews';
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
-  ServiceRetirementReview | AppAccessRevocationReview;
+  ServiceRetirementReview | AppAccessReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -94,7 +94,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
           ? { status: 200, body: presentRegistryHandoverPlan(stored, selection.data, siteOrigin) } : { status: 404 };
       }
       if (review.kind === 'app-health') return { status: 404 };
-      if (review.kind === 'app-access-revocation' && (review.plan.scope.installationId !== installationId || operator?.claims.clientId !== 'platfolio-web')) {
+      if (isAppAccessReview(review) && (review.plan.scope.installationId !== installationId || operator?.claims.clientId !== 'platfolio-web')) {
         return { status: 404 };
       }
       if (review.kind === 'service-publication' && (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
@@ -121,8 +121,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||
       operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };
-    if ('kind' in review && review.kind === 'app-access-revocation' &&
-        (review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
+    if ('kind' in review && isAppAccessReview(review)) {
+      if (review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web') return { status: 404 };
+      if (review.plan.blockers.length) return { status: 422, reason: 'Verify the app enrollment requirements before approving.' };
+    }
     if ('kind' in review && review.kind === 'service-publication') {
       if (!servicePublicationAvailable || review.plan.scope.installationId !== installationId) return { status: 404 };
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the publication blockers before approving.' };

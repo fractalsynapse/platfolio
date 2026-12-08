@@ -9,7 +9,7 @@ import type { ServiceBindingSuccessorResult } from '../../../../packages/contrac
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { fixtureCallback } from './service-binding-provider-acceptance.ts';
 import type { fixtureAppAccessGrants } from './app-access-grants.ts';
-import { verifyAppAccessRevocation } from './app-access-revocation.ts';
+import { verifyAppAccessRevocation, verifyReviewedEnrollment } from './app-access-revocation.ts';
 
 type DTO = components['schemas'];
 type Buyer = {
@@ -111,6 +111,7 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   assert.deepEqual((await list('owner', 'staging')).data, { items: [] });
   assert.equal((await list('member')).response.status, 403);
   await verifyAppAccessRevocation(buyer, created.data!.id, address, restart);
+  await verifyReviewedEnrollment(buyer);
   const header = (key = randomUUID()) => ({ 'Idempotency-Key': key });
   const request = randomUUID();
   const input = { action: 'replace', bindingId: activeId, replacementServiceId: serviceId } as const;

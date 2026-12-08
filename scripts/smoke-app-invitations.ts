@@ -5,14 +5,11 @@ import { AppAccessDeliveryClaimSchema, AppAccessGrantObservationSchema, AppAcces
   appAccessProofHeader, verifyAppAccessAuthoritySignature, type AppAccessAuthorityBinding, type AppAccessGrantIntent } from '../packages/contracts/src/app-access-authority.ts';
 
 export const unverifiedInviteeName = 'starter-unverified';
-type Binding = AppAccessAuthorityBinding & { secret: string };
+export type FixtureAppBinding = AppAccessAuthorityBinding & { secret: string };
 type Person = { name: string; password: string; subject: string };
 
-export async function verifyAppInvitations(input: { app: string; binding: Binding; browser: Browser; member: Person; another: Person;
-  unverified: Person; sibling: Binding; enter: (page: Page, issuer: string, person: Person, match: (url: URL) => boolean) => Promise<void>;
-  restart: (binding: Binding) => Promise<void> }) {
-  const { app, binding, browser, enter, member, another, unverified, sibling, restart } = input;
-  async function call(intent: AppAccessGrantIntent, select = binding, auth = select) {
+export function appAccessRequest(app: string, binding: FixtureAppBinding) {
+  return async (intent: AppAccessGrantIntent, select = binding, auth = select) => {
     const attempt = { ...intent, nonce: randomBytes(32).toString('base64url'), expiresAt: new Date(Date.now() + 30_000).toISOString() };
     const body = JSON.stringify(attempt);
     const response = await fetch(app + appAccessAuthorityPath, { method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(10_000),
@@ -22,7 +19,14 @@ export async function verifyAppInvitations(input: { app: string; binding: Bindin
     const text = await response.text();
     assert.ok(verifyAppAccessAuthoritySignature(select.secret, select, attempt, 'response', text, response.headers.get(appAccessProofHeader)));
     return JSON.parse(text) as unknown;
-  }
+  };
+}
+
+export async function verifyAppInvitations(input: { app: string; binding: FixtureAppBinding; browser: Browser; member: Person; another: Person;
+  unverified: Person; sibling: FixtureAppBinding; enter: (page: Page, issuer: string, person: Person, match: (url: URL) => boolean) => Promise<void>;
+  restart: (binding: FixtureAppBinding) => Promise<void> }) {
+  const { app, binding, browser, enter, member, another, unverified, sibling, restart } = input;
+  const call = appAccessRequest(app, binding);
   const create = (person: Person) => ({ action: 'invite' as const, address: person.name + '@example.test', role: 'app-member', idempotencyKey: randomUUID() });
   const requested = create(member);
   const list = { action: 'list' as const, limit: 25 };

@@ -7,6 +7,7 @@ export const appAccessProofHeader = 'Platfolio-App-Access-Proof';
 export const appAccessWindowMs = 60_000;
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
 export const AppAccessRoleSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100);
+const AppAccessModeSchema = z.enum(['closed', 'invite_only', 'public']);
 const roles = z.array(AppAccessRoleSchema).max(50).refine((values) => new Set(values).size === values.length);
 
 export const AppAccessReadSchema = z.strictObject({
@@ -24,6 +25,9 @@ export const AppAccessGrantIntentSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('record_delivery'), id: z.uuid(), attempt: z.uuid(), delivery: z.enum(['sent', 'failed']) }),
   z.strictObject({ action: z.literal('inspect_grant'), id: z.uuid() }),
   z.strictObject({ action: z.literal('revoke_grant'), id: z.uuid(), revision: z.uuid(), operationId: z.uuid(), approvedUntil: z.iso.datetime() }),
+  z.strictObject({ action: z.literal('inspect_enrollment') }),
+  z.strictObject({ action: z.literal('change_enrollment'), mode: AppAccessModeSchema, defaultRole: AppAccessRoleSchema.optional(),
+    revision: z.uuid(), operationId: z.uuid(), approvedUntil: z.iso.datetime() }),
 ]);
 export type AppAccessGrantIntent = z.infer<typeof AppAccessGrantIntentSchema>;
 export const AppAccessGrantSchema = z.strictObject({ id: z.uuid(), address: z.email().max(254), role: AppAccessRoleSchema,
@@ -38,17 +42,21 @@ export const AppAccessExecutionSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('started'), startedAt: z.iso.datetime() }),
   z.strictObject({ state: z.literal('verified'), startedAt: z.iso.datetime(), observedAt: z.iso.datetime() }),
   z.strictObject({ state: z.literal('blocked'), startedAt: z.iso.datetime(), observedAt: z.iso.datetime(),
-    reason: z.enum(['grant_changed', 'deployment_changed', 'approval_expired']) }),
+    reason: z.enum(['grant_changed', 'policy_changed', 'registration_unsupported', 'deployment_changed', 'approval_expired']) }),
 ]);
 export type AppAccessExecution = z.infer<typeof AppAccessExecutionSchema>;
 export const AppAccessAuthorityStateSchema = z.strictObject({
-  mode: z.enum(['closed', 'invite_only', 'public']),
+  mode: AppAccessModeSchema,
   roles,
   enrollment: z.enum(['unsupported', 'unverified', 'verified']),
   defaultRole: AppAccessRoleSchema.optional(),
 }).refine(({ mode, defaultRole, roles: choices }) =>
   (mode !== 'public' || defaultRole !== undefined) && (!defaultRole || choices.includes(defaultRole)));
 export type AppAccessAuthorityState = z.infer<typeof AppAccessAuthorityStateSchema>;
+export const AppAccessEnrollmentObservationSchema = z.strictObject({ policy: AppAccessAuthorityStateSchema, revision: z.uuid(),
+  operationId: z.uuid().optional(), admission: z.literal('verified_email_scoped_role') });
+export const AppAccessEnrollmentInspectionSchema = AppAccessEnrollmentObservationSchema.extend({ hostingDeploymentId: z.string().min(1).max(160),
+  issuerSupportsRegistration: z.boolean(), clientId: z.string().min(1).max(256), callback: z.url() });
 
 export const AppAccessWorkerReadSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('unsupported'), issuer: z.url() }),

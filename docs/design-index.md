@@ -343,6 +343,8 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **App role revocation.** The owner reviews the selected grant, role and environment. The approval binds the current deployment and grant revision. The app applies the revision check to the locked grant row and the spoke verifies a fresh observation for the same operation. An already accepted invitation must be reviewed again if the owner reviewed it while it was pending. Existing app sessions check the exact grant, while other app grants and operator identities retain their own access. [Review and verification mockups](design/mockups/README.md#set-app-access-and-registration-policy) · [Private protocol](../packages/workspaces/specs/app-access-authority.yaml) · [PostgreSQL row locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
 
+**Reviewed app enrollment.** The spoke verifies that the bound app issuer advertises account creation and the app enforces verified email and a scoped default role. The owner approves the exact policy revision and deployment. Platfolio leaves account creation at the existing issuer, and the app assigns the reviewed role in its own environment after verifying the OIDC callback. An invitee starts from an existing invitation and proves the invited address. [Registration mockups](design/mockups/README.md#set-app-access-and-registration-policy) · [Private protocol](../packages/workspaces/specs/app-access-authority.yaml) · [OpenID Connect account creation](https://openid.net/specs/openid-connect-prompt-create-1_0.html)
+
 ### 6. Build, retain artifacts, and ship changes
 
 #### 6.1 Develop and build through the team's repository

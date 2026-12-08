@@ -21,6 +21,7 @@ import ServicePublicationDetails from '../../../features/deployment/ServicePubli
 import ServiceBindingReview from '../../../features/deployment/ServiceBindingReview.astro';
 import ServiceSuccessorReview from '../../../features/deployment/ServiceSuccessorReview.astro';
 import ServiceRetirementDetails from '../../../features/deployment/ServiceRetirementDetails.astro';
+import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
@@ -53,6 +54,9 @@ const imageUpdate = staging || promotion || rollback;
 const handover = plan.action === 'handover_app' && plan.handover;
 const publication = plan.action === 'publish_service';
 const appAccessRevocation = plan.action === 'revoke_app_grant';
+const appEnrollment = plan.action === 'change_enrollment';
+const appAccessChange = appAccessRevocation || appEnrollment;
+const publicEnrollment = appEnrollment && plan.changes[1] === 'public';
 const retiring = plan.action === 'retire_service';
 const retiringName = retiring ? plan.changes.find((line) => line.startsWith('Service · '))?.slice(10) : undefined;
 const cutover = plan.action === 'switch_service_successor';
@@ -61,7 +65,7 @@ const binding = successor || plan.action === 'bind_service' || plan.action === '
 const dependencyChange = binding || retiring;
 const revokingBinding = plan.action === 'revoke_service_binding';
 const system = dependencyChange ? await client.GET('/system').catch(() => null) : undefined;
-if ((publication || dependencyChange || appAccessRevocation) && Astro.request.method === 'GET') {
+if ((publication || dependencyChange || appAccessChange) && Astro.request.method === 'GET') {
   const operation = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
   if (operation?.data?.action === plan.action) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
 }
@@ -69,7 +73,7 @@ const appDomain = plan.action.endsWith('_app_domain');
 const deployment = (handover || plan.action === 'deploy' || redeploy || configuring || imageUpdate || lifecycle) && plan.scope.appId && plan.scope.environment
   ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;
 const appId = plan.scope.appId;
-const appScopedReview = deployment || appDomain || publication || dependencyChange || appAccessRevocation;
+const appScopedReview = deployment || appDomain || publication || dependencyChange || appAccessChange;
 const app = appScopedReview && appId ? await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId } },
 }).catch(() => null) : null;
@@ -81,7 +85,7 @@ const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = appAccessRevocation ? 'Review removal of app access' : retiring ? 'Review service retirement' : cutover ? 'Review identity switch' : successor ? 'Review identity replacement' : binding ? revokingBinding ? 'Review identity revocation' : 'Review service connection' : publication ? 'Review service publication' : handover ? 'Review app handover' : removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
+const title = appEnrollment ? publicEnrollment ? 'Review public app registration' : 'Review app enrollment' : appAccessRevocation ? 'Review removal of app access' : retiring ? 'Review service retirement' : cutover ? 'Review identity switch' : successor ? 'Review identity replacement' : binding ? revokingBinding ? 'Review identity revocation' : 'Review service connection' : publication ? 'Review service publication' : handover ? 'Review app handover' : removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
   : removingSpoke ? 'Review workspace removal'
   : configuring ? headerLabel ? 'Review header label change' : 'Review configuration change'
   : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
@@ -102,7 +106,7 @@ const configurationBack = headerLabel ? '/configuration?view=app-settings' : '/c
 const bindingReturn = dependencyChange ? plan.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link : undefined;
 const accessRequestsLink = retiring && plan.evidence?.find(({ link }) => link?.rel === 'access_requests')?.link;
 const bindingLocation = bindingReturn && new URL(bindingReturn.href);
-const back = bindingLocation ? bindingLocation.pathname + bindingLocation.search : rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (appAccessRevocation ? '/configuration?view=app-access' : publication ? '/dependencies' : handover ? '/lifecycle?handover=1' : lifecycle ? '/lifecycle' : appDomain ? '/domains' : configuring ? configurationBack : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
+const back = bindingLocation ? bindingLocation.pathname + bindingLocation.search : rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (appAccessChange ? '/configuration?view=app-access' : publication ? '/dependencies' : handover ? '/lifecycle?handover=1' : lifecycle ? '/lifecycle' : appDomain ? '/domains' : configuring ? configurationBack : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
@@ -140,7 +144,7 @@ if (Astro.request.method === 'POST') {
   } else {
     const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest } }).catch(() => null);
     if (approval?.data) {
-      const executor = appDomain || retiring || appAccessRevocation ? productClient(Astro.request, identity.access, 52000) : client;
+      const executor = appDomain || retiring || appAccessChange ? productClient(Astro.request, identity.access, 52000) : client;
       const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
       if (applied?.data) return redirect(withDeploymentReturn('/dashboard/operations/' + encodeURIComponent(applied.data.id), returnTo?.href));
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
@@ -149,16 +153,16 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || configuring ? teamPath + '/deployments' : back}>
-  {(publication || dependencyChange || appAccessRevocation) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+  {(publication || dependencyChange || appAccessChange) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={routes.apps}>Apps</a> / <a href={routes.app}>{app?.data?.displayName}</a> /
-    <a href={environmentPath}>{environmentName(plan.scope.environment ?? '')}</a> / <span aria-current="page">{appAccessRevocation ? 'App access revocation' : retiring ? 'Service retirement' : binding ? 'Connection review' : 'Publication review'}</span>
+    <a href={environmentPath}>{environmentName(plan.scope.environment ?? '')}</a> / <span aria-current="page">{appEnrollment ? 'Registration review' : appAccessRevocation ? 'App access revocation' : retiring ? 'Service retirement' : binding ? 'Connection review' : 'Publication review'}</span>
   </nav> : (rollback || lifecycle || configuring) && environmentPath ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={teamPath + '/apps'}>Apps</a> / <a href={environmentPath.split('/environments/')[0]}>{app?.data?.displayName}</a> /
     <a href={environmentPath}>{environmentName(deployment?.environment ?? '')}</a> /
     <a href={environmentPath + (lifecycle ? '/lifecycle' : configuring ? '/configuration' : '/deployments')}>{lifecycle ? 'Lifecycle' : configuring ? 'Configuration' : 'Deployments'}</a> / <span aria-current="page">Review</span>
   </nav> : !launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> /
     {removingSpoke && <><a href={back}>{spoke?.data?.name}</a> / </>} <span aria-current="page">{title}</span></nav>}
-  {retiring || appAccessRevocation ? <WorkspaceHeading {title} description={appScope}>
+  {retiring || appAccessChange ? <WorkspaceHeading {title} description={appScope}>
     {!!plan.blockers.length && <StatusChip slot="status" tone="attention">Blocked</StatusChip>}
   </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
     <p>{(publication || dependencyChange) ? [app?.data?.displayName, environmentName(plan.scope.environment ?? ''), system?.data?.name].filter(Boolean).join(' · ') : removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
@@ -169,7 +173,7 @@ if (Astro.request.method === 'POST') {
   </header>}
   {returnTo?.kind === 'history' && <p><a href={returnTo.href}>{returnTo.label}</a></p>}
   {(restore || removing || binding && !successor) && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + (binding ? '/dependencies' : '/lifecycle')} />}
-  <section class:list={['workspace-block', (rollback || lifecycle || removingSpoke || configuring || publication || dependencyChange || appAccessRevocation) && 'workspace-full', launch && 'launch-review']}>
+  <section class:list={['workspace-block', (rollback || lifecycle || removingSpoke || configuring || publication || dependencyChange || appAccessChange) && 'workspace-full', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
     {handover && <div class="workspace-launch-layout workspace-block workspace-full">
@@ -192,11 +196,12 @@ if (Astro.request.method === 'POST') {
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
     {staging && <p class="workspace-notice">Deploy the acquired release to staging. Production keeps its current release.</p>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
-    {!rollback && !retiring && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
+    {!rollback && !retiring && !appEnrollment && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : binding ? 'Before you can apply this connection change' : 'Before you can deploy'}</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
-    {appAccessRevocation ? <AppAccessRevocationDetails changes={plan.changes} scope={appScope} preview />
+    {appEnrollment ? <AppEnrollmentDetails changes={plan.changes} scope={appScope} appName={app?.data?.displayName ?? 'this app'} blocker={plan.blockers[0]?.message} />
+    : appAccessRevocation ? <AppAccessRevocationDetails changes={plan.changes} scope={appScope} preview />
     : retiring ? <ServiceRetirementDetails {plan} />
     : configuring ? <ConfigurationReview {plan} environment={environmentName(deployment?.environment ?? '')} />
     : removingSpoke && spoke?.data ? <WorkspaceRemovalReview {plan} name={spoke.data.name} />
@@ -280,12 +285,18 @@ if (Astro.request.method === 'POST') {
       <div class="workspace-actions">
         {!expired && needsRailway && <button class="button primary" type="submit" name="action" value="reconnect">Reconnect Railway</button>}
         {!expired && !needsRailway && !plan.blockers.length && retiring && <button class="button workspace-destructive" type="submit">Retire {retiringName ?? 'service'}</button>}
+        {appEnrollment && !expired && !plan.blockers.length && <button class="button primary" type="submit">
+          {publicEnrollment ? 'Enable public registration' : 'Apply enrollment policy'}
+        </button>}
         {appAccessRevocation && !expired && !plan.blockers.length && <button class="button app-access-remove" type="submit">Remove app access</button>}
-        {!expired && !needsRailway && !plan.blockers.length && !retiring && !appAccessRevocation && <button class:list={['button', disconnect || removing || removingSpoke ? 'workspace-destructive' : 'primary']}
+        {!expired && !needsRailway && !plan.blockers.length && !retiring && !appAccessChange && <button class:list={['button', disconnect || removing || removingSpoke ? 'workspace-destructive' : 'primary']}
           type="submit">{cutover ? 'Switch sign-in' : successor ? 'Verify successor connection' : binding ? revokingBinding ? 'Approve revocation' : 'Connect and verify' : publication ? 'Publish service contract' : handover ? 'Approve handover' : removingSpoke ? `Permanently remove ${spoke?.data?.name}` : removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : configuring ? `Apply ${headerLabel ? 'header label' : 'setting'} to ${deployment?.environment}` : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
         {accessRequestsLink && <a class="button primary" href={new URL(accessRequestsLink.href).pathname + new URL(accessRequestsLink.href).search}>Review consuming environments</a>}
-        <a href={backLink}>{appAccessRevocation ? 'Cancel' : retiring ? plan.blockers.length ? 'Back to provided service' : 'Cancel' : successor && !plan.blockers.length ? 'Cancel' : binding ? 'Back to Dependencies' : publication ? 'Back to provided services' : handover ? 'Back to preparation' : lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : headerLabel ? 'Back to app settings' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect || removingSpoke ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+        {appEnrollment && plan.blockers.length && environmentPath ? <>
+          <a class="button primary" href={backLink}>Back to app access</a>
+          <a href={environmentPath + '/dependencies'}>Review the identity binding</a>
+        </> : <a href={backLink}>{appAccessChange ? 'Cancel' : retiring ? plan.blockers.length ? 'Back to provided service' : 'Cancel' : successor && !plan.blockers.length ? 'Cancel' : binding ? 'Back to Dependencies' : publication ? 'Back to provided services' : handover ? 'Back to preparation' : lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : headerLabel ? 'Back to app settings' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect || removingSpoke ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>}
       </div>
     </form>
   </section>

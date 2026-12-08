@@ -15,7 +15,7 @@ import type { StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindAppDomains } from './app-domains.ts';
 import type { bindServiceDrafts } from './service-drafts.ts';
-import type { appAccessReviews } from '@platfolio/deployments/app-access-reviews';
+import { isAppAccessReview, type appAccessReviews } from '@platfolio/deployments/app-access-reviews';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
@@ -40,10 +40,10 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (!saved) return { status: 404 };
       const review = saved.document as StoredReviewDocument;
       if ('kind' in review && review.kind === 'app-health') return { status: 404 };
-      if ('kind' in review && review.kind === 'app-access-revocation' && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+      if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
-      if ('kind' in review && review.kind === 'app-access-revocation') {
+      if ('kind' in review && isAppAccessReview(review)) {
         return await appAccess?.apply(review, saved, input.approvalId) ?? { status: 404 };
       }
       if ('kind' in review && review.kind === 'service-publication') {
@@ -101,7 +101,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (review.kind === 'service-publication' && saved.approvalId) return await services?.publication?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
       if (review.kind === 'service-binding' && saved.approvalId) return await services?.placement?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
       if (review.kind === 'service-retirement' && saved.approvalId) return await services?.retirement?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
-      if (review.kind === 'app-access-revocation' && saved.approvalId) return await appAccess?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (isAppAccessReview(review) && saved.approvalId) return await appAccess?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
       if (review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
     }),
@@ -118,7 +118,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
-      if ('kind' in review && review.kind === 'app-access-revocation') return interactive ? appAccess?.operation(review, saved) : undefined;
+      if ('kind' in review && isAppAccessReview(review)) return interactive ? appAccess?.operation(review, saved) : undefined;
       if ('kind' in review && review.kind === 'service-binding') return services?.placement?.operation(review, saved);
       if ('kind' in review && review.kind === 'service-retirement') return services?.retirement?.operation(review, saved);
       if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover' || review.kind === 'service-publication')) return;

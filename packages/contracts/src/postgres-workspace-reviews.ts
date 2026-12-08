@@ -111,7 +111,7 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
       const parsed = AppAccessExecutionSchema.parse(execution);
       const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET app_access_execution = $4::jsonb,
           completed_at = CASE WHEN $4::jsonb->>'state' = 'verified' THEN ($4::jsonb->>'observedAt')::timestamptz ELSE completed_at END
-        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND document->>'kind' = 'app-access-revocation'
+        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND document->>'kind' IN ('app-access-revocation', 'app-access-enrollment')
           AND ${authorized('p.team_id', '$2')} AND (
             ($4::jsonb->>'state' = 'started' AND app_access_execution IS NULL AND expires_at > ($4::jsonb->>'startedAt')::timestamptz)
             OR ($4::jsonb->>'state' <> 'started' AND app_access_execution->>'state' = 'started'

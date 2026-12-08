@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review app enrollment and verify public registration (#288)
+
+Workspace owners can review and change how a deployed app enrolls its users.
+Starter Web supports first-time invited accounts and optional public registration.
+It grants the app role after email verification and keeps existing grants usable
+when the owner closes new enrollment.
+
 ### Added — Review and retire workspace service contracts (#288)
 
 Owners can close discovery for a published workspace contract from Dependencies.

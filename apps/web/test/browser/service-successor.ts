@@ -102,6 +102,28 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   await page.getByRole('link', { name: 'Back to app access', exact: true }).click();
   await expect(grantRow).toContainText('Revoked');
   await expect(remove).toHaveCount(0);
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'registration-unavailable');
+  await page.getByRole('button', { name: 'Review public registration', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review public app registration', exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Verify that this app and its bound issuer' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enable public registration', exact: true })).toHaveCount(0);
+  await captureLayout(page, info, 'app-enrollment-unsupported');
+  await page.getByRole('link', { name: 'Back to app access', exact: true }).click();
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'invite-only');
+  await page.getByRole('button', { name: 'Review public registration', exact: true }).click();
+  await expect(page.getByText('app-fixture-client', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'app-enrollment-review');
+  await page.getByRole('button', { name: 'Enable public registration', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Public registration verified', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /View registration/ })).toHaveAttribute('href', new URL('/register', fixtureCallback).href);
+  await captureLayout(page, info, 'app-enrollment-verified');
+  await page.getByRole('link', { name: 'Back to app access', exact: true }).click();
+  await expect(page.getByText('Public registration', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Public registration is enabled' })).toBeVisible();
+  await captureLayout(page, info, 'app-enrollment-public-policy');
+  await page.getByRole('button', { name: 'Review invite-only access', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply enrollment policy', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'App enrollment verified', exact: true })).toBeVisible();
   await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
   await page.goto(dependencies + '?binding=' + activeId);
   async function reviewSuccessor() {

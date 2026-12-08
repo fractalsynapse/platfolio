@@ -18,16 +18,18 @@ globalThis.fetch = async (input, init) => {
       assert.equal(command.action, 'read-app-access-authority');
       assert.equal(command.body.target.name, 'starter-web-identity');
       assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
-      const enabled = (await readFile(statusFile, 'utf8')).trim() === 'invite-only';
+      const enabled = ['invite-only', 'registration-unavailable'].includes((await readFile(statusFile, 'utf8')).trim());
       return Response.json(AppAccessWorkerReadSchema.parse({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
-        policy: { mode: enabled ? 'invite_only' : 'closed', roles: ['member'], enrollment: enabled ? 'verified' : 'unverified' } }));
+        policy: enabled ? grants.policy() : { mode: 'closed', roles: ['member'], enrollment: 'unverified' } }));
     }
     if (request.action === 'app-access-grants') {
       const command = CustomerHostingCommandSchema.parse(request);
       assert.equal(command.action, 'app-access-grants');
       assert.equal(command.body.target.name, 'starter-web-identity');
       assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
-      assert.equal((await readFile(statusFile, 'utf8')).trim(), 'invite-only');
+      const mode = (await readFile(statusFile, 'utf8')).trim();
+      assert.ok(mode === 'invite-only' || mode === 'registration-unavailable');
+      grants.registrations(mode === 'invite-only');
       const result = grants(command.body.intent);
       return result ? Response.json(result) : new Response(null, { status: 503 });
     }

@@ -10,12 +10,14 @@ import { makeIdentitySuccessorCheck, readIdentitySuccessorProof } from '../packa
 import { appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature, type AppAccessRead } from '../packages/contracts/src/app-access-authority.ts';
 import { unverifiedInviteeName, verifyAppInvitations } from './smoke-app-invitations.ts';
+import { verifyFirstTimeAppEnrollment } from './smoke-app-enrollment.ts';
 
 const source = resolve(process.argv[2] ?? '');
 const starter = templateCatalogEntry('starter-web');
 assert.equal(execFileSync('git', ['-C', source, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim(), 'https://github.com/' + starter.repo + '.git');
 const secret = () => randomBytes(32).toString('base64url');
 const image = 'platfolio-starter-web-successor:' + randomUUID();
+const network = 'platfolio-identity-smoke-' + randomUUID();
 const containers: string[] = [];
 const docker = (args: string[], env?: NodeJS.ProcessEnv) => execFileSync('docker', args, { encoding: 'utf8', timeout: 240_000,
   stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) }).trim();
@@ -44,8 +46,10 @@ const wrongRole = { name: 'starter-other-role', subject: randomUUID(), password:
 const unrelated = { name: 'starter-unlinked', subject: randomUUID(), password: secret(), role: 'member' };
 const unverified = { name: unverifiedInviteeName, subject: randomUUID(), password: secret(), role: 'member' };
 
-function realm(name: string, clientId: string, callback: string, password: string, users: Array<typeof previous>) {
+function realm(name: string, clientId: string, callback: string, password: string, users: Array<typeof previous>, signup = false) {
   return { realm: name, enabled: true, sslRequired: 'none',
+    ...(signup ? { registrationAllowed: true, verifyEmail: true, loginWithEmailAllowed: true,
+      smtpServer: { host: 'starter-mail', port: '1025', from: 'access@example.test' } } : {}),
     roles: { client: { [clientId]: [{ name: 'member' }, { name: 'viewer' }] } },
     clients: [{ clientId, enabled: true, protocol: 'openid-connect', secret: password, publicClient: false,
       directAccessGrantsEnabled: false, redirectUris: [callback], standardFlowEnabled: true,
@@ -62,9 +66,10 @@ function realm(name: string, clientId: string, callback: string, password: strin
 
 try {
   const digest = docker(['build', '--quiet', '--tag', image, source]);
+  docker(['network', 'create', network]);
   const admin = secret();
   const keycloakEnv = { KC_BOOTSTRAP_ADMIN_USERNAME: 'local-admin', KC_BOOTSTRAP_ADMIN_PASSWORD: admin };
-  const keycloak = docker(['run', '--detach', '--rm', '--publish', '127.0.0.1::8080', ...Object.keys(keycloakEnv).flatMap((key) => ['-e', key]),
+  const keycloak = docker(['run', '--detach', '--rm', '--network', network, '--publish', '127.0.0.1::8080', ...Object.keys(keycloakEnv).flatMap((key) => ['-e', key]),
     SHARED_IDENTITY_RELEASE.image, 'start-dev'], keycloakEnv);
   containers.push(keycloak);
   const identityOrigin = 'http://' + docker(['port', keycloak, '8080/tcp']);
@@ -80,18 +85,19 @@ try {
     return { authorization: 'Bearer ' + (await grant.json() as { access_token: string }).access_token, 'content-type': 'application/json' };
   }
   const headers = await adminHeaders();
-  async function addRealm(name: string, users: Array<typeof previous>) {
+  async function addRealm(name: string, users: Array<typeof previous>, signup = false) {
     const issuer = identityOrigin + '/realms/' + name;
     const clientId = 'starter-' + name;
     const password = secret();
     const response = await request(identityOrigin + '/admin/realms', { method: 'POST',
-      headers, body: JSON.stringify(realm(name, clientId, callback, password, users)) });
+      headers, body: JSON.stringify(realm(name, clientId, callback, password, users, signup)) });
     assert.equal(response.status, 201, 'Import the isolated application realm');
     return { issuer, clientId, secret: password, callback, jwks: issuer + '/protocol/openid-connect/certs' };
   }
   const before = await addRealm('prior-identity', [previous]);
   const next = await addRealm('next-identity', [successor, wrongRole, unrelated, unverified]);
   const sibling = await addRealm('sibling-identity', [{ ...wrongRole, subject: randomUUID() }]);
+  const signup = await addRealm('signup-identity', [], true);
   const target = { installationId: 'local-spoke', teamId: 'local-team', appId: randomUUID(), environment: 'staging', callback,
     deploymentId: randomUUID(), imageDigest: digest, active: { approvalId: randomUUID(), requestId: randomUUID() },
     candidate: { approvalId: randomUUID(), requestId: randomUUID() } };
@@ -247,6 +253,11 @@ try {
       catch (error) { if (attempt === 29) throw error; await delay(500); }
     }
     const databaseUrl = 'postgres://postgres:' + databasePassword + '@' + docker(['port', database, '5432/tcp']) + '/postgres';
+    const mail = docker(['run', '--detach', '--rm', '--network', network, '--network-alias', 'starter-mail',
+      '--publish', '127.0.0.1::8025', 'axllent/mailpit:v1.24.0']);
+    containers.push(mail);
+    const mailbox = 'http://' + docker(['port', mail, '8025/tcp']);
+    await ready(mailbox + '/api/v1/messages');
     let appWithInvitations: string | undefined;
     const restart = async (selected: Pick<typeof next, 'issuer' | 'clientId' | 'secret' | 'callback'>) => {
       if (appWithInvitations) stopApp(appWithInvitations);
@@ -256,9 +267,12 @@ try {
     };
     await restart(next);
     await verifyAppInvitations({ app, binding: next, sibling, browser, member: wrongRole, another: successor, unverified, enter, restart });
+    await restart(signup);
+    await verifyFirstTimeAppEnrollment({ app, binding: signup, unsupported: sibling, browser, mailbox, restart });
   } finally { await browser.close(); }
   console.log('Starter Web verified the linked successor on the active path. Keycloak refused the disabled former client, and the successor still signed in.');
 } finally {
   for (const id of containers.reverse()) try { docker(['stop', id]); } catch {}
+  try { docker(['network', 'rm', network]); } catch {}
   try { docker(['image', 'rm', image]); } catch {}
 }

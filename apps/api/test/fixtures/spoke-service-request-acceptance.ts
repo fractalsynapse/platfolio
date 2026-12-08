@@ -72,7 +72,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
       assert.equal(command.body.callback, fixtureCallback);
       assert.equal(command.body.environment, 'production');
       return Response.json({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
-        policy: { mode: 'invite_only', roles: ['member'], enrollment: 'verified' } });
+        policy: grants.policy() });
     }
     if (command.action === 'app-access-grants') {
       assert.equal(type, 'consumer');

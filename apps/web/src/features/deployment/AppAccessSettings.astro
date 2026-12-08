@@ -2,6 +2,7 @@
 import type { components } from '@platfolio/api-contract/product-types';
 import { randomUUID } from 'node:crypto';
 import StatusChip from '../account/StatusChip.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
 import type { appInvitationPage } from './app-invitations.ts';
 
 interface Props { policy: components['schemas']['AppAccess']; scopeName: string; dependencies: string; address: string;
@@ -16,21 +17,24 @@ const messages = {
 const state = { pending: 'Pending acceptance', active: 'Active', revoked: 'Revoked', expired: 'Expired' };
 const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: 'Email could not be sent', unknown: 'Email delivery unconfirmed' };
 ---
-{invitations?.revokeError && <p class="workspace-error" role="alert">{invitations.revokeError}</p>}
+{invitations?.reviewError && <p class="workspace-error" role="alert">{invitations.reviewError}</p>}
 {invitations?.invited && <div class:list={[invitations.invited.delivery === 'failed' ? 'workspace-error' : 'workspace-notice',
   'invitation-notice', invitations.invited.delivery === 'sent' && 'invitation-sent']} role="status">
   <strong>Invitation created</strong><br />{delivery[invitations.invited.delivery ?? 'unknown']}.
   {invitations.invited.delivery === 'sent' && ' The recipient can sign in through the app and accept the role.'}
 </div>}
+{policy.mode === 'public' && policy.enrollment === 'verified' && <div class="workspace-notice invitation-notice invitation-sent" role="status">
+  <strong>Public registration is enabled</strong><br />Verified email grants the {policy.defaultRole} role in {scopeName}.
+</div>}
 <div class="access-layout">
   <section aria-labelledby="app-access-policy">
     <h2 id="app-access-policy">App access policy</h2>
-    <dl class="panel workspace-list">
+    <WorkspaceFacts stacked>
       <div><dt>Enrollment</dt><dd>{modes[policy.mode]}</dd></div>
       <div><dt>App roles</dt><dd>{policy.roles.join(', ') || 'No roles reported'}</dd></div>
       {policy.defaultRole && <div><dt>Default role</dt><dd>{policy.defaultRole}</dd></div>}
       <div><dt>Scope</dt><dd>{scopeName}</dd></div>
-    </dl>
+    </WorkspaceFacts>
     {policy.enrollment !== 'verified' && <p class="workspace-notice">{messages[policy.enrollment]}{' '}
       {policy.enrollment === 'unconfigured' && <a href={dependencies}>Open Dependencies</a>}</p>}
     {invitations?.showForm && <form class="workspace-form panel panel-body" method="post" action={address}>
@@ -60,10 +64,26 @@ const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: '
       </ul> : <p class="panel panel-body">No app users yet</p>}
       {invitations.page.nextCursor && <a href={address + '&cursor=' + encodeURIComponent(invitations.page.nextCursor)}>Next page</a>}
     </section>}
+    {policy.enrollment === 'verified' && <div class="workspace-actions enrollment-actions">
+      {policy.mode !== 'public' && policy.roles.length > 0 && <form method="post" action={address}>
+        <input type="hidden" name="intent" value="enrollment" />
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        {policy.roles.length === 1 ? <input type="hidden" name="role" value={policy.roles[0]} /> :
+          <label>Public app role <select name="role" required><option value="">Choose a role</option>
+            {policy.roles.map((role) => <option value={role}>{role}</option>)}</select></label>}
+        <button class="button secondary compact" type="submit" name="mode" value="public">Review public registration</button>
+      </form>}
+      <form method="post" action={address}>
+        <input type="hidden" name="intent" value="enrollment" />
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        {policy.mode !== 'invite_only' && <button class="button secondary compact" type="submit" name="mode" value="invite_only">Review invite-only access</button>}
+        {policy.mode !== 'closed' && <button class="button secondary compact" type="submit" name="mode" value="closed">Review closing enrollment</button>}
+      </form>
+    </div>}
   </section>
   <section aria-labelledby="app-access-binding">
     <h2 id="app-access-binding">{policy.enrollment === 'verified' ? 'Verified identity connection' : 'Identity connection'}</h2>
-    <dl class="panel workspace-list">
+    <WorkspaceFacts stacked>
       {policy.issuer && <div><dt>Issuer</dt><dd><code>{policy.issuer}</code></dd></div>}
       {policy.callback && <div><dt>App callback</dt><dd><code>{policy.callback}</code></dd></div>}
       <div><dt>Verification</dt><dd>
@@ -71,7 +91,7 @@ const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: '
           {policy.enrollment === 'verified' ? 'Enrollment verified' : policy.identityBindingId ? 'Identity binding found' : 'No verified binding'}
         </StatusChip>
       </dd></div>
-    </dl>
+    </WorkspaceFacts>
   </section>
 </div>
 
@@ -80,13 +100,12 @@ const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: '
   .invitation-sent { color: var(--success); background: var(--success-bg); }
   .access-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
   .access-layout h2 { margin: 0 0 .55rem; font-size: 1.05rem; }
-  .workspace-list > div, .workspace-list > li { padding: .65rem .8rem; overflow-wrap: anywhere; }
-  .workspace-list > div + div, .workspace-list > li + li { border-block-start: 1px solid var(--line); }
+  .workspace-list > li { overflow-wrap: anywhere; }
   .grant-list { margin-block: 1rem; }
   .grant-list ul { list-style: none; margin: 0 0 .6rem; padding: 0; }
   .grant-list li { justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; }
   .grant-list small { color: var(--muted); }
-  dt { font-weight: 650; color: var(--muted); }
-  dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+  .enrollment-actions form { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .access-layout :global(.workspace-facts dt) { color: var(--muted); }
   @container (width < 40rem) { .access-layout { grid-template-columns: minmax(0, 1fr); } }
 </style>

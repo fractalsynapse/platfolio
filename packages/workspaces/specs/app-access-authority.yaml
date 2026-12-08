@@ -64,3 +64,18 @@ revocation:
   sessionCheck: app_rechecks_the_grant_on_protected_requests
   journal: persist_the_approved_attempt_before_dispatch_and_record_verified_or_blocked_result
   excludedEffects: [ identity_deletion, workspace_membership_change, other_app_role_change ]
+enrollment:
+  actor: interactive_owner_with_approved_plan
+  actions:
+    inspect_enrollment: []
+    change_enrollment: [ mode, optional_defaultRole, revision, operationId, approvedUntil ]
+  modes: [ closed, invite_only, public ]
+  observation: [ policy, revision, optional_operationId, admission ]
+  publicPrerequisites: [ separate_application_issuer, fresh_oidc_registration_discovery, verified_email_scoped_role_admission, exact_hosting_deployment ]
+  issuer: reuse_existing_account_creation_capability_without_changing_the_realm
+  registrationEntry: /register at the approved callback origin
+  appRegistration: use_oidc_prompt_create_with_pkce_and_nonce_then_check_verified_email_and_policy_revision
+  compareAndSet: lock_the_app_enrollment_policy_and_check_reviewed_revision_and_unexpired_approval
+  replay: the_same_operationId_may_read_back_its_policy_change_after_expiry
+  revokedAccounts: public_registration_cannot_restore_a_removed_grant
+  issuedRoles: only_the_configured_app_role_in_the_selected_issuer_client_and_callback_scope

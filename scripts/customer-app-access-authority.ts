@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readBoundedBody } from '../packages/api-contract/src/avatars.ts';
-import { AppAccessAuthorityStateSchema, AppAccessDeliveryClaimSchema, AppAccessGrantErrorSchema, AppAccessGrantObservationSchema, AppAccessGrantPageSchema,
+import { AppAccessAuthorityStateSchema, AppAccessDeliveryClaimSchema, AppAccessEnrollmentObservationSchema, AppAccessGrantErrorSchema, AppAccessGrantObservationSchema, AppAccessGrantPageSchema,
   AppAccessInviteResultSchema, appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
   appAccessWindowMs, verifyAppAccessAuthoritySignature, type AppAccessGrantIntent } from '../packages/contracts/src/app-access-authority.ts';
 import type { AppAccessWorkerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
@@ -9,10 +9,10 @@ import type { privateRailwayExecution } from '../apps/control-plane/src/private-
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerBindingScope, type BindingCheckpoint } from './customer-binding-transport.ts';
 import { publicHttpsRequest } from './public-https.ts';
-import { applicationRealm } from './keycloak-application-realm.ts';
+import { applicationRealm, realmRegistrationAvailable } from './keycloak-application-realm.ts';
 
 export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'>,
-  verifyHosting: ReturnType<typeof privateRailwayExecution>['observeIdentity'], request = publicHttpsRequest(['POST']), now = Date.now) {
+  verifyHosting: ReturnType<typeof privateRailwayExecution>['observeIdentity'], request = publicHttpsRequest(['GET', 'POST']), now = Date.now) {
   return async (input: AppAccessWorkerCommand, intent?: AppAccessGrantIntent, expectedHostingDeploymentId?: string) => {
     const { target, requestId, environment, callback, controlPlaneIssuer } = input;
     const redirect = bindingCallback(callback);
@@ -21,11 +21,18 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
       const [checkpoint, credential] = await Promise.all([vault.read<BindingCheckpoint>('state', requestId, environment),
         vault.read<unknown>('clients', requestId, environment)]);
       const placed = ServiceBindingCredentialSchema.shape.configuration.safeParse(credential.grant).data;
+      const realm = placed && applicationRealm(placed.OIDC_ISSUER, controlPlaneIssuer);
       if (!placed || !checkpoint.grant || checkpoint.grant.scope !== customerBindingScope(input) ||
           checkpoint.grant.state !== 'placed' || checkpoint.grant.clientId !== placed.OIDC_CLIENT_ID ||
-          placed.OIDC_REDIRECT_URI !== callback || !applicationRealm(placed.OIDC_ISSUER, controlPlaneIssuer)) return { status: 409 } as const;
+          placed.OIDC_REDIRECT_URI !== callback || !realm) return { status: 409 } as const;
       const current = await verifyHosting(target, environment, callback);
-      if (intent?.action === 'revoke_grant' && (!expectedHostingDeploymentId || current !== expectedHostingDeploymentId)) return { status: 409 } as const;
+      if ((intent?.action === 'revoke_grant' || intent?.action === 'change_enrollment') &&
+          (!expectedHostingDeploymentId || current !== expectedHostingDeploymentId)) return { status: 409 } as const;
+      const registrationRelevant = intent?.action === 'inspect_enrollment' || intent?.action === 'change_enrollment' && intent.mode === 'public';
+      const issuerSupportsRegistration = registrationRelevant && await realmRegistrationAvailable(realm, request).catch(() => false);
+      if (intent?.action === 'change_enrollment' && intent.mode === 'public' && !issuerSupportsRegistration) {
+        return { status: 200, body: { error: 'unsupported' } } as const;
+      }
       const binding = { issuer: placed.OIDC_ISSUER, clientId: placed.OIDC_CLIENT_ID, callback };
       const attempt = { ...(intent ?? { action: 'read' }), nonce: randomBytes(32).toString('base64url'),
         expiresAt: new Date(now() + appAccessWindowMs).toISOString() };
@@ -57,6 +64,12 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
         if (observation) return { status: 200, body: { ...observation, hostingDeploymentId: current } } as const;
         const error = AppAccessGrantErrorSchema.safeParse(result).data;
         return error ? { status: 200, body: error } as const : { status: 503 } as const;
+      }
+      if (intent.action === 'inspect_enrollment' || intent.action === 'change_enrollment') {
+        const observation = AppAccessEnrollmentObservationSchema.safeParse(result).data;
+        const projected = observation ? { ...observation, hostingDeploymentId: current, issuerSupportsRegistration, clientId: binding.clientId, callback }
+          : AppAccessGrantErrorSchema.safeParse(result).data;
+        return projected ? { status: 200, body: projected } as const : { status: 503 } as const;
       }
       const schema = intent.action === 'list' ? AppAccessGrantPageSchema : intent.action === 'claim_delivery' ? AppAccessDeliveryClaimSchema : AppAccessInviteResultSchema;
       const projected = schema.safeParse(result).data ?? AppAccessGrantErrorSchema.safeParse(result).data;

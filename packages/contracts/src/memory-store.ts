@@ -814,7 +814,7 @@ export class MemoryStore implements Store {
 
   async recordAppAccessExecution(...[id, actorId, approvalId, execution]: Parameters<WorkspaceReviews['recordAppAccessExecution']>) {
     const row = this.workspaceReviews.get(id);
-    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || (row.document as { kind?: string }).kind !== 'app-access-revocation' ||
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || !['app-access-revocation', 'app-access-enrollment'].includes(String((row.document as { kind?: string }).kind)) ||
       this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
     const parsed = AppAccessExecutionSchema.parse(execution);
     if (parsed.state === 'started' ? row.appAccessExecution || Date.parse(parsed.startedAt) >= Date.parse(row.expiresAt)

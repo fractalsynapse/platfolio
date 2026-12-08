@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
-import { AppAccessGrantErrorSchema, AppAccessGrantInspectionSchema, type AppAccessExecution,
+import { AppAccessEnrollmentInspectionSchema, AppAccessGrantErrorSchema, AppAccessGrantInspectionSchema, type AppAccessExecution,
   type AppAccessGrantIntent } from '../../contracts/src/app-access-authority.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { appAccessTarget, AppAccessPlacement } from './app-access-target.ts';
@@ -10,14 +10,18 @@ import type { appAccessTarget, AppAccessPlacement } from './app-access-target.ts
 type Plan = components['schemas']['Plan'];
 type Operation = components['schemas']['Operation'];
 type Failed = Extract<AppAccessExecution, { state: 'blocked' }>;
-export type AppAccessRevocationReview = {
-  kind: 'app-access-revocation';
-  grantId: string;
+type AccessReview = {
   revision: string;
   placementHash: string;
   hostingDeploymentId: string;
   plan: Plan;
 };
+type EnrollmentChange = Extract<components['schemas']['AppAccessChange'], { action: 'change_enrollment' }>;
+export type AppAccessRevocationReview = AccessReview & { kind: 'app-access-revocation'; grantId: string };
+export type AppAccessEnrollmentReview = AccessReview & { kind: 'app-access-enrollment'; change: EnrollmentChange };
+export type AppAccessReview = AppAccessRevocationReview | AppAccessEnrollmentReview;
+export const isAppAccessReview = (review: { kind?: string }): review is AppAccessReview =>
+  review.kind === 'app-access-revocation' || review.kind === 'app-access-enrollment';
 type Authorize = ReturnType<typeof appAccessTarget>;
 type Call = (placement: AppAccessPlacement, intent: AppAccessGrantIntent, expectedHostingDeploymentId?: string) => Promise<unknown>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -25,9 +29,11 @@ const blockedReasons = {
   approval_expired: 'The approval expired before the app confirmed a change. Review the current app access again.',
   deployment_changed: 'The deployment or sign-in connection changed. Open App access and review the current deployment.',
   grant_changed: 'The app grant changed after review. Open App access and review the current grant.',
+  policy_changed: 'The enrollment policy changed after review. Open App access and review the current policy.',
+  registration_unsupported: 'The app issuer could no longer verify account creation for this change. Check the identity connection and review the policy again.',
 };
-const verificationPending = 'The app has not confirmed removal. Retry the verification to check the grant.';
-const stale = { status: 409, reason: 'Review the current app grant and deployment before approving removal.' } as const;
+const verificationPending = 'The app has not confirmed the change. Retry verification from this operation.';
+const stale = { status: 409, reason: 'Open App access and review the current deployment and access settings before approving this change.' } as const;
 
 type ReviewStore = Pick<Store, 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' | 'readWorkspaceReview' |
   'recordAppAccessExecution' | 'withAppDeploymentExecution'>;
@@ -36,7 +42,7 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
   const link = (rel: string, path: string) => ({ rel, href: new URL(path, siteOrigin).href });
   const time = () => new Date(now()).toISOString();
 
-  function operation(review: AppAccessRevocationReview, execution: AppAccessExecution) {
+  function operation(review: AppAccessReview, execution: AppAccessExecution) {
     const { id, scope, action } = review.plan;
     const verified = execution.state === 'verified';
     const uncertain = execution.state === 'started';
@@ -45,17 +51,20 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
       state: verified ? 'succeeded' : uncertain ? 'uncertain' : 'failed',
       createdAt: execution.startedAt, ...(!uncertain ? { updatedAt: execution.observedAt } : {}), retryable: uncertain,
       evidence: verified ? [{ source: 'application', freshness: 'current', result: 'verified', observedAt: execution.observedAt,
-        reference: 'Signed application readback confirmed revocation of the reviewed grant' }] : [],
+        reference: review.kind === 'app-access-revocation' ? 'Signed application readback confirmed revocation of the reviewed grant' :
+          'Signed application readback confirmed the reviewed enrollment policy' }] : [],
       blockers: verified ? [] : [{ code: uncertain ? 'integration_unverified' : 'precondition_failed',
         message: uncertain ? verificationPending : blockedReasons[execution.reason] }],
     };
     return { status: 202, body, location: location.href } as const;
   }
 
-  function belongs(review: AppAccessRevocationReview, saved: StoredWorkspaceReview) {
+  function belongs(review: AppAccessReview, saved: StoredWorkspaceReview) {
     return review.plan.scope.installationId === installationId && review.plan.scope.teamId === saved.teamId && review.plan.id === saved.id;
   }
   const observe = (placement: AppAccessPlacement, id: string) => call(placement, { action: 'inspect_grant', id });
+  const enrollment = (placement: AppAccessPlacement) => call(placement, { action: 'inspect_enrollment' });
+  const respond = (plan: Plan) => ({ status: 201, body: plan, location: plan.review!.href } as const);
 
   return {
     async preview(personId: string, path: Record<string, unknown>, grantId: string, key: string) {
@@ -65,7 +74,6 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
       const { placement, scope, current } = access;
       const requestKey = hash(['revoke-app-grant', key]);
       const intentDigest = hash([scope, grantId]);
-      const respond = (plan: Plan) => ({ status: 201, body: plan, location: plan.review!.href } as const);
       const previous = await store.findWorkspaceReviewByRequest(scope.teamId, personId, requestKey);
       if (previous) return previous.intentDigest === intentDigest ? respond((previous.document as AppAccessRevocationReview).plan) : stale;
       if (!placement) return stale;
@@ -87,10 +95,41 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
       return saved ? respond((saved.document as AppAccessRevocationReview).plan) : stale;
     },
 
-    async apply(review: AppAccessRevocationReview, saved: StoredWorkspaceReview, approvalId: string, retry = false) {
+    async previewEnrollment(personId: string, path: Record<string, unknown>, change: EnrollmentChange, key: string) {
+      const access = await authorize(personId, path);
+      if (access.status !== undefined) return { status: access.status } as const;
+      const { placement, scope, current } = access;
+      const requestKey = hash(['change-app-enrollment', key]);
+      const intentDigest = hash([scope, change.mode, change.defaultRole ?? null]);
+      const previous = await store.findWorkspaceReviewByRequest(scope.teamId, personId, requestKey);
+      if (previous) return previous.intentDigest === intentDigest ? respond((previous.document as AppAccessEnrollmentReview).plan) : stale;
+      if (!placement) return { status: 409, reason: 'Connect and verify the app identity first, then review enrollment again.' } as const;
+      const result = await enrollment(placement);
+      const evidence = AppAccessEnrollmentInspectionSchema.safeParse(result).data;
+      if (!await current()) return stale;
+      if (evidence && evidence.callback !== placement.command.callback) return stale;
+      const supported = evidence?.policy.enrollment === 'verified' && (change.mode !== 'public' ||
+        evidence.issuerSupportsRegistration && evidence.policy.roles.includes(change.defaultRole ?? ''));
+      const blockers: Plan['blockers'] = supported ? [] : [{ code: 'integration_unverified',
+        message: 'Verify that this app and its bound issuer support the requested enrollment policy and the exact callback.' }];
+      const id = randomUUID();
+      const expiresAt = new Date(now() + 15 * 60_000).toISOString();
+      const changes = [evidence?.policy.mode ?? 'Unavailable', change.mode, change.defaultRole ?? 'Existing app roles',
+        evidence?.clientId ?? 'Unavailable', placement.command.callback];
+      const binding = { revision: evidence?.revision ?? '', hostingDeploymentId: evidence?.hostingDeploymentId ?? '', placementHash: hash(placement) };
+      const plan: Plan = { id, scope, action: 'change_enrollment', approval: 'human', expiresAt, blockers, changes,
+        digest: 'sha256:' + hash([id, intentDigest, binding, expiresAt, changes, blockers]), review: link('review', '/dashboard/changes/' + id) };
+      const document: AppAccessEnrollmentReview = { kind: 'app-access-enrollment', ...binding, change, plan };
+      const saved = await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: personId, requestKey, intentDigest,
+        digest: plan.digest, expiresAt, document });
+      return saved ? respond((saved.document as AppAccessEnrollmentReview).plan) : stale;
+    },
+
+    async apply(review: AppAccessReview, saved: StoredWorkspaceReview, approvalId: string, retry = false) {
       const { id, actorId, expiresAt } = saved;
       const { scope } = review.plan;
       if (!belongs(review, saved) || !scope.appId || saved.approvalId !== approvalId) return { status: 404 } as const;
+      if (review.plan.blockers.length) return stale;
       return await store.withAppDeploymentExecution(scope.appId, async () => {
         const current = await store.readWorkspaceReview(id, actorId);
         if (!current || current.approvalId !== approvalId) return { status: 404 } as const;
@@ -117,6 +156,21 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
         if (!placement || hash(placement) !== review.placementHash) return settle('deployment_changed');
 
         async function inspect(selected: AppAccessPlacement) {
+          if (review.kind === 'app-access-enrollment') {
+            const result = AppAccessEnrollmentInspectionSchema.safeParse(await enrollment(selected)).data;
+            if (!result || !await stillCurrent()) return { outcome: 'pending' } as const;
+            if (result.hostingDeploymentId !== review.hostingDeploymentId || result.callback !== selected.command.callback) {
+              return { outcome: 'deployment_changed' } as const;
+            }
+            if (review.change.mode === 'public' && (!result.issuerSupportsRegistration ||
+                result.policy.enrollment !== 'verified' || !result.policy.roles.includes(review.change.defaultRole ?? ''))) {
+              return { outcome: 'registration_unsupported' } as const;
+            }
+            if (result.operationId === id && result.policy.mode === review.change.mode && result.policy.defaultRole === review.change.defaultRole) {
+              return { outcome: 'verified' } as const;
+            }
+            return { outcome: result.revision === review.revision ? 'unchanged' : 'policy_changed' } as const;
+          }
           const result = await observe(selected, review.grantId);
           const observation = AppAccessGrantInspectionSchema.safeParse(result).data;
           if (!await stillCurrent()) return { outcome: 'pending' } as const;
@@ -130,18 +184,20 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
 
         let { outcome } = await inspect(placement);
         if (outcome === 'unchanged' && Date.parse(expiresAt) > now()) {
-          await call(placement, { action: 'revoke_grant', id: review.grantId, revision: review.revision,
-            operationId: id, approvedUntil: expiresAt }, review.hostingDeploymentId);
+          const reviewed = { revision: review.revision, operationId: id, approvedUntil: expiresAt };
+          const command = review.kind === 'app-access-revocation' ? { action: 'revoke_grant' as const, id: review.grantId, ...reviewed } :
+            { ...review.change, ...reviewed };
+          await call(placement, command, review.hostingDeploymentId);
           ({ outcome } = await inspect(placement));
         }
         if (outcome === 'verified') return settle();
-        if (outcome === 'grant_changed' || outcome === 'deployment_changed') return settle(outcome);
+        if (outcome !== 'pending' && outcome !== 'unchanged') return settle(outcome);
         if (outcome === 'unchanged' && Date.parse(expiresAt) <= now()) return settle('approval_expired');
         return operation(review, started);
       }) ?? stale;
     },
 
-    operation(review: AppAccessRevocationReview, saved: StoredWorkspaceReview) {
+    operation(review: AppAccessReview, saved: StoredWorkspaceReview) {
       if (belongs(review, saved) && saved.appAccessExecution) return operation(review, saved.appAccessExecution);
     },
   };

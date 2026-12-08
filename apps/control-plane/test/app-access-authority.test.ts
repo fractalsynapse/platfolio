@@ -38,6 +38,13 @@ test('read app access proves the pinned binding, authenticated app response and 
   const revocation = { action: 'revoke_grant', id: invitation.grant.id, revision: randomUUID(), operationId: randomUUID(),
     approvedUntil: new Date(time + 60_000).toISOString() } as const;
   const revoked = { grant: { ...invitation.grant, status: 'revoked' }, revocationId: revocation.operationId, revision: randomUUID() };
+  const enrollment = { action: 'change_enrollment', mode: 'public', defaultRole: 'member', revision: randomUUID(), operationId: randomUUID(),
+    approvedUntil: revocation.approvedUntil } as const;
+  const publicPolicy = { policy: { mode: 'public', roles: ['member'], enrollment: 'verified', defaultRole: 'member' },
+    revision: randomUUID(), operationId: enrollment.operationId, admission: 'verified_email_scoped_role' };
+  const oidc = binding.issuer + '/protocol/openid-connect';
+  let discoveredIssuer = binding.issuer;
+  let prompts = ['login'];
   let response: 'valid' | 'tampered' | 'old' | 'unsupported' | 'drift' | 'unexpected-field' = 'valid';
   let priorSignature: string | undefined;
   const read = customerAppAccessAuthority('team', vault, async (target, environment, callback) => {
@@ -47,6 +54,13 @@ test('read app access proves the pinned binding, authenticated app response and 
     reads++;
     return response === 'drift' ? 'deployment-' + reads : 'reviewed-pin-deployment';
   }, async (input, options) => {
+    if (String(input) === binding.issuer + '/.well-known/openid-configuration') {
+      assert.equal(options?.redirect, 'error');
+      assert.equal(new Headers(options?.headers).get('Authorization'), null);
+      return Response.json({ issuer: discoveredIssuer, jwks_uri: grant.OIDC_JWKS_URI, token_endpoint: oidc + '/token',
+        authorization_endpoint: oidc + '/auth', authorization_response_iss_parameter_supported: true, prompt_values_supported: prompts,
+        scopes_supported: ['openid', 'email'], code_challenge_methods_supported: ['S256'] });
+    }
     requestCount++;
     assert.equal(String(input), 'https://web.fixture.test/api/platfolio/app-access');
     assert.equal(options?.method, 'POST');
@@ -55,12 +69,13 @@ test('read app access proves the pinned binding, authenticated app response and 
     const parsed = JSON.parse(request);
     const { nonce, expiresAt, ...action } = parsed;
     const challenge = AppAccessReadSchema.parse({ action: 'read', nonce, expiresAt });
-    if (action.action !== 'read') assert.deepEqual(AppAccessGrantIntentSchema.parse(action), action.action === 'invite' ? grantIntent : revocation);
+    if (action.action !== 'read') assert.deepEqual(AppAccessGrantIntentSchema.parse(action),
+      action.action === 'invite' ? grantIntent : action.action === 'revoke_grant' ? revocation : enrollment);
     const header = new Headers(options?.headers);
     assert.equal(header.get('Authorization'), null);
     assert.ok(verifyAppAccessAuthoritySignature(secret, binding, challenge, 'request', request, header.get(appAccessProofHeader), time));
     if (response === 'unsupported') return new Response(null, { status: 404 });
-    const result = action.action === 'read' ? policy : action.action === 'invite' ? invitation : revoked;
+    const result = action.action === 'read' ? policy : action.action === 'invite' ? invitation : action.action === 'revoke_grant' ? revoked : publicPolicy;
     const body = JSON.stringify(response === 'unexpected-field' ? { ...result, credential: secret } : result);
     const signed = appAccessAuthoritySignature(secret, binding, challenge, 'response', body);
     const signature = response === 'old' ? priorSignature! : signed;
@@ -94,4 +109,16 @@ test('read app access proves the pinned binding, authenticated app response and 
   assert.deepEqual(await read(command, revocation, 'reviewed-pin-deployment'), {
     status: 200, body: { ...revoked, hostingDeploymentId: 'reviewed-pin-deployment' },
   });
+  const beforeEnrollment = requestCount;
+  const enrollmentBlocked = { status: 200, body: { error: 'unsupported' } };
+  assert.deepEqual(await read(command, enrollment, 'reviewed-pin-deployment'), enrollmentBlocked);
+  prompts = ['login', 'create'];
+  discoveredIssuer = 'https://unrelated.fixture.test/realms/shared-apps';
+  assert.deepEqual(await read(command, enrollment, 'reviewed-pin-deployment'), enrollmentBlocked);
+  assert.equal((await read(command, enrollment, 'different-deployment')).status, 409);
+  assert.equal(requestCount, beforeEnrollment);
+  discoveredIssuer = binding.issuer;
+  assert.deepEqual(await read(command, enrollment, 'reviewed-pin-deployment'), { status: 200, body: {
+    ...publicPolicy, hostingDeploymentId: 'reviewed-pin-deployment', issuerSupportsRegistration: true, clientId: binding.clientId, callback: binding.callback,
+  } });
 });

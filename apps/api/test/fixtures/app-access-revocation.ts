@@ -16,6 +16,19 @@ type Buyer = {
   grants: ReturnType<typeof fixtureAppAccessGrants>;
 };
 
+async function verifyPrivateOperation(buyer: Buyer, operationId: string, privateValues: string[]) {
+  const mcp = new Client({ name: 'app-access-acceptance', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  try {
+    const token = signToken(buyer.identity, { subject: 'owner', audience: buyer.api + '/mcp', scope: 'platfolio.user plan:read' });
+    await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', buyer.localOrigin()),
+      { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));
+    const result = await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId } });
+    assert.equal(result.isError, true);
+    assert.match(JSON.stringify(result.structuredContent), /404/);
+    for (const value of privateValues) assert.ok(!JSON.stringify(result).includes(value));
+  } finally { await mcp.close(); }
+}
+
 export async function verifyAppAccessRevocation(buyer: Buyer, grantId: string, address: string, restart?: () => Promise<void>) {
   const key = randomUUID();
   const header = (requestKey = randomUUID()) => ({ 'Idempotency-Key': requestKey });
@@ -75,14 +88,45 @@ export async function verifyAppAccessRevocation(buyer: Buyer, grantId: string, a
   assert.deepEqual((await apply(fresh, freshApproval.id)).data, retried.data);
   assert.equal(buyer.grants.changes(), 1);
   assert.equal((await read(fresh.id, 'owner', 'automation-client')).response.status, 404);
-  const mcp = new Client({ name: 'app-revocation-acceptance', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
-  try {
-    const token = signToken(buyer.identity, { subject: 'owner', audience: buyer.api + '/mcp', scope: 'platfolio.user plan:read' });
-    await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', buyer.localOrigin()),
-      { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));
-    const result = await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: fresh.id } });
-    assert.equal(result.isError, true);
-    assert.match(JSON.stringify(result.structuredContent), /404/);
-    assert.ok(!JSON.stringify(result).includes(address));
-  } finally { await mcp.close(); }
+  await verifyPrivateOperation(buyer, fresh.id, [address]);
+}
+
+export async function verifyReviewedEnrollment(buyer: Buyer) {
+  const publicChange = { action: 'change_enrollment', mode: 'public', defaultRole: 'member' } as const;
+  const change = (body: components['schemas']['AppAccessChange'] = publicChange) =>
+    buyer.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/plans', {
+      headers: buyer.auth(), params: { path: buyer.path, header: { 'Idempotency-Key': randomUUID() } }, body,
+    });
+  const approve = (plan: components['schemas']['Plan']) => buyer.client().POST('/plans/{planId}/approvals', {
+    headers: buyer.auth(), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
+  });
+  const apply = (plan: components['schemas']['Plan'], approvalId: string) => buyer.client().POST('/plans/{planId}/applications', {
+    headers: buyer.auth(), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest, approvalId },
+  });
+  buyer.grants.registrations(false);
+  const blocked = await change();
+  assert.equal(blocked.response.status, 201, JSON.stringify(blocked.error));
+  assert.equal(blocked.data?.blockers[0]?.code, 'integration_unverified');
+  assert.equal((await approve(blocked.data!)).response.status, 422);
+  buyer.grants.registrations(true);
+  assert.equal((await change({ ...publicChange, defaultRole: 'owner' })).data?.blockers[0]?.code, 'integration_unverified');
+  const fresh = (await change()).data!;
+  const approval = (await approve(fresh)).data!;
+  buyer.grants.registrations(false);
+  const lostSupport = await apply(fresh, approval.id);
+  assert.equal(lostSupport.data?.state, 'failed', JSON.stringify(lostSupport.error));
+  assert.equal(buyer.grants.policy().mode, 'invite_only');
+  buyer.grants.registrations(true);
+  const reviewed = (await change()).data!;
+  const pendingClose = (await change({ action: 'change_enrollment', mode: 'closed' })).data!;
+  const enabled = await apply(reviewed, (await approve(reviewed)).data!.id);
+  assert.equal(enabled.data?.state, 'succeeded', JSON.stringify(enabled.error));
+  assert.equal(buyer.grants.policy().defaultRole, 'member');
+  await verifyPrivateOperation(buyer, reviewed.id, reviewed.changes.slice(3));
+  const stale = await apply(pendingClose, (await approve(pendingClose)).data!.id);
+  assert.equal(stale.data?.state, 'failed');
+  assert.match(stale.data?.blockers[0]?.message ?? '', /policy changed/);
+  const close = (await change({ action: 'change_enrollment', mode: 'closed' })).data!;
+  assert.equal((await apply(close, (await approve(close)).data!.id)).data?.state, 'succeeded');
+  assert.equal(buyer.grants.policy().mode, 'closed');
 }

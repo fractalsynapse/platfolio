@@ -30,6 +30,18 @@ export async function verifyRealmDiscovery(realm: NonNullable<ReturnType<typeof 
     'authorization_endpoint' in metadata && metadata.authorization_endpoint === realm.authorization;
 }
 
+export async function realmRegistrationAvailable(realm: NonNullable<ReturnType<typeof applicationRealm>>, request: typeof fetch) {
+  const metadata = await identityResponse(await request(realm.issuer + '/.well-known/openid-configuration', {
+    redirect: 'error', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(5_000),
+  }));
+  if (!metadata || typeof metadata !== 'object') return false;
+  const doc = metadata as Record<string, unknown>;
+  const supports = (key: string, value: string) => Array.isArray(doc[key]) && doc[key].includes(value);
+  return doc.issuer === realm.issuer && doc.authorization_endpoint === realm.authorization && doc.jwks_uri === realm.jwks &&
+    doc.token_endpoint === realm.token && doc.authorization_response_iss_parameter_supported === true &&
+    supports('prompt_values_supported', 'create') && supports('scopes_supported', 'email') && supports('code_challenge_methods_supported', 'S256');
+}
+
 export async function realmClientManager(manager: RealmManager, controlPlaneIssuer: string, request: typeof fetch) {
   const realm = applicationRealm(manager.issuer, controlPlaneIssuer);
   if (!realm || !await verifyRealmDiscovery(realm, request)) {

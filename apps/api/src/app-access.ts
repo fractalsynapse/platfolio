@@ -99,7 +99,7 @@ export function bindAppAccess(contract: ProductContract, context: KernelContext,
   const reviews = appAccessReviews(store, installationId, siteOrigin, authorize, call);
   const plan = bindProtectedOperation(contract, context, 'planAppAccessChange', ({ operator, path, body, headers }) => {
     const input = body as components['schemas']['AppAccessChange'];
-    if (input.action !== 'revoke_app_grant') return Promise.resolve({ status: 422 as const, reason: 'This app does not support reviewing enrollment changes yet.' });
+    if (input.action === 'change_enrollment') return reviews.previewEnrollment(operator.person.id, path, input, headers.get('Idempotency-Key')!);
     return reviews.preview(operator.person.id, path, input.grantId, headers.get('Idempotency-Key')!);
   });
   return { readers: [policy, grants], routes: [invite, plan], reviews };
