@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { CustomerHostingCommandSchema } from '@platfolio/contracts';
+import { AppAccessWorkerReadSchema } from '../../../../packages/contracts/src/app-access-authority.ts';
 import { ServiceBindingSuccessorResultSchema } from '../../../../packages/contracts/src/service-binding-peer.ts';
 
 const statusFile = process.env.PLATFOLIO_TEST_SUCCESSOR_PROOF;
@@ -10,6 +11,14 @@ const original = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   if (statusFile && String(input) === worker.href && typeof init?.body === 'string') {
     const request = JSON.parse(init.body);
+    if (request.action === 'read-app-access-authority') {
+      const command = CustomerHostingCommandSchema.parse(request);
+      assert.equal(command.action, 'read-app-access-authority');
+      assert.equal(command.body.target.name, 'starter-web-identity');
+      assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
+      return Response.json(AppAccessWorkerReadSchema.parse({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
+        policy: { mode: 'closed', roles: ['member'], enrollment: 'unverified' } }));
+    }
     if (request.action === 'service-binding-successor') {
       const command = CustomerHostingCommandSchema.parse(request);
       assert.equal(command.action, 'service-binding-successor');

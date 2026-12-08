@@ -1414,6 +1414,11 @@ export class RailwayInfraProvider implements InfraProvider {
     await this.placeIdentity(input);
   }
 
+  async observeIdentityClient(input: Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0],
+    'variables' | 'checkOnly' | 'verifyOnly'>): Promise<string> {
+    return this.placeIdentity({ ...input, verifyOnly: true });
+  }
+
   async configureIdentitySuccessor(input: Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0], 'variables'> & (
     { checkOnly: true; verifyOnly?: never; variables?: never; expectedDeploymentId?: never } |
     { checkOnly?: never; verifyOnly: true; variables?: never; expectedDeploymentId?: never } |

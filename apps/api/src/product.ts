@@ -77,6 +77,7 @@ import { startNotificationDelivery } from '@platfolio/accounts/notification-deli
 import { marketplaceNotificationCatalog, startMarketplaceNotifications } from './marketplace-notifications.ts';
 import { startAppAvailability } from './observe-app-availability.ts';
 import { bindHubFederation } from './hub-federation.ts';
+import { bindAppAccess } from './app-access.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -297,6 +298,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = role === 'spoke' ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
+      const appAccess = worker ? bindAppAccess(contract, context, id, worker) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
@@ -371,7 +373,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
-        ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []), reviews.reader]
+        ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
+        ...(appAccess ? [appAccess] : []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)

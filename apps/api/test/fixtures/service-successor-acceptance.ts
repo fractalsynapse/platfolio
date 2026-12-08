@@ -61,6 +61,25 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   });
   assert.ok(await reserve(activeId, 'current-identity-service', previousApproval, true));
   assert.ok(await reserve(successorId, serviceId, successorApproval, false));
+  const appAccess = (subject = 'owner', environment = buyer.path.environment) =>
+    buyer.client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access', {
+      headers: buyer.auth(subject), params: { path: { ...buyer.path, environment } },
+    });
+  const access = await appAccess();
+  assert.equal(access.response.status, 200, JSON.stringify(access.error));
+  assert.equal(access.data?.enrollment, 'unverified');
+  assert.equal(access.data?.mode, 'closed');
+  assert.equal(access.data?.callback, fixtureCallback);
+  assert.equal(access.data?.identityBindingId, activeId);
+  assert.deepEqual(access.data?.roles, ['member']);
+  assert.equal((await appAccess('member')).response.status, 403);
+  assert.equal((await appAccess('outside')).response.status, 404);
+  const separate = await appAccess('owner', 'staging');
+  assert.equal(separate.response.status, 200, JSON.stringify(separate.error));
+  assert.equal(separate.data?.enrollment, 'unconfigured');
+  assert.deepEqual(separate.data?.roles, []);
+  assert.equal(separate.data?.identityBindingId, undefined);
+  assert.equal((await appAccess('owner', 'missing')).response.status, 404);
   const header = (key = randomUUID()) => ({ 'Idempotency-Key': key });
   const request = randomUUID();
   const input = { action: 'replace', bindingId: activeId, replacementServiceId: serviceId } as const;

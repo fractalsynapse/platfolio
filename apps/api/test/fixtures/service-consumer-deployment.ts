@@ -10,7 +10,7 @@ const digest = 'sha256:' + 'c'.repeat(64);
 export const consumerSource = { repository: 'platfolio-fixtures/starter-web', commit: 'd'.repeat(40), composePath: 'compose.yaml' };
 
 export async function seedConsumerDeployment(store: Pick<Store, 'reserveWorkspaceReview' | 'approveWorkspaceReview' | 'reserveAppDeployment' |
-  'writeAppDeployment' | 'reserveAppBuild' | 'writeAppBuild' | 'listAppEnvironments'>, scope: Scope, owner: string) {
+  'writeAppDeployment' | 'reserveAppBuild' | 'writeAppBuild' | 'listAppEnvironments' | 'findAppDraft'>, scope: Scope, owner: string) {
   const id = randomUUID();
   const approvalId = randomUUID();
   const createdAt = new Date().toISOString();
@@ -19,9 +19,11 @@ export async function seedConsumerDeployment(store: Pick<Store, 'reserveWorkspac
   const { teamId, appId, environment } = scope;
   const mappingRevision = (await store.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment)?.revision;
   assert.ok(mappingRevision);
+  const composeDigest = (await store.findAppDraft(teamId, { id: appId }))?.compose?.digest;
+  assert.ok(composeDigest);
   const requestKey = createHash('sha256').update(id).digest('hex');
   const build = await store.reserveAppBuild({ teamId, appId, environment, id: randomUUID(), actorId: owner, createdAt, requestKey,
-    composeDigest: digest, definitionCommit: commit, pinDigest: digest,
+    composeDigest, definitionCommit: commit, pinDigest: digest,
     source: { repository, commit, workflow: 'build.yaml' } });
   assert.ok(build);
   const artifact = { service: 'web', repository: 'registry.fixture.test/consumer/starter-web', digest,

@@ -3,7 +3,7 @@ import { sealServiceBindingCredential } from '../packages/contracts/src/service-
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerSharedIdentity } from './customer-shared-identity.ts';
-import type { ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
+import type { AppAccessWorkerCommand, ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import type { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
 import { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
@@ -11,6 +11,7 @@ import { customerServiceBindingSuccessor } from './customer-service-binding-succ
 import { customerBindingTransport } from './customer-binding-transport.ts';
 import { customerIdentityProvider } from './customer-identity-provider.ts';
 import { publicHttpsRequest } from './public-https.ts';
+import { customerAppAccessAuthority } from './customer-app-access-authority.ts';
 
 export function customerServiceBindingProvider(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
   return async (input: ServiceBindingProviderCommand): Promise<ServiceBindingPeerResult | undefined> => {
@@ -36,7 +37,7 @@ export function customerServiceBindingProvider(team: string, identity: ReturnTyp
 
 type Reply = (status: number, body: unknown) => void;
 export function customerIdentityCommands(team: string, bao: ReturnType<typeof customerOpenBao>, marketplace: ReturnType<typeof customerMarketplaceConnection>,
-  hosting: Pick<ReturnType<typeof privateRailwayExecution>, 'configureIdentity' | 'configureIdentitySuccessor'>) {
+  hosting: Pick<ReturnType<typeof privateRailwayExecution>, 'configureIdentity' | 'configureIdentitySuccessor' | 'observeIdentity'>) {
   const publicRealm = publicHttpsRequest(['GET', 'POST', 'PUT']);
   const peerIdentity = customerSharedIdentity(bao.identity, (input, init) => {
     // Local Keycloak fixtures use the same realm client without public DNS.
@@ -49,6 +50,7 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
   const identity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
   const consume = customerServiceBindingConsumer(team, marketplace, bao.identity, hosting.configureIdentity);
   const successor = customerServiceBindingSuccessor(team, bao.identity, hosting.configureIdentitySuccessor, customerBindingTransport(marketplace));
+  const appAccess = customerAppAccessAuthority(team, bao.identity, hosting.observeIdentity);
   return {
     async direct(input: unknown, reply: Reply) {
       const parsed = IdentityClientRequestSchema.safeParse(input);
@@ -70,6 +72,10 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
     },
     async setup(input: ServiceIdentityProviderCommand, reply: Reply) {
       const result = await setup(input);
+      reply(result.status, 'body' in result ? result.body : null);
+    },
+    async appAccess(input: AppAccessWorkerCommand, reply: Reply) {
+      const result = await appAccess(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
   };

@@ -1,0 +1,27 @@
+contract: platfolio.app-access-authority
+version: 1
+scope: [ installation, team, app, environment, applied_deployment, identity_approval, issuer, client, callback ]
+transport:
+  address: /api/platfolio/app-access
+  method: POST
+  origin: exact_public_https_origin_of_verified_callback
+  redirects: forbidden
+  proofHeader: Platfolio-App-Access-Proof
+  algorithm: HMAC-SHA256
+  key: HMAC-SHA256_of_utf8_platfolio-app-access-key-v1_using_the_confidential_OIDC_client_secret
+  transcript: utf8_json_array
+  fields: [ "platfolio-app-access-v1", direction, address, issuer, clientId, callback, nonce, expiresAt, exactJsonText ]
+  direction: [ request, response ]
+  proofEncoding: unpadded_base64url
+  windowSeconds: 60
+read:
+  request: [ action, nonce, expiresAt ]
+  action: read
+  nonce: 32_random_bytes_unpadded_base64url
+  workerPrerequisites: [ confirmed_vault_placement, distinct_application_realm, unchanged_hosting_deployment ]
+  response: [ mode, roles, enrollment, optional_defaultRole ]
+  modes: [ closed, invite_only, public ]
+  enrollment: [ unsupported, unverified, verified ]
+  custody: private_worker_and_deployed_application
+  excludes: [ secrets, role_grants, recipients, identity_tokens ]
+  authority: read_only

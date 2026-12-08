@@ -337,6 +337,8 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Accept when** The app's own eligible user can complete enrollment. Ineligible access is denied without relying on Platfolio team membership.
 
+**Implementation boundary.** Configuration resolves the current deployed web service and one active Shared Identity binding for the selected app environment. The installation worker checks the pinned service and uses the bound client credential in its Vault to authenticate a request to the app's own enrollment authority. The worker sends a proof derived for this protocol. The spoke API receives only the resulting policy, role names, and safe evidence. An app that lacks an authority or cannot prove enrollment controls stays blocked. Public enrollment also requires proof of verified-email signup and an app-only default role. The app owns its access decisions and its sign-in, registration, and invitation acceptance screens. [Private app access protocol](../packages/workspaces/specs/app-access-authority.yaml) · [Binding workflow](#53-bind-a-consumer-and-verify-connectivity) · [App access screen](#configuration) · [Keycloak role scoping](https://www.keycloak.org/docs/latest/server_admin/#_role_scope_mappings)
+
 ### 6. Build, retain artifacts, and ship changes
 
 #### 6.1 Develop and build through the team's repository

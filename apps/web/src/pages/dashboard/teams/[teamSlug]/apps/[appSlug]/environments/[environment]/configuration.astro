@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
 import AppDisplaySettings from '../../../../../../../../features/deployment/AppDisplaySettings.astro';
+import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
@@ -22,15 +23,21 @@ const routes = appRoutes(team.slug, app.slug);
 const environmentPath = routes.environment(environment);
 const appPath = { teamId: team.id, appId: app.id };
 const path = { ...appPath, environment };
+const appAccessAddress = Astro.url.pathname + '?view=app-access';
+const showAppAccess = Astro.url.searchParams.get('view') === 'app-access';
+if (showAppAccess && (!owner || app.kind === 'shared_service')) return Astro.rewrite('/404');
+const accessClient = showAppAccess && Astro.locals.identity.state === 'authenticated'
+  ? productClient(Astro.request, Astro.locals.identity.access, 18000) : undefined;
 const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
 const configurationPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration' as const;
-const [read, definitionResult, original, connections, loadedEnvironment, configuration] = await Promise.all([
+const [read, definitionResult, original, connections, loadedEnvironment, configuration, appAccess] = await Promise.all([
   client.GET(mappingsPath, { params: { path } }),
   client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
   owner ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
   owner ? client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'railway' } } }) : undefined,
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
   client.GET(configurationPath, { params: { path } }).catch(() => null),
+  accessClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access', { params: { path } }).catch(() => null),
 ]).catch(() => []);
 if (read?.response.status === 404) return Astro.rewrite('/404');
 if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
@@ -77,7 +84,7 @@ function reviewSetting(form: FormData, name: string, afterSave = false) {
   }).catch(() => null);
 }
 
-if (Astro.request.method === 'POST') {
+if (Astro.request.method === 'POST' && !showAppAccess) {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const intent = form?.get('intent');
@@ -185,12 +192,16 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
     <p>{app.displayName} · {environmentName(environment)}</p>
   </header>
   <EnvironmentNavigation path={environmentPath} lifecycle={team.role === 'owner'} />
-  {displayTarget && <nav class="workspace-actions" aria-label="Configuration sections">
+  {(displayTarget || owner && app.kind !== 'shared_service') && <nav class="workspace-actions" aria-label="Configuration sections">
     <a href={Astro.url.pathname + '#deployment-definition'}>Deployment definition</a>
     <a href={Astro.url.pathname + '#environment-variables'}>Variables and secrets</a>
-    <a href={displayAddress} aria-current={showDisplay ? 'page' : undefined}>App settings</a>
+    {displayTarget && <a href={displayAddress} aria-current={showDisplay ? 'page' : undefined}>App settings</a>}
+    {owner && app.kind !== 'shared_service' && <a href={appAccessAddress} aria-current={showAppAccess ? 'page' : undefined}>App access</a>}
   </nav>}
-  {showDisplay && displayRevision ? <AppDisplaySettings heading={app.displayName} environment={environmentName(environment)}
+  {showAppAccess ? appAccess?.data ? <AppAccessSettings policy={appAccess.data}
+    scopeName={app.displayName + ' · ' + environmentName(environment)} dependencies={environmentPath + '/dependencies'} />
+    : <p class="workspace-error" role="status">{appAccess?.error?.detail ?? 'Platfolio couldn’t read app access.'} <a href={appAccessAddress}>Check again</a></p>
+    : showDisplay && displayRevision ? <AppDisplaySettings heading={app.displayName} environment={environmentName(environment)}
     target={displayTarget} value={displayValue} address={displayAddress} owner={owner} editing={Astro.url.searchParams.get('edit') === 'display'}
     revision={displayRevision} error={conflictName !== null ? 'Configuration changed while you were editing. Review the saved label and edit again.' : variableError ?? applyError} /> : <>
   <section class="panel panel-body config-definition" aria-labelledby="deployment-definition">

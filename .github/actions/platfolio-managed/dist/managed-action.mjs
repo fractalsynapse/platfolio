@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.0.0";
+var CONTRACT_VERSION = "46.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28177,6 +28177,9 @@ var RailwayInfraProvider = class {
   async configureIdentityClient(input2) {
     await this.placeIdentity(input2);
   }
+  async observeIdentityClient(input2) {
+    return this.placeIdentity({ ...input2, verifyOnly: true });
+  }
   async configureIdentitySuccessor(input2) {
     if (!input2.checkOnly && !input2.verifyOnly && (!input2.variables || !input2.expectedDeploymentId)) {
       throw new Error("Review the hosted deployment before placing a successor");
@@ -30700,6 +30703,7 @@ var IdentityHostingTargetSchema = HostingTargetSchema.extend({
 var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
   target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
 });
+var AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
 var ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
   mode: external_exports.enum(["stage", "observe", "activate", "retire", "restore"]),
   planId: external_exports.uuid(),
@@ -30875,6 +30879,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
   command("service-binding-provider", ServiceBindingProviderCommandSchema),
   command("service-binding-consumer", ServiceBindingConsumerCommandSchema),
+  command("read-app-access-authority", AppAccessWorkerCommandSchema),
   command("service-binding-successor", ServiceBindingSuccessorCommandSchema),
   command("service-identity-provider", ServiceIdentityProviderCommandSchema),
   command("marketplace-send-service-message", PreparedServiceRelaySchema),

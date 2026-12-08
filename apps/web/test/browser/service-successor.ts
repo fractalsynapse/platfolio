@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
@@ -33,11 +33,12 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   const nextService = await publish('Shared Identity Next');
   const scope = { installationId, teamId, appId: randomUUID(), environment: 'production' };
   const createdAt = new Date().toISOString();
-  const digest = 'sha256:' + 'c'.repeat(64);
+  const text = 'services:\n  web:\n    image: registry.fixture.test/consumer/starter-web@sha256:' + 'c'.repeat(64) + '\n';
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
   const slug = 'starter-web-identity';
   assert.ok(await store.reserveAppDraft({ id: scope.appId, teamId, authorId: personId, slug, displayName: 'Starter Web',
     kind: 'hosted_application', operationId: randomUUID(), requestDigest: digest, inputDigest: digest,
-    createdAt, compose: { filename: 'compose.yaml', text: 'services:\n  web:\n    image: example\n', digest, repositorySource: consumerSource } }));
+    createdAt, compose: { filename: 'compose.yaml', text, digest, repositorySource: consumerSource } }));
   const env = await store.createAppEnvironment({ actorId: personId, key: randomUUID(), requestHash: digest,
     draft: { teamId, appId: scope.appId, name: scope.environment, revision: randomUUID(),
       mappings: { definitionDigest: digest, connectionId: 'railway', services: [] } } });
@@ -57,6 +58,17 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
     }));
   }
   const dependencies = new URL('/dashboard/teams/' + teamSlug + '/apps/' + slug + '/environments/production/dependencies', origin).href;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(new URL('configuration', dependencies).href);
+  const access = page.getByRole('link', { name: 'App access', exact: true });
+  await expect(access).toBeVisible();
+  await access.click();
+  await expect(page.getByRole('heading', { name: 'App access policy' })).toBeVisible();
+  await expect(page.getByText('Closed to enrollment', { exact: true })).toBeVisible();
+  await expect(page.getByText('member', { exact: true })).toBeVisible();
+  await expect(page.getByText(fixtureCallback, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Invite|Enable registration/ })).toHaveCount(0);
+  await captureLayout(page, info, 'app-access-policy');
   await page.goto(dependencies + '?binding=' + activeId);
   async function reviewSuccessor() {
     await page.getByRole('link', { name: 'Replace identity service', exact: true }).click();

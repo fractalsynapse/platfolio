@@ -267,6 +267,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'service-binding-provider': return identityCommands.peer(command.body, reply);
       case 'service-binding-consumer': return identityCommands.consume(command.body, reply);
       case 'service-binding-successor': return identityCommands.successor(command.body, reply);
+      case 'read-app-access-authority': return identityCommands.appAccess(command.body, reply);
       case 'service-identity-provider': return identityCommands.setup(command.body, reply);
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
       case 'redeploy':

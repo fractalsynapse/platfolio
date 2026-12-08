@@ -43,6 +43,8 @@ export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSch
   target: IdentityHostingTargetSchema.extend({ workspaceId: z.string().min(1).max(128), projectId: z.string().min(1).max(160) }),
 });
 export type ServiceBindingConsumerCommand = z.infer<typeof ServiceBindingConsumerCommandSchema>;
+export const AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
+export type AppAccessWorkerCommand = z.infer<typeof AppAccessWorkerCommandSchema>;
 export const ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
   mode: z.enum(['stage', 'observe', 'activate', 'retire', 'restore']), planId: z.uuid(), deploymentId: z.uuid(), preparationPlanId: z.uuid().optional(),
   previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true }),
@@ -205,6 +207,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
   command('service-binding-provider', ServiceBindingProviderCommandSchema),
   command('service-binding-consumer', ServiceBindingConsumerCommandSchema),
+  command('read-app-access-authority', AppAccessWorkerCommandSchema),
   command('service-binding-successor', ServiceBindingSuccessorCommandSchema),
   command('service-identity-provider', ServiceIdentityProviderCommandSchema),
   command('marketplace-send-service-message', PreparedServiceRelaySchema),

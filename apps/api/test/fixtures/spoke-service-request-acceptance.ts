@@ -64,6 +64,14 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
       const result = successor.command(command.body);
       return result ? Response.json(result) : new Response(null, { status: 503 });
     }
+    if (command.action === 'read-app-access-authority') {
+      assert.equal(type, 'consumer');
+      assert.equal(command.body.target.teamId, teamId);
+      assert.equal(command.body.callback, fixtureCallback);
+      assert.equal(command.body.environment, 'production');
+      return Response.json({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
+        policy: { mode: 'closed', roles: ['member'], enrollment: 'unverified' } });
+    }
     if (command.action === 'service-identity-provider') {
       const result = await provider.setup(command.body);
       return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });

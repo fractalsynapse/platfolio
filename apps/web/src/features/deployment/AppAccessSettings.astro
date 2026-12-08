@@ -1,0 +1,49 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props { policy: components['schemas']['AppAccess']; scopeName: string; dependencies: string }
+const { policy, scopeName, dependencies } = Astro.props;
+const modes = { closed: 'Closed to enrollment', invite_only: 'Invite only', public: 'Public registration' };
+const messages = {
+  unconfigured: 'Connect Shared Identity on Dependencies to check app enrollment.',
+  unsupported: 'The deployed app does not report its enrollment policy.',
+  unverified: 'Platfolio can read the app policy. This deployment has not verified enrollment controls.',
+  verified: 'The app reported verified enrollment controls for this environment.',
+};
+---
+<div class="access-layout">
+  <section aria-labelledby="app-access-policy">
+    <h2 id="app-access-policy">App access policy</h2>
+    <dl class="panel workspace-list">
+      <div><dt>Enrollment</dt><dd>{modes[policy.mode]}</dd></div>
+      <div><dt>App roles</dt><dd>{policy.roles.join(', ') || 'No roles reported'}</dd></div>
+      {policy.defaultRole && <div><dt>Default role</dt><dd>{policy.defaultRole}</dd></div>}
+      <div><dt>Scope</dt><dd>{scopeName}</dd></div>
+    </dl>
+    <p class="workspace-notice">{messages[policy.enrollment]}{' '}
+      {policy.enrollment === 'unconfigured' && <a href={dependencies}>Open Dependencies</a>}</p>
+  </section>
+  <section aria-labelledby="app-access-binding">
+    <h2 id="app-access-binding">Identity connection</h2>
+    <dl class="panel workspace-list">
+      {policy.issuer && <div><dt>Issuer</dt><dd><code>{policy.issuer}</code></dd></div>}
+      {policy.callback && <div><dt>App callback</dt><dd><code>{policy.callback}</code></dd></div>}
+      <div><dt>Verification</dt><dd>
+        <StatusChip tone={policy.enrollment === 'verified' ? 'success' : 'neutral'}>
+          {policy.enrollment === 'verified' ? 'Enrollment verified' : policy.identityBindingId ? 'Identity binding found' : 'No verified binding'}
+        </StatusChip>
+      </dd></div>
+    </dl>
+  </section>
+</div>
+
+<style>
+  .access-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
+  .access-layout h2 { margin: 0 0 .55rem; font-size: 1.05rem; }
+  .workspace-list > div { padding: .65rem .8rem; }
+  .workspace-list > div + div { border-block-start: 1px solid var(--line); }
+  dt { font-weight: 650; color: var(--muted); }
+  dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+  @container (width < 40rem) { .access-layout { grid-template-columns: minmax(0, 1fr); } }
+</style>

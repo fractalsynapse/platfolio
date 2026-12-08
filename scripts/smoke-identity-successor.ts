@@ -7,6 +7,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Page } from '@playwright/test';
 import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manifest/src/index.ts';
 import { makeIdentitySuccessorCheck, readIdentitySuccessorProof } from '../packages/workspaces/src/identity-successor.ts';
+import { appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
+  verifyAppAccessAuthoritySignature, type AppAccessRead } from '../packages/contracts/src/app-access-authority.ts';
 
 const source = resolve(process.argv[2] ?? '');
 const starter = templateCatalogEntry('starter-web');
@@ -109,6 +111,20 @@ try {
     containers.pop();
   }
   const appContainer = await startApp(env);
+  const accessUrl = app + appAccessAuthorityPath;
+  const attempt: AppAccessRead = { action: 'read', nonce: secret(), expiresAt: new Date(Date.now() + 30_000).toISOString() };
+  const body = JSON.stringify(attempt);
+  const proof = appAccessAuthoritySignature(before.secret, before, attempt, 'request', body);
+  const readAccess = (signature?: string) => request(accessUrl, { method: 'POST', body,
+    headers: { 'content-type': 'application/json', ...(signature ? { [appAccessProofHeader]: signature } : {}) } });
+  assert.equal((await readAccess()).status, 404);
+  assert.equal((await readAccess(appAccessAuthoritySignature(next.secret, next, attempt, 'request', body))).status, 404);
+  const access = await readAccess(proof);
+  assert.equal(access.status, 200);
+  const policy = await access.text();
+  assert.equal(verifyAppAccessAuthoritySignature(before.secret, before, attempt, 'response', policy, access.headers.get(appAccessProofHeader)), true);
+  assert.deepEqual(JSON.parse(policy), { mode: 'closed', roles: ['member'], enrollment: 'unverified' });
+  console.log('Starter Web authenticated the app access read and reported closed enrollment with its configured app role.');
   const read = () => readIdentitySuccessorProof(target, check, request);
   assert.equal((await request(app + '/api/identity-transition')).status, 404);
   assert.equal((await read())?.verdict, 'pending');

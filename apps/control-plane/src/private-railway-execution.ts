@@ -54,6 +54,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     configureIdentity(target: IdentityHostingTarget, environment: string, callback: string,
       variables?: Readonly<Record<string, string>> | 'check' | 'verify'): Promise<void>;
     configureIdentitySuccessor(target: IdentityHostingTarget, environment: string, callback: string, placement: SuccessorPlacement): Promise<string>;
+    observeIdentity(target: IdentityHostingTarget, environment: string, callback: string): Promise<string>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
       bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
@@ -359,6 +360,9 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       return withIdentityDeployment(target, environment, callback, typeof variables !== 'string', (driver, input) =>
         driver.configureIdentityClient({ ...input,
           ...(variables === 'check' ? { checkOnly: true } : variables === 'verify' ? { verifyOnly: true } : variables ? { variables } : {}) }));
+    },
+    async observeIdentity(target, environment, callback) {
+      return withIdentityDeployment(target, environment, callback, false, (driver, input) => driver.observeIdentityClient(input));
     },
     async configureIdentitySuccessor(target, environment, callback, placement) {
       return withIdentityDeployment(target, environment, callback, 'variables' in placement, (driver, input) =>
