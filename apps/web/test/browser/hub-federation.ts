@@ -14,6 +14,29 @@ async function signIn(target: Page, name: string, password: string) {
   await target.locator('#kc-login').click();
 }
 
+async function verifyAccountNavigation(page: Page) {
+  const nav = page.getByRole('navigation', { name: 'Account settings' });
+  const picker = nav.getByLabel('Account section: Sign-in methods');
+  const active = nav.getByRole('link', { name: 'Sign-in methods', exact: true });
+  if (page.viewportSize()!.width === 360) {
+    await expect(picker).toBeVisible();
+    await expect(active).toHaveCount(0);
+    await picker.press('Enter');
+    await expect(active).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link')).toHaveCount(5);
+    await picker.press('Enter');
+    await picker.blur();
+    await expect(active).toHaveCount(0);
+  } else {
+    await expect(picker).toBeHidden();
+    await expect(nav.getByRole('link')).toHaveCount(5);
+    await expect(active).toHaveAttribute('aria-current', 'page');
+    await expect(active.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+    const prefs = nav.getByRole('link', { name: 'Notification preferences' });
+    expect((await prefs.boundingBox())!.height).toBeLessThanOrEqual(44);
+  }
+}
+
 async function verifyManagedClient(page: Page, hub: { issuer: string; name: string; password: string;
   managed: { id: string; callback: string } }) {
   const { issuer, managed: { id: clientId, callback } } = hub;
@@ -62,7 +85,7 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
   await page.getByRole('link', { name: 'Open account sign-in methods' }).click();
   await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Link hub account' })).toHaveCount(0);
-  await captureLayout(page, info, 'federation-method-disabled');
+  await captureLayout(page, info, 'federation-method-disabled', { prepare: () => verifyAccountNavigation(page) });
   await page.goto(site + '/dashboard/administration?view=sign-in');
   await page.getByRole('link', { name: 'Review enabling' }).click();
   await page.getByRole('button', { name: 'Enable hub sign-in' }).click();
@@ -86,6 +109,7 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
   await page.getByRole('button', { name: 'Link hub account' }).click();
   await enterHub(page);
   await expect(page.getByRole('status').filter({ hasText: 'Hub account linked.' })).toBeVisible();
+  await page.goto(methods);
   await expect(page.getByRole('link', { name: 'Unlink', exact: true })).toBeVisible();
   await captureLayout(page, info, 'federation-linked');
 

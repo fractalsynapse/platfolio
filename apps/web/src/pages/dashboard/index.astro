@@ -2,7 +2,7 @@
 import Workspace from '../../layouts/Workspace.astro';
 import SpokeList from '../../features/account/SpokeList.astro';
 import RecentEnvironments from '../../features/account/RecentEnvironments.astro';
-import Bell from '../../features/notifications/Bell.astro';
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import NotificationRows from '../../features/notifications/NotificationRows.astro';
 import BackupAttention from '../../features/setup/BackupAttention.astro';
 import { backupAttention } from '../../features/setup/backup-attention.ts';
@@ -49,7 +49,7 @@ if (!list) Astro.response.status = 503;
   <header class="workspace-heading workspace-heading-actions dashboard-heading">
     <div><h1 class="workspace-title">Your workspaces</h1>
       {list && <p>{teams.length ? (role === 'hub' ? 'Open a team or go straight to a private workspace.' : 'Open a team or return to an environment in this private workspace.') : 'Join a team or create one to get started.'}</p>}</div>
-    <a class="button primary inbox-heading-button" href={inboxHref}><Bell />Inbox
+    <a class="button primary inbox-heading-button" href={inboxHref}><LineIcon name="bell" />Inbox
       {notices?.data && <span class="dashboard-unread">{notices.data.totalUnread} unread</span>}
     </a>
   </header>

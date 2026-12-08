@@ -1,5 +1,6 @@
 ---
 import Workspace from './Workspace.astro';
+import type { LineIconName } from '@platfolio/ui/components/LineIcon.tsx';
 import { installationRole } from '../server/installation.ts';
 import { productClient } from '../server/product.ts';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
@@ -13,16 +14,15 @@ const profile = !Astro.props.name && identity.state === 'authenticated'
 const name = Astro.props.name ?? profile?.displayName ?? 'Personal account';
 const avatar = Astro.props.avatar ?? profile?.avatarUrl;
 const role = installationRole() === 'hub' ? 'Hub account' : 'Private workspace account';
-const destinations = [
-  { name: 'Profile', href: '/dashboard/account' },
-  { name: 'Emails', href: '/dashboard/account/emails' },
-  { name: 'Password', href: '/dashboard/account/password' },
-  { name: 'Sign-in methods', href: '/dashboard/account/sign-in-methods' },
-  { name: 'Notification preferences', href: '/dashboard/account/notifications' },
-  { name: 'Appearance', href: '/dashboard/account#appearance' },
+const destinations: { name: string; href: string; icon: LineIconName }[] = [
+  { name: 'Profile', href: '/dashboard/account', icon: 'person' },
+  { name: 'Emails', href: '/dashboard/account/emails', icon: 'email' },
+  { name: 'Password', href: '/dashboard/account/password', icon: 'password' },
+  { name: 'Sign-in methods', href: '/dashboard/account/sign-in-methods', icon: 'identity' },
+  { name: 'Notification preferences', href: '/dashboard/account/notifications', icon: 'bell' },
 ];
 ---
-<Workspace title={title} account={{ name, avatar }}>
+<Workspace title={title} account={{ name, avatar }} accountLayout>
   <ScopeHeader slot="scope" parent="Workspace" back="/dashboard" label="Account" {name} {avatar} personal
     description={'Personal account · ' + role} />
   <SectionNavigation slot="section-navigation" label="Account settings" selector="Account section" {destinations} />

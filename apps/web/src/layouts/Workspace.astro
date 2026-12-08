@@ -6,7 +6,7 @@ import { readWorkspaceTeams } from '../server/team.ts';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
 import TeamNavigation from '../features/account/TeamNavigation.astro';
 import SearchControl from '../features/search/SearchControl.tsx';
-import Bell from '../features/notifications/Bell.astro';
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import { inboxHref } from '../features/notifications/options.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import '../features/account/workspace.css';
@@ -17,6 +17,7 @@ interface Props {
   team?: components['schemas']['Team'];
   teams?: components['schemas']['Team'][];
   account?: { name: string; avatar?: string | undefined } | undefined;
+  accountLayout?: boolean;
   setup?: boolean | undefined;
   navigationPath?: string | undefined;
 }
@@ -48,7 +49,7 @@ const teamHref = (item: components['schemas']['Team']) => {
     {!setup && client && <SearchControl client:load installation={installation} teams={searchableTeams}
       {...(searchTeam ? { team: searchTeam } : {})} />}
     {!setup && client && <a class="header-inbox" href={inboxHref} aria-label="Notifications" title="Notifications"
-      aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><Bell /></a>}
+      aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><LineIcon name="bell" /></a>}
   </Fragment>
   <Fragment slot="workspace-menu">
     <div class="compact-team-links" role="group" aria-label="Switch team">
@@ -57,7 +58,7 @@ const teamHref = (item: components['schemas']['Team']) => {
     </div>
   </Fragment>
   <details slot="workspace-navigation" class="workspace-switcher">
-    <summary><span class="switcher-installation">{installation}</span>{team && <span class="switcher-team">{team.displayName}</span>}<span aria-hidden="true">⌄</span></summary>
+    <summary><LineIcon name="workspace" size={16} /><span class="switcher-installation">{installation}</span>{team && <span class="switcher-team">{team.displayName}</span>}<span aria-hidden="true">⌄</span></summary>
     <nav aria-label="Switch team" class="panel">
       <a href="/dashboard">Your workspaces</a>
       {teams.map((item) => <a href={teamHref(item)}
@@ -68,7 +69,8 @@ const teamHref = (item: components['schemas']['Team']) => {
   {team && !setup ? <ScopeHeader parent="Your workspaces" back="/dashboard" label={team.displayName} name={team.displayName}
     avatar={team.profile.avatarUrl} description={(role === 'hub' ? 'Hub team' : 'Private workspace team') + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={role === 'hub' && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
-  <div class:list={['wrap workspace-content', (team && !setup || Astro.slots.has('section-navigation')) && 'workspace-with-rail']}>
+  <div class:list={['wrap workspace-content', (team && !setup || Astro.slots.has('section-navigation')) && 'workspace-with-rail',
+    Astro.props.accountLayout && 'account-layout']}>
     {team && !setup ? <TeamNavigation slug={team.slug} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} /> : <slot name="section-navigation" />}
     <div class="workspace-page"><slot /></div>
   </div>

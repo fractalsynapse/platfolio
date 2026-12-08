@@ -54,7 +54,7 @@ const showFederation = isSpoke && (federation || result?.response.status === 404
 <Account title="Sign-in methods">
   <WorkspaceHeading title="Sign-in methods" description="Manage how you sign in to this installation." />
   {error && !confirmUnlink && <p class="workspace-error" role="alert">{error}</p>}
-  {verified && <p class="workspace-notice" role="status">{linked ? 'Hub account linked.' : 'Hub account unlinked.'}</p>}
+  {verified && <p class="account-saved" role="status">{linked ? 'Hub account linked.' : 'Hub account unlinked.'}</p>}
   <div class="panel sign-in-methods">
     <ul>
       <SignInMethod kind="password" title={isSpoke ? 'Private workspace password' : 'Platfolio Hub password'}
