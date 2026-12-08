@@ -43,6 +43,7 @@ export async function verifyManagedRegistration(database: string, issuer: string
     const hubIngress = loopback(hub.server.address.port) + signInRegistrationPath;
     const transport: typeof fetch = async (url, init) => {
       if (url === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [owner.jwk] });
+      if (url === issuer + '/protocol/openid-connect/certs' || url === issuer + '/protocol/openid-connect/token') return fetch(url, init);
       assert.equal(url, hubApi + signInRegistrationPath);
       if (!hubAvailable) return new Response(null, { status: 503 });
       receiverCalls++;
@@ -64,6 +65,10 @@ export async function verifyManagedRegistration(database: string, issuer: string
       }
     })();
     const store = spoke.ctx.store;
+    const close = async () => {
+      try { await spoke.stop(); }
+      finally { await store.close(); }
+    };
     try {
       const person = await store.resolvePerson({ issuer: owner.issuer, subject: 'owner' });
       assert.ok(person.ok);
@@ -98,10 +103,10 @@ export async function verifyManagedRegistration(database: string, issuer: string
       await enable(randomUUID(), 'succeeded');
       assert.equal(receiverCalls, 2);
       assert.equal(await readClient(clientId), registeredId);
-      return { scope, clientId, registeredId, registrar };
-    } finally {
-      try { await spoke.stop(); }
-      finally { await store.close(); }
+      return { scope, clientId, registeredId, registrar, api: origin, ownerId: person.value.person.id, ownerToken: token, close };
+    } catch (error) {
+      await close();
+      throw error;
     }
   } finally { await disposeKernel(hub); }
 }

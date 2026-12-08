@@ -27,7 +27,6 @@ export async function seedFederationHub(origin: string, site: string, username: 
   assert.equal(imported.status, 201);
 
   const issuer = origin + '/realms/' + realm;
-  const logicalIssuer = 'https://identity.fixture.test/realms/' + realm;
   const resourcePath = '/platfolio-hub-sign-in';
   const endpoint = issuer + resourcePath;
   const realmClients = origin + '/admin/realms/' + realm + '/clients';
@@ -42,7 +41,7 @@ export async function seedFederationHub(origin: string, site: string, username: 
   };
   let responseStatus: number | undefined;
   const registrarTransport: typeof fetch = async (input, options) => {
-    assert.equal(input, logicalIssuer + resourcePath);
+    assert.equal(input, endpoint);
     const response = await fetch(endpoint, options);
     responseStatus = response.status;
     return response;
@@ -51,22 +50,29 @@ export async function seedFederationHub(origin: string, site: string, username: 
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ clientId: 'platfolio-spoke-' + '00000000-0000-4000-8000-000000000001-production', origin: fixtureSpokeOrigin }),
   })).status, 404, 'Callers without the hub grant cannot create clients');
-  const managed = await verifyManagedRegistration(database, logicalIssuer, registrationKey, registrarTransport, managedClient);
-  assert.equal(await managed.registrar.ensure(managed.scope, 'https://' + ['different-fixture', 'up', 'railway', 'app'].join('.')), false,
-    'A different origin cannot take over the installed client');
-  assert.equal(responseStatus, 409);
-  assert.equal(await managedClient(managed.clientId), managed.registeredId, 'Retries and conflicts preserve the original client record');
+  const managed = await verifyManagedRegistration(database, issuer, registrationKey, registrarTransport, managedClient);
+  try {
+    assert.equal(await managed.registrar.ensure(managed.scope, 'https://' + ['different-fixture', 'up', 'railway', 'app'].join('.')), false,
+      'A different origin cannot take over the installed client');
+    assert.equal(responseStatus, 409);
+    assert.equal(await managedClient(managed.clientId), managed.registeredId, 'Retries and conflicts preserve the original client record');
 
-  const loopback = await fetch(realmClients, {
-    method: 'POST', headers: adminHeaders,
-    body: JSON.stringify({
-      ...browserClientShape([site]), clientId,
-      defaultClientScopes: ['basic', hubSignInScope], optionalClientScopes: [],
-      attributes: { 'pkce.code.challenge.method': 'S256', 'exclude.issuer.from.auth.response': 'false' },
-      protocolMappers: [{ name: 'Dedicated client audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
-        config: { 'included.custom.audience': clientId, 'access.token.claim': 'true', 'id.token.claim': 'false' } }],
-    }),
-  });
-  assert.equal(loopback.status, 201);
-  return { issuer, clientId, name, password: operatorPassword, managed: { id: managed.clientId, callback: fixtureSpokeOrigin + '/callback' } };
+    const loopback = await fetch(realmClients, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({
+        ...browserClientShape([site]), clientId,
+        defaultClientScopes: ['basic', hubSignInScope], optionalClientScopes: [],
+        attributes: { 'pkce.code.challenge.method': 'S256', 'exclude.issuer.from.auth.response': 'false' },
+        protocolMappers: [{ name: 'Dedicated client audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+          config: { 'included.custom.audience': clientId, 'access.token.claim': 'true', 'id.token.claim': 'false' } }],
+      }),
+    });
+    assert.equal(loopback.status, 201);
+    const { api, ownerId, ownerToken } = managed;
+    return { issuer, clientId, name, password: operatorPassword, close: managed.close,
+      managed: { id: managed.clientId, callback: fixtureSpokeOrigin + '/callback', api, ownerId, ownerToken } };
+  } catch (error) {
+    await managed.close();
+    throw error;
+  }
 }

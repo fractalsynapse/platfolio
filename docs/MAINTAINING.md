@@ -195,12 +195,14 @@ OpenBao and the app persists grants in PostgreSQL.
 
 Pass `--hub-federation` to run the Sign-in administration and linked account
 checks with two local Keycloak instances. The owner enables sign-in through the
-spoke HTTP API. A fixture routes HTTPS origins to the local hub registration
-endpoint and Keycloak. The spoke verifies the same client on retry, and the
-hub refuses an unverified environment or a different origin. Chromium uses
-that managed client and fulfils its exact callback locally. The linked account
-browser flow uses its own loopback client and stops the hub issuer to test the
-spoke password.
+spoke HTTP API, and the installation grant reaches the hub registration
+endpoint. The hub Keycloak uses a test-only TLS certificate. The spoke verifies
+the same client on retry, and the hub refuses an unverified environment or a
+different origin. Chromium sends the managed client's exact callback to a
+loopback HTTPS listener. The same spoke API exchanges the code with Keycloak
+and verifies denial before linking, access after linking, MCP denial, and
+revocation after unlinking. The separate full-site browser flow stops the hub
+issuer to verify local password sign-in.
 Development CI runs this rehearsal first in **Product acceptance (Compose)**.
 The host-side Astro process writes its generated files before the catalog
 container mounts the same checkout. Both Keycloak instances and the other test

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdtemp, open, readFile, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, request as requestHttp, type Server } from 'node:http';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -27,6 +26,8 @@ import { seedHandoverOperators } from './handover-operators.ts';
 import { browserBuildReport } from './build-report-browser.ts';
 import { initializeRecoveryStore, prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
 import { seedFederationHub } from './hub-federation-realm.ts';
+import { prepareFederationTls } from './hub-federation-tls.ts';
+import { loopbackPorts } from './loopback-ports.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -51,34 +52,6 @@ const compose = (...args: string[]) => run('docker', ['compose', '--env-file', '
   args[0] === 'down' ? undefined : interruption.signal);
 const processes: ChildProcess[] = [];
 const randomSecret = () => randomBytes(32).toString('hex');
-
-async function ports(count: number) {
-  const servers: ReturnType<typeof createServer>[] = [];
-  try {
-    // Keep fixture ports out of Linux's usual ephemeral range so outgoing
-    // connections cannot take them while Compose builds the images.
-    for (let attempt = 0; servers.length < count && attempt < count * 5; attempt++) {
-      const server = createServer();
-      try {
-        await new Promise<void>((ready, reject) => {
-          server.once('error', reject);
-          server.listen(randomInt(20_000, 30_000), '127.0.0.1', ready);
-        });
-        servers.push(server);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
-      }
-    }
-    assert.equal(servers.length, count, 'Could not allocate loopback ports for the fixture');
-    return servers.map((server) => {
-      const address = server.address();
-      assert.ok(address && typeof address !== 'string');
-      return address.port;
-    });
-  } finally {
-    await Promise.all(servers.map((server) => new Promise<void>((done) => server.close(() => done()))));
-  }
-}
 
 async function waitFor(origin: string, path: string) {
   for (let attempt = 0; attempt < 160; attempt += 1) {
@@ -116,6 +89,7 @@ let hub: Awaited<ReturnType<typeof boot>> | undefined;
 let proxy: Server | undefined;
 let marketplaceOci: ReturnType<typeof fixtureMarketplaceOci> | undefined;
 let interruptedRegistry: ReturnType<typeof interruptedRegistryProxy> | undefined;
+let closeManagedFederation: (() => Promise<void>) | undefined;
 async function stopHub() {
   if (proxy) {
     const server = proxy;
@@ -129,7 +103,7 @@ async function stopHub() {
 }
 async function rehearse() {
   const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort,
-    hubRegistryPort, hubRegistryBackendPort, registryProxyPort, hubIdentityPort] = await ports(14) as
+    hubRegistryPort, hubRegistryBackendPort, registryProxyPort, hubIdentityPort] = await loopbackPorts(14) as
     [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const additionalSite = 'http://localhost:' + sitePort;
@@ -144,6 +118,8 @@ async function rehearse() {
   const ownerPassword = 'fixture-temporary-owner-password-0123456789';
   const cert = join(directory, 'smtp-cert.pem');
   const key = join(directory, 'smtp-key.pem');
+  const federationTls = hubFederationOnly && await prepareFederationTls(directory, hubIdentityPort, (args) => run('openssl', args));
+  if (federationTls) closeManagedFederation = federationTls.close;
   const registry = parse(await readFile(join(cwd, 'compose.yaml'), 'utf8')).services['artifact-backend'];
   await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=mailpit',
     '-addext', 'subjectAltName=DNS:mailpit', '-keyout', key, '-out', cert]);
@@ -172,8 +148,7 @@ async function rehearse() {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
-    ...(hubFederationOnly ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ports: publish(hubIdentityPort, 8080),
-      command: ['start-dev', '--hostname=' + origin(hubIdentityPort)],
+    ...(federationTls ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ...federationTls.service,
       environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword,
         PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
   }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
@@ -182,10 +157,11 @@ async function rehearse() {
   await compose('up', '--build', '--wait');
   const issuer = origin(identityPort) + '/realms/platfolio';
   const database = 'postgresql://postgres:' + dbPassword + '@127.0.0.1:' + dbPort + '/platfolio';
-  const federationHub = hubFederationOnly ? await (async () => {
-    const address = origin(hubIdentityPort);
-    await waitFor(address, '/realms/master');
-    return seedFederationHub(address, origin(sitePort), identityAdmin, identityPassword, registrationKey, database);
+  const federationHub = federationTls ? await (async () => {
+    await waitFor(federationTls.origin, '/realms/master');
+    const { close, ...config } = await seedFederationHub(federationTls.origin, origin(sitePort), identityAdmin, identityPassword, registrationKey, database);
+    closeManagedFederation = () => close().finally(federationTls.close);
+    return config;
   })() : undefined;
   await Promise.all([waitFor(origin(identityPort), '/realms/platfolio'), waitFor(origin(vaultPort), '/v1/sys/init')]);
   const workerSecret = randomSecret();
@@ -283,7 +259,7 @@ async function rehearse() {
   proxy = server;
   await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(hubPort, '127.0.0.1', done); });
   const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
-    ...(federationHub ? { PLATFOLIO_HUB_IDENTITY_ISSUER: federationHub.issuer, PLATFOLIO_HUB_IDENTITY_CLIENT: federationHub.clientId } : {}),
+    ...(federationHub && federationTls ? { PLATFOLIO_HUB_IDENTITY_ISSUER: federationHub.issuer, PLATFOLIO_HUB_IDENTITY_CLIENT: federationHub.clientId, ...federationTls.env } : {}),
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
@@ -357,7 +333,8 @@ async function rehearse() {
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
-      ...(federationHub ? { PLAYWRIGHT_HUB_FEDERATION: JSON.stringify({ ...federationHub, project, config }) } : {}),
+      ...(federationHub && federationTls ? { PLAYWRIGHT_HUB_FEDERATION: JSON.stringify({ ...federationHub, project, config }),
+        ...federationTls.browserEnv } : {}),
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1', PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP: '1' } : {}),
@@ -482,6 +459,8 @@ try {
   failed = true;
   console.error(error instanceof Error ? error.message : 'The local rehearsal failed');
 } finally {
+  try { await closeManagedFederation?.(); }
+  catch { failed = true; console.error('Could not close the local managed federation rehearsal'); }
   await stopHub();
   await interruptedRegistry?.stop();
   for (const child of processes) {

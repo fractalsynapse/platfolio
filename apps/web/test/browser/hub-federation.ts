@@ -9,6 +9,7 @@ import { captureLayout } from './capture-layout.ts';
 import { site } from './local-mail.ts';
 
 async function signIn(target: Page, name: string, password: string) {
+  await expect(target.locator('#username')).toBeVisible({ timeout: 10_000 });
   await target.locator('#username').fill(name);
   await target.locator('#password').fill(password);
   await target.locator('#kc-login').click();
@@ -38,7 +39,7 @@ async function verifyAccountNavigation(page: Page) {
 }
 
 async function verifyManagedClient(page: Page, hub: { issuer: string; name: string; password: string;
-  managed: { id: string; callback: string } }) {
+  managed: { id: string; callback: string; api: string; ownerToken: string; ownerId: string } }) {
   const { issuer, managed: { id: clientId, callback } } = hub;
   const { verifier, challenge, method } = createPkcePair();
   const state = randomUUID();
@@ -48,10 +49,10 @@ async function verifyManagedClient(page: Page, hub: { issuer: string; name: stri
   const invalid = new URL(authorize);
   invalid.searchParams.set('redirect_uri', new URL('/other', callback).href);
   expect((await page.request.get(invalid.href, { maxRedirects: 0 })).status()).toBe(400);
-  await page.route((url) => url.origin + url.pathname === callback, (route) => route.fulfill({ body: 'Local callback fixture' }));
   await page.goto(authorize.href);
   await signIn(page, hub.name, hub.password);
   await expect(page).toHaveURL((url) => url.origin + url.pathname === callback);
+  await expect(page.getByText('Local managed callback', { exact: true })).toBeVisible();
   const returned = new URL(page.url()).searchParams;
   assert.ok(returned.get('state') === state && returned.get('iss') === issuer, 'Keycloak must bind the callback to the issuer and attempt');
   const code = returned.get('code');
@@ -64,6 +65,47 @@ async function verifyManagedClient(page: Page, hub: { issuer: string; name: stri
   const { access_token: token } = await response.json() as { access_token: string };
   const service = hubSignInService(undefined, { issuer, clientId }, fetch);
   assert.ok(await service.verify(token, service.candidates[0]!), 'The managed token must have the dedicated audience, issuer and scope');
+  await verifyManagedLink(page, hub, token);
+}
+
+async function verifyManagedLink(page: Page, { managed, issuer, name, password }: Parameters<typeof verifyManagedClient>[1], token: string) {
+  const local = { authorization: 'Bearer ' + managed.ownerToken };
+  const federated = { authorization: 'Bearer ' + token };
+  const api = managed.api + '/api/v2';
+  const session = () => fetch(api + '/account/session', { headers: federated });
+  const link = (path: string, data: object) => fetch(api + '/account/' + path, { method: 'POST',
+    headers: { ...local, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(data) });
+  assert.equal((await session()).status, 401, 'An unlinked managed token must not grant local access');
+  const reserved = await link('continuations', { routeId: 'account-sign-in' });
+  assert.equal(reserved.status, 200);
+  const { id } = await reserved.json() as { id: string };
+  const begin = await link('hub-link', { continuation: id });
+  assert.equal(begin.status, 200);
+  const { href } = await begin.json() as { href: string };
+  const authorize = new URL(href);
+  assert.equal(authorize.origin + authorize.pathname, issuer + '/protocol/openid-connect/auth');
+  assert.ok(authorize.searchParams.get('client_id') === managed.id && authorize.searchParams.get('redirect_uri') === managed.callback,
+    'The account link must authorize the automatically registered app and its exact callback');
+  await page.context().clearCookies();
+  await page.goto(href);
+  await signIn(page, name, password);
+  await expect(page).toHaveURL((url) => url.origin + url.pathname === managed.callback);
+  await expect(page.getByText('Local managed callback', { exact: true })).toBeVisible();
+  const query = new URL(page.url()).searchParams;
+  const confirmation = { state: query.get('state'), issuer: query.get('iss'), code: query.get('code') };
+  assert.ok(confirmation.issuer === issuer && confirmation.state && confirmation.code);
+  assert.equal((await link('hub-link/confirmation', confirmation)).status, 204);
+  assert.equal((await link('hub-link/confirmation', confirmation)).status, 409);
+  const accepted = await session();
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json() as { subjectId: string }).subjectId, managed.ownerId);
+  const tools = await fetch(managed.api + '/mcp', { method: 'POST', headers: { ...federated,
+    'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+  assert.equal(tools.status, 401, 'A linked browser credential must not authorize MCP');
+  assert.equal((await fetch(api + '/account/hub-link', { method: 'DELETE', headers: { ...local, 'Idempotency-Key': randomUUID() } })).status, 204);
+  assert.equal((await session()).status, 401, 'The prior hub token must lose access after unlinking');
+  assert.equal((await fetch(api + '/account/session', { headers: local })).status, 200, 'The owner keeps local access');
 }
 
 export async function verifyHubFederation(page: Page, info: TestInfo, config: string) {
