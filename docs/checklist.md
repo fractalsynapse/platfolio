@@ -854,6 +854,8 @@ The existing local image had an 86.41 GiB estimated maximum heap when the contai
 
 The memory fix candidate `0be3cbf4` passed `pnpm run verify` in a clean Node 22.22.1 checkout with 812 tests passed and 28 environment-dependent skips. Its PR checks passed PostgreSQL conformance, Compose browser, HTTP and MCP acceptance, both Keycloak startup checks, and the assembled private spoke image check. The PR run skipped deployment. Approval for a single-service recovery on the existing staging spoke is pending. [Development](https://github.com/fractalsynapse/platfolio/actions/runs/47974933628) · [Image](https://github.com/fractalsynapse/platfolio/actions/runs/47974933666)
 
+Candidate `2cca80a8` adds the reviewed sign-in confirmation and the real managed-client rehearsal. The clean Node 22.22.1 gate passed with 812 tests and 28 environment-dependent skips. The exact PR head passed Development and Image CI. The existing spoke's issuer still returned HTTP 404 during verification. The restart, withdrawal contract, and separate Starter Web successor approvals are pending. [Development](https://github.com/fractalsynapse/platfolio/actions/runs/47979903286) · [Image](https://github.com/fractalsynapse/platfolio/actions/runs/47979903203) · [Local browser evidence](#p62-hub-federation-evidence)
+
 | Check | Evidence to record |
 | --- | --- |
 | Candidate and inventory | Record the staging hub and spoke build commits, exact package and worker image digests, the provider's existing project inventory, and the scoped app pin. Record the before and after provider inventory. [Official hub and spoke release](MAINTAINING.md#official-hub-and-private-spoke-release) |
