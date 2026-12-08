@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { planIssues } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileHostingPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -45,6 +45,10 @@ test('the provider plan uses the selected Compose port, exact image and scoped s
   assert.equal(result.plan.teamId, app.teamId);
   assert.equal(result.plan.instanceId, app.id);
   assert.equal(result.plan.environments.length, 1);
+  const priorVersion = { ...result.plan, contract: '46.7.0' };
+  assert.equal(matchesApprovedPlan(result.plan, priorVersion), true);
+  assert.equal(matchesApprovedPlan({ ...result.plan, teamId: 'another-team' }, priorVersion), false);
+  assert.equal(matchesApprovedPlan({ ...result.plan, environments: [] }, priorVersion), false);
   const [target] = result.plan.environments;
   assert.equal(target?.name, 'production');
   assert.deepEqual(target?.databases, [{ name: 'db', kind: 'postgres' }]);

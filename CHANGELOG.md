@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resume interrupted app deployments after secret setup (#288)
+
+Platfolio recognizes a prepared Railway service before its first deployment.
+An initial acquired deployment can resume after a settings save when the
+current configuration produces the exact approved hosting plan.
+
 ### Fixed — Wire the hub's service credentials after their sources exist (#288)
 
 Hub CI refreshes the Railway references used for sign-in, mail, and registry

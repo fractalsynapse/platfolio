@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
 import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
@@ -48,6 +49,11 @@ export function sameDeploymentRecipe(current: Placement | undefined, candidate: 
     return selected?.existingVolumeId ? { ...mount, existingVolumeId: selected.existingVolumeId } : mount;
   });
   return sameImageReleaseRecipe(volumes ? { ...current, volumes } : current, candidate);
+}
+
+export function matchesApprovedPlan(current: InfraPlan | undefined, approved: InfraPlan) {
+  // The compiler stamps its own provider version. The saved plan keeps the stamp it was reviewed with.
+  return Boolean(current && isDeepStrictEqual({ ...current, contract: approved.contract }, approved));
 }
 
 function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDraft, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
