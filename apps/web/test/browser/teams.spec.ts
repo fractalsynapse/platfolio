@@ -199,12 +199,26 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await expect(page.locator('main')).toContainText('sha256:' + previous.split('-')[2]);
   await expect(page.locator('main')).toContainText(proposed.split('-')[1]!);
   await page.getByRole('button', { name: 'Approve and update' }).click();
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Private workspace updated' }).count();
-  }).toBe(1);
+  await expect(page.getByRole('button', { name: 'Resume update' })).toBeVisible();
   const operation = page.url();
-  await page.getByRole('link', { name: 'View private workspace' }).click();
+  const observer = await page.context().newPage();
+  try {
+    await observer.goto(operation);
+    await expect(observer.getByRole('button', { name: 'Resume update' })).toBeVisible();
+    await page.getByRole('button', { name: 'Resume update' }).click();
+    await observer.bringToFront();
+    await expect(observer.getByText('Applying the approved package', { exact: true })).toBeVisible();
+    await observer.screenshot({ path: info.outputPath('workspace-update-applying.png'), fullPage: true });
+    const progress = observer.getByRole('list', { name: 'Update progress' });
+    await expect(progress.getByRole('listitem').filter({ hasText: 'Verify site, API, and private role' })).toContainText('Verifying');
+    await expect(observer.getByRole('heading', { name: 'Verify the updated workspace' })).toBeVisible();
+    await expect(progress.getByRole('listitem')).toHaveCount(4);
+    await expect(observer.getByRole('link', { name: /^Verify in fixture-workspace-/ })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+    await expect.poll(() => observer.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+    await observer.screenshot({ path: info.outputPath('workspace-update-verified.png'), fullPage: true });
+  } finally { await observer.close(); }
+  await page.bringToFront();
+  await page.getByRole('link', { name: 'Back to workspace record' }).click();
   await expect(page).toHaveURL(workspace);
   await expect(page.getByRole('definition').filter({ hasText: /^Platfolio build/ })).toHaveText(/Platfolio build b{8}/);
   await expect(page.getByRole('link', { name: 'Update progress' })).toHaveAttribute('href', operation);

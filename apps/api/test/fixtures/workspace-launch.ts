@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
+import { setTimeout as wait } from 'node:timers/promises';
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../../packages/contracts/src/railway-template.ts';
@@ -35,6 +36,7 @@ const callback = api + installationAuthorizationCallback;
 const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number }>();
 const domainSignIn = candidate === 'domain-sign-in';
 const removed = new Set<string>();
+const interruptedUpdates = new Set<string>();
 const removalDigest = 'sha256:' + 'f'.repeat(64);
 const fixtureProjectId = (id: string) => candidate === 'removal' ? id : 'fixture-' + id;
 config.installation = { returnTo: site, configuration: { installer, revision, templateDigest: railwayTemplateDigest(installer),
@@ -80,7 +82,16 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         if (candidate !== 'next' || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
             target.workspaceId !== 'local-workspace' || target.requested.join(',') !== 'production') throw new Error('Wrong update placement');
         await beforeWrite();
-        await observe.step('Verify the pinned update', 'READY');
+        await observe.step('Update private-identity-production', 'WORKING');
+        if (!interruptedUpdates.has(target.projectId)) {
+          interruptedUpdates.add(target.projectId);
+          throw new Error('The provider interrupted the first update');
+        }
+        await observe.step('Update private-identity-production', 'READY');
+        await observe.step('Update private-site-production', 'WORKING');
+        await wait(4_000);
+        await observe.step('Update private-site-production', 'READY');
+        await wait(4_000);
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
       },
       async inspectRemoval(target) {
