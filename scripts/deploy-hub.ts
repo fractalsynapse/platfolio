@@ -11,6 +11,7 @@ import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candid
 import { renderRailwayInstaller } from './render-railway-installer.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { starterWebStagingRecovery } from '../apps/control-plane/src/catalog-recovery.ts';
+import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
 import { stripeCheckoutConfig, type StripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
@@ -49,7 +50,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string,
-spokeTags?: Record<string, string>, recoverySpoke?: string) {
+spokeTags?: Record<string, string>, recoverySpoke?: string, stageSharedIdentity = false) {
   const { project, environment, instance } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
@@ -67,6 +68,7 @@ spokeTags?: Record<string, string>, recoverySpoke?: string) {
   if (recoverySpoke && (target !== 'staging' || !r2 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(recoverySpoke))) {
     throw new Error('Recover this publication only on the staging hub with its private registry.');
   }
+  if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
   if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
   const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
   if (new Set(publicHosts).size !== publicHosts.length) throw new Error('Use distinct hostnames for the public hub services.');
@@ -162,7 +164,8 @@ spokeTags?: Record<string, string>, recoverySpoke?: string) {
       PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
       PLATFOLIO_STRIPE_RELEASE_PILOT: stripe?.checkout?.pilot ? JSON.stringify(stripe.checkout.pilot) : '',
       ...(publisherTeam ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam } : {}),
-      ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '' } : {}),
+      ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '',
+        PLATFOLIO_STAGING_SHARED_IDENTITY: stageSharedIdentity ? 'on' : 'off' } : {}),
       PLATFOLIO_STRIPE_CONNECT_PILOT: environment === 'staging' && stripe?.connect ? JSON.stringify({
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
@@ -259,24 +262,26 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
   }
 }
 
-async function checkRecoveredPublication(api: string) {
-  const { platformId, version, service, imageDigest } = starterWebStagingRecovery;
+async function checkRecoveredPublication(api: string, release: {
+  platformId: string; version: string; service: string; imageDigest: string;
+}, visibility: 'published' | 'unlisted', attempts = 16) {
+  const { platformId, version, service, imageDigest } = release;
   const origin = `https://${api}/api/v2/platforms/${platformId}`;
   const read = (url: string) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) })
     .then(async (response) => {
       if (response.ok) return response.json() as Promise<unknown>;
       await response.body?.cancel();
     });
-  for (let attempt = 0; attempt < 16; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 5000));
     const listing = await read(origin).catch(() => undefined) as { id: string; status: string; latestReleaseId?: string } | undefined;
-    if (listing?.id !== platformId || listing.status !== 'published' || !listing.latestReleaseId) continue;
-    const release = await read(`${origin}/releases/${encodeURIComponent(listing.latestReleaseId)}`).catch(() => undefined) as {
+    if (listing?.id !== platformId || listing.status !== visibility || !listing.latestReleaseId) continue;
+    const recorded = await read(`${origin}/releases/${encodeURIComponent(listing.latestReleaseId)}`).catch(() => undefined) as {
       version?: string; pin?: { images?: Array<{ service: string; digest: string }> };
     } | undefined;
-    if (release?.version === version && release.pin?.images?.length === 1 &&
-      release.pin.images[0]?.service === service && release.pin.images[0].digest === imageDigest) {
-      console.log(`Verified restored Starter Web OCI ${version} and its exact catalog image digest.`);
+    if (recorded?.version === version && recorded.pin?.images?.length === 1 &&
+      recorded.pin.images[0]?.service === service && recorded.pin.images[0].digest === imageDigest) {
+      console.log(`Verified ${visibility} staging release ${platformId} ${version} and its exact catalog image digest.`);
       return;
     }
   }
@@ -326,6 +331,7 @@ async function main() {
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hostname(site));
+  const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
     PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK: 'https://' + api + installationAuthorizationCallback,
@@ -335,7 +341,8 @@ async function main() {
     // Railway must not interpolate the spoke's service references or generated secrets in the hub.
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
-  process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined, process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE);
+  process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
+  process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity);
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -415,7 +422,13 @@ async function main() {
     console.log('Verified the existing staging project and found no new Railway projects.');
   }
   await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
-  if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) await checkRecoveredPublication(hosts.api);
+  if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) {
+    await checkRecoveredPublication(hosts.api, starterWebStagingRecovery, 'published');
+    if (stageSharedIdentity) {
+      const { id: platformId, ...pin } = sharedIdentityStagingListing;
+      await checkRecoveredPublication(hosts.api, { platformId, ...pin }, 'unlisted', 60);
+    }
+  }
   console.log('Railway and public HTTPS checks verified the ' + target + ' hub candidate. Initialize and unseal a new OpenBao before onboarding.');
 }
 

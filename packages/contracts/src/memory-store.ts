@@ -1073,7 +1073,7 @@ export class MemoryStore implements Store {
   private readonly recoveredCatalog = new Map<string, MarketplaceCatalogPublication>();
 
   async recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult> {
-    const { platform, descriptor, summary, sourceCommit } = RetainedCatalogReleaseSchema.parse(input);
+    const { platform, descriptor, summary, sourceCommit, visibility = 'published' } = RetainedCatalogReleaseSchema.parse(input);
     const { id, publisherTeamId, variant, slug } = platform;
     const publisher = this.teams.get(publisherTeamId);
     if (this.closed || !publisher) return 'not-found';
@@ -1092,7 +1092,7 @@ export class MemoryStore implements Store {
     if (!owner) this.marketplacePlatforms.set(id, platform);
     releases.set(descriptor.version, descriptor);
     this.platformReleases.set(id, releases);
-    this.recoveredCatalog.set(target, { platform: owner ?? platform, descriptor, visibility: 'published', publisher: publisher.name,
+    this.recoveredCatalog.set(target, { platform: owner ?? platform, descriptor, visibility: first?.visibility ?? visibility, publisher: publisher.name,
       summary: first?.summary ?? summary, firstPublishedAt: first?.firstPublishedAt ?? publishedAt, publishedAt,
       releaseId: newId('release'), delivery: 'hub_registry', acquisitions: 0 });
     await this.appendAudit({ actorKind: 'controller', actorRef: 'catalog-recovery', action: 'marketplace.platform.recover-publication',

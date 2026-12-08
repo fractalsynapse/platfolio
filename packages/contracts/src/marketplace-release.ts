@@ -137,6 +137,7 @@ export const RetainedCatalogReleaseSchema = z.strictObject({
   descriptor: MarketplacePlatformDescriptorSchema,
   summary: z.string().trim().min(1).max(1200),
   sourceCommit: MarketplaceReleaseSelectionSchema.shape.revision,
+  visibility: z.literal('unlisted').optional(),
 }).refine(({ platform, descriptor }) => platform.id === descriptor.platformId &&
   platform.variant !== 'starter-template' && Boolean(descriptor.bundle?.deployment));
 export type RetainedCatalogRelease = z.infer<typeof RetainedCatalogReleaseSchema>;

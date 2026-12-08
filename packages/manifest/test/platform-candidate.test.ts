@@ -239,7 +239,7 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-releases' };
   const recoverySpoke = '22222222-2222-4222-8222-222222222222';
   const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
-    undefined, undefined, undefined, recoverySpoke).environments[0]!;
+    undefined, undefined, undefined, recoverySpoke, true).environments[0]!;
   const storage = r2Plan.services.find(({ name }) => name === 'artifact-backend')!;
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE')?.literal, 's3');
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE_S3_REGIONENDPOINT')?.literal, r2.origin);
@@ -255,6 +255,9 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   assert.deepEqual(artifactConfigFromEnv(runtime)?.r2, r2);
   assert.deepEqual(artifactConfigFromEnv(gatewayRuntime)?.r2, r2);
   assert.equal(stagingCatalogRecovery('hub', artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
+  assert.equal(runtime.PLATFOLIO_STAGING_SHARED_IDENTITY, 'on');
+  assert.throws(() => hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
+    undefined, undefined, undefined, undefined, true), /approved staging spoke/);
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
   assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
   assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);

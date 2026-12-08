@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "46.6.0",
-  "bump": "MINOR 46.5.0 -> 46.6.0 (surface diff: 0 removed, 0 widened, 7 added, 0 reordered)",
-  "digest": "ca97d2b53019002a",
+  "version": "46.7.0",
+  "bump": "MINOR 46.6.0 -> 46.7.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "d8c3477af0cf57e1",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -10074,6 +10074,7 @@
     "marketplace-release.d.ts: version: z.ZodString;",
     "marketplace-release.d.ts: version: z.ZodString;",
     "marketplace-release.d.ts: visibility: 'published' | 'unlisted' | 'retired';",
+    "marketplace-release.d.ts: visibility: z.ZodOptional<z.ZodLiteral<\"unlisted\">>;",
     "memory-email.d.ts: close(): Promise<void>;",
     "memory-email.d.ts: constructor(options?: MemoryEmailOptions);",
     "memory-email.d.ts: denylist?: string[];",
