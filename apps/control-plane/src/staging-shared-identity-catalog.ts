@@ -2,7 +2,7 @@ import { parse, stringify } from 'yaml';
 import { RetainedCatalogReleaseSchema, type Store } from '@platfolio/contracts';
 import { SHARED_IDENTITY_RELEASE } from '@platfolio/manifest';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
-import { copyImage } from '../../../scripts/customer-marketplace-retention.ts';
+import { copyImage } from './artifact-transfer.ts';
 import { readCatalogRecipe } from './catalog-recipe-source.ts';
 import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGraph, registryAuthorization, type ArtifactConfig } from './marketplace-artifacts.ts';
 
