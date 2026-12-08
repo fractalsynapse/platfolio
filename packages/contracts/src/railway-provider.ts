@@ -129,6 +129,7 @@ export function registryPullHint(image: string): string | undefined {
 const IN_FLIGHT: ReadonlySet<ServiceStateStatus> = new Set(['pending', 'building', 'deploying']);
 
 type ServiceStateStatus = StateSnapshot['services'][number]['status'];
+type RailwaySecretReference = { sourceService: string; targetService: string; name: string };
 
 export interface RailwayProviderOptions {
   credentials: RailwayCredentialSource;
@@ -143,6 +144,8 @@ export interface RailwayProviderOptions {
   deployAfterResources?: boolean;
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
   initialSecret?: (input: { environment: string; service: string; name: string }) => string | undefined;
+  /** First-party references to preserved variables in the same project and environment. */
+  secretReferences?: readonly RailwaySecretReference[];
   /** Worker-local runtime configuration for a reviewed private service. */
   workerReportVariables?: (environment: string, service: string) => Record<string, string> | undefined;
   /** Engine kind -> Railway Template code; public catalog entries are read by code (#75). */
@@ -210,6 +213,7 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private readonly credentials: RailwayCredentialSource;
   private readonly initialSecret: RailwayProviderOptions['initialSecret'];
+  private readonly secretReferences: readonly RailwaySecretReference[];
   private readonly workerReportVariables: RailwayProviderOptions['workerReportVariables'];
   private readonly deployAfterResources: boolean;
   private readonly transport: RailwayTransport;
@@ -232,6 +236,7 @@ export class RailwayInfraProvider implements InfraProvider {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
@@ -270,6 +275,16 @@ export class RailwayInfraProvider implements InfraProvider {
       issues.push({ path: ['provider'], code: 'unknown-provider', message: `railway provider asked to plan for "${plan.provider}"` });
     }
     for (const env of parsed.data.environments) {
+      const preserved = (serviceName: string, name: string) => env.services.some((service) =>
+        service.name === serviceName && service.secrets.some((secret) => secret.name === name && secret.source === 'preserve'));
+      for (const { name, sourceService, targetService } of this.secretReferences) {
+        const matches = this.secretReferences.filter((reference) => reference.targetService === targetService && reference.name === name);
+        if (!preserved(sourceService, name) || !preserved(targetService, name) || matches.length !== 1 ||
+            this.secretReferences.some((reference) => reference.targetService === sourceService && reference.name === name)) {
+          issues.push({ path: ['environments', env.name, 'services', targetService, 'secrets', name],
+            code: 'invalid-secret-reference', message: 'A reference needs one declared source secret and one declared target in the same environment.' });
+        }
+      }
       for (const service of env.services) {
         // Measured 2026-11-08: a tagless digest reference (`repo@sha256:…`) is accepted by the API and
         // then never deploys -- the deployment sat in DEPLOYING for 20+ minutes while `repo:tag@sha256:…`
@@ -322,7 +337,7 @@ export class RailwayInfraProvider implements InfraProvider {
       !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.workerReportVariables) ||
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) ||
       Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
     this.lastProjectId = projectId;
@@ -505,6 +520,14 @@ export class RailwayInfraProvider implements InfraProvider {
 
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
+        for (const { name, sourceService, targetService } of this.secretReferences) {
+          const sourceName = physical.get(sourceService);
+          const sourceId = serviceIds.get(`${environment.name}/${sourceService}`);
+          const targetId = serviceIds.get(`${environment.name}/${targetService}`);
+          if (!sourceName || !sourceId || !targetId) throw new Error('Could not verify the placement for a Railway secret reference.');
+          // Railway can retain a reference that resolved empty before its source was created.
+          await this.upsertVariable(projectId, environmentId, targetId, name, '${{' + sourceName + '.' + name + '}}', token);
+        }
         if (deferSource) {
           for (const service of environment.services) {
             await this.updateService(serviceIds.get(`${environment.name}/${service.name}`)!, environmentId, service, token);
@@ -2215,6 +2238,7 @@ export class RailwayInfraProvider implements InfraProvider {
     if (service.secrets.length === 0) return;
     const present = new Set(await this.configVariableNames(projectId, environmentId, serviceId));
     for (const secret of service.secrets) {
+      if (this.secretReferences.some(({ targetService, name }) => targetService === service.name && name === secret.name)) continue;
       if ((secret as { source: string }).source === 'platfolio-held') {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }

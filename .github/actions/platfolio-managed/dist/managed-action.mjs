@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.7.0";
+var CONTRACT_VERSION = "46.8.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27127,6 +27127,7 @@ var RailwayInfraProvider = class {
   contract = CONTRACT_VERSION;
   credentials;
   initialSecret;
+  secretReferences;
   workerReportVariables;
   deployAfterResources;
   transport;
@@ -27147,6 +27148,7 @@ var RailwayInfraProvider = class {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
@@ -27184,6 +27186,17 @@ var RailwayInfraProvider = class {
       issues.push({ path: ["provider"], code: "unknown-provider", message: `railway provider asked to plan for "${plan.provider}"` });
     }
     for (const env of parsed.data.environments) {
+      const preserved = (serviceName3, name2) => env.services.some((service2) => service2.name === serviceName3 && service2.secrets.some((secret) => secret.name === name2 && secret.source === "preserve"));
+      for (const { name: name2, sourceService, targetService } of this.secretReferences) {
+        const matches = this.secretReferences.filter((reference) => reference.targetService === targetService && reference.name === name2);
+        if (!preserved(sourceService, name2) || !preserved(targetService, name2) || matches.length !== 1 || this.secretReferences.some((reference) => reference.targetService === sourceService && reference.name === name2)) {
+          issues.push({
+            path: ["environments", env.name, "services", targetService, "secrets", name2],
+            code: "invalid-secret-reference",
+            message: "A reference needs one declared source secret and one declared target in the same environment."
+          });
+        }
+      }
       for (const service2 of env.services) {
         const lastSlash = service2.image.lastIndexOf("/");
         if (!service2.image.slice(lastSlash + 1).includes(":")) {
@@ -27228,7 +27241,7 @@ var RailwayInfraProvider = class {
     if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.workerReportVariables) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
     await this.writeMarker(projectId, plan.planHash, workspaceCredential);
@@ -27353,6 +27366,13 @@ var RailwayInfraProvider = class {
       }
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
+        for (const { name: name3, sourceService, targetService } of this.secretReferences) {
+          const sourceName = physical.get(sourceService);
+          const sourceId = serviceIds.get(`${environment3.name}/${sourceService}`);
+          const targetId = serviceIds.get(`${environment3.name}/${targetService}`);
+          if (!sourceName || !sourceId || !targetId) throw new Error("Could not verify the placement for a Railway secret reference.");
+          await this.upsertVariable(projectId, environmentId, targetId, name3, "${{" + sourceName + "." + name3 + "}}", token);
+        }
         if (deferSource) {
           for (const service2 of environment3.services) {
             await this.updateService(serviceIds.get(`${environment3.name}/${service2.name}`), environmentId, service2, token);
@@ -28863,6 +28883,7 @@ var RailwayInfraProvider = class {
     if (service2.secrets.length === 0) return;
     const present = new Set(await this.configVariableNames(projectId, environmentId, serviceId));
     for (const secret of service2.secrets) {
+      if (this.secretReferences.some(({ targetService, name: name2 }) => targetService === service2.name && name2 === secret.name)) continue;
       if (secret.source === "platfolio-held") {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }

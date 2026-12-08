@@ -16,7 +16,9 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   await expect(page.getByRole('heading', { name: 'Review domain change' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to domains' })).toHaveAttribute('href', new URL(domainPage).pathname);
   await page.getByRole('button', { name: 'Approve domain change' }).click();
-  await expect(page.getByRole('heading', { name: 'Domain check complete' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Domain attached to Railway' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Railway attachment' })).toContainText('Verified');
+  await expect(page.getByText(/add the required DNS records and check HTTPS and the app endpoint/)).toBeVisible();
   await page.getByRole('link', { name: 'View domains' }).click();
   await expect(page).toHaveURL(domainPage);
   const records = page.getByRole('list', { name: 'Required DNS records' });
@@ -39,7 +41,7 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   await page.getByRole('button', { name: 'Review removal' }).click();
   await expect(page.getByRole('heading', { name: 'Review domain change' })).toBeVisible();
   await page.getByRole('button', { name: 'Approve domain change' }).click();
-  await expect(page.getByRole('heading', { name: 'Domain check complete' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Domain removed from Railway' })).toBeVisible();
   await page.getByRole('link', { name: 'View domains' }).click();
   await expect(page.getByRole('link', { name: 'Add custom domain' })).toBeVisible();
   await expect(records).toHaveCount(0);

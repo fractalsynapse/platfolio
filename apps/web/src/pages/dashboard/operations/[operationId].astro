@@ -102,12 +102,15 @@ const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel
 const update = operation.action === 'update_private_workspace';
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
+const attachedAppDomain = ready && operation.action === 'attach_app_domain';
+const detachedAppDomain = ready && operation.action === 'detach_app_domain';
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const cutoverTitle = restoredBinding ? 'Previous sign-in restored' : restoringBinding ? 'Restore previous sign-in' : ready ? 'Identity switch verified' : 'Verify active sign-in';
 const title = cutover ? cutoverTitle : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const domainProgress = attachedAppDomain ? 'Railway attachment' : detachedAppDomain ? 'Railway removal' : 'Domain progress';
+const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
 const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
@@ -121,6 +124,8 @@ const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared
   : checkpoint ? ready ? 'Checkpoint verified' : working ? 'Verifying checkpoint' : 'Checkpoint needs attention'
   : configuring ? ready ? 'Configuration applied' : working ? 'Checking the configuration deployment' : 'Configuration deployment needs attention'
   : appHealth ? ready ? healthSubject + ' verified' : working ? 'Checking app health' : operation.state === 'failed' ? healthSubject + ' check failed' : healthSubject + ' unconfirmed'
+  : attachedAppDomain ? 'Domain attached to Railway'
+  : detachedAppDomain ? 'Domain removed from Railway'
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
 const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
@@ -159,6 +164,8 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
   : vault ? (ready ? 'Platfolio verified this vault step.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The vault operation needs attention.')
   : mail ? (ready ? 'Your installation sent the verification email and saved the relay.' : working
   ? 'Platfolio is sending the verification email.' : 'Platfolio couldn’t confirm the relay change.')
+  : attachedAppDomain ? 'Open Domains to add the required DNS records and check HTTPS and the app endpoint.'
+  : detachedAppDomain ? 'The custom hostname was removed. The Railway service address is still available on the Domains page.'
   : ready ? (domain ? 'Review the DNS and HTTPS evidence on the Domains page.' : 'Platfolio verified the production deployment on Railway.')
   : working ? (domain ? 'Platfolio is checking the workspace domain on Railway.' : 'Platfolio is checking the production deployment.')
   : 'The operation needs attention before it can continue.';
