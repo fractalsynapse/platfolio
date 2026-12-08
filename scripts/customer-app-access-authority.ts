@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { readBoundedBody } from '../packages/api-contract/src/avatars.ts';
-import { AppAccessAuthorityStateSchema, appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
-  appAccessWindowMs, verifyAppAccessAuthoritySignature, type AppAccessRead } from '../packages/contracts/src/app-access-authority.ts';
+import { AppAccessAuthorityStateSchema, AppAccessDeliveryClaimSchema, AppAccessGrantErrorSchema, AppAccessGrantPageSchema,
+  AppAccessInviteResultSchema, appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
+  appAccessWindowMs, verifyAppAccessAuthoritySignature, type AppAccessGrantIntent } from '../packages/contracts/src/app-access-authority.ts';
 import type { AppAccessWorkerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { bindingCallback, ServiceBindingCredentialSchema } from '../packages/contracts/src/service-binding-peer.ts';
 import type { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
@@ -12,7 +13,7 @@ import { applicationRealm } from './keycloak-application-realm.ts';
 
 export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'>,
   verifyHosting: ReturnType<typeof privateRailwayExecution>['observeIdentity'], request = publicHttpsRequest(['POST']), now = Date.now) {
-  return async (input: AppAccessWorkerCommand) => {
+  return async (input: AppAccessWorkerCommand, intent?: AppAccessGrantIntent) => {
     const { target, requestId, environment, callback, controlPlaneIssuer } = input;
     const redirect = bindingCallback(callback);
     if (target.teamId !== teamId || redirect?.protocol !== 'https:') return { status: 404 } as const;
@@ -25,7 +26,7 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
           placed.OIDC_REDIRECT_URI !== callback || !applicationRealm(placed.OIDC_ISSUER, controlPlaneIssuer)) return { status: 409 } as const;
       const current = await verifyHosting(target, environment, callback);
       const binding = { issuer: placed.OIDC_ISSUER, clientId: placed.OIDC_CLIENT_ID, callback };
-      const attempt: AppAccessRead = { action: 'read', nonce: randomBytes(32).toString('base64url'),
+      const attempt = { ...(intent ?? { action: 'read' }), nonce: randomBytes(32).toString('base64url'),
         expiresAt: new Date(now() + appAccessWindowMs).toISOString() };
       const body = JSON.stringify(attempt);
       const response = await request(new URL(appAccessAuthorityPath, redirect).href, {
@@ -35,7 +36,7 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
       });
       if (!response.ok || response.redirected || response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
         await response.body?.cancel();
-        return response.status === 404 && !response.redirected && current === await verifyHosting(target, environment, callback)
+        return !intent && response.status === 404 && !response.redirected && current === await verifyHosting(target, environment, callback)
           ? { status: 200, body: { state: 'unsupported', issuer: binding.issuer } } as const
           : { status: 503 } as const;
       }
@@ -44,9 +45,15 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
       const payload = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       const confirmed = verifyAppAccessAuthoritySignature(placed.OIDC_CLIENT_SECRET, binding, attempt, 'response', payload,
         response.headers.get(appAccessProofHeader), now());
-      const policy = confirmed && AppAccessAuthorityStateSchema.safeParse(JSON.parse(payload)).data;
-      return policy && current === await verifyHosting(target, environment, callback)
-        ? { status: 200, body: { state: 'observed', issuer: binding.issuer, policy } } as const : { status: 503 } as const;
+      if (!confirmed || current !== await verifyHosting(target, environment, callback)) return { status: 503 } as const;
+      const result: unknown = JSON.parse(payload);
+      if (!intent) {
+        const policy = AppAccessAuthorityStateSchema.safeParse(result).data;
+        return policy ? { status: 200, body: { state: 'observed', issuer: binding.issuer, policy } } as const : { status: 503 } as const;
+      }
+      const schema = intent.action === 'list' ? AppAccessGrantPageSchema : intent.action === 'claim_delivery' ? AppAccessDeliveryClaimSchema : AppAccessInviteResultSchema;
+      const projected = schema.safeParse(result).data ?? AppAccessGrantErrorSchema.safeParse(result).data;
+      return projected ? { status: 200, body: projected } as const : { status: 503 } as const;
     } catch {
       return { status: 503 } as const;
     }

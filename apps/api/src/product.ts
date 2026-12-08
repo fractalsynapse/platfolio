@@ -374,7 +374,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
-        ...(appAccess ? [appAccess] : []), reviews.reader]
+        ...(appAccess?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -440,7 +440,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(processingIngress ? [processingIngress] : []),
-        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(appAccess ? [appAccess.invite] : []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
         ...(services ? [services.route, ...services.providerSetup] : []), ...(services?.peer ? [services.peer] : []), ...(services?.placement ? [services.placement.route] : []),
         ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),

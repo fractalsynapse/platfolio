@@ -3,7 +3,7 @@ import { sealServiceBindingCredential } from '../packages/contracts/src/service-
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerSharedIdentity } from './customer-shared-identity.ts';
-import type { AppAccessWorkerCommand, ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
+import type { AppAccessGrantsWorker, AppAccessWorkerCommand, ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import type { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
 import { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
@@ -76,6 +76,10 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
     },
     async appAccess(input: AppAccessWorkerCommand, reply: Reply) {
       const result = await appAccess(input);
+      reply(result.status, 'body' in result ? result.body : null);
+    },
+    async appAccessGrants({ intent, ...input }: AppAccessGrantsWorker, reply: Reply) {
+      const result = await appAccess(input, intent);
       reply(result.status, 'body' in result ? result.body : null);
     },
   };

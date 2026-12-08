@@ -9,6 +9,7 @@ import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manif
 import { makeIdentitySuccessorCheck, readIdentitySuccessorProof } from '../packages/workspaces/src/identity-successor.ts';
 import { appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature, type AppAccessRead } from '../packages/contracts/src/app-access-authority.ts';
+import { unverifiedInviteeName, verifyAppInvitations } from './smoke-app-invitations.ts';
 
 const source = resolve(process.argv[2] ?? '');
 const starter = templateCatalogEntry('starter-web');
@@ -41,6 +42,7 @@ const previous = { name: 'starter-existing', subject: randomUUID(), password: se
 const successor = { name: 'starter-linked', subject: randomUUID(), password: secret(), role: 'member' };
 const wrongRole = { name: 'starter-other-role', subject: randomUUID(), password: secret(), role: 'viewer' };
 const unrelated = { name: 'starter-unlinked', subject: randomUUID(), password: secret(), role: 'member' };
+const unverified = { name: unverifiedInviteeName, subject: randomUUID(), password: secret(), role: 'member' };
 
 function realm(name: string, clientId: string, callback: string, password: string, users: Array<typeof previous>) {
   return { realm: name, enabled: true, sslRequired: 'none',
@@ -52,7 +54,7 @@ function realm(name: string, clientId: string, callback: string, password: strin
         'usermodel.clientRoleMapping.clientId': clientId, 'claim.name': 'app_roles', 'jsonType.label': 'String', multivalued: 'true', 'id.token.claim': 'true',
       } }],
     }],
-    users: users.map(({ name: username, subject: id, password: value, role }) => ({ id, username, enabled: true, emailVerified: true,
+    users: users.map(({ name: username, subject: id, password: value, role }) => ({ id, username, enabled: true, emailVerified: username !== unverifiedInviteeName,
       firstName: 'Starter', lastName: 'User', email: (username === unrelated.name ? previous.name : username) + '@example.test',
       credentials: [{ type: 'password', value, temporary: false }], clientRoles: { [clientId]: [role] } })),
   };
@@ -88,7 +90,8 @@ try {
     return { issuer, clientId, secret: password, callback, jwks: issuer + '/protocol/openid-connect/certs' };
   }
   const before = await addRealm('prior-identity', [previous]);
-  const next = await addRealm('next-identity', [successor, wrongRole, unrelated]);
+  const next = await addRealm('next-identity', [successor, wrongRole, unrelated, unverified]);
+  const sibling = await addRealm('sibling-identity', [{ ...wrongRole, subject: randomUUID() }]);
   const target = { installationId: 'local-spoke', teamId: 'local-team', appId: randomUUID(), environment: 'staging', callback,
     deploymentId: randomUUID(), imageDigest: digest, active: { approvalId: randomUUID(), requestId: randomUUID() },
     candidate: { approvalId: randomUUID(), requestId: randomUUID() } };
@@ -99,7 +102,7 @@ try {
       { issuer: before.issuer, subject: previous.subject }, ...[successor, wrongRole].map(({ subject }) => ({ issuer: next.issuer, subject })),
     ] }] }), OIDC_SUCCESSOR_CLIENT: JSON.stringify(next), OIDC_SUCCESSOR_CHECK: JSON.stringify(check),
   };
-  async function startApp(config: typeof env) {
+  async function startApp(config: Record<string, string>) {
     const id = docker(['run', '--detach', '--rm', '--network', 'host', ...Object.keys(config).flatMap((key) => ['-e', key]), digest], config);
     containers.push(id);
     await ready(app + '/healthz');
@@ -132,7 +135,7 @@ try {
   const browser = await chromium.launch();
   try {
     let previousSignIn: string | undefined;
-    async function enter(page: Page, expectedIssuer: string, user: typeof previous, nextPage: (url: URL) => boolean) {
+    async function enter(page: Page, expectedIssuer: string, user: Pick<typeof previous, 'name' | 'password'>, nextPage: (url: URL) => boolean) {
       assert.ok(page.url().startsWith(expectedIssuer + '/protocol/openid-connect/auth?'));
       assert.equal(new URL(page.url()).searchParams.get('redirect_uri'), callback);
       assert.equal(await page.locator('#username').count(), 1, 'Keycloak should show its account form: ' + (await page.locator('h1').allTextContents()).join(' '));
@@ -203,7 +206,7 @@ try {
     stopApp(restoredContainer);
     const replay = { ...target, activation: { ...activation.activation, planId: randomUUID(), hostedDeploymentId: restoredContainer } };
     const replayCheck = makeIdentitySuccessorCheck(replay);
-    await startApp({ ...switched, OIDC_SUCCESSOR_CHECK: JSON.stringify(replayCheck) });
+    const finalApp = await startApp({ ...switched, OIDC_SUCCESSOR_CHECK: JSON.stringify(replayCheck) });
     const successorContext = await browser.newContext();
     try {
       const page = await successorContext.newPage();
@@ -234,6 +237,25 @@ try {
       await enter(page, next.issuer, successor, (url) => url.href === app + '/');
       assert.deepEqual(await (await context.request.get(app + '/api/session')).json(), { signedIn: true, subject: successor.subject });
     } finally { await context.close(); }
+    stopApp(finalApp);
+    const databasePassword = secret();
+    const database = docker(['run', '--detach', '--rm', '--publish', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD', 'postgres:17.11'],
+      { POSTGRES_PASSWORD: databasePassword });
+    containers.push(database);
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try { docker(['exec', database, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']); break; }
+      catch (error) { if (attempt === 29) throw error; await delay(500); }
+    }
+    const databaseUrl = 'postgres://postgres:' + databasePassword + '@' + docker(['port', database, '5432/tcp']) + '/postgres';
+    let appWithInvitations: string | undefined;
+    const restart = async (selected: Pick<typeof next, 'issuer' | 'clientId' | 'secret' | 'callback'>) => {
+      if (appWithInvitations) stopApp(appWithInvitations);
+      appWithInvitations = await startApp({ PORT: String(port), HOST: '127.0.0.1', DATABASE_URL: databaseUrl, OIDC_APP_INVITE_ROLE: 'app-member',
+        OIDC_ISSUER: selected.issuer, OIDC_CLIENT_ID: selected.clientId, OIDC_CLIENT_SECRET: selected.secret,
+        OIDC_REDIRECT_URI: selected.callback, OIDC_JWKS_URI: selected.issuer + '/protocol/openid-connect/certs' });
+    };
+    await restart(next);
+    await verifyAppInvitations({ app, binding: next, sibling, browser, member: wrongRole, another: successor, unverified, enter, restart });
   } finally { await browser.close(); }
   console.log('Starter Web verified the linked successor on the active path. Keycloak refused the disabled former client, and the successor still signed in.');
 } finally {

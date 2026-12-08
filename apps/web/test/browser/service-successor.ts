@@ -9,6 +9,7 @@ import { serviceDrafts } from '../../../../packages/deployments/src/service-draf
 import { consumerSource, seedConsumerDeployment } from '../../../api/test/fixtures/service-consumer-deployment.ts';
 import { fixtureCallback } from '../../../api/test/fixtures/service-binding-provider-acceptance.ts';
 import { captureLayout } from './capture-layout.ts';
+import { notificationEmail } from './local-mail.ts';
 
 export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store: PostgresStore, provider: ServiceAddress, teamSlug: string) {
   const { installationId, teamId, personId } = provider;
@@ -69,6 +70,22 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   await expect(page.getByText(fixtureCallback, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Invite|Enable registration/ })).toHaveCount(0);
   await captureLayout(page, info, 'app-access-policy');
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'invite-only');
+  await page.reload();
+  await page.getByRole('link', { name: 'Invite app user', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Invite app user', exact: true })).toBeVisible();
+  const email = 'starter-invite@fixture.test';
+  await page.getByLabel('Email address (required)').fill(email);
+  await expect(page.getByLabel('App role (required)')).toHaveValue('member');
+  await captureLayout(page, info, 'app-user-invitation-form');
+  await page.getByLabel('Email address (required)').fill(email);
+  await page.getByRole('button', { name: 'Send invitation', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Invitation created' })).toContainText('Sent to mail relay');
+  await expect(page.getByRole('listitem').filter({ hasText: email })).toContainText('Pending acceptance');
+  const notice = await notificationEmail(email, 'You’re invited to Starter Web');
+  assert.match(notice, new RegExp(new URL('/invite/', fixtureCallback).href.replaceAll('.', '\\.') + '[a-f0-9-]{36}'));
+  await captureLayout(page, info, 'app-user-invitation-sent');
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
   await page.goto(dependencies + '?binding=' + activeId);
   async function reviewSuccessor() {
     await page.getByRole('link', { name: 'Replace identity service', exact: true }).click();

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { customerOpenBao } from '../../../scripts/customer-openbao.ts';
 import { customerAppAccessAuthority } from '../../../scripts/customer-app-access-authority.ts';
 import { customerBindingScope } from '../../../scripts/customer-binding-transport.ts';
-import { AppAccessReadSchema, appAccessAuthoritySignature, appAccessProofHeader,
+import { AppAccessGrantIntentSchema, AppAccessReadSchema, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature } from '../../../packages/contracts/src/app-access-authority.ts';
 import { AppAccessWorkerCommandSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 
@@ -31,7 +32,10 @@ test('read app access proves the pinned binding, authenticated app response and 
   let requestCount = 0;
   const time = Date.now();
   const policy = { mode: 'closed', roles: ['member'], enrollment: 'unverified' };
-  let response: 'valid' | 'tampered' | 'old' | 'unsupported' | 'drift' = 'valid';
+  const grantIntent = { action: 'invite', address: 'user@fixture.test', role: 'member', idempotencyKey: randomUUID() } as const;
+  const invitation = { grant: { id: randomUUID(), address: grantIntent.address, role: grantIntent.role,
+    status: 'pending', delivery: 'unknown', expiresAt: new Date(time + 60_000).toISOString() } };
+  let response: 'valid' | 'tampered' | 'old' | 'unsupported' | 'drift' | 'unexpected-field' = 'valid';
   let priorSignature: string | undefined;
   const read = customerAppAccessAuthority('team', vault, async (target, environment, callback) => {
     assert.deepEqual(target, command.target);
@@ -45,12 +49,16 @@ test('read app access proves the pinned binding, authenticated app response and 
     assert.equal(options?.method, 'POST');
     assert.equal(options?.redirect, 'error');
     const request = String(options?.body);
-    const challenge = AppAccessReadSchema.parse(JSON.parse(request));
+    const parsed = JSON.parse(request);
+    const { nonce, expiresAt, ...action } = parsed;
+    const challenge = AppAccessReadSchema.parse({ action: 'read', nonce, expiresAt });
+    if (action.action !== 'read') assert.deepEqual(AppAccessGrantIntentSchema.parse(action), grantIntent);
     const header = new Headers(options?.headers);
     assert.equal(header.get('Authorization'), null);
     assert.ok(verifyAppAccessAuthoritySignature(secret, binding, challenge, 'request', request, header.get(appAccessProofHeader), time));
     if (response === 'unsupported') return new Response(null, { status: 404 });
-    const body = JSON.stringify(policy);
+    const result = action.action === 'read' ? policy : invitation;
+    const body = JSON.stringify(response === 'unexpected-field' ? { ...result, credential: secret } : result);
     const signed = appAccessAuthoritySignature(secret, binding, challenge, 'response', body);
     const signature = response === 'old' ? priorSignature! : signed;
     priorSignature = signed;
@@ -69,4 +77,10 @@ test('read app access proves the pinned binding, authenticated app response and 
   placement = 'revoked';
   assert.equal((await read(command)).status, 409);
   assert.equal(requestCount, 5);
+  assert.equal((await read(command, grantIntent)).status, 409);
+  placement = 'placed';
+  response = 'valid';
+  assert.deepEqual(await read(command, grantIntent), { status: 200, body: invitation });
+  response = 'unexpected-field';
+  assert.equal((await read(command, grantIntent)).status, 503);
 });

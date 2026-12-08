@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
 import AppDisplaySettings from '../../../../../../../../features/deployment/AppDisplaySettings.astro';
 import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
@@ -9,6 +10,7 @@ import EnvironmentNavigation from '../../../../../../../../features/deployment/E
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
 import { appRoutes, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
+import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
@@ -41,6 +43,9 @@ const [read, definitionResult, original, connections, loadedEnvironment, configu
 ]).catch(() => []);
 if (read?.response.status === 404) return Astro.rewrite('/404');
 if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
+const invitations = appAccess?.data && Astro.locals.identity.state === 'authenticated'
+  ? await appInvitationPage(productClient(Astro.request, Astro.locals.identity.access, 52000), path, Astro.request, Astro.url, appAccess.data) : undefined;
+if (invitations && 'redirectTo' in invitations) return redirect(invitations.redirectTo);
 const definition = definitionResult.data;
 const sourceCommit = definition.compose?.commit;
 const previousSource = environment === 'staging' && sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source'
@@ -186,20 +191,21 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
 ---
 <Workspace title="Configuration" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
-    / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">Configuration</span></nav>
-  <header class="workspace-heading">
-    <h1 class="workspace-title">Configuration</h1>
-    <p>{app.displayName} · {environmentName(environment)}</p>
-  </header>
+    / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">{showAppAccess ? 'App access' : 'Configuration'}</span></nav>
+  <WorkspaceHeading title="Configuration" description={app.displayName + ' · ' + environmentName(environment)}>
+    {appAccess?.data && canInviteAppUser(appAccess.data) && !invitations?.showForm &&
+      <a class="button primary" href={appAccessAddress + '&invite'}>Invite app user</a>}
+  </WorkspaceHeading>
   <EnvironmentNavigation path={environmentPath} lifecycle={team.role === 'owner'} />
-  {(displayTarget || owner && app.kind !== 'shared_service') && <nav class="workspace-actions" aria-label="Configuration sections">
+  {(displayTarget || owner && app.kind !== 'shared_service') && <nav class="workspace-actions configuration-sections" aria-label="Configuration sections">
     <a href={Astro.url.pathname + '#deployment-definition'}>Deployment definition</a>
     <a href={Astro.url.pathname + '#environment-variables'}>Variables and secrets</a>
     {displayTarget && <a href={displayAddress} aria-current={showDisplay ? 'page' : undefined}>App settings</a>}
     {owner && app.kind !== 'shared_service' && <a href={appAccessAddress} aria-current={showAppAccess ? 'page' : undefined}>App access</a>}
   </nav>}
   {showAppAccess ? appAccess?.data ? <AppAccessSettings policy={appAccess.data}
-    scopeName={app.displayName + ' · ' + environmentName(environment)} dependencies={environmentPath + '/dependencies'} />
+    scopeName={app.displayName + ' · ' + environmentName(environment)} dependencies={environmentPath + '/dependencies'}
+    address={appAccessAddress} invitations={invitations} />
     : <p class="workspace-error" role="status">{appAccess?.error?.detail ?? 'Platfolio couldn’t read app access.'} <a href={appAccessAddress}>Check again</a></p>
     : showDisplay && displayRevision ? <AppDisplaySettings heading={app.displayName} environment={environmentName(environment)}
     target={displayTarget} value={displayValue} address={displayAddress} owner={owner} editing={Astro.url.searchParams.get('edit') === 'display'}
@@ -275,6 +281,8 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
 </Workspace>
 
 <style>
+.configuration-sections { margin-block-end: .8rem; }
+.configuration-sections [aria-current='page'] { font-weight: 700; text-underline-offset: .2em; }
 .config-definition { margin-block: 1rem; display: grid; gap: .6rem; }
 .config-definition h2 { font-size: 1.1rem; }
 .hosting-layout { align-items: start; }

@@ -20,6 +20,7 @@ type Buyer = {
   client: () => ReturnType<typeof createProductClient>;
   localOrigin: () => string;
   store: () => Pick<Store, 'serviceRequests' | 'latestAppDeployment'>;
+  mail: (address: string) => Promise<{ text: string }[]>;
 };
 
 export function fixtureSuccessorDelivery() {
@@ -67,8 +68,8 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
     });
   const access = await appAccess();
   assert.equal(access.response.status, 200, JSON.stringify(access.error));
-  assert.equal(access.data?.enrollment, 'unverified');
-  assert.equal(access.data?.mode, 'closed');
+  assert.equal(access.data?.enrollment, 'verified');
+  assert.equal(access.data?.mode, 'invite_only');
   assert.equal(access.data?.callback, fixtureCallback);
   assert.equal(access.data?.identityBindingId, activeId);
   assert.deepEqual(access.data?.roles, ['member']);
@@ -80,6 +81,32 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   assert.deepEqual(separate.data?.roles, []);
   assert.equal(separate.data?.identityBindingId, undefined);
   assert.equal((await appAccess('owner', 'missing')).response.status, 404);
+  const address = 'invite@fixture.test';
+  const invitePath = '/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/grants' as const;
+  const invitationKey = randomUUID();
+  const invite = (subject = 'owner', client = 'platfolio-web', selected = buyer.path, email = address) => buyer.client().POST(invitePath, {
+    headers: buyer.auth(subject, client), params: { path: selected, header: { 'Idempotency-Key': invitationKey } },
+    body: { address: email, role: 'member' },
+  });
+  assert.equal((await invite('member')).response.status, 403);
+  assert.equal((await invite('outside')).response.status, 404);
+  assert.equal((await invite('owner', 'automation-client')).response.status, 403);
+  assert.equal((await invite('owner', 'platfolio-web', { ...buyer.path, environment: 'staging' })).response.status, 409);
+  const created = await invite();
+  assert.equal(created.response.status, 201, JSON.stringify(created.error));
+  assert.equal(created.data?.delivery, 'sent');
+  assert.equal(created.data?.status, 'pending');
+  assert.deepEqual((await invite()).data, created.data);
+  assert.equal((await invite('owner', 'platfolio-web', buyer.path, 'other@fixture.test')).response.status, 409);
+  const messages = await buyer.mail(address);
+  assert.equal(messages.length, 1);
+  assert.ok(messages[0]?.text.includes(new URL('/invite/' + created.data!.id, fixtureCallback).href));
+  const list = (subject = 'owner', environment = buyer.path.environment) => buyer.client().GET(invitePath, {
+    headers: buyer.auth(subject), params: { path: { ...buyer.path, environment } },
+  });
+  assert.deepEqual((await list()).data, { items: [created.data] });
+  assert.deepEqual((await list('owner', 'staging')).data, { items: [] });
+  assert.equal((await list('member')).response.status, 403);
   const header = (key = randomUUID()) => ({ 'Idempotency-Key': key });
   const request = randomUUID();
   const input = { action: 'replace', bindingId: activeId, replacementServiceId: serviceId } as const;

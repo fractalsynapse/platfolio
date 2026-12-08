@@ -15,6 +15,7 @@ import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
 import { ServiceAdvertisementSchema } from './service-advertisements.ts';
 import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
 import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
+import { AppAccessGrantIntentSchema } from './app-access-authority.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -45,6 +46,8 @@ export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSch
 export type ServiceBindingConsumerCommand = z.infer<typeof ServiceBindingConsumerCommandSchema>;
 export const AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
 export type AppAccessWorkerCommand = z.infer<typeof AppAccessWorkerCommandSchema>;
+export const AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({ intent: AppAccessGrantIntentSchema });
+export type AppAccessGrantsWorker = z.infer<typeof AppAccessGrantsWorkerSchema>;
 export const ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
   mode: z.enum(['stage', 'observe', 'activate', 'retire', 'restore']), planId: z.uuid(), deploymentId: z.uuid(), preparationPlanId: z.uuid().optional(),
   previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true }),
@@ -208,6 +211,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('service-binding-provider', ServiceBindingProviderCommandSchema),
   command('service-binding-consumer', ServiceBindingConsumerCommandSchema),
   command('read-app-access-authority', AppAccessWorkerCommandSchema),
+  command('app-access-grants', AppAccessGrantsWorkerSchema),
   command('service-binding-successor', ServiceBindingSuccessorCommandSchema),
   command('service-identity-provider', ServiceIdentityProviderCommandSchema),
   command('marketplace-send-service-message', PreparedServiceRelaySchema),

@@ -15,6 +15,21 @@ export const AppAccessReadSchema = z.strictObject({
   expiresAt: z.iso.datetime(),
 });
 export type AppAccessRead = z.infer<typeof AppAccessReadSchema>;
+type BindingProof = Pick<AppAccessRead, 'nonce' | 'expiresAt'>;
+export const AppAccessGrantIntentSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('list'), after: z.uuid().optional(), limit: z.number().int().min(1).max(25) }),
+  z.strictObject({ action: z.literal('invite'), idempotencyKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~:-]{15,159}$/),
+    address: z.email().max(254), role: AppAccessRoleSchema }),
+  z.strictObject({ action: z.literal('claim_delivery'), id: z.uuid(), attempt: z.uuid() }),
+  z.strictObject({ action: z.literal('record_delivery'), id: z.uuid(), attempt: z.uuid(), delivery: z.enum(['sent', 'failed']) }),
+]);
+export type AppAccessGrantIntent = z.infer<typeof AppAccessGrantIntentSchema>;
+export const AppAccessGrantSchema = z.strictObject({ id: z.uuid(), address: z.email().max(254), role: AppAccessRoleSchema,
+  status: z.enum(['pending', 'active', 'expired', 'revoked']), delivery: z.enum(['queued', 'sent', 'failed', 'unknown']), expiresAt: z.iso.datetime() });
+export const AppAccessGrantPageSchema = z.strictObject({ items: z.array(AppAccessGrantSchema).max(25), nextCursor: z.uuid().optional() });
+export const AppAccessInviteResultSchema = z.strictObject({ grant: AppAccessGrantSchema });
+export const AppAccessDeliveryClaimSchema = AppAccessInviteResultSchema.extend({ claimed: z.boolean() });
+export const AppAccessGrantErrorSchema = z.strictObject({ error: z.enum(['invalid', 'conflict', 'unsupported']) });
 export const AppAccessAuthorityStateSchema = z.strictObject({
   mode: z.enum(['closed', 'invite_only', 'public']),
   roles,
@@ -31,14 +46,14 @@ export const AppAccessWorkerReadSchema = z.discriminatedUnion('state', [
 
 export type AppAccessAuthorityBinding = { issuer: string; clientId: string; callback: string };
 
-export function appAccessAuthoritySignature(secret: string, binding: AppAccessAuthorityBinding, attempt: AppAccessRead,
+export function appAccessAuthoritySignature(secret: string, binding: AppAccessAuthorityBinding, attempt: BindingProof,
   direction: 'request' | 'response', payload: string) {
   const key = createHmac('sha256', secret).update('platfolio-app-access-key-v1').digest();
   return createHmac('sha256', key).update(JSON.stringify(['platfolio-app-access-v1', direction, appAccessAuthorityPath,
     binding.issuer, binding.clientId, binding.callback, attempt.nonce, attempt.expiresAt, payload])).digest('base64url');
 }
 
-export function verifyAppAccessAuthoritySignature(secret: string, binding: AppAccessAuthorityBinding, attempt: AppAccessRead,
+export function verifyAppAccessAuthoritySignature(secret: string, binding: AppAccessAuthorityBinding, attempt: BindingProof,
   direction: 'request' | 'response', payload: string, supplied: string | null, at = Date.now()) {
   const deadline = Date.parse(attempt.expiresAt);
   if (!supplied || !keyPattern.test(supplied) || !bindingCallback(binding.callback) ||

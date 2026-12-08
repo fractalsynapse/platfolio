@@ -15,6 +15,7 @@ import { adminSecret, fixtureBindingProvider, fixtureCallback, issuer, providerO
 import { fixtureConsumerDelivery, verifyConsumerDelivery } from './service-binding-consumer-acceptance.ts';
 import { consumerSource, seedConsumerDeployment } from './service-consumer-deployment.ts';
 import { fixtureSuccessorDelivery, verifySuccessorReview } from './service-successor-acceptance.ts';
+import { fixtureAppAccessGrants } from './app-access-grants.ts';
 
 type Enrollment = {
   placement: { spokeId: string; hubTeamId: string };
@@ -37,7 +38,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     PLATFOLIO_API_ORIGIN: api, PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_ALLOWED_ORIGINS: site,
     PLATFOLIO_LAUNCH_TEAM: teamId, PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
-    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0' };
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', PLATFOLIO_EMAIL_DRIVER: 'memory', HOST: '127.0.0.1', PORT: '0' };
   const config = configFromEnv(env);
   const relay = customerServiceRelay(enrollment.worker);
   const provider = fixtureBindingProvider(teamId);
@@ -45,6 +46,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   const acks: string[] = [];
   let dropSend = type === 'consumer';
   let dropAck = type === 'provider';
+  const grants = fixtureAppAccessGrants();
   const worker: typeof fetch = async (url, init) => {
     if (String(url) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     assert.equal(String(url), workerUrl + '/launch');
@@ -70,7 +72,14 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
       assert.equal(command.body.callback, fixtureCallback);
       assert.equal(command.body.environment, 'production');
       return Response.json({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
-        policy: { mode: 'closed', roles: ['member'], enrollment: 'unverified' } });
+        policy: { mode: 'invite_only', roles: ['member'], enrollment: 'verified' } });
+    }
+    if (command.action === 'app-access-grants') {
+      assert.equal(type, 'consumer');
+      assert.equal(command.body.target.teamId, teamId);
+      assert.equal(command.body.callback, fixtureCallback);
+      assert.equal(command.body.environment, 'production');
+      return Response.json(grants(command.body.intent));
     }
     if (command.action === 'service-identity-provider') {
       const result = await provider.setup(command.body);
@@ -124,6 +133,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   const localOrigin = () => 'http://127.0.0.1:' + running.address.port;
   const scope = { installationId, teamId, appId, environment: 'production' };
   return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin, provider,
+    mail: (address: string) => running.ctx.email.listMessages(address),
     path: { teamId, appId, environment: 'production' },
     client: () => createProductClient({ baseUrl: localOrigin() + '/api/v2' }),
     auth: (subject = 'owner', azp = 'platfolio-web') => ({

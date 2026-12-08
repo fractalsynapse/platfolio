@@ -1,17 +1,25 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../account/StatusChip.astro';
+import type { appInvitationPage } from './app-invitations.ts';
 
-interface Props { policy: components['schemas']['AppAccess']; scopeName: string; dependencies: string }
-const { policy, scopeName, dependencies } = Astro.props;
+interface Props { policy: components['schemas']['AppAccess']; scopeName: string; dependencies: string; address: string;
+  invitations: Exclude<Awaited<ReturnType<typeof appInvitationPage>>, { redirectTo: string }> | undefined }
+const { policy, scopeName, dependencies, address, invitations } = Astro.props;
 const modes = { closed: 'Closed to enrollment', invite_only: 'Invite only', public: 'Public registration' };
 const messages = {
   unconfigured: 'Connect Shared Identity on Dependencies to check app enrollment.',
   unsupported: 'The deployed app does not report its enrollment policy.',
   unverified: 'Platfolio can read the app policy. This deployment has not verified enrollment controls.',
-  verified: 'The app reported verified enrollment controls for this environment.',
 };
+const state = { pending: 'Pending acceptance', active: 'Active', revoked: 'Revoked', expired: 'Expired' };
+const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: 'Email could not be sent', unknown: 'Email delivery unconfirmed' };
 ---
+{invitations?.invited && <div class:list={[invitations.invited.delivery === 'failed' ? 'workspace-error' : 'workspace-notice',
+  'invitation-notice', invitations.invited.delivery === 'sent' && 'invitation-sent']} role="status">
+  <strong>Invitation created</strong><br />{delivery[invitations.invited.delivery ?? 'unknown']}.
+  {invitations.invited.delivery === 'sent' && ' The recipient can sign in through the app and accept the role.'}
+</div>}
 <div class="access-layout">
   <section aria-labelledby="app-access-policy">
     <h2 id="app-access-policy">App access policy</h2>
@@ -21,11 +29,33 @@ const messages = {
       {policy.defaultRole && <div><dt>Default role</dt><dd>{policy.defaultRole}</dd></div>}
       <div><dt>Scope</dt><dd>{scopeName}</dd></div>
     </dl>
-    <p class="workspace-notice">{messages[policy.enrollment]}{' '}
-      {policy.enrollment === 'unconfigured' && <a href={dependencies}>Open Dependencies</a>}</p>
+    {policy.enrollment !== 'verified' && <p class="workspace-notice">{messages[policy.enrollment]}{' '}
+      {policy.enrollment === 'unconfigured' && <a href={dependencies}>Open Dependencies</a>}</p>}
+    {invitations?.showForm && <form class="workspace-form panel panel-body" method="post" action={address}>
+      <h2>Invite app user</h2>
+      <p>Send an invitation to this app environment.</p>
+      {invitations.form.error && <p class="workspace-error" role="alert">{invitations.form.error}</p>}
+      <input type="hidden" name="requestKey" value={invitations.form.key} />
+      <label>Email address (required) <input name="address" type="email" required maxlength="254" autocomplete="off" value={invitations.form.address} /></label>
+      <label>App role (required) <select name="role" required>
+        <option value="" selected={!invitations.form.role}>Choose a role</option>
+        {policy.roles.map((role) => <option value={role} selected={invitations.form.role === role}>{role}</option>)}
+      </select></label>
+      <div class="workspace-actions"><button class="button primary" type="submit">Send invitation</button><a href={address}>Cancel</a></div>
+    </form>}
+    {invitations?.unavailable && <p class="workspace-error" role="status">App access grants couldn’t be read. <a href={address}>Check again</a></p>}
+    {invitations?.page && <section class="grant-list" aria-labelledby="app-access-grants">
+      <h2 id="app-access-grants">People with app access</h2>
+      {invitations.page.items.length > 0 ? <ul class="panel workspace-list">
+        {invitations.page.items.map((grant) => <li><div><strong>{grant.address ?? 'App user'}</strong><small>{grant.role}</small></div>
+          <StatusChip tone={grant.status === 'active' ? 'success' : 'neutral'}>{state[grant.status]}</StatusChip>
+        </li>)}
+      </ul> : <p class="panel panel-body">No app users yet</p>}
+      {invitations.page.nextCursor && <a href={address + '&cursor=' + encodeURIComponent(invitations.page.nextCursor)}>Next page</a>}
+    </section>}
   </section>
   <section aria-labelledby="app-access-binding">
-    <h2 id="app-access-binding">Identity connection</h2>
+    <h2 id="app-access-binding">{policy.enrollment === 'verified' ? 'Verified identity connection' : 'Identity connection'}</h2>
     <dl class="panel workspace-list">
       {policy.issuer && <div><dt>Issuer</dt><dd><code>{policy.issuer}</code></dd></div>}
       {policy.callback && <div><dt>App callback</dt><dd><code>{policy.callback}</code></dd></div>}
@@ -39,10 +69,16 @@ const messages = {
 </div>
 
 <style>
+  .invitation-notice { margin-block: 0 1rem; }
+  .invitation-sent { color: var(--success); background: var(--success-bg); }
   .access-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
   .access-layout h2 { margin: 0 0 .55rem; font-size: 1.05rem; }
-  .workspace-list > div { padding: .65rem .8rem; }
-  .workspace-list > div + div { border-block-start: 1px solid var(--line); }
+  .workspace-list > div, .workspace-list > li { padding: .65rem .8rem; overflow-wrap: anywhere; }
+  .workspace-list > div + div, .workspace-list > li + li { border-block-start: 1px solid var(--line); }
+  .grant-list { margin-block: 1rem; }
+  .grant-list ul { list-style: none; margin: 0 0 .6rem; padding: 0; }
+  .grant-list li { justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; }
+  .grant-list small { color: var(--muted); }
   dt { font-weight: 650; color: var(--muted); }
   dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
   @container (width < 40rem) { .access-layout { grid-template-columns: minmax(0, 1fr); } }

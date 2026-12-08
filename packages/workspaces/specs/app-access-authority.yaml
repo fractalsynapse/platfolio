@@ -25,3 +25,29 @@ read:
   custody: private_worker_and_deployed_application
   excludes: [ secrets, role_grants, recipients, identity_tokens ]
   authority: read_only
+invitations:
+  actor: interactive_owner_of_selected_app_environment
+  actions:
+    list: [ optional_after, limit ]
+    invite: [ idempotencyKey, address, role ]
+    claim_delivery: [ id, attempt ]
+    record_delivery: [ id, attempt, delivery ]
+  response:
+    list: [ items, optional_nextCursor ]
+    invite: [ grant ]
+  policy: require_invite_only_or_public_enrollment_and_declared_role
+  custody: application_database_partitioned_by_issuer_client_and_exact_callback
+  idempotency: same_scope_and_key_return_same_grant_conflicting_payload_is_rejected
+  delivery:
+    sender: spoke_installation_relay
+    claimant: a_single_attempt_per_pending_grant
+    receipt: only_the_elected_attempt_can_record_relay_acceptance_or_failure
+    uncertain: an_unconfirmed_queued_claim_ages_to_unknown_without_sending_a_duplicate
+  lifetimeDays: 7
+  acceptance:
+    link: /invite/{grantId}
+    authority: verified_oidc_issuer_subject_audience_and_email_with_browser_state_pkce_and_nonce
+    userAction: confirm_the_role_in_the_app_after_identity_proof
+    reuse: only_the_bound_subject_can_use_an_active_grant
+    appSession: check_grant_scope_and_state_when_access_is_used
+    excludes: [ workspace_membership, hub_access, other_app_roles ]
