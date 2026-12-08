@@ -170,6 +170,11 @@ STARTTLS, a private OCI registry, and OpenBao with a freshly generated static se
 loopback ports and sends email to Mailpit. It cleans up its own services
 and volumes and prints the private local directory containing evidence.
 
+`Product acceptance (Compose)` reports the failed fixture phase in GitHub
+Actions. Browser failures also include the source location when Playwright
+provides it, the result status, and the elapsed time. The annotation excludes
+assertion contents and browser attachments. [GitHub Actions annotations](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message)
+
 ```sh
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```

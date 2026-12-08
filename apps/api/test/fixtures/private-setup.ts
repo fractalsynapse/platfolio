@@ -42,6 +42,7 @@ assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly, hubFederationOnly, i
   'Choose one rehearsal mode');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
+const ci = process.env.GITHUB_ACTIONS === 'true';
 const execute = promisify(execFile);
 const interruption = new AbortController();
 const interrupt = () => interruption.abort();
@@ -88,6 +89,7 @@ async function stopRuntime(runtime: ChildProcess[]) {
 
 let hasConfig = false;
 let failed = false;
+let checkpoint = 'start and seed the Compose services';
 let hub: Awaited<ReturnType<typeof boot>> | undefined;
 let proxy: Server | undefined;
 let marketplaceOci: ReturnType<typeof fixtureMarketplaceOci> | undefined;
@@ -333,8 +335,10 @@ async function rehearse() {
   const handoverOperators = await seedHandoverOperators(origin(identityPort), identityAdmin, identityPassword);
   const pullKey = join(directory, 'disposable-registry-pull.json');
   const recoveryPin = join(directory, 'recovery-pin.txt');
+  checkpoint = 'complete the owner browser journey';
   const browser = spawn('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
-    'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser')], { cwd, stdio: 'inherit', detached: true,
+    'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser'),
+    ...(ci ? ['--reporter=./apps/web/test/ci-annotations.ts'] : [])], { cwd, stdio: 'inherit', detached: true,
     env: { ...clean, ...appIdentity?.browserEnv, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
@@ -359,6 +363,7 @@ async function rehearse() {
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
   if (sharedIdentityOnly || hubFederationOnly) return;
+  checkpoint = 'verify retained artifacts, mail, and Vault recovery';
   assert.equal(interruptPublication, false, 'The browser must exercise a lost hub read-back after publication');
   interruptedRegistry.verify();
   console.log('The interrupted registry copy reused the committed blob and verified the original digest.');
@@ -427,6 +432,7 @@ async function rehearse() {
   assert.equal(registryObservation.mode, external ? 'existing' : 'included');
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
 
+  checkpoint = 'verify sign-in after removing the alternate callback';
   const authorizationStatus = async (address: string) => {
     const search = new URLSearchParams({ client_id: 'platfolio-web', response_type: 'code', scope: 'openid',
       redirect_uri: address + '/callback', code_challenge_method: 'S256', code_challenge: randomBytes(32).toString('base64url') });
@@ -444,6 +450,7 @@ async function rehearse() {
   assert.equal(await authorizationStatus(origin(sitePort)), 200, 'The original callback remains available');
   console.log('The existing Keycloak realm revoked the alternate callback and kept the original site available.');
   if (recoveryInventory) {
+    checkpoint = 'restore the whole spoke';
     await rehearseSpokeRecovery({ directory, config, project, workspace: placement.spokeId, workerState: stateDirectory, additionalSite,
       run: (file, args) => run(file, args, interruption.signal), inventory: recoveryInventory,
       runOfflineBrowser: (browserEnv) => run('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
@@ -468,7 +475,8 @@ try {
   await rehearse();
 } catch (error) {
   failed = true;
-  console.error(error instanceof Error ? error.message : 'The local rehearsal failed');
+  if (ci) console.log('::error title=Private workspace Compose rehearsal::Could not ' + checkpoint + '.');
+  else console.error(error instanceof Error ? error.message : 'The local rehearsal failed');
 } finally {
   try { await closeManagedFederation?.(); }
   catch { failed = true; console.error('Could not close the local managed federation rehearsal'); }
