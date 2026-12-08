@@ -5,6 +5,7 @@ import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import ConsumerDependencies from '../../../../../../../../features/deployment/ConsumerDependencies.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
 import IdentityProviderSetup from '../../../../../../../../features/deployment/IdentityProviderSetup.astro';
@@ -39,7 +40,7 @@ if (result?.response.status === 404) return Astro.rewrite('/404');
 if (result?.response.status === 400 && cursor) return redirect(page);
 if (!result?.data) return sessionUnavailable();
 const { items, nextCursor } = result.data;
-const canDiscover = system?.data?.capabilities.includes('cross_spoke_services');
+const canDiscover = Boolean(system?.data?.capabilities.includes('cross_spoke_services'));
 const canReview = owner && canDiscover;
 const query = Astro.url.searchParams;
 const canSetUpIdentity = canReview && app.kind === 'shared_service';
@@ -52,13 +53,17 @@ const selectedId = providerId ? query.get('review') : null;
 const bindingId = canDiscover ? query.get('binding') : null;
 const discovering = canDiscover && !requestId && !providerId && !bindingId && Astro.request.method === 'GET' && query.has('discover');
 const requestCursor = query.get('requestCursor');
-const readBindings = (continuation?: string) => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings',
-  { params: { path, query: { limit: 100, ...(continuation ? { cursor: continuation } : {}) } } }).catch(() => null);
+const providerOverview = app.kind === 'shared_service' || Boolean(items.length || cursor || query.has('provide'));
+const consumerOverview = !providerOverview && !discovering && !bindingId && !requestId && !providerId && Astro.request.method === 'GET';
+const bindingsCursor = consumerOverview ? query.get('bindingsCursor') : null;
+const readBindings = (continuation?: string, limit = 100) => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings',
+  { params: { path, query: { limit, ...(continuation ? { cursor: continuation } : {}) } } }).catch(() => null);
 const [bindings, requests] = await Promise.all([
-  canDiscover ? readBindings() : null,
+  canDiscover ? readBindings(bindingsCursor ?? undefined, consumerOverview ? 15 : 100) : null,
   providerId ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests',
     { params: { path: { ...path, serviceId: providerId }, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null) : null,
 ]);
+if (bindingsCursor && bindings?.response.status === 400) return redirect(page);
 let bindingPage = bindings;
 let binding = bindingId ? bindingPage?.data?.items.find(({ id }) => id === bindingId) : undefined;
 while (bindingId && !binding && bindingPage?.data?.nextCursor) {
@@ -71,7 +76,8 @@ if (bindingId && bindingPage?.data && !binding || providerId && (!provider || re
     selectedId && requests?.data && !selected) return Astro.rewrite('/404');
 if (bindingId && !bindingPage?.data || providerId && !requests?.data) return sessionUnavailable();
 const serviceId = requestId ?? binding?.serviceId;
-const serviceLookup = serviceId ? await client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null) : null;
+const readService = (serviceId: string) => client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null);
+const serviceLookup = serviceId ? await readService(serviceId) : null;
 if (requestId && serviceLookup?.response.status === 404) return Astro.rewrite('/404');
 if (requestId && !serviceLookup?.data) return sessionUnavailable();
 const service = serviceLookup?.data;
@@ -80,7 +86,7 @@ const candidateCursor = choosingSuccessor ? query.get('candidateCursor') : null;
 const candidatePage = candidateCursor ? await readBindings(candidateCursor) : bindings;
 const candidates = choosingSuccessor ? await Promise.all((candidatePage?.data?.items ?? []).filter((row) =>
   row.state === 'approved' && row.serviceId !== binding?.serviceId).map(async ({ serviceId }) => {
-    const result = await client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null);
+  const result = await readService(serviceId);
     const item = result?.data;
     if (item && (item.capability === 'identity' || item.capability === 'oidc')) return { id: item.id, name: item.name, version: item.version };
   })) : [];
@@ -201,7 +207,19 @@ const onlyContract = items.length === 1 ? items[0] : undefined;
 const headerState = onlyContract?.publicationState ?? (items.length === 0 ? 'draft' : undefined);
 const published = headerState === 'published';
 const title = setupIdentity ? 'Shared Identity setup' : discovering ? 'Find a shared service' : requestId || selected ? 'Review access request'
-  : provider ? 'Service access requests' : binding ? 'Dependencies' : 'Provided services';
+  : provider ? 'Service access requests' : binding || consumerOverview ? 'Dependencies' : 'Provided services';
+const workspace = system?.data?.name ?? 'Private Platfolio';
+const bindingServices = new Map<string, components['schemas']['ServiceContract']>();
+if (consumerOverview) {
+  const ids = new Set(bindings?.data?.items.map((record) => record.serviceId));
+  await Promise.all([...ids].map(async (id) => {
+    const record = (await readService(id))?.data;
+    if (record) bindingServices.set(id, record);
+  }));
+}
+const configuration = consumerOverview && !bindings?.data?.items.length && canDiscover
+  ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/configuration', { params: { path } }).catch(() => null) : null;
+const identityRequirement = configuration?.data?.secrets.some(({ name }) => name === 'OIDC_CLIENT_SECRET') ?? false;
 const reviewDestination = (next: string) => routes.environment(next) + '/dependencies' +
   (discovering ? '?' + new URLSearchParams({ discover: '1', ...(capability ? { capability } : {}) })
     : requestId ? '?' + new URLSearchParams({ request: requestId }) : '');
@@ -209,10 +227,10 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
 <Workspace {title} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={environment}>{label}</a>{provider && <> / {selected ? 'Access request' : 'Requests'}</>}</nav>
-  <WorkspaceHeading {title} description={[app.displayName, label, (discovering || requestId || binding) && system?.data?.name].filter(Boolean).join(' · ')}>
+  <WorkspaceHeading {title} description={[app.displayName, label, (consumerOverview || discovering || requestId || binding) && workspace].filter(Boolean).join(' · ')}>
     {title === 'Provided services' && headerState && <StatusChip slot="status" tone={headerState === 'published' ? 'success' : 'neutral'}>{publicationState[headerState]}</StatusChip>}
     {selected?.state === 'requested' && <StatusChip slot="status" tone="attention">Awaiting review</StatusChip>}
-    {(discovering || requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
+    {(consumerOverview || discovering || requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
   </WorkspaceHeading>
   <EnvironmentNavigation path={environment} lifecycle={owner} />
   {setupIdentity ? <IdentityProviderSetup setup={identitySetup?.data} {page} {...path} requestKey={key} saved={query.has('saved')} {error} />
@@ -223,8 +241,11 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
     {canSetUpIdentity && error && <p><a href={page + '?identity=1'}>Open Shared Identity setup</a></p>}
   </>
   : requestId || binding ? <SharedServiceRequest {page} {owner} app={app.displayName} appHref={routes.app} team={team.displayName}
-    workspace={system?.data?.name ?? 'Private Platfolio'} environment={label} {service} {binding} requestKey={key} {error}
-    {...(choosingSuccessor ? { successors, candidateCursor: candidatePage?.data?.nextCursor } : {})} /> : <>
+    {workspace} environment={label} {service} {binding} requestKey={key} {error}
+    {...(choosingSuccessor ? { successors, candidateCursor: candidatePage?.data?.nextCursor } : {})} />
+  : consumerOverview ? <ConsumerDependencies {page} {workspace} app={app.displayName} team={team.displayName} environment={label}
+      bindings={bindings?.data} services={bindingServices} {canDiscover} {owner} {identityRequirement} cursor={bindingsCursor} />
+  : <>
   <p class:list={['workspace-notice', published && 'publication-published']} role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
     <strong>{headerState === 'retired' ? 'Service contract retired' : published ? 'Service contract published' : Astro.url.searchParams.has('saved') ? 'Service draft saved' : 'Prepare a service contract for this environment'}</strong><br />
     {headerState === 'retired' ? 'Discovery and new access are closed.' : published ? 'The reviewed contract is available to its approved audience.' : Astro.url.searchParams.has('saved') ? 'It is private to your team until publication is approved.' : 'Define what the service provides and who can request a connection.'}

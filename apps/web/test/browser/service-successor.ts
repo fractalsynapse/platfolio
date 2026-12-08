@@ -125,7 +125,13 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   await page.getByRole('button', { name: 'Apply enrollment policy', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'App enrollment verified', exact: true })).toBeVisible();
   await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
-  await page.goto(dependencies + '?binding=' + activeId);
+  await page.goto(dependencies);
+  const connected = page.getByRole('listitem').filter({ has: page.getByText('Shared Identity', { exact: true }) });
+  await expect(connected.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Shared Identity Next' }).getByText('Access approved', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'consumer-dependencies-bindings');
+  await connected.getByRole('link', { name: 'Manage connection', exact: true }).press('Enter');
+  await expect(page).toHaveURL(dependencies + '?binding=' + activeId);
   async function reviewSuccessor() {
     await page.getByRole('link', { name: 'Replace identity service', exact: true }).click();
     await page.getByLabel('Approved service (required)', { exact: true }).selectOption(nextService);

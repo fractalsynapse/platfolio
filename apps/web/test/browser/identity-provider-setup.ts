@@ -33,6 +33,9 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
     const path = '/dashboard/teams/' + team.value.name + '/apps/shared-identity/environments/production/dependencies';
     const dependencies = new URL(path, from).href;
     await page.goto(dependencies);
+    await expect(page.getByRole('heading', { name: 'Provided services', exact: true })).toBeVisible();
+    await expect(page.getByText('No contract saved', { exact: true })).toBeVisible();
+    await captureLayout(page, info, 'provided-services-empty');
     await page.getByRole('link', { name: 'Set up Shared Identity', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('Deploy Shared Identity first');
     await expect(page.getByRole('button', { name: 'Verify and save', exact: true })).toHaveCount(0);

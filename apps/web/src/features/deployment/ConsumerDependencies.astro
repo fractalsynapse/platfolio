@@ -1,0 +1,101 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from './ObservationTime.astro';
+
+type Contract = components['schemas']['ServiceContract'];
+type BindingPage = components['schemas']['BindingPage'];
+interface Props {
+  page: string;
+  app: string;
+  team: string;
+  workspace: string;
+  environment: string;
+  bindings?: BindingPage | undefined;
+  services: ReadonlyMap<string, Contract>;
+  canDiscover: boolean;
+  owner: boolean;
+  identityRequirement: boolean;
+  cursor: string | null;
+}
+const { page, app, team, workspace, environment, bindings, services, canDiscover, owner, identityRequirement, cursor } = Astro.props;
+const states = {
+  requested: { label: 'Awaiting approval', tone: 'attention', action: 'View request' },
+  approved: { label: 'Access approved', tone: 'success', action: 'View approved access' },
+  verifying: { label: 'Checking connection', tone: 'info', action: 'View progress' },
+  ready: { label: 'Connected', tone: 'success', action: owner ? 'Manage connection' : 'View connection' },
+  failed: { label: 'Needs attention', tone: 'attention', action: 'View details' },
+  revoked: { label: 'Revoked', tone: 'neutral', action: 'View details' },
+} as const;
+const find = page + '?discover=1';
+const hasBindings = Boolean(bindings?.items.length);
+---
+<div class="workspace-launch-layout dependency-overview">
+  <section aria-labelledby="consumer-bindings">
+    <h2 id="consumer-bindings">App requirements</h2>
+    {bindings?.items.length ? <ul class="panel dependencies-list">
+      {bindings.items.map((binding) => {
+        const service = services.get(binding.serviceId);
+        const state = states[binding.state];
+        const time = binding.evidence?.[0]?.observedAt;
+        return <li>
+          <div><strong>{service?.name ?? (binding.credentialPresence ? 'Team sign-in' : 'Shared service')}</strong>
+            {service ? <span>{service.provider?.displayName ?? service.capability} · Contract {service.version}</span>
+              : time && <span>Updated <ObservationTime value={time} /></span>}
+          </div>
+          <StatusChip tone={state.tone}>{state.label}</StatusChip>
+          <a class="button secondary" href={page + '?' + new URLSearchParams({ binding: binding.id })}>{state.action}</a>
+        </li>;
+      })}
+    </ul> : <div class="panel dependencies-list">
+      <div class="empty-requirement">
+        <div><strong>{identityRequirement ? 'Team sign-in' : 'Shared services'}</strong>
+          {identityRequirement && <span>Optional · OpenID Connect</span>}
+        </div>
+        <StatusChip>{bindings ? 'Not connected' : 'Status unavailable'}</StatusChip>
+        {bindings && canDiscover && <a class="button primary" href={find}>Find a shared service</a>}
+        {!bindings && canDiscover && <a class="button secondary" href={page + Astro.url.search}>Check again</a>}
+      </div>
+    </div>}
+    {(owner || cursor || bindings?.nextCursor || hasBindings && canDiscover) && <div class="workspace-actions dependency-links">
+      {hasBindings && canDiscover && <a href={find}>Find a shared service</a>}
+      {cursor && <a href={page}>First connections</a>}
+      {bindings?.nextCursor && <a href={page + '?' + new URLSearchParams({ bindingsCursor: bindings.nextCursor })}>Next connections</a>}
+      {owner && <a href={page + '?provide=1'}>Draft a service</a>}
+    </div>}
+  </section>
+  <section aria-labelledby="scope-heading">
+    <h2 id="scope-heading">Environment scope</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Private workspace</dt><dd>{workspace}</dd></div>
+      <div><dt>Team</dt><dd>{team}</dd></div>
+      <div><dt>App</dt><dd>{app}</dd></div>
+      <div><dt>Environment</dt><dd>{environment}</dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+
+<style>
+  .dependency-overview { margin-block: .9rem 1rem; }
+  .dependency-overview h2 { margin: 0 0 .55rem; font-size: 1.1rem; }
+  .dependencies-list { margin: 0; padding: 0; list-style: none; }
+  .dependencies-list :is(li, .empty-requirement) {
+    display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+    gap: .55rem .75rem; align-items: center; padding: .7rem .85rem; overflow-wrap: anywhere;
+  }
+  .dependencies-list li + li { border-top: 1px solid var(--line); }
+  .dependencies-list :is(li, .empty-requirement) > div { display: grid; gap: .15rem; }
+  .dependencies-list :is(li, .empty-requirement) > div span { color: var(--muted); font-size: .875rem; }
+  .dependencies-list .button { justify-self: end; text-align: center; font-size: .875rem; }
+  .dependency-links { margin-block: .65rem 0; }
+  .dependency-overview :global(.workspace-facts dt) { color: var(--muted); font-size: .8125rem; }
+  .dependency-overview :global(.workspace-facts dd) { font-size: .875rem; }
+  @container (width >= 48rem) {
+    .dependency-overview { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr); }
+  }
+  @container (width < 45rem) {
+    .dependencies-list :is(li, .empty-requirement) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+    .dependencies-list .button { grid-column: 1 / -1; justify-self: start; }
+  }
+</style>

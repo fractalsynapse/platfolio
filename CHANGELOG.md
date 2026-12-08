@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Start at the app's Dependencies overview (#288)
+
+Apps without a provided service open to their own requirements and environment
+scope. Saved access requests and bindings show their current status and open
+the exact record for the selected environment.
+
 ### Fixed — Keep shared-service revocation available after marketplace disconnect (#288)
 
 Spoke owners can revoke an approved sign-in connection directly with its
