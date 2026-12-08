@@ -1,8 +1,9 @@
 ---
-interface Props { working: boolean; next?: string; revision?: string; }
-const { working, next, revision } = Astro.props;
+interface Props { working: boolean; next?: string; revision?: string; watch?: boolean; }
+const { working, next, revision, watch } = Astro.props;
 ---
-{(working || next) && <p class:list={[revision ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress data-next={next} data-revision={revision}>
+{(working || next || watch) && <p class:list={[revision ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress
+  data-next={next} data-revision={revision} data-watch={watch ? 'true' : undefined}>
   {next ? 'Verified. Continuing to setup…' : 'Checking progress automatically…'}
 </p>}
 
@@ -12,6 +13,7 @@ const { working, next, revision } = Astro.props;
     let failures = 0;
     let timer = 0;
     function schedule(delay: number) {
+      window.clearTimeout(timer);
       timer = window.setTimeout(() => void check(), delay);
     }
     async function check() {
@@ -35,7 +37,7 @@ const { working, next, revision } = Astro.props;
             location.replace(status.next);
             return;
           }
-          if (!status.working || notice.dataset.revision !== status.revision) {
+          if (notice.dataset.revision !== status.revision || !status.working && notice.dataset.watch !== 'true') {
             location.reload();
             return;
           }
@@ -50,7 +52,8 @@ const { working, next, revision } = Astro.props;
       schedule(Math.min(15_000, 2_500 * (failures + 1)));
     }
     schedule(notice.dataset.next ? 600 : 1000);
-    window.addEventListener('pagehide', () => window.clearTimeout(timer), { once: true });
+    window.addEventListener('pagehide', () => window.clearTimeout(timer));
+    window.addEventListener('pageshow', ({ persisted }) => { if (persisted) schedule(100); });
   }
 </script>
 <style>

@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep private workspace update progress current (#288)
+
+The update page shows the pinned package, four verification milestones, and the
+next owner action. An open progress page follows an update resumed in another tab.
+
 ### Fixed — Resume acquired images after secret placement (#288)
 
 The spoke can attach the reviewed image to the empty Railway service it
