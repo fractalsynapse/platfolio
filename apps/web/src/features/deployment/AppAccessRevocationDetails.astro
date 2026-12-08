@@ -1,0 +1,31 @@
+---
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props { changes: readonly string[]; scope: string; observedAt?: string | undefined; preview?: boolean }
+const { changes, scope, observedAt, preview } = Astro.props;
+const [address, role] = changes;
+---
+{preview ? <div class="workspace-notice revocation-preview">
+  <strong>Remove the {scope} role</strong><br />The app will deny requests made with this grant after removal.
+</div> : observedAt && <div class="workspace-notice revocation-verified" role="status">
+  <strong>The app confirmed removal</strong><br />Verified for {scope} at <ObservationTime value={observedAt} />.
+</div>}
+<section class="revocation-details" aria-labelledby="app-user-scope">
+  <h2 id="app-user-scope">App user scope</h2>
+  <WorkspaceFacts stacked>
+    <div><dt>App user</dt><dd>{address}</dd></div>
+    <div><dt>Application</dt><dd>{scope}</dd></div>
+    <div><dt>App role</dt><dd>{role}</dd></div>
+    <div><dt>Operator account</dt><dd>Workspace access follows the operator’s own identity and team roles.</dd></div>
+  </WorkspaceFacts>
+</section>
+
+<style>
+  .revocation-preview, .revocation-verified { margin-block-end: 1rem; }
+  .revocation-preview { color: var(--attention); background: var(--attention-bg); }
+  .revocation-verified { color: var(--success); background: var(--success-bg); }
+  .revocation-details { margin-block-end: 1rem; }
+  .revocation-details h2 { margin-block: 0 .45rem; font-size: 1.075rem; }
+  .revocation-details dt { font-size: .875rem; color: var(--muted); }
+</style>

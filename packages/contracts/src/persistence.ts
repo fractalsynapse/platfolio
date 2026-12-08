@@ -595,6 +595,7 @@ export interface Store {
   completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
   recordAppDomainExecution: WorkspaceReviews['recordAppDomainExecution'];
   recordAppHealthExecution: WorkspaceReviews['recordAppHealthExecution'];
+  recordAppAccessExecution: WorkspaceReviews['recordAppAccessExecution'];
   latestAppHealthExecution: WorkspaceReviews['latestAppHealthExecution'];
   reserveSetupOperation: SetupOperations['reserveSetupOperation'];
   readSetupOperation: SetupOperations['readSetupOperation'];

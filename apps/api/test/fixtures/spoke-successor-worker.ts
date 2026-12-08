@@ -28,7 +28,8 @@ globalThis.fetch = async (input, init) => {
       assert.equal(command.body.target.name, 'starter-web-identity');
       assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
       assert.equal((await readFile(statusFile, 'utf8')).trim(), 'invite-only');
-      return Response.json(grants(command.body.intent));
+      const result = grants(command.body.intent);
+      return result ? Response.json(result) : new Response(null, { status: 503 });
     }
     if (request.action === 'service-binding-successor') {
       const command = CustomerHostingCommandSchema.parse(request);

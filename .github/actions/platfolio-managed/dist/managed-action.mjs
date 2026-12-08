@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.2.0";
+var CONTRACT_VERSION = "46.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30577,6 +30577,63 @@ var AppHealthExecutionSchema = external_exports.strictObject({
   sampledAt: external_exports.iso.datetime().optional()
 });
 
+// packages/contracts/src/app-access-authority.ts
+var keyPattern = /^[A-Za-z0-9_-]{43}$/;
+var AppAccessRoleSchema = external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100);
+var roles = external_exports.array(AppAccessRoleSchema).max(50).refine((values) => new Set(values).size === values.length);
+var AppAccessReadSchema = external_exports.strictObject({
+  action: external_exports.literal("read"),
+  nonce: external_exports.string().regex(keyPattern),
+  expiresAt: external_exports.iso.datetime()
+});
+var AppAccessGrantIntentSchema = external_exports.discriminatedUnion("action", [
+  external_exports.strictObject({ action: external_exports.literal("list"), after: external_exports.uuid().optional(), limit: external_exports.number().int().min(1).max(25) }),
+  external_exports.strictObject({
+    action: external_exports.literal("invite"),
+    idempotencyKey: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~:-]{15,159}$/),
+    address: external_exports.email().max(254),
+    role: AppAccessRoleSchema
+  }),
+  external_exports.strictObject({ action: external_exports.literal("claim_delivery"), id: external_exports.uuid(), attempt: external_exports.uuid() }),
+  external_exports.strictObject({ action: external_exports.literal("record_delivery"), id: external_exports.uuid(), attempt: external_exports.uuid(), delivery: external_exports.enum(["sent", "failed"]) }),
+  external_exports.strictObject({ action: external_exports.literal("inspect_grant"), id: external_exports.uuid() }),
+  external_exports.strictObject({ action: external_exports.literal("revoke_grant"), id: external_exports.uuid(), revision: external_exports.uuid(), operationId: external_exports.uuid(), approvedUntil: external_exports.iso.datetime() })
+]);
+var AppAccessGrantSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  address: external_exports.email().max(254),
+  role: AppAccessRoleSchema,
+  status: external_exports.enum(["pending", "active", "expired", "revoked"]),
+  delivery: external_exports.enum(["queued", "sent", "failed", "unknown"]),
+  expiresAt: external_exports.iso.datetime()
+});
+var AppAccessGrantPageSchema = external_exports.strictObject({ items: external_exports.array(AppAccessGrantSchema).max(25), nextCursor: external_exports.uuid().optional() });
+var AppAccessInviteResultSchema = external_exports.strictObject({ grant: AppAccessGrantSchema });
+var AppAccessDeliveryClaimSchema = AppAccessInviteResultSchema.extend({ claimed: external_exports.boolean() });
+var AppAccessGrantObservationSchema = AppAccessInviteResultSchema.extend({ revision: external_exports.uuid(), revocationId: external_exports.uuid().optional() });
+var AppAccessGrantInspectionSchema = AppAccessGrantObservationSchema.extend({ hostingDeploymentId: external_exports.string().min(1).max(160) });
+var AppAccessGrantErrorSchema = external_exports.strictObject({ error: external_exports.enum(["invalid", "conflict", "unsupported", "not_found"]) });
+var AppAccessExecutionSchema = external_exports.discriminatedUnion("state", [
+  external_exports.strictObject({ state: external_exports.literal("started"), startedAt: external_exports.iso.datetime() }),
+  external_exports.strictObject({ state: external_exports.literal("verified"), startedAt: external_exports.iso.datetime(), observedAt: external_exports.iso.datetime() }),
+  external_exports.strictObject({
+    state: external_exports.literal("blocked"),
+    startedAt: external_exports.iso.datetime(),
+    observedAt: external_exports.iso.datetime(),
+    reason: external_exports.enum(["grant_changed", "deployment_changed", "approval_expired"])
+  })
+]);
+var AppAccessAuthorityStateSchema = external_exports.strictObject({
+  mode: external_exports.enum(["closed", "invite_only", "public"]),
+  roles,
+  enrollment: external_exports.enum(["unsupported", "unverified", "verified"]),
+  defaultRole: AppAccessRoleSchema.optional()
+}).refine(({ mode, defaultRole, roles: choices }) => (mode !== "public" || defaultRole !== void 0) && (!defaultRole || choices.includes(defaultRole)));
+var AppAccessWorkerReadSchema = external_exports.discriminatedUnion("state", [
+  external_exports.strictObject({ state: external_exports.literal("unsupported"), issuer: external_exports.url() }),
+  external_exports.strictObject({ state: external_exports.literal("observed"), issuer: external_exports.url(), policy: AppAccessAuthorityStateSchema })
+]);
+
 // packages/contracts/src/worker-processing.ts
 var WorkerProcessingReportSchema = external_exports.strictObject({
   observedAt: external_exports.iso.datetime(),
@@ -30674,49 +30731,6 @@ var ReceivedServiceRelayPageSchema = external_exports.strictObject({ items: Rece
 var ServiceRelayPollSchema = external_exports.strictObject({ limit: external_exports.number().int().min(1).max(100).optional(), cursor: external_exports.string().min(1).max(2048).optional() });
 var ServiceRelayAckSchema = external_exports.strictObject({ id: id7 });
 
-// packages/contracts/src/app-access-authority.ts
-var keyPattern = /^[A-Za-z0-9_-]{43}$/;
-var AppAccessRoleSchema = external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100);
-var roles = external_exports.array(AppAccessRoleSchema).max(50).refine((values) => new Set(values).size === values.length);
-var AppAccessReadSchema = external_exports.strictObject({
-  action: external_exports.literal("read"),
-  nonce: external_exports.string().regex(keyPattern),
-  expiresAt: external_exports.iso.datetime()
-});
-var AppAccessGrantIntentSchema = external_exports.discriminatedUnion("action", [
-  external_exports.strictObject({ action: external_exports.literal("list"), after: external_exports.uuid().optional(), limit: external_exports.number().int().min(1).max(25) }),
-  external_exports.strictObject({
-    action: external_exports.literal("invite"),
-    idempotencyKey: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~:-]{15,159}$/),
-    address: external_exports.email().max(254),
-    role: AppAccessRoleSchema
-  }),
-  external_exports.strictObject({ action: external_exports.literal("claim_delivery"), id: external_exports.uuid(), attempt: external_exports.uuid() }),
-  external_exports.strictObject({ action: external_exports.literal("record_delivery"), id: external_exports.uuid(), attempt: external_exports.uuid(), delivery: external_exports.enum(["sent", "failed"]) })
-]);
-var AppAccessGrantSchema = external_exports.strictObject({
-  id: external_exports.uuid(),
-  address: external_exports.email().max(254),
-  role: AppAccessRoleSchema,
-  status: external_exports.enum(["pending", "active", "expired", "revoked"]),
-  delivery: external_exports.enum(["queued", "sent", "failed", "unknown"]),
-  expiresAt: external_exports.iso.datetime()
-});
-var AppAccessGrantPageSchema = external_exports.strictObject({ items: external_exports.array(AppAccessGrantSchema).max(25), nextCursor: external_exports.uuid().optional() });
-var AppAccessInviteResultSchema = external_exports.strictObject({ grant: AppAccessGrantSchema });
-var AppAccessDeliveryClaimSchema = AppAccessInviteResultSchema.extend({ claimed: external_exports.boolean() });
-var AppAccessGrantErrorSchema = external_exports.strictObject({ error: external_exports.enum(["invalid", "conflict", "unsupported"]) });
-var AppAccessAuthorityStateSchema = external_exports.strictObject({
-  mode: external_exports.enum(["closed", "invite_only", "public"]),
-  roles,
-  enrollment: external_exports.enum(["unsupported", "unverified", "verified"]),
-  defaultRole: AppAccessRoleSchema.optional()
-}).refine(({ mode, defaultRole, roles: choices }) => (mode !== "public" || defaultRole !== void 0) && (!defaultRole || choices.includes(defaultRole)));
-var AppAccessWorkerReadSchema = external_exports.discriminatedUnion("state", [
-  external_exports.strictObject({ state: external_exports.literal("unsupported"), issuer: external_exports.url() }),
-  external_exports.strictObject({ state: external_exports.literal("observed"), issuer: external_exports.url(), policy: AppAccessAuthorityStateSchema })
-]);
-
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact3 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -30747,7 +30761,10 @@ var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.exten
   target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
 });
 var AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
-var AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({ intent: AppAccessGrantIntentSchema });
+var AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({
+  intent: AppAccessGrantIntentSchema,
+  expectedHostingDeploymentId: external_exports.string().min(1).max(160).optional()
+});
 var ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
   mode: external_exports.enum(["stage", "observe", "activate", "retire", "restore"]),
   planId: external_exports.uuid(),

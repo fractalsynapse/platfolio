@@ -85,6 +85,23 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   const notice = await notificationEmail(email, 'You’re invited to Starter Web');
   assert.match(notice, new RegExp(new URL('/invite/', fixtureCallback).href.replaceAll('.', '\\.') + '[a-f0-9-]{36}'));
   await captureLayout(page, info, 'app-user-invitation-sent');
+  const grantRow = page.getByRole('listitem').filter({ hasText: email });
+  const remove = grantRow.getByRole('button', { name: 'Review removal', exact: true });
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Review removal of app access', exact: true })).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(grantRow).toContainText('Pending acceptance');
+  await remove.click();
+  await captureLayout(page, info, 'app-access-revocation-review');
+  await page.getByRole('button', { name: 'Remove app access', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'App access revocation verified', exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'The app confirmed removal' })).toBeVisible();
+  await captureLayout(page, info, 'app-access-revocation-verified');
+  await page.getByRole('link', { name: 'Back to app access', exact: true }).click();
+  await expect(grantRow).toContainText('Revoked');
+  await expect(remove).toHaveCount(0);
   await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
   await page.goto(dependencies + '?binding=' + activeId);
   async function reviewSuccessor() {

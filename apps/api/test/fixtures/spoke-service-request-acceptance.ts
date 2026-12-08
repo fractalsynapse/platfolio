@@ -79,7 +79,8 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
       assert.equal(command.body.target.teamId, teamId);
       assert.equal(command.body.callback, fixtureCallback);
       assert.equal(command.body.environment, 'production');
-      return Response.json(grants(command.body.intent));
+      const result = grants(command.body.intent);
+      return result ? Response.json(result) : new Response(null, { status: 503 });
     }
     if (command.action === 'service-identity-provider') {
       const result = await provider.setup(command.body);
@@ -132,7 +133,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   }
   const localOrigin = () => 'http://127.0.0.1:' + running.address.port;
   const scope = { installationId, teamId, appId, environment: 'production' };
-  return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin, provider,
+  return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin, provider, grants,
     mail: (address: string) => running.ctx.email.listMessages(address),
     path: { teamId, appId, environment: 'production' },
     client: () => createProductClient({ baseUrl: localOrigin() + '/api/v2' }),

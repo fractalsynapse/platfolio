@@ -152,6 +152,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   completeWorkspaceReview(...args: Parameters<Store['completeWorkspaceReview']>) { return this.inner.completeWorkspaceReview(...args); }
   recordAppDomainExecution(...args: Parameters<Store['recordAppDomainExecution']>) { return this.inner.recordAppDomainExecution(...args); }
   recordAppHealthExecution(...args: Parameters<Store['recordAppHealthExecution']>) { return this.inner.recordAppHealthExecution(...args); }
+  recordAppAccessExecution(...args: Parameters<Store['recordAppAccessExecution']>) { return this.inner.recordAppAccessExecution(...args); }
   latestAppHealthExecution(...args: Parameters<Store['latestAppHealthExecution']>) { return this.inner.latestAppHealthExecution(...args); }
   reserveSetupOperation(...args: Parameters<Store['reserveSetupOperation']>) { return this.inner.reserveSetupOperation(...args); }
   readSetupOperation(...args: Parameters<Store['readSetupOperation']>) { return this.inner.readSetupOperation(...args); }

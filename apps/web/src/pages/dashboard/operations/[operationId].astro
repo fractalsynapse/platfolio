@@ -23,6 +23,7 @@ import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
 import { installationRole } from '../../../server/installation.ts';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -56,6 +57,7 @@ const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const appAccessRevocation = operation.action === 'revoke_app_grant';
 const retirement = operation.action === 'retire_service';
 const cutover = operation.action === 'switch_service_successor';
 const successor = cutover || operation.action === 'verify_service_successor';
@@ -163,7 +165,7 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication || retirement || binding) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication || retirement || binding || appAccessRevocation) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
@@ -232,7 +234,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
     if (cancelled?.data) return redirect(operationUrl);
     error = cancelled?.error?.detail ?? cancelled?.error?.title ?? 'Platfolio couldn’t cancel this operation.';
   } else {
-    const retryClient = retirement ? productClient(Astro.request, identity.access, 45000) : client;
+    const retryClient = retirement || appAccessRevocation ? productClient(Astro.request, identity.access, 52000) : client;
     const retry = await retryClient.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
     if (retry?.data) return redirect(operationUrl);
     error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
@@ -241,7 +243,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, removalSpoke] = await Promise.all([
-  (disconnect || restore || removingSpoke || publication || retirement || binding) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || publication || retirement || binding || appAccessRevocation) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   removingSpoke && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -259,6 +261,11 @@ const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployme
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
 if (retirement && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) return Astro.rewrite('/404');
+if (appAccessRevocation && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) {
+  return reviewed && reviewed.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+}
+const appAccessTitle = ready ? 'App access revocation verified' : 'App access revocation needs attention';
+const revokedAt = ready ? operation.evidence.find(({ source, result }) => source === 'application' && result === 'verified')?.observedAt : undefined;
 const retirementTitle = ready ? 'Service retirement verified' : 'Service retirement awaiting confirmation';
 const dependencyLink = binding && (operation.evidence.find(({ link }) => link?.rel === 'dependencies')?.link ??
   (reviewed && reviewed.data?.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link));
@@ -271,7 +278,21 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
-{federation ? <FederationProgress {operation} {working} /> : retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+{federation ? <FederationProgress {operation} {working} /> : appAccessRevocation && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">App access revocation</span></nav>
+  <WorkspaceHeading title={appAccessTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={ready ? 'success' : 'attention'}>{ready ? 'Verified' : 'Needs attention'}</StatusChip>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+  <AppAccessRevocationDetails changes={reviewed.data.changes} scope={app.data.displayName + ' · ' + restoreEnvironment} observedAt={revokedAt} />
+  <div class="workspace-actions">
+    {canRetry && <form method="post"><input name="requestKey" type="hidden" value={randomUUID()} />
+      <button class="button primary" type="submit">Retry verification</button></form>}
+    <a class:list={['button', canRetry ? 'secondary' : 'primary']} href={environmentPage + '/configuration?view=app-access'}>Back to app access</a>
+  </div>
+</Workspace> : retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Service retirement</span></nav>
   <WorkspaceHeading title={retirementTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>

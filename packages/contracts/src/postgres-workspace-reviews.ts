@@ -3,23 +3,25 @@ import { z } from 'zod';
 import { InstallationJournalSchema } from './installation-journal.ts';
 import { AppDomainExecutionSchema } from './app-domain.ts';
 import { AppHealthExecutionSchema } from './app-health.ts';
+import { AppAccessExecutionSchema } from './app-access-authority.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 import { reviewTeamActivity } from './team-activity.ts';
 import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
   plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation,
-  app_domain_execution AS "appDomainExecution", app_health_execution AS "appHealthExecution"`;
+  app_domain_execution AS "appDomainExecution", app_health_execution AS "appHealthExecution", app_access_execution AS "appAccessExecution"`;
 type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt'> & {
   expiresAt: Date; approvalId: string | null; operation: unknown; completedAt: Date | null;
 };
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, appHealthExecution, ...fields } = row;
+  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, appHealthExecution, appAccessExecution, ...fields } = row;
   return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
     ...(completedAt ? { completedAt: completedAt.toISOString() } : {}),
     ...(appDomainExecution ? { appDomainExecution: AppDomainExecutionSchema.parse(appDomainExecution) } : {}),
     ...(appHealthExecution ? { appHealthExecution: AppHealthExecutionSchema.parse(appHealthExecution) } : {}),
+    ...(appAccessExecution ? { appAccessExecution: AppAccessExecutionSchema.parse(appAccessExecution) } : {}),
     ...(operation ? { operation: InstallationJournalSchema.parse(operation) } : {}) };
 };
 
@@ -102,6 +104,19 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
       const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET app_health_execution = COALESCE(app_health_execution, $3::jsonb)
         WHERE id = $1 AND actor_id = $2 AND document->>'kind' = 'app-health' AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
       [id, actorId, AppHealthExecutionSchema.parse(execution)]);
+      return display(rows[0]);
+    },
+    async recordAppAccessExecution(id, actorId, approvalId, execution) {
+      if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
+      const parsed = AppAccessExecutionSchema.parse(execution);
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET app_access_execution = $4::jsonb,
+          completed_at = CASE WHEN $4::jsonb->>'state' = 'verified' THEN ($4::jsonb->>'observedAt')::timestamptz ELSE completed_at END
+        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND document->>'kind' = 'app-access-revocation'
+          AND ${authorized('p.team_id', '$2')} AND (
+            ($4::jsonb->>'state' = 'started' AND app_access_execution IS NULL AND expires_at > ($4::jsonb->>'startedAt')::timestamptz)
+            OR ($4::jsonb->>'state' <> 'started' AND app_access_execution->>'state' = 'started'
+                AND app_access_execution->>'startedAt' = $4::jsonb->>'startedAt')) RETURNING ${projection}`,
+      [id, actorId, approvalId, parsed]);
       return display(rows[0]);
     },
     async latestAppHealthExecution({ teamId, appId, environment }, deploymentId) {

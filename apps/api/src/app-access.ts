@@ -1,52 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { customerLaunch } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { AppAccessDeliveryClaimSchema, AppAccessGrantErrorSchema, AppAccessGrantIntentSchema, AppAccessGrantPageSchema,
   AppAccessInviteResultSchema, AppAccessWorkerReadSchema, type AppAccessGrantIntent } from '../../../packages/contracts/src/app-access-authority.ts';
-import { bindingHostingTarget } from '../../../packages/deployments/src/service-binding-target.ts';
+import { appAccessTarget, type AppAccessPlacement } from '@platfolio/deployments/app-access-target';
+import { appAccessReviews } from '@platfolio/deployments/app-access-reviews';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
 const recheck = 'Platfolio could not verify app access on the active deployment. Check Dependencies and try again.';
 
 export function bindAppAccess(contract: ProductContract, context: KernelContext, installationId: string,
-  worker: ReturnType<typeof customerLaunch>) {
+  worker: ReturnType<typeof customerLaunch>, siteOrigin: string) {
   const { store, identity } = context;
-  async function authorize(personId: string, path: Record<string, unknown>) {
-    const scope = { installationId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) };
-    if (scope.teamId !== worker.teamId) return { status: 404 } as const;
-    const owner = await store.getTeamMember(scope.teamId, personId);
-    if (!owner.ok) return { status: 404 } as const;
-    const app = await store.findAppDraft(scope.teamId, { id: scope.appId });
-    if (!app || app.kind === 'shared_service' ||
-        !(await store.listAppEnvironments(scope.teamId, scope.appId)).some(({ name }) => name === scope.environment)) return { status: 404 } as const;
-    if (owner.value.role !== 'owner') return { status: 403 } as const;
-    const environment = scope.environment;
-    async function bound() {
-      if (environment !== 'production' && environment !== 'staging') return;
-      const [selection, requests] = await Promise.all([bindingHostingTarget(store, { ...scope, personId }),
-        store.serviceRequests.list({ ...scope, direction: 'outgoing' })]);
-      const active = requests.filter((row) => row.placement === 'placed');
-      const [row] = active;
-      const approval = row?.decision;
-      if (!selection || active.length !== 1 || !row || row.consumerWork?.bind?.state !== 'succeeded' ||
-          row.consumerWork.revoke || row.bindingCallback !== selection.callback || approval?.choice !== 'approve' || !approval.providerApiOrigin ||
-          row.successorCutover && row.successorCutover.state !== 'succeeded') return;
-      const { callback, target, deploymentId, revision } = selection;
-      return { deploymentId, revision, id: row.id, command: { target, requestId: row.requestId, approvalId: approval.messageId,
-        providerApiOrigin: approval.providerApiOrigin, callback, environment, operationKey: 'app-access-' + row.id,
-        installationId, controlPlaneIssuer: identity.config.issuer } };
-    }
-    const placement = await bound();
-    const current = async () => {
-      const member = await store.getTeamMember(scope.teamId, personId);
-      return member.ok && member.value.role === 'owner' && isDeepStrictEqual(await bound(), placement);
-    };
-    return { scope, placement, current, label: app.displayName };
-  }
+  const authorize = appAccessTarget(store, installationId, worker.teamId, identity.config.issuer);
 
   const policy = bindOperatorReader(contract, context, 'getAppAccess', async (personId, { path }) => {
     const access = await authorize(personId, path);
@@ -68,9 +37,8 @@ export function bindAppAccess(contract: ProductContract, context: KernelContext,
     return { status: 200, body };
   });
 
-  type Active = NonNullable<Exclude<Awaited<ReturnType<typeof authorize>>, { status: number }>['placement']>;
-  async function call(placement: Active, intent: AppAccessGrantIntent) {
-    const result = await worker.call('app-access-grants', { ...placement.command, intent });
+  async function call(placement: AppAccessPlacement, intent: AppAccessGrantIntent, expectedHostingDeploymentId?: string) {
+    const result = await worker.call('app-access-grants', { ...placement.command, intent, ...(expectedHostingDeploymentId ? { expectedHostingDeploymentId } : {}) });
     return result.ok ? result.body : undefined;
   }
   const grants = bindOperatorReader(contract, context, 'listAppAccessGrants', async (personId, { path, query }) => {
@@ -128,5 +96,11 @@ export function bindAppAccess(contract: ProductContract, context: KernelContext,
     });
     return settled ?? { status: 409, reason: 'Another app change is in progress. Wait for it to finish, then retry.' };
   });
-  return { readers: [policy, grants], invite };
+  const reviews = appAccessReviews(store, installationId, siteOrigin, authorize, call);
+  const plan = bindProtectedOperation(contract, context, 'planAppAccessChange', ({ operator, path, body, headers }) => {
+    const input = body as components['schemas']['AppAccessChange'];
+    if (input.action !== 'revoke_app_grant') return Promise.resolve({ status: 422 as const, reason: 'This app does not support reviewing enrollment changes yet.' });
+    return reviews.preview(operator.person.id, path, input.grantId, headers.get('Idempotency-Key')!);
+  });
+  return { readers: [policy, grants], routes: [invite, plan], reviews };
 }

@@ -22,6 +22,8 @@ export const AppAccessGrantIntentSchema = z.discriminatedUnion('action', [
     address: z.email().max(254), role: AppAccessRoleSchema }),
   z.strictObject({ action: z.literal('claim_delivery'), id: z.uuid(), attempt: z.uuid() }),
   z.strictObject({ action: z.literal('record_delivery'), id: z.uuid(), attempt: z.uuid(), delivery: z.enum(['sent', 'failed']) }),
+  z.strictObject({ action: z.literal('inspect_grant'), id: z.uuid() }),
+  z.strictObject({ action: z.literal('revoke_grant'), id: z.uuid(), revision: z.uuid(), operationId: z.uuid(), approvedUntil: z.iso.datetime() }),
 ]);
 export type AppAccessGrantIntent = z.infer<typeof AppAccessGrantIntentSchema>;
 export const AppAccessGrantSchema = z.strictObject({ id: z.uuid(), address: z.email().max(254), role: AppAccessRoleSchema,
@@ -29,7 +31,16 @@ export const AppAccessGrantSchema = z.strictObject({ id: z.uuid(), address: z.em
 export const AppAccessGrantPageSchema = z.strictObject({ items: z.array(AppAccessGrantSchema).max(25), nextCursor: z.uuid().optional() });
 export const AppAccessInviteResultSchema = z.strictObject({ grant: AppAccessGrantSchema });
 export const AppAccessDeliveryClaimSchema = AppAccessInviteResultSchema.extend({ claimed: z.boolean() });
-export const AppAccessGrantErrorSchema = z.strictObject({ error: z.enum(['invalid', 'conflict', 'unsupported']) });
+export const AppAccessGrantObservationSchema = AppAccessInviteResultSchema.extend({ revision: z.uuid(), revocationId: z.uuid().optional() });
+export const AppAccessGrantInspectionSchema = AppAccessGrantObservationSchema.extend({ hostingDeploymentId: z.string().min(1).max(160) });
+export const AppAccessGrantErrorSchema = z.strictObject({ error: z.enum(['invalid', 'conflict', 'unsupported', 'not_found']) });
+export const AppAccessExecutionSchema = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('started'), startedAt: z.iso.datetime() }),
+  z.strictObject({ state: z.literal('verified'), startedAt: z.iso.datetime(), observedAt: z.iso.datetime() }),
+  z.strictObject({ state: z.literal('blocked'), startedAt: z.iso.datetime(), observedAt: z.iso.datetime(),
+    reason: z.enum(['grant_changed', 'deployment_changed', 'approval_expired']) }),
+]);
+export type AppAccessExecution = z.infer<typeof AppAccessExecutionSchema>;
 export const AppAccessAuthorityStateSchema = z.strictObject({
   mode: z.enum(['closed', 'invite_only', 'public']),
   roles,

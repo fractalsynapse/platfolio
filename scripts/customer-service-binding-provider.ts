@@ -78,8 +78,8 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
       const result = await appAccess(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
-    async appAccessGrants({ intent, ...input }: AppAccessGrantsWorker, reply: Reply) {
-      const result = await appAccess(input, intent);
+    async appAccessGrants({ intent, expectedHostingDeploymentId, ...input }: AppAccessGrantsWorker, reply: Reply) {
+      const result = await appAccess(input, intent, expectedHostingDeploymentId);
       reply(result.status, 'body' in result ? result.body : null);
     },
   };

@@ -1,5 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
+import { randomUUID } from 'node:crypto';
 import StatusChip from '../account/StatusChip.astro';
 import type { appInvitationPage } from './app-invitations.ts';
 
@@ -15,6 +16,7 @@ const messages = {
 const state = { pending: 'Pending acceptance', active: 'Active', revoked: 'Revoked', expired: 'Expired' };
 const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: 'Email could not be sent', unknown: 'Email delivery unconfirmed' };
 ---
+{invitations?.revokeError && <p class="workspace-error" role="alert">{invitations.revokeError}</p>}
 {invitations?.invited && <div class:list={[invitations.invited.delivery === 'failed' ? 'workspace-error' : 'workspace-notice',
   'invitation-notice', invitations.invited.delivery === 'sent' && 'invitation-sent']} role="status">
   <strong>Invitation created</strong><br />{delivery[invitations.invited.delivery ?? 'unknown']}.
@@ -49,6 +51,11 @@ const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: '
       {invitations.page.items.length > 0 ? <ul class="panel workspace-list">
         {invitations.page.items.map((grant) => <li><div><strong>{grant.address ?? 'App user'}</strong><small>{grant.role}</small></div>
           <StatusChip tone={grant.status === 'active' ? 'success' : 'neutral'}>{state[grant.status]}</StatusChip>
+          {(grant.status === 'active' || grant.status === 'pending') && <form method="post" action={address}>
+            <input type="hidden" name="requestKey" value={randomUUID()} />
+            <input type="hidden" name="grantId" value={grant.id} />
+            <button class="button secondary compact" type="submit" name="intent" value="revoke">Review removal</button>
+          </form>}
         </li>)}
       </ul> : <p class="panel panel-body">No app users yet</p>}
       {invitations.page.nextCursor && <a href={address + '&cursor=' + encodeURIComponent(invitations.page.nextCursor)}>Next page</a>}

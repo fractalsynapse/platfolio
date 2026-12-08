@@ -51,3 +51,16 @@ invitations:
     reuse: only_the_bound_subject_can_use_an_active_grant
     appSession: check_grant_scope_and_state_when_access_is_used
     excludes: [ workspace_membership, hub_access, other_app_roles ]
+revocation:
+  actor: interactive_owner_with_approved_plan
+  actions:
+    inspect_grant: [ id ]
+    revoke_grant: [ id, revision, operationId, approvedUntil ]
+  observation: [ grant, revision, optional_revocationId ]
+  revision: opaque_value_changed_by_first_acceptance_or_revocation
+  compareAndSet: lock_the_selected_grant_and_require_reviewed_revision_and_unexpired_approval
+  replay: the_same_operationId_may_read_back_its_revocation_after_expiry
+  verification: a_new_signed_observation_must_confirm_revoked_state_and_the_same_operationId
+  sessionCheck: app_rechecks_the_grant_on_protected_requests
+  journal: persist_the_approved_attempt_before_dispatch_and_record_verified_or_blocked_result
+  excludedEffects: [ identity_deletion, workspace_membership_change, other_app_role_change ]

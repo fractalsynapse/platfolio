@@ -37,6 +37,7 @@ import { InstallationJournalSchema, type InstallationJournal } from './installat
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 import { AppDomainExecutionSchema } from './app-domain.ts';
 import { AppHealthExecutionSchema } from './app-health.ts';
+import { AppAccessExecutionSchema } from './app-access-authority.ts';
 import { memoryWorkerProcessingReports } from './worker-processing.ts';
 import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
   type TeamActivityWrite } from './team-activity.ts';
@@ -808,6 +809,18 @@ export class MemoryStore implements Store {
     if (!row || row.actorId !== actorId || (row.document as { kind?: string }).kind !== 'app-health' ||
       this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
     row.appHealthExecution ??= AppHealthExecutionSchema.parse(execution);
+    return copy(row);
+  }
+
+  async recordAppAccessExecution(...[id, actorId, approvalId, execution]: Parameters<WorkspaceReviews['recordAppAccessExecution']>) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || (row.document as { kind?: string }).kind !== 'app-access-revocation' ||
+      this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const parsed = AppAccessExecutionSchema.parse(execution);
+    if (parsed.state === 'started' ? row.appAccessExecution || Date.parse(parsed.startedAt) >= Date.parse(row.expiresAt)
+      : row.appAccessExecution?.state !== 'started' || row.appAccessExecution.startedAt !== parsed.startedAt) return;
+    row.appAccessExecution = parsed;
+    if (parsed.state === 'verified') row.completedAt = parsed.observedAt;
     return copy(row);
   }
 

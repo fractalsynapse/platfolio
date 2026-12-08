@@ -2,6 +2,7 @@ import type { InstallationJournal } from './installation-journal.ts';
 import type { AppDomainExecution } from './app-domain.ts';
 import type { AppHealthExecution } from './app-health.ts';
 import type { AppDeploymentScope } from './app-deployment.ts';
+import type { AppAccessExecution } from './app-access-authority.ts';
 
 export interface WorkspaceReviewRef {
   id: string;
@@ -17,6 +18,7 @@ export interface WorkspaceReviewRef {
 
 export type StoredWorkspaceReview = WorkspaceReviewRef & {
   approvalId?: string; operation?: InstallationJournal; completedAt?: string; appDomainExecution?: AppDomainExecution; appHealthExecution?: AppHealthExecution;
+  appAccessExecution?: AppAccessExecution;
 };
 
 export interface WorkspaceReviews {
@@ -28,5 +30,6 @@ export interface WorkspaceReviews {
   completeWorkspaceReview(id: string, actorId: string, approvalId: string, now: string): Promise<StoredWorkspaceReview | undefined>;
   recordAppDomainExecution(id: string, actorId: string, approvalId: string | undefined, execution: AppDomainExecution): Promise<StoredWorkspaceReview | undefined>;
   recordAppHealthExecution(id: string, actorId: string, execution: AppHealthExecution): Promise<StoredWorkspaceReview | undefined>;
+  recordAppAccessExecution(id: string, actorId: string, approvalId: string, execution: AppAccessExecution): Promise<StoredWorkspaceReview | undefined>;
   latestAppHealthExecution(scope: AppDeploymentScope, deploymentId: string): Promise<AppHealthExecution | undefined>;
 }

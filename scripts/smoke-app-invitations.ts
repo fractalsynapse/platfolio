@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Browser, Page } from '@playwright/test';
-import { AppAccessDeliveryClaimSchema, AppAccessGrantPageSchema, AppAccessInviteResultSchema, appAccessAuthorityPath, appAccessAuthoritySignature,
+import { AppAccessDeliveryClaimSchema, AppAccessGrantObservationSchema, AppAccessGrantPageSchema, AppAccessInviteResultSchema, appAccessAuthorityPath, appAccessAuthoritySignature,
   appAccessProofHeader, verifyAppAccessAuthoritySignature, type AppAccessAuthorityBinding, type AppAccessGrantIntent } from '../packages/contracts/src/app-access-authority.ts';
 
 export const unverifiedInviteeName = 'starter-unverified';
@@ -30,6 +30,8 @@ export async function verifyAppInvitations(input: { app: string; binding: Bindin
   assert.deepEqual(await call(requested), await call(requested));
   const retries = await Promise.all(Array.from({ length: 4 }, () => call(requested)));
   const { grant } = AppAccessInviteResultSchema.parse(retries[0]);
+  const inspect = { action: 'inspect_grant' as const, id: grant.id };
+  const beforeAcceptance = AppAccessGrantObservationSchema.parse(await call(inspect));
   assert.ok(retries.every((result) => AppAccessInviteResultSchema.parse(result).grant.id === grant.id));
   assert.deepEqual(await call({ ...requested, address: 'different@example.test' }), { error: 'conflict' });
   assert.deepEqual(await call({ ...create(another), role: 'admin' }), { error: 'invalid' });
@@ -47,6 +49,13 @@ export async function verifyAppInvitations(input: { app: string; binding: Bindin
   assert.equal(grant.status, 'pending');
   assert.equal(AppAccessGrantPageSchema.parse(await call({ ...list, limit: 1 })).items.length, 1);
   const address = app + '/invite/' + grant.id;
+  async function openInvite(page: Page, invitePath: string) {
+    await page.goto(app + invitePath);
+    const formResponse = page.waitForResponse((response) => response.url() === app + invitePath && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Sign in to accept' }).click();
+    assert.equal((await formResponse).status(), 302, 'The same-origin invitation form should open its configured identity provider');
+    await page.waitForURL((url) => url.href.startsWith(binding.issuer + '/protocol/openid-connect/auth?'));
+  }
   for (const [id, actor] of [[grant.id, another], [pending.id, unverified], [grant.id, member]] as const) {
     const context = await browser.newContext();
     try {
@@ -56,10 +65,7 @@ export async function verifyAppInvitations(input: { app: string; binding: Bindin
       await page.goto(app + path);
       const invalid = await context.request.post(app + path, { headers: { origin: 'https://outside.example.test' } });
       assert.equal(invalid.status(), 403);
-      const formResponse = page.waitForResponse((response) => response.url() === app + path && response.request().method() === 'POST');
-      await page.getByRole('button', { name: 'Sign in to accept' }).click();
-      assert.equal((await formResponse).status(), 302, 'The same-origin invitation form should open its configured identity provider');
-      await page.waitForURL((url) => url.href.startsWith(binding.issuer + '/protocol/openid-connect/auth?'));
+      await openInvite(page, path);
       await enter(page, binding.issuer, actor, (url) => url.origin === app && url.pathname === (actor === member ? path : '/auth/callback'));
       assert.equal((await context.request.get(app + '/api/session')).status(), 401);
       if (actor === member) {
@@ -73,6 +79,9 @@ export async function verifyAppInvitations(input: { app: string; binding: Bindin
   }
   await restart(sibling);
   assert.deepEqual(await call(list, sibling), { items: [] });
+  assert.deepEqual(await call(inspect, sibling), { error: 'not_found' });
+  assert.deepEqual(await call({ action: 'revoke_grant', id: grant.id, revision: beforeAcceptance.revision,
+    operationId: randomUUID(), approvedUntil: new Date(Date.now() + 20_000).toISOString() }, sibling), { error: 'not_found' });
   assert.equal((await fetch(address, { redirect: 'error' })).status, 200);
   await restart(binding);
   const active = AppAccessGrantPageSchema.parse(await call(list)).items;
@@ -80,12 +89,47 @@ export async function verifyAppInvitations(input: { app: string; binding: Bindin
   assert.equal(active.find(({ id }) => id === grant.id)?.delivery, 'sent');
   assert.equal(active.find(({ id }) => id === pending.id)?.status, 'pending');
   const returning = await browser.newContext();
+  const unaffected = await browser.newContext();
   try {
     const page = await returning.newPage();
     await page.goto(app + '/login');
     await enter(page, binding.issuer, member, (url) => url.href === app + '/app');
     assert.equal((await returning.request.get(app + '/app')).status(), 200);
     assert.equal((await returning.request.get(app + '/api/session')).status(), 200);
-  } finally { await returning.close(); }
+    const otherGrant = AppAccessInviteResultSchema.parse(await call(create(another))).grant;
+    const otherPage = await unaffected.newPage();
+    const otherPath = '/invite/' + otherGrant.id;
+    await openInvite(otherPage, otherPath);
+    await enter(otherPage, binding.issuer, another, (url) => url.origin === app && url.pathname === otherPath);
+    await Promise.all([otherPage.waitForURL(app + '/app'), otherPage.getByRole('button', { name: 'Accept invitation and open Starter Web' }).click()]);
+    const accepted = AppAccessGrantObservationSchema.parse(await call(inspect));
+    assert.notEqual(accepted.revision, beforeAcceptance.revision);
+    const revoke = { action: 'revoke_grant' as const, id: grant.id, operationId: randomUUID(), revision: accepted.revision,
+      approvedUntil: new Date(Date.now() + 20_000).toISOString() };
+    assert.deepEqual(await call({ ...revoke, revision: beforeAcceptance.revision }), { error: 'conflict' });
+    assert.deepEqual(await call({ ...revoke, approvedUntil: new Date(Date.now() - 1000).toISOString() }), { error: 'conflict' });
+    assert.equal((await returning.request.get(app + '/app')).status(), 200);
+    const revoked = await Promise.all([call(revoke), call(revoke)]);
+    assert.deepEqual(revoked[0], revoked[1]);
+    const confirmed = AppAccessGrantObservationSchema.parse(await call(inspect));
+    assert.equal(confirmed.grant.status, 'revoked');
+    assert.equal(confirmed.revocationId, revoke.operationId);
+    assert.deepEqual(await call({ ...revoke, operationId: randomUUID() }), { error: 'conflict' });
+    assert.equal((await returning.request.get(app + '/app')).status(), 403);
+    assert.equal((await returning.request.get(app + '/api/session')).status(), 401);
+    assert.equal((await unaffected.request.get(app + '/app')).status(), 200);
+    assert.deepEqual(await (await unaffected.request.get(app + '/api/session')).json(), { signedIn: true, subject: another.subject, role: 'app-member' });
+  } finally { await Promise.all([returning.close(), unaffected.close()]); }
+  await restart(binding);
+  assert.equal(AppAccessGrantObservationSchema.parse(await call(inspect)).grant.status, 'revoked');
+  const fresh = await browser.newContext();
+  try {
+    const page = await fresh.newPage();
+    await page.goto(app + '/login');
+    await enter(page, binding.issuer, member, (url) => url.origin === app && url.pathname === '/auth/callback');
+    await page.getByText('This identity has no access to the app.', { exact: true }).waitFor();
+    assert.equal((await fresh.request.get(app + '/app')).status(), 403);
+  } finally { await fresh.close(); }
   console.log('Starter Web accepted one verified app invitation, denied the wrong and unverified accounts, and preserved the scoped role after restart.');
+  console.log('Revoking the selected app grant denied its existing session, preserved another live session, and rejected stale or expired approvals.');
 }

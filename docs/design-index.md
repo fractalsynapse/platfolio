@@ -341,6 +341,8 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Invitation flow.** Configuration lists grants for the selected environment and opens the invite form when the app reports verified invitation support. The spoke relay sends the app's link after the app reserves one delivery attempt. The link names a pending grant. The app verifies the invitee's email through its bound OIDC client and asks the person to accept the app role before opening the app. App grants stay in the app database and are keyed to the issuer, client and callback. [App invitation mockups](#configuration) · [Invitee mockups](#app-user-identity) · [OpenID Connect claims](https://www.openid.net/specs/openid-connect-core-1_0.html#StandardClaims)
 
+**App role revocation.** The owner reviews the selected grant, role and environment. The approval binds the current deployment and grant revision. The app applies the revision check to the locked grant row and the spoke verifies a fresh observation for the same operation. An already accepted invitation must be reviewed again if the owner reviewed it while it was pending. Existing app sessions check the exact grant, while other app grants and operator identities retain their own access. [Review and verification mockups](design/mockups/README.md#set-app-access-and-registration-policy) · [Private protocol](../packages/workspaces/specs/app-access-authority.yaml) · [PostgreSQL row locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+
 ### 6. Build, retain artifacts, and ship changes
 
 #### 6.1 Develop and build through the team's repository

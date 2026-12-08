@@ -8,6 +8,8 @@ import type { ServiceBindingSuccessorCommand } from '../../../../packages/contra
 import type { ServiceBindingSuccessorResult } from '../../../../packages/contracts/src/service-binding-peer.ts';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { fixtureCallback } from './service-binding-provider-acceptance.ts';
+import type { fixtureAppAccessGrants } from './app-access-grants.ts';
+import { verifyAppAccessRevocation } from './app-access-revocation.ts';
 
 type DTO = components['schemas'];
 type Buyer = {
@@ -21,6 +23,7 @@ type Buyer = {
   localOrigin: () => string;
   store: () => Pick<Store, 'serviceRequests' | 'latestAppDeployment'>;
   mail: (address: string) => Promise<{ text: string }[]>;
+  grants: ReturnType<typeof fixtureAppAccessGrants>;
 };
 
 export function fixtureSuccessorDelivery() {
@@ -107,6 +110,7 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   assert.deepEqual((await list()).data, { items: [created.data] });
   assert.deepEqual((await list('owner', 'staging')).data, { items: [] });
   assert.equal((await list('member')).response.status, 403);
+  await verifyAppAccessRevocation(buyer, created.data!.id, address, restart);
   const header = (key = randomUUID()) => ({ 'Idempotency-Key': key });
   const request = randomUUID();
   const input = { action: 'replace', bindingId: activeId, replacementServiceId: serviceId } as const;

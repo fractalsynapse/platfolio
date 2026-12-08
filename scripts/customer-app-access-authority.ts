@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readBoundedBody } from '../packages/api-contract/src/avatars.ts';
-import { AppAccessAuthorityStateSchema, AppAccessDeliveryClaimSchema, AppAccessGrantErrorSchema, AppAccessGrantPageSchema,
+import { AppAccessAuthorityStateSchema, AppAccessDeliveryClaimSchema, AppAccessGrantErrorSchema, AppAccessGrantObservationSchema, AppAccessGrantPageSchema,
   AppAccessInviteResultSchema, appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
   appAccessWindowMs, verifyAppAccessAuthoritySignature, type AppAccessGrantIntent } from '../packages/contracts/src/app-access-authority.ts';
 import type { AppAccessWorkerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
@@ -13,7 +13,7 @@ import { applicationRealm } from './keycloak-application-realm.ts';
 
 export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'>,
   verifyHosting: ReturnType<typeof privateRailwayExecution>['observeIdentity'], request = publicHttpsRequest(['POST']), now = Date.now) {
-  return async (input: AppAccessWorkerCommand, intent?: AppAccessGrantIntent) => {
+  return async (input: AppAccessWorkerCommand, intent?: AppAccessGrantIntent, expectedHostingDeploymentId?: string) => {
     const { target, requestId, environment, callback, controlPlaneIssuer } = input;
     const redirect = bindingCallback(callback);
     if (target.teamId !== teamId || redirect?.protocol !== 'https:') return { status: 404 } as const;
@@ -25,6 +25,7 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
           checkpoint.grant.state !== 'placed' || checkpoint.grant.clientId !== placed.OIDC_CLIENT_ID ||
           placed.OIDC_REDIRECT_URI !== callback || !applicationRealm(placed.OIDC_ISSUER, controlPlaneIssuer)) return { status: 409 } as const;
       const current = await verifyHosting(target, environment, callback);
+      if (intent?.action === 'revoke_grant' && (!expectedHostingDeploymentId || current !== expectedHostingDeploymentId)) return { status: 409 } as const;
       const binding = { issuer: placed.OIDC_ISSUER, clientId: placed.OIDC_CLIENT_ID, callback };
       const attempt = { ...(intent ?? { action: 'read' }), nonce: randomBytes(32).toString('base64url'),
         expiresAt: new Date(now() + appAccessWindowMs).toISOString() };
@@ -50,6 +51,12 @@ export function customerAppAccessAuthority(teamId: string, vault: Pick<ReturnTyp
       if (!intent) {
         const policy = AppAccessAuthorityStateSchema.safeParse(result).data;
         return policy ? { status: 200, body: { state: 'observed', issuer: binding.issuer, policy } } as const : { status: 503 } as const;
+      }
+      if (intent.action === 'inspect_grant' || intent.action === 'revoke_grant') {
+        const observation = AppAccessGrantObservationSchema.safeParse(result).data;
+        if (observation) return { status: 200, body: { ...observation, hostingDeploymentId: current } } as const;
+        const error = AppAccessGrantErrorSchema.safeParse(result).data;
+        return error ? { status: 200, body: error } as const : { status: 503 } as const;
       }
       const schema = intent.action === 'list' ? AppAccessGrantPageSchema : intent.action === 'claim_delivery' ? AppAccessDeliveryClaimSchema : AppAccessInviteResultSchema;
       const projected = schema.safeParse(result).data ?? AppAccessGrantErrorSchema.safeParse(result).data;

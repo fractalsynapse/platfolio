@@ -46,7 +46,8 @@ export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSch
 export type ServiceBindingConsumerCommand = z.infer<typeof ServiceBindingConsumerCommandSchema>;
 export const AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
 export type AppAccessWorkerCommand = z.infer<typeof AppAccessWorkerCommandSchema>;
-export const AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({ intent: AppAccessGrantIntentSchema });
+export const AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({ intent: AppAccessGrantIntentSchema,
+  expectedHostingDeploymentId: z.string().min(1).max(160).optional() });
 export type AppAccessGrantsWorker = z.infer<typeof AppAccessGrantsWorkerSchema>;
 export const ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
   mode: z.enum(['stage', 'observe', 'activate', 'retire', 'restore']), planId: z.uuid(), deploymentId: z.uuid(), preparationPlanId: z.uuid().optional(),
