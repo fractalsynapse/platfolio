@@ -328,6 +328,18 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const reconnect = (key = randomUUID()) => rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', { headers: ownerHeaders,
     params: { path: railwayPath, header: { 'Idempotency-Key': key } }, body: { continuation: 'connection-detail' },
   });
+  const expired = await reconnect();
+  assert.ok(expired.data, JSON.stringify(expired.error));
+  const expiryTime = Date.parse(expired.data.expiresAt);
+  const clock = t.mock.method(Date, 'now', () => expiryTime + 1);
+  try {
+    const lateReturn = await returned(railwayState, 'fixture-scope-approved', '/api/v2/callbacks/integrations/railway');
+    assert.equal(lateReturn.status, 303);
+    assert.equal(lateReturn.headers.get('location'), destination + '?railway=expired');
+    assert.equal((await returned(railwayState, 'fixture-scope-approved')).status, 404);
+  } finally { clock.mock.restore(); }
+  assert.equal(railwayCallbacks, 1, 'the worker never receives an expired authorization code');
+  assert.equal((await readRailway()).data?.status, 'pending');
   const consent = await reconnect();
   assert.ok(consent.data, JSON.stringify(consent.error));
   assert.equal((await returned(railwayState, 'fixture-scope-approved', '/api/v2/callbacks/integrations/railway')).headers.get('location'),

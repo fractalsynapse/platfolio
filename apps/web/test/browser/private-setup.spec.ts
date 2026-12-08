@@ -161,6 +161,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: /Railway access/ }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
+  await page.goto(connection + '?railway=expired');
+  await expect(page.getByRole('status')).toContainText('Railway authorization expired. Connect Railway again to continue.');
   let code = 'fixture-other-workspace';
   await page.route((url) => url.origin + url.pathname === connection, async (route) => {
     const request = route.request();

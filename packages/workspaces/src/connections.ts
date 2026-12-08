@@ -10,6 +10,7 @@ type Callback = Parameters<InstallationAuthorizationRequest['complete']>[0];
 type Pending = {
   owner: Owner; origin: Origin; request: InstallationAuthorizationRequest; flow: Flow; expiry: number; sequence: number; claimed: boolean;
 };
+type ExpiredReturn = { owner: Owner; path: string; until: number };
 type Authorized = {
   owner: Owner; connection: Connection; grant?: InstallationAuthorization; expiry: number;
   revision: string; sequence: number; disconnectedBy?: string;
@@ -24,6 +25,7 @@ const digest = (parts: unknown) => createHash('sha256').update(JSON.stringify(pa
 export function workspaceConnections(provider: InstallationProvider, now = Date.now) {
   const pending = new Map<string, Pending>();
   const requests = new Map<string, Pending>();
+  const expiredReturns = new Map<string, ExpiredReturn>();
   const authorized = new Map<string, Authorized>();
   let sequence = 0;
 
@@ -33,7 +35,12 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
       if (value.expiry > time) continue;
       pending.delete(value.request.state);
       requests.delete(key);
+      const until = value.expiry + attemptLifetime;
+      if (!value.claimed && until > time) {
+        expiredReturns.set(digest(value.request.state), { owner: value.owner, path: value.origin.path, until });
+      }
     }
+    for (const [key, value] of expiredReturns) if (value.until <= time) expiredReturns.delete(key);
     for (const [id, value] of authorized) {
       if (value.expiry > time) continue;
       delete value.grant;
@@ -64,11 +71,19 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
   async function complete(callback: Callback, isOwner: (owner: Owner) => Promise<boolean>) {
     prune();
     const record = pending.get(callback.state);
-    if (!record) return;
+    if (!record) {
+      const key = digest(callback.state);
+      const expired = expiredReturns.get(key);
+      if (!expired) return;
+      expiredReturns.delete(key);
+      if (await isOwner(expired.owner)) return expired.path + '?railway=expired';
+      return;
+    }
     pending.delete(callback.state);
     record.claimed = true;
     try {
       if (!await isOwner(record.owner)) return record.origin.path;
+      if (record.expiry <= now()) return record.origin.path + '?railway=expired';
       const grant = await record.request.complete(callback);
       if (record.expiry <= now() || grant.expires <= now() || !await isOwner(record.owner)) return record.origin.path;
       for (const workspace of grant.workspaces) {
@@ -97,7 +112,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
 
   return {
     begin, complete, prune,
-    retire() { pending.clear(); requests.clear(); authorized.clear(); },
+    retire() { pending.clear(); requests.clear(); expiredReturns.clear(); authorized.clear(); },
     list(owner: Owner): Connection[] {
       prune();
       return [...authorized.values()].filter((record) => sameOwner(record.owner, owner)).map(({ connection, grant, disconnectedBy }) =>
