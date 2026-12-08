@@ -4,6 +4,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { components } from '@platfolio/api-contract/product-types';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
 import { SHARED_IDENTITY_RELEASE } from '../../../../packages/manifest/src/template-catalog.ts';
+import { sharedIdentityOrigin } from '../../../api/test/fixtures/shared-identity-realm.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyServiceRetirement } from './service-retirement.ts';
 import { verifySuccessorInBrowser } from './service-successor.ts';
@@ -52,7 +53,7 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
     const work = await store.reserveAppDeployment({ ...scope, id, actorId, approvalId, mappingRevision, createdAt, action: 'deploy' });
     assert.ok(work);
     assert.ok(await store.writeAppDeployment({ ...work, revision: 1, attempts: 1, state: 'succeeded', projectId: 'fixture-shared-identity',
-      providerHostname: 'shared-fixture.up.railway.app', observed: [{ service: 'keycloak', digest: imageDigest, deploymentId: 'fixture-keycloak' }] }));
+      providerHostname: new URL(sharedIdentityOrigin).hostname, observed: [{ service: 'keycloak', digest: imageDigest, deploymentId: 'fixture-keycloak' }] }));
     await page.reload();
     await expect(page.getByRole('status')).toContainText('Connect the application realm');
     const realm = page.getByRole('textbox', { name: 'Application realm (required)', exact: true });
@@ -61,17 +62,30 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
       await expect(realm).toHaveCSS('min-height', '44px');
       await expect(realm.locator('xpath=ancestor::form')).toHaveCSS('display', 'grid');
     } });
-    const secret = 'only-a-local-fixture-client-secret';
-    await realm.fill('master');
-    await page.getByLabel('Service account client ID').fill('local-test-manager');
-    await page.getByLabel('Client secret').fill(secret);
-    const request = page.waitForRequest((entry) => entry.method() === 'POST' && entry.url().startsWith(dependencies));
-    await page.getByRole('button', { name: 'Verify and save', exact: true }).click();
-    const submitted = (await request).postData()!;
-    assert.ok(submitted.includes('encryptedHandoff=v1.'));
-    assert.ok(!submitted.includes(secret) && !submitted.includes('local-test-manager'));
+    const account = JSON.parse(process.env.PLAYWRIGHT_SHARED_IDENTITY_ACCOUNT!) as { realm: string; clientId: string; clientSecret: string };
+    async function submit(selectedRealm: string, secret: string) {
+      if (await realm.isEditable()) await realm.fill(selectedRealm);
+      else await expect(realm).toHaveValue(selectedRealm);
+      await page.getByLabel('Service account client ID').fill(account.clientId);
+      await page.getByLabel('Client secret').fill(secret);
+      const request = page.waitForRequest((entry) => entry.method() === 'POST' && entry.url().startsWith(dependencies));
+      await page.getByRole('button', { name: 'Verify and save', exact: true }).click();
+      const submitted = (await request).postData()!;
+      assert.ok(submitted.includes('encryptedHandoff=v1.'));
+      assert.ok(!submitted.includes(secret) && !submitted.includes(account.clientId));
+    }
+    await submit('master', account.clientSecret);
     await expect(page.getByRole('alert')).toContainText('Verify the application realm');
     await expect(page.getByRole('status')).toContainText('Connect the application realm');
+    await submit(account.realm, account.clientSecret);
+    await expect(page.getByRole('status')).toContainText('Shared Identity verified and saved');
+    await expect(page.getByText(sharedIdentityOrigin + '/realms/' + account.realm, { exact: true })).toBeVisible();
+    assert.ok(!(await page.content()).includes(account.clientSecret));
+    await captureLayout(page, info, 'shared-identity-provider-verified');
+    await page.getByRole('link', { name: 'Update service account', exact: true }).click();
+    await submit(account.realm, 'invalid-local-fixture-client-secret');
+    await expect(page.getByRole('alert')).toContainText('Verify the application realm');
+    await expect(page.getByRole('status')).toContainText('Shared Identity is ready');
     await page.getByRole('link', { name: 'Back to provided services', exact: true }).click();
     await expect(page).toHaveURL(dependencies);
     await verifyServiceRetirement(page, info, store, scope, id);

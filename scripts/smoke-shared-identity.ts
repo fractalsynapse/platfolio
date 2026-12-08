@@ -18,6 +18,7 @@ import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '
 import { AppAccessWorkerCommandSchema } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { customerOpenBao } from './customer-openbao.ts';
 import { verifyAppAccessWorker } from './smoke-app-access-worker.ts';
+import { seedKeycloakServiceAccount } from '../apps/api/test/fixtures/keycloak-service-account.ts';
 
 const checkout = process.argv[2];
 if (!checkout || process.argv.length !== 3) throw new Error('Pass the local Starter Web checkout');
@@ -124,41 +125,14 @@ async function runSmoke() {
     waitFor(registry + '/v2/', 'OCI registry')]);
 
   stage = 'configure application realm and OpenBao';
-  const token = await requireStatus(await http(kc + '/realms/master/protocol/openid-connect/token', {
-    method: 'POST', body: new URLSearchParams({ client_id: 'admin-cli', grant_type: 'password', username: 'local-admin', password: kcAdminPassword }),
-  }), 200, 'local fixture setup grant');
-  const adminToken = (await token.json() as { access_token: string }).access_token;
-  const keycloak = (path: string, body?: object, method = body ? 'POST' : 'GET') => http(kc + '/admin/realms' + path, {
-    method, headers: { authorization: 'Bearer ' + adminToken, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  await requireStatus(await keycloak('', {
-    realm: 'phase2-apps', enabled: true, sslRequired: 'none',
-    clients: [{ clientId: managementId, enabled: true, secret: managementSecret, serviceAccountsEnabled: true, fullScopeAllowed: false,
-      standardFlowEnabled: false, directAccessGrantsEnabled: false, publicClient: false, protocol: 'openid-connect' }],
+  const keycloak = await seedKeycloakServiceAccount({ origin: kc, username: 'local-admin', password: kcAdminPassword,
+    realm: 'phase2-apps', clientId: managementId, clientSecret: managementSecret,
     users: [
       { username: testUser, enabled: true, firstName: 'Local', lastName: 'Starter', email: 'starter-user@example.test',
         emailVerified: true, credentials: [{ type: 'password', value: testPassword, temporary: false }] },
     ],
-  }), 201, 'import isolated application realm');
+  }, http);
   const realmPath = '/phase2-apps';
-  const clientUuid = async (name: string) => {
-    const result = await requireStatus(await keycloak(realmPath + '/clients?clientId=' + name), 200, 'find fixture client');
-    const rows = await result.json() as Array<{ id: string; clientId: string }>;
-    const id = rows.find(({ clientId }) => clientId === name)?.id;
-    assert.ok(id);
-    return id;
-  };
-  const manager = await clientUuid(managementId);
-  const roles = await clientUuid('realm-management');
-  const account = await (await requireStatus(await keycloak(realmPath + '/clients/' + manager + '/service-account-user'), 200, 'find realm worker account')).json() as { id: string };
-  const role = await (await requireStatus(await keycloak(realmPath + '/clients/' + roles + '/roles/manage-clients'), 200, 'find client-management role')).json() as object;
-  await requireStatus(await keycloak(realmPath + '/users/' + account.id + '/role-mappings/clients/' + roles, [role]), 204, 'grant realm client management');
-  await requireStatus(await keycloak(realmPath + '/clients/' + manager + '/scope-mappings/clients/' + roles, [role]), 204, 'include only realm client management in the worker scope');
-  const scopes = await (await requireStatus(await keycloak(realmPath + '/client-scopes'), 200, 'read realm client scopes')).json() as Array<{ id: string; name: string }>;
-  const adminScope = scopes.find(({ name }) => name === 'kc-admin-api');
-  assert.ok(adminScope, 'The pinned Keycloak provides the Admin API audience scope');
-  await requireStatus(await keycloak(realmPath + '/clients/' + manager + '/default-client-scopes/' + adminScope.id, undefined, 'PUT'), 204, 'attach the Admin API audience scope');
   const vault = (path: string, body?: object, credential = root, method = body ? 'POST' : 'GET') => http(bao + '/v1/' + path, {
     method, headers: { 'x-vault-token': credential, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}),
   });

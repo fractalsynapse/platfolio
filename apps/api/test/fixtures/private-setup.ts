@@ -28,6 +28,7 @@ import { initializeRecoveryStore, prepareRecoveryInventory, rehearseSpokeRecover
 import { seedFederationHub } from './hub-federation-realm.ts';
 import { prepareFederationTls } from './hub-federation-tls.ts';
 import { loopbackPorts } from './loopback-ports.ts';
+import { sharedIdentityRealm } from './shared-identity-realm.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -105,8 +106,8 @@ async function stopHub() {
 }
 async function rehearse() {
   const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort,
-    hubRegistryPort, hubRegistryBackendPort, registryProxyPort, hubIdentityPort] = await loopbackPorts(14) as
-    [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+    hubRegistryPort, hubRegistryBackendPort, registryProxyPort, hubIdentityPort, serviceIdentityPort] = await loopbackPorts(15) as
+    [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const additionalSite = 'http://localhost:' + sitePort;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
@@ -124,6 +125,7 @@ async function rehearse() {
     await prepareFederationTls(directory, hubIdentityPort, (args) => run('openssl', args));
   if (federationTls) closeManagedFederation = federationTls.close;
   const registry = parse(await readFile(join(cwd, 'compose.yaml'), 'utf8')).services['artifact-backend'];
+  const appIdentity = hubFederationOnly ? undefined : sharedIdentityRealm(serviceIdentityPort);
   await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=mailpit',
     '-addext', 'subjectAltName=DNS:mailpit', '-keyout', key, '-out', cert]);
   // Mailpit runs unprivileged. These files stay in the fixture's private temporary directory.
@@ -154,6 +156,7 @@ async function rehearse() {
     ...(federationTls ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ...federationTls.service,
       environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword,
         PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
+    ...(appIdentity ? { 'shared-identity': appIdentity.compose } : {}),
   }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
@@ -167,6 +170,10 @@ async function rehearse() {
     return config;
   })() : undefined;
   await Promise.all([waitFor(origin(identityPort), '/realms/platfolio'), waitFor(origin(vaultPort), '/v1/sys/init')]);
+  if (appIdentity) {
+    await waitFor(appIdentity.origin, '/realms/master');
+    await appIdentity.seed();
+  }
   const workerSecret = randomSecret();
   const stateDirectory = join(directory, 'worker');
   const hubOrigin = origin(hubPort);
@@ -317,7 +324,7 @@ async function rehearse() {
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1' } : {}) }));
     runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts',
       '--import', './apps/api/test/fixtures/spoke-successor-worker.ts', 'apps/api/src/index.ts'],
-      { ...state, ...recoveryInventory?.env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk),
+      { ...state, ...recoveryInventory?.env, ...appIdentity?.apiEnv, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk),
         PLATFOLIO_TEST_SUCCESSOR_PROOF: successorProof }));
     runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
     await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
@@ -328,7 +335,7 @@ async function rehearse() {
   const recoveryPin = join(directory, 'recovery-pin.txt');
   const browser = spawn('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
     'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser')], { cwd, stdio: 'inherit', detached: true,
-    env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
+    env: { ...clean, ...appIdentity?.browserEnv, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),

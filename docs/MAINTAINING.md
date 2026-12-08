@@ -175,9 +175,12 @@ pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
 
 Pass `--shared-identity` to stop after browser verification of provider setup,
-retirement, and successor preparation. The fixture supplies the worker verdicts
-for that browser flow. The local identity successor smoke checks those verdicts
-with Keycloak and Starter Web.
+retirement, and successor preparation. Provider setup uses the real Keycloak
+service and the spoke's OpenBao. The fixture routes the approved test issuer to
+the Keycloak container over loopback. The browser checks that a rejected update
+preserves the working credential. The fixture supplies retirement and successor
+verdicts. The local identity successor smoke checks those verdicts with Keycloak
+and Starter Web.
 
 For the current provider worker and its real credential storage, run
 `pnpm exec tsx scripts/smoke-shared-identity.ts /path/to/platfolio-starter-web`
