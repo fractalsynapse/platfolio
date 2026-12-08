@@ -3,7 +3,7 @@ import type { AstroCookies } from 'astro';
 import { createSessionStore, isOpaqueCredential, opaqueCredential, type RecentEnvironment } from '@platfolio/web-session';
 import type { components } from '@platfolio/api-contract/product-types';
 import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
-import { operatorIdentity } from './oidc.ts';
+import { hubSignInOption, operatorIdentity } from './oidc.ts';
 import { domainSignInBinding } from './domain-sign-in.ts';
 import { productClient } from './product.ts';
 
@@ -60,7 +60,11 @@ export async function resolveRequestIdentity(request: Request, cookies: AstroCoo
   const handle = cookies.get(sessionCookie)?.value;
   if (!isOpaqueCredential(handle)) return { state: 'anonymous' };
   try {
-    const lease = await sessions().active(handle, (previous) => operatorIdentity(origin).refresh(previous));
+    const lease = await sessions().active(handle, async (previous) => {
+      const provider = operatorIdentity(origin, previous.hub);
+      if (previous.hub) return provider.refresh(previous).catch(() => undefined);
+      return provider.refresh(previous);
+    });
     if (lease) {
       const result = await productClient(request, lease.access).GET('/account/session');
       if (result.data) return { state: 'authenticated', session: result.data, access: lease.access,
@@ -108,22 +112,36 @@ export function resumeFirstSignIn(cookies: AstroCookies, origin: string, url: UR
   return true;
 }
 
-export async function startSignIn(cookies: AstroCookies, origin: string, destination: string, confirm = false): Promise<Response> {
+export async function startSignIn(cookies: AstroCookies, origin: string, destination: string, confirm = false,
+  options: { hub?: boolean; hubUnlinked?: boolean } = {}): Promise<Response> {
   try {
     const previous = cookies.get(browserCookie)?.value;
     const browser = isOpaqueCredential(previous) ? previous : opaqueCredential();
     const state = opaqueCredential();
     const verifier = opaqueCredential();
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    await sessions().beginAuthorization(state, browserBinding(browser, origin), { verifier, destination }, new Date(Date.now() + handoffSeconds * 1000));
+    const option = !confirm ? await hubSignInOption(origin) : undefined;
+    if (options.hub && !option) return redirect('/sign-in?next=' + encodeURIComponent(destination));
+    const hub = options.hub ? option : undefined;
+    await sessions().beginAuthorization(state, browserBinding(browser, origin), { verifier, destination, ...(hub ? { hub } : {}) },
+      new Date(Date.now() + handoffSeconds * 1000));
     cookies.set(browserCookie, browser, { ...cookieOptions(origin), maxAge: handoffSeconds });
     const force = confirm || cookies.get('platfolio-confirm-sign-in')?.value === '1';
     const selectedTheme = cookies.get('platfolio.theme')?.value;
     const theme = selectedTheme === 'light' || selectedTheme === 'dark' ? selectedTheme : 'system';
-    return redirect(operatorIdentity(origin).authorize({ state, challenge, theme, ...(force ? { prompt: 'login' } : {}) }));
+    return redirect(operatorIdentity(origin, hub).authorize({ state, challenge, theme, hubOption: Boolean(option),
+      ...(options.hubUnlinked ? { hubUnlinked: true } : {}),
+      ...(force ? { prompt: 'login' } : {}) }));
   } catch {
     return sessionUnavailable();
   }
+}
+
+export async function switchSignInToHub(cookies: AstroCookies, origin: string, state: string | undefined) {
+  const browser = cookies.get(browserCookie)?.value;
+  if (!isOpaqueCredential(browser) || !isOpaqueCredential(state)) return redirect('/sign-in');
+  const flow = await sessions().takeAuthorization(state, browserBinding(browser, origin)).catch(() => undefined);
+  return flow && !flow.hub ? startSignIn(cookies, origin, flow.destination, false, { hub: true }) : redirect('/sign-in');
 }
 
 export async function finishSignIn(request: Request, cookies: AstroCookies, origin: string): Promise<Response> {
@@ -132,24 +150,30 @@ export async function finishSignIn(request: Request, cookies: AstroCookies, orig
   const browser = cookies.get(browserCookie)?.value;
   // A completion opened in a new browser requires a fresh exchange in that browser.
   if (!isOpaqueCredential(state) || !isOpaqueCredential(browser)) return redirect('/sign-in');
-  const provider = operatorIdentity(origin);
-  if (!provider.acceptsIssuer(params.get('iss'))) return new Response('The identity provider could not be verified.', { status: 400, headers: noStore });
   try {
     const flow = await sessions().takeAuthorization(state, browserBinding(browser, origin));
     if (!flow) return redirect('/sign-in');
+    const provider = operatorIdentity(origin, flow.hub);
+    if (['state', 'iss', 'code', 'error'].some((key) => params.getAll(key).length > 1) || !provider.acceptsIssuer(params.get('iss'))) {
+      return new Response('The identity provider could not be verified.', { status: 400, headers: noStore });
+    }
     const code = params.get('code');
     if (!code || code.length > 2048) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
     const credentials = await provider.exchange(code, flow.verifier);
     if (!credentials) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
     const verified = await productClient(request, credentials.access).GET('/account/session');
     if (!verified.data) {
+      if (flow.hub && [401, 403].includes(verified.response.status)) {
+        return redirect('/sign-in?next=' + encodeURIComponent(flow.destination) + '&hub=unlinked');
+      }
       if (verified.response.status === 403) return new Response('This account has no access to this installation.', { status: 403, headers: noStore });
       console.warn('Unable to verify the new operator session', { status: verified.response.status });
       return sessionUnavailable();
     }
     const previous = cookies.get(sessionCookie)?.value;
     if (isOpaqueCredential(previous)) await sessions().revoke(previous);
-    const handle = await sessions().create(credentials, new Date(Date.now() + operatorSessionSeconds * 1000), domainSignInBinding(origin));
+    const handle = await sessions().create(credentials, new Date(Date.now() + operatorSessionSeconds * 1000),
+      flow.hub ? undefined : domainSignInBinding(origin));
     cookies.set(sessionCookie, handle, { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
     cookies.delete('platfolio-confirm-sign-in', cookieOptions(origin));
     return redirect(flow.destination);
@@ -163,7 +187,7 @@ export async function endSignIn(cookies: AstroCookies, origin: string): Promise<
   try {
     const handle = cookies.get(sessionCookie)?.value;
     const previous = isOpaqueCredential(handle) ? await sessions().revoke(handle) : undefined;
-    if (previous && !await operatorIdentity(origin).logout(previous).catch(() => false)) {
+    if (previous && !await operatorIdentity(origin, previous.hub).logout(previous).catch(() => false)) {
       cookies.set('platfolio-confirm-sign-in', '1', { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
     }
     cookies.delete(sessionCookie, cookieOptions(origin));

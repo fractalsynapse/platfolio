@@ -3746,6 +3746,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/hub-link/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish linking a verified hub account from the original local session */
+        post: operations["confirmHubLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4107,6 +4124,8 @@ export interface components {
             /** @enum {string} */
             status: "disabled" | "registering" | "ready" | "failed";
             issuer?: components["schemas"]["WebUrl"];
+            /** @description Whether the caller has linked a hub account. Available independently of hub reachability. */
+            hubAccountLinked?: boolean;
             evidence?: components["schemas"]["Observation"];
         };
         FederationWrite: {
@@ -14138,6 +14157,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IdentityProviderSetup"];
                 };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmHubLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                    issuer: components["schemas"]["WebUrl"];
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The hub account was linked to the caller's existing local account */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];

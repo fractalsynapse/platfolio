@@ -71,6 +71,11 @@
                         <input tabindex="7" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
                     </div>
                 </form>
+                <#if !isHub>
+                    <p id="platfolio-hub-denied" class="platfolio-auth-notice" role="status" hidden>${msg("platfolioHubLinkRequired")}</p>
+                    <p id="platfolio-hub-option" hidden><a id="platfolio-hub-link" class="ui-workspace-primary" href="#">${msg("platfolioContinueWithHub")}</a></p>
+                    <script type="module" src="${url.resourcesPath}/js/hub-sign-in.js"></script>
+                </#if>
                 <#if !realm.resetPasswordAllowed>
                     <section id="kc-recovery-help" class="platfolio-auth-notice platfolio-auth-help" tabindex="-1" aria-labelledby="kc-recovery-title">
                         <h2 id="kc-recovery-title">${msg("emailForgotTitle")}</h2>

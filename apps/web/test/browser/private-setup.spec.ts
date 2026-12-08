@@ -22,6 +22,7 @@ import { verifyAppDomains } from './app-domains.ts';
 import { verifyWorkspaceDomainSignIn } from './workspace-domain-sign-in.ts';
 import { verifyMarketplaceReleaseNotification, verifyNotificationInbox } from './notification-inbox.ts';
 import { verifyNotificationSettings } from './notification-settings.ts';
+import { verifyHubFederation } from './hub-federation.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(540_000);
@@ -118,6 +119,10 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(relayPort).toHaveValue('1025');
   await expect(page.getByLabel('Username')).toHaveValue('fixture-mail');
   await expect(page.locator('input[name="password"]')).toHaveValue('');
+  if (process.env.PLAYWRIGHT_HUB_FEDERATION) {
+    await verifyHubFederation(page, info, process.env.PLAYWRIGHT_HUB_FEDERATION);
+    return;
+  }
 
   const owner = 'owner@fixture.test';
   await page.goto(site + '/dashboard/account/emails');

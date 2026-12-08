@@ -317,11 +317,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Administration](#installation-admin) · [Sign-in methods](#account-sign-in) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in) · [Complete sign-in](#auth-callback) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getFederation`](openapi.yaml#L2325) · [`setFederation`](openapi.yaml#L2351) · [`beginHubLink`](openapi.yaml#L2393) · [`unlinkHubAccount`](openapi.yaml#L2431) · [`createContinuation`](openapi.yaml#L161) · [`getSession`](openapi.yaml#L140)
+**Relevant OpenAPI operations** [`getFederation`](openapi.yaml#L2325) · [`setFederation`](openapi.yaml#L2351) · [`beginHubLink`](openapi.yaml#L2393) · [`confirmHubLink`](openapi.yaml#L9051) · [`unlinkHubAccount`](openapi.yaml#L2431) · [`createContinuation`](openapi.yaml#L161) · [`getSession`](openapi.yaml#L140)
 
 **Product MCP** —
 
 **Accept when** An authorized linked user can sign in. Hub identity alone grants no spoke access, and local sign-in remains independent.
+
+**Approved federation contract completion.** OpenAPI `0.1.18` adds a caller-scoped `hubAccountLinked` boolean so Sign-in methods can show the correct action even during a hub outage. The spoke-only interactive `confirmHubLink` operation finishes the approved `beginHubLink` flow. The existing `/callback` completes the exchange through the spoke API using the same local session. The spoke verifies one-time state, issuer, PKCE, the dedicated client, and current local membership before adding a link. The hub subject and credentials stay in the spoke's server-side processing. [Account mockups](#account-sign-in) · [Link start](openapi.yaml#L2393) · [Keycloak OIDC guidance](https://www.keycloak.org/securing-apps/oidc-layers) · [OAuth issuer binding and PKCE](https://www.rfc-editor.org/rfc/rfc9700.html#name-redirection-based-flows)
 
 #### 5.6 Offer sign-in or registration to an app's own users
 
@@ -1377,7 +1379,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 **OpenAPI operations** —
 
-**spoke operations** [`getFederation`](openapi.yaml#L2325) · [`beginHubLink`](openapi.yaml#L2393) · [`unlinkHubAccount`](openapi.yaml#L2431)
+**spoke operations** [`getFederation`](openapi.yaml#L2325) · [`beginHubLink`](openapi.yaml#L2393) · [`confirmHubLink`](openapi.yaml#L9051) · [`unlinkHubAccount`](openapi.yaml#L2431)
 
 **MCP tools pointing to this surface** —
 
@@ -3163,6 +3165,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`getFederation`](openapi.yaml#L2325) | `GET /identity/federation` | `spoke` · `session` · `read` | [Sign-in methods](#account-sign-in) · [Administration](#installation-admin) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 | [`setFederation`](openapi.yaml#L2351) | `PUT /identity/federation` | `spoke` · `local_owner` · `handoff` | [Administration](#installation-admin) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 | [`beginHubLink`](openapi.yaml#L2393) | `POST /account/hub-link` | `spoke` · `interactive_operator` · `handoff` | [Sign-in methods](#account-sign-in) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
+| [`confirmHubLink`](openapi.yaml#L9051) | `POST /account/hub-link/confirmation` | `spoke` · `interactive_operator` · `handoff` | [Complete sign-in](#auth-callback) · [Sign-in methods](#account-sign-in) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 | [`unlinkHubAccount`](openapi.yaml#L2431) | `DELETE /account/hub-link` | `spoke` · `interactive_operator` · `handoff` | [Sign-in methods](#account-sign-in) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 
 ### Operations for Integrations

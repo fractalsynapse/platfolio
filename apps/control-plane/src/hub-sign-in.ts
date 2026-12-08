@@ -1,12 +1,12 @@
 import { validateRequestBody } from '@platfolio/api-contract';
-import { EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, type HubSignInTrust } from '@platfolio/contracts';
+import type { HubSignInTrust } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import type { spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized } from './respond.ts';
+import { forIssuer, hubSignInScope, hubSignInService } from './hub-sign-in-service.ts';
 
 export const hubProofHeader = 'x-platfolio-hub-proof';
-const requiredScope = 'platfolio.hub-sign-in';
 
 export function hubSignInConfig(issuer: string | undefined, clientId: string | undefined): HubSignInTrust | undefined {
   if (!issuer && !clientId) return;
@@ -19,39 +19,12 @@ export function hubSignInConfig(issuer: string | undefined, clientId: string | u
   return { issuer: url.href, clientId };
 }
 
-/** Only route by this value. The configured verifier checks the signature and all authorization claims. */
-function forIssuer(token: string, issuer: string): boolean {
-  if (token.length > 16_384) return false;
-  const payload = token.split('.')[1];
-  if (!payload) return false;
-  try { return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))?.iss === issuer; }
-  catch { return false; }
-}
-
 export function hubSignIn(
   route: typeof scoped, teamId?: string, trust?: HubSignInTrust, request: typeof fetch = fetch,
   registration?: ReturnType<typeof spokeSignInRegistration>,
 ): ExtensionDescriptor {
-  const keyRequest: typeof fetch = (input, init) => request(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(4000) });
-  const preferred = registration?.trust ?? trust;
+  const { preferred, candidates, enabled, verify, reconcile } = hubSignInService(teamId, trust, request, registration);
   const knownIssuers = new Set([registration?.trust.issuer, trust?.issuer].filter(issuer => issuer !== undefined));
-  const candidates = [registration?.trust, trust].filter((option): option is HubSignInTrust => Boolean(option)).map((option) => {
-    const config = IdentityConfigSchema.parse({ issuer: option.issuer, audience: option.clientId, cacheTtlSeconds: 60 });
-    return { trust: option, verifier: new JwksIdentityProvider({ config,
-      keySource: new EndpointKeySource(config, keyRequest, config.issuer + '/protocol/openid-connect/certs') }) };
-  });
-
-  async function enabled(context: KernelContext) {
-    if (!teamId || !preferred) return;
-    const saved = await context.store.getHubSignIn(teamId);
-    return saved && candidates.find(({ trust }) => trust.issuer === saved.issuer && trust.clientId === saved.clientId);
-  }
-
-  async function verify(token: string, { trust, verifier }: typeof candidates[number]) {
-    if (!forIssuer(token, trust.issuer)) return;
-    const verified = await verifier.verifyAccessToken(token, { requiredScope });
-    if (verified.ok && verified.claims.clientId === trust.clientId) return verified;
-  }
 
   async function localMember(context: KernelContext, request: Request) {
     const token = bearerToken(request.headers.authorization);
@@ -106,7 +79,7 @@ export function hubSignIn(
         async handle(_request, _params, context) {
           try {
             const current = await enabled(context);
-            return { ...send('getHubSignIn', 200, current ? { enabled: true, ...current.trust, scope: 'openid ' + requiredScope } : { enabled: false }),
+            return { ...send('getHubSignIn', 200, current ? { enabled: true, ...current.trust, scope: 'openid ' + hubSignInScope } : { enabled: false }),
               headers: { 'cache-control': 'no-store' } };
           } catch {
             return send('getHubSignIn', 503, { error: 'hub-sign-in-unavailable', message: 'Check the private installation database.' });
@@ -125,11 +98,9 @@ export function hubSignIn(
           }
           const { enabled: activate } = request.body as { enabled: boolean };
           if (activate && !preferred) return disabled('updateHubSignIn');
-          if (activate && registration && !await registration.register()) {
+          if (!await reconcile(scope.context, scope.personId, activate)) {
             return send('updateHubSignIn', 503, { error: 'hub-sign-in-unavailable', message: 'Could not register with the hub. Check the hub connection and try again.' });
           }
-          await scope.context.store.setHubSignIn(scope.teamId, activate ? preferred : undefined);
-          await scope.context.store.appendAudit({ actorKind: 'user', actorRef: scope.personId, action: 'hub-sign-in.update', target: scope.teamId, detail: { enabled: activate } });
           return { status: 204, body: undefined };
         }),
       {

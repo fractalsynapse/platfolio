@@ -19,6 +19,12 @@ const reports = {
   attach_registry: { reference: 'Exact OCI image at the upstream registry',
     failure: 'The workspace could not verify that image or save the connection. Check the registry, scoped credential, exact digest, and Vault.',
     uncertain: 'Check the registry connection before submitting a new credential.' },
+  enable_hub_sign_in: { reference: 'Dedicated hub sign-in client',
+    failure: 'The hub did not confirm this workspace’s client. Local sign-in is available. Check the hub connection and retry.',
+    uncertain: 'Open Sign-in to check registration before retrying. Local sign-in is available.' },
+  disable_hub_sign_in: { reference: 'Workspace hub sign-in',
+    failure: 'The workspace could not confirm the change. Open Sign-in and check the current setting.',
+    uncertain: 'Open Sign-in to check whether the workspace stopped accepting hub sign-in.' },
 };
 export const setupDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

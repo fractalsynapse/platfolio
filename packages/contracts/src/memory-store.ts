@@ -15,6 +15,7 @@ import { supportInputId, type SupportCase, type SupportGrant, type SupportPropos
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
+import type { HubLinkContinuation, HubLinkRecords } from './hub-link.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { ineligibleSharedFollows, staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
@@ -328,6 +329,35 @@ export class MemoryStore implements Store {
   private readonly persons = new Map<string, Person>();
   private readonly identities = new Map<string, Identity>();
   private readonly hubSignIn = new Map<string, HubSignInTrust>();
+  private readonly hubLinks = new Map<string, HubLinkContinuation>();
+  readonly hubLinkRecords: HubLinkRecords = {
+    reserveHubLink: async (input, now) => {
+      for (const [id, row] of this.hubLinks) if (row.expiresAt <= now) this.hubLinks.delete(id);
+      const active = [...this.hubLinks.values()].filter(({ personId }) => personId === input.personId);
+      const previous = active.find(({ key }) => key === input.key);
+      if (previous) return copy(previous);
+      if (active.length >= 8) return;
+      this.hubLinks.set(input.id, copy(input));
+      return copy(input);
+    },
+    prepareHubLink: async (id, personId, attempt, now) => {
+      const row = this.hubLinks.get(id);
+      if (!row || row.personId !== personId || row.expiresAt <= now || row.attempt && row.attempt.key !== attempt.key) return;
+      row.attempt ??= copy(attempt);
+      return copy(row);
+    },
+    takeHubLink: async (state, personId, issuer, now) => {
+      const row = [...this.hubLinks.values()].find((entry) => entry.personId === personId && entry.expiresAt > now &&
+        entry.attempt?.state === state && entry.attempt.issuer === issuer);
+      if (!row) return;
+      this.hubLinks.delete(row.id);
+      return copy(row);
+    },
+  };
+
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceReleaseExecution('hub-identity/' + teamId, execute);
+  }
   private readonly members = new Map<string, TeamMember>();
   private readonly offers = new Map<string, CapabilityOffer>();
   private readonly shares = new Map<string, CapabilityShare>();

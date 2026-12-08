@@ -14,6 +14,7 @@ import type { TeamActivityQuery } from './team-activity.ts';
 import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import type { SetupOperations } from './setup-operation.ts';
+import type { HubLinkRecords } from './hub-link.ts';
 import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
@@ -826,6 +827,8 @@ export interface Store {
   listIdentities(personId: string): Promise<Identity[]>;
   getPersonByIdentity(issuer: string, subject: string): Promise<StoreResult<Person>>;
   getHubSignIn(teamId: string): Promise<HubSignInTrust | undefined>;
+  hubLinkRecords: HubLinkRecords;
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined>;
   setHubSignIn(teamId: string, trust: HubSignInTrust | undefined): Promise<void>;
 
   // ---------- membership ----------

@@ -26,6 +26,8 @@ import { interruptedRegistryProxy } from './interrupted-registry.ts';
 import { seedHandoverOperators } from './handover-operators.ts';
 import { browserBuildReport } from './build-report-browser.ts';
 import { initializeRecoveryStore, prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
+import { seedFederationHub } from './hub-federation-realm.ts';
+import { SHARED_IDENTITY_RELEASE } from '../../../../packages/manifest/src/index.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -33,7 +35,8 @@ const project = 'platfolio-private-setup-' + randomBytes(4).toString('hex');
 const wholeSpoke = process.argv.includes('--whole-spoke');
 const rehearseRemoval = process.argv.includes('--app-removal');
 const sharedIdentityOnly = process.argv.includes('--shared-identity');
-assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly].filter(Boolean).length <= 1, 'Choose one targeted rehearsal');
+const hubFederationOnly = process.argv.includes('--hub-federation');
+assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly, hubFederationOnly].filter(Boolean).length <= 1, 'Choose one targeted rehearsal');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
 const execute = promisify(execFile);
@@ -127,8 +130,8 @@ async function stopHub() {
 }
 async function rehearse() {
   const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort,
-    hubRegistryPort, hubRegistryBackendPort, registryProxyPort] = await ports(13) as
-    [number, number, number, number, number, number, number, number, number, number, number, number, number];
+    hubRegistryPort, hubRegistryBackendPort, registryProxyPort, hubIdentityPort] = await ports(14) as
+    [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const additionalSite = 'http://localhost:' + sitePort;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
@@ -169,11 +172,19 @@ async function rehearse() {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
+    ...(hubFederationOnly ? { 'hub-identity': { image: SHARED_IDENTITY_RELEASE.image, ports: publish(hubIdentityPort, 8080),
+      command: ['start-dev', '--hostname=' + origin(hubIdentityPort)],
+      environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword } } } : {}),
   }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
   const issuer = origin(identityPort) + '/realms/platfolio';
+  const federationHub = hubFederationOnly ? await (async () => {
+    const address = origin(hubIdentityPort);
+    await waitFor(address, '/realms/master');
+    return seedFederationHub(address, origin(sitePort), identityAdmin, identityPassword);
+  })() : undefined;
   await Promise.all([waitFor(origin(identityPort), '/realms/platfolio'), waitFor(origin(vaultPort), '/v1/sys/init')]);
   const workerSecret = randomSecret();
   const stateDirectory = join(directory, 'worker');
@@ -271,6 +282,7 @@ async function rehearse() {
   proxy = server;
   await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(hubPort, '127.0.0.1', done); });
   const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
+    ...(federationHub ? { PLATFOLIO_HUB_IDENTITY_ISSUER: federationHub.issuer, PLATFOLIO_HUB_IDENTITY_CLIENT: federationHub.clientId } : {}),
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
@@ -344,6 +356,7 @@ async function rehearse() {
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
+      ...(federationHub ? { PLAYWRIGHT_HUB_FEDERATION: JSON.stringify({ ...federationHub, project, config }) } : {}),
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1', PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP: '1' } : {}),
@@ -356,7 +369,7 @@ async function rehearse() {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
-  if (sharedIdentityOnly) return;
+  if (sharedIdentityOnly || hubFederationOnly) return;
   assert.equal(interruptPublication, false, 'The browser must exercise a lost hub read-back after publication');
   interruptedRegistry.verify();
   console.log('The interrupted registry copy reused the committed blob and verified the original digest.');

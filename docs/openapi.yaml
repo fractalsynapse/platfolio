@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.17
+  version: 0.1.18
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -9046,6 +9046,48 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /account/hub-link/confirmation:
+    post:
+      operationId: confirmHubLink
+      summary: Finish linking a verified hub account from the original local session
+      tags: [ Identity ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy:
+        actor: interactive_operator
+        scope: installation
+        capability: federation:write
+        effect: handoff
+        feature: hub_sign_in
+        availability: feature_flag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ state, issuer, code ]
+              properties:
+                state: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                issuer: { $ref: "#/components/schemas/WebUrl" }
+                code: { type: string, minLength: 1, maxLength: 2048 }
+      responses:
+        "204":
+          description: The hub account was linked to the caller's existing local account
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
 components:
   securitySchemes:
     Operator:
@@ -9784,6 +9826,9 @@ components:
           type: string
           enum: [ disabled, registering, ready, failed ]
         issuer: { $ref: "#/components/schemas/WebUrl" }
+        hubAccountLinked:
+          type: boolean
+          description: Whether the caller has linked a hub account. Available independently of hub reachability.
         evidence: { $ref: "#/components/schemas/Observation" }
     FederationWrite:
       type: object

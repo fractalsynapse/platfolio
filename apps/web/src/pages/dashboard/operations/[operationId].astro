@@ -11,6 +11,7 @@ import ServiceBindingProgress from '../../../features/deployment/ServiceBindingP
 import ServiceSuccessorProgress from '../../../features/deployment/ServiceSuccessorProgress.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
+import FederationProgress from '../../../features/setup/FederationProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
 import Workspace from '../../../layouts/Workspace.astro';
@@ -32,6 +33,7 @@ const [result, teams] = await Promise.all([client.GET('/operations/{operationId}
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const operation = result.data;
+const federation = operation.action === 'enable_hub_sign_in' || operation.action === 'disable_hub_sign_in';
 const team = teams?.find(({ id }) => id === operation.scope.teamId);
 const mail = operation.action === 'verify_mail';
 const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
@@ -70,7 +72,7 @@ const preparedApp = operation.action === 'prepare_app' || starter;
 const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
-if (!team && !setup && !workspaceBackup) return Astro.rewrite('/404');
+if (!team && !setup && !workspaceBackup && !federation) return Astro.rewrite('/404');
 const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
 const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
 if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
@@ -269,7 +271,7 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
-{retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+{federation ? <FederationProgress {operation} {working} /> : retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Service retirement</span></nav>
   <WorkspaceHeading title={retirementTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>

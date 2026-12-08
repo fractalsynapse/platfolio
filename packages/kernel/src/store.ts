@@ -282,6 +282,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getPersonByIdentity(...args: Parameters<Store['getPersonByIdentity']>) { return this.inner.getPersonByIdentity(...args); }
   getHubSignIn(...args: Parameters<Store['getHubSignIn']>) { return this.inner.getHubSignIn(...args); }
   setHubSignIn(...args: Parameters<Store['setHubSignIn']>) { return this.inner.setHubSignIn(...args); }
+  get hubLinkRecords() { return this.inner.hubLinkRecords; }
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>) { return this.inner.withHubIdentityExecution(teamId, execute); }
   publishCapability(...args: Parameters<Store['publishCapability']>) { return this.inner.publishCapability(...args); }
   ensureCapabilityOffer(...args: Parameters<Store['ensureCapabilityOffer']>) { return this.inner.ensureCapabilityOffer(...args); }
   getCapabilityOffer(...args: Parameters<Store['getCapabilityOffer']>) { return this.inner.getCapabilityOffer(...args); }

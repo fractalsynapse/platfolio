@@ -76,6 +76,7 @@ import { bindNotificationInbox } from './notification-inbox.ts';
 import { startNotificationDelivery } from '@platfolio/accounts/notification-delivery';
 import { marketplaceNotificationCatalog, startMarketplaceNotifications } from './marketplace-notifications.ts';
 import { startAppAvailability } from './observe-app-availability.ts';
+import { bindHubFederation } from './hub-federation.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -99,13 +100,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const role = config.role === 'hub' ? 'hub' : 'spoke';
   const customDomainsEnabled = Boolean(role === 'hub' ? config.installation : config.customerLaunch) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
   const backupsEnabled = role === 'spoke' && Boolean(config.customerLaunch) && env.PLATFOLIO_CONTINUOUS_BACKUPS !== 'off';
+  const hubSignInAvailable = role === 'spoke' && Boolean(config.customerLaunch && (config.spokeSignInRegistration || config.hubIdentity));
   const sharedServicesEnabled = env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' &&
     (role === 'spoke' || Boolean(config.marketplaceEnabled && config.hubBootstrapKey));
   const installation: components['schemas']['Installation'] = {
     id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
     build: config.build.commit,
     capabilities: [...(config.marketplaceEnabled ? ['marketplace' as const] : []), ...(customDomainsEnabled ? ['custom_domains' as const] : []),
-      ...(backupsEnabled ? ['continuous_backups' as const] : []), ...(sharedServicesEnabled ? ['cross_spoke_services' as const] : [])],
+      ...(backupsEnabled ? ['continuous_backups' as const] : []), ...(sharedServicesEnabled ? ['cross_spoke_services' as const] : []),
+      ...(hubSignInAvailable ? ['hub_sign_in' as const] : [])],
     commerceMode: config.stripeCheckout?.mode ?? 'off',
   };
   if (!validateResponse(contract.api, 'getInstallation', 200, installation).ok) {
@@ -307,6 +310,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const stopRelayExpiry = serviceRelay.length ? startServiceRelayExpiry(context.store.serviceRelay,
         () => context.logger.warn('Could not clear expired service relay payloads. Will retry.')) : undefined;
       const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
+      const federation = bindHubFederation(contract, context, config, id, siteOrigin, setupJournal, fetchKeys);
       const registry = bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal);
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
         readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
@@ -439,7 +443,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
-        ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes]) {
+        ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       for (const route of serviceRelay) app.on(route.method, route.path, bodyLimit({ maxSize: 40_960, onError: () => productProblem(400) }),

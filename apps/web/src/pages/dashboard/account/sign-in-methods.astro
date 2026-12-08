@@ -1,0 +1,94 @@
+---
+import { randomUUID } from 'node:crypto';
+import StatusChip from '../../../features/account/StatusChip.astro';
+import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import Account from '../../../layouts/Account.astro';
+import { rememberHubLink, signInMethodsPath } from '../../../server/hub-sign-in.ts';
+import { installationRole } from '../../../server/installation.ts';
+import { siteOrigin } from '../../../server/oidc.ts';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const isSpoke = installationRole() === 'spoke';
+const client = productClient(Astro.request, identity.access);
+const result = isSpoke ? await client.GET('/identity/federation').catch(() => null) : null;
+const federation = result?.data;
+const linked = federation?.hubAccountLinked === true;
+const local = identity.session.issuer === process.env.PLATFOLIO_IDENTITY_ISSUER;
+const canonical = Astro.locals.browserOrigin === siteOrigin();
+const confirmUnlink = linked && local && Astro.url.searchParams.get('confirm') === 'unlink';
+const outcome = Astro.url.searchParams.get('link');
+const verified = linked && outcome === 'linked' || !linked && outcome === 'unlinked';
+let error = outcome === 'retry' ? 'The hub sign-in could not finish. Start linking again from this page.' : undefined;
+
+if (Astro.request.method === 'POST' && isSpoke) {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = form?.get('requestKey');
+  if (!local || typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key)) {
+    error = 'Use your private workspace sign-in to change a link.';
+  } else {
+    const params = { header: { 'Idempotency-Key': key } };
+    if (form?.get('action') === 'unlink' && confirmUnlink) {
+      const removed = await client.DELETE('/account/hub-link', { params }).catch(() => null);
+      if (removed?.response.status === 204) return redirect(signInMethodsPath + '?link=unlinked');
+      error = removed?.error?.detail ?? 'Platfolio couldn’t unlink your hub account.';
+    } else if (!linked && canonical && federation?.enabled && federation.issuer && form?.get('action') === 'link') {
+      const continuation = await client.POST('/account/continuations', { params, body: { routeId: 'account-sign-in' } }).catch(() => null);
+      if (continuation?.data) {
+        const flow = await client.POST('/account/hub-link', { params,
+          body: { continuation: continuation.data.id } }).catch(() => null);
+        const handoff = flow?.data && rememberHubLink(Astro.cookies, Astro.locals.browserOrigin, flow.data.href, federation.issuer);
+        if (handoff) return handoff;
+        error = flow?.error?.detail;
+      }
+      error ??= 'Platfolio couldn’t start linking. Try again from this page.';
+    } else error = 'Refresh the current settings before making this change.';
+  }
+}
+const showFederation = isSpoke && (federation || result?.response.status === 404);
+---
+<Account title="Sign-in methods">
+  <WorkspaceHeading title="Sign-in methods" description="Manage how you sign in to this installation." />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {verified && <p class="workspace-notice" role="status">{linked ? 'Hub account linked.' : 'Hub account unlinked.'}</p>}
+  <div class="panel sign-in-methods">
+    <ul class="workspace-list">
+      <li><div><strong>{isSpoke ? 'Private workspace password' : 'Platfolio Hub password'}</strong>
+        <span>{isSpoke ? 'Sign in directly to this workspace, including when the hub is unavailable.' : 'Sign in to your Platfolio Hub account.'}</span></div>
+        <a class="button secondary" href="/dashboard/account/password">Reset password</a></li>
+      {showFederation && <li><div>
+        <strong>Platfolio Hub account {linked && <StatusChip tone="success">Linked</StatusChip>}</strong>
+        <span>{linked ? 'Hub sign-in uses your existing private account.' : federation?.enabled ? 'Link your hub account to use it here.' : 'A workspace owner can enable hub sign-in.'}</span>
+      </div>
+        {linked && local && !confirmUnlink && <a class="button workspace-destructive" href={signInMethodsPath + '?confirm=unlink'}>Unlink</a>}
+        {!linked && federation?.enabled && local && canonical && <form method="post">
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <button class="button primary" type="submit" name="action" value="link">Link hub account</button>
+        </form>}
+        {!linked && federation?.enabled && local && !canonical && <a href={new URL(signInMethodsPath, siteOrigin()).href}>Open the workspace’s original address</a>}
+      </li>}
+    </ul>
+    {isSpoke && <p class="workspace-notice">Workspace membership controls access. Linking keeps your existing access and local password.</p>}
+  </div>
+  {isSpoke && !local && <p class="workspace-notice">Sign out and use your private workspace password to change the link.</p>}
+  {isSpoke && !showFederation && <p class="workspace-error" role="status">Platfolio couldn’t check hub sign-in. <a href={signInMethodsPath}>Check again</a></p>}
+  {confirmUnlink && <section class="workspace-block" aria-labelledby="unlink-title">
+    <h2 id="unlink-title">Unlink your hub account?</h2>
+    <p>New hub sign-ins will require linking again. Your private workspace password and membership stay active.</p>
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button workspace-destructive" type="submit" name="action" value="unlink">Unlink hub account</button>
+      <a class="button secondary" href={signInMethodsPath}>Cancel</a>
+    </form>
+  </section>}
+</Account>
+
+<style>
+  .sign-in-methods { overflow: hidden; }
+  .sign-in-methods ul { margin: 0; }
+  .sign-in-methods li { justify-content: space-between; gap: .75rem; padding: .85rem 1rem; flex-wrap: wrap; }
+  .sign-in-methods li span { color: var(--muted); }
+  .sign-in-methods .workspace-notice { border-radius: 0; margin: 0; }
+</style>

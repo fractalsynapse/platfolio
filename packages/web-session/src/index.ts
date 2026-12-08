@@ -1,8 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 
-export type Authorization = { verifier: string; destination: string };
-export type Credentials = { access: string; refresh: string; refreshAt: number };
+export type HubBrowserClient = { issuer: string; clientId: string };
+export type Authorization = { verifier: string; destination: string; hub?: HubBrowserClient };
+export type Credentials = { access: string; refresh: string; refreshAt: number; hub?: HubBrowserClient };
 export type RecentEnvironment = { teamId: string; appId: string; environment: string };
 type StoredSession = Credentials & { recentEnvironments?: RecentEnvironment[] };
 const recentLimit = 4;

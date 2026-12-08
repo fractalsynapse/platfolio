@@ -47,6 +47,8 @@ import { postgresWorkspaceReviews } from './postgres-workspace-reviews.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import { postgresSetupOperations } from './postgres-setup-operations.ts';
+import type { HubLinkRecords } from './hub-link.ts';
+import { postgresHubLinkRecords } from './postgres-hub-link.ts';
 import { postgresPersonalNotifications } from './postgres-personal-notifications.ts';
 import { postgresNotificationInbox } from './postgres-notification-inbox.ts';
 import type { NotificationInbox } from './notification-inbox.ts';
@@ -140,6 +142,7 @@ export class PostgresStore implements Store {
   private readonly schema: string;
   private readonly workspaceReviews: WorkspaceReviews;
   private readonly setupOperations: SetupOperations;
+  readonly hubLinkRecords: HubLinkRecords;
   private readonly appDeployments: ReturnType<typeof postgresAppDeployments>;
   private readonly appBuilds: AppBuilds;
   readonly listAppWork: Store['listAppWork'];
@@ -160,6 +163,7 @@ export class PostgresStore implements Store {
     };
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') }, recordActivity);
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
+    this.hubLinkRecords = postgresHubLinkRecords(this.pool, this.q('hub_link_continuations'));
     this.personalNotifications = postgresPersonalNotifications(this.pool, {
       people: this.q('persons'), settings: this.q('personal_notification_settings'), requests: this.q('personal_notification_requests'),
       inboxItems: this.q('notification_inbox_items'), profiles: this.q('person_profiles'),
@@ -2748,6 +2752,10 @@ export class PostgresStore implements Store {
       `SELECT issuer, client_id FROM ${this.q('hub_sign_in')} WHERE team_id = $1`, [teamId]);
     const row = rows[0];
     return row && { issuer: row.issuer, clientId: row.client_id };
+  }
+
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withExecution('hub-identity/' + teamId, execute);
   }
 
   async setHubSignIn(teamId: string, trust: HubSignInTrust | undefined) {

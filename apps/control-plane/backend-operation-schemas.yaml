@@ -131,6 +131,7 @@ paths:
     get:
       operationId: getHubSignIn
       x-platfolio-role: private
+      x-platfolio-ingress: true
       summary: Discover enabled hub sign-in for this private installation
       security: []
       responses:

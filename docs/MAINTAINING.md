@@ -179,6 +179,12 @@ retirement, and successor preparation. The fixture supplies the worker verdicts
 for that browser flow. The local identity successor smoke checks those verdicts
 with Keycloak and Starter Web.
 
+Pass `--hub-federation` to run the Sign-in administration and linked account
+checks with two local Keycloak instances. The fixture uses an explicitly
+registered test client and stops the hub issuer to test the spoke password.
+The separate PostgreSQL gateway test checks automatic registration and retry
+through the managed spoke registration seam. [Gateway acceptance](../apps/api/test/hub-federation.test.ts)
+
 If the trace or registry copy fails with `ENOSPC`, check both `df -h /tmp`
 and `df -i /tmp`. Set `TMPDIR` to a writable directory on a filesystem with
 free space and inodes before rerunning the fixture.

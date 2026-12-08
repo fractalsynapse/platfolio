@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `1cd8ff61abeaae68`.
- * MINOR 45.7.0 -> 45.8.0 (surface diff: 0 removed, 0 widened, 5 added, 0 reordered)
+ * Derived from the baseline digest `abd3907efadfae79`.
+ * MAJOR 45.8.0 -> 46.0.0 (surface diff: 1 removed, 1 widened, 22 added, 0 reordered); acknowledged: The internal setup action and execution scope now include owner-controlled hub federation. The workspace packages and migration ship together in the same installation build.
  */
-export const CONTRACT_VERSION: string = '45.8.0';
+export const CONTRACT_VERSION: string = '46.0.0';
