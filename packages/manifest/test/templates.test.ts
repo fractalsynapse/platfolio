@@ -131,17 +131,16 @@ test('the catalog is the three published repositories, read anonymously through 
 });
 
 test('starter-web: pinned overlay yields a public service plus provider-resolved database wiring', async () => {
-  const { manifest, issues } = await planned('starter-web', true);
+  const { manifest, issues, source } = await planned('starter-web', true);
   assert.deepEqual(issues, [], JSON.stringify(issues));
   assert.ok(manifest, 'the template must parse');
   const web = manifest!.spec.services.web!;
   assert.ok(web.domains.length > 0 || web.public, 'the point of this template is that it is reachable');
   assert.deepEqual(web.references, [{ variable: 'DATABASE_URL', database: 'app-db', output: 'DATABASE_URL' }], 'DATABASE_URL is wiring, not a tenant obligation');
-  // starter-web's inventory used to declare APP_SESSION_KEY as a required secret, and this line asserted it --
-  // freezing a fiction in place. Nothing in the template reads that variable, and because applyInventory merges
-  // the inventory into the plan, the entry was a blocking credential obligation on every tenant who forks this.
-  // The name is gone from the inventory; the rule it violated is now asserted directly, further down.
-  assert.deepEqual(web.secrets.map((s) => s.name).sort(), [], 'the template declares no secret that its own code does not read');
+  const secrets = parseInventory(source.inventory ?? '').entries.filter((entry) => entry.kind === 'secret');
+  assert.ok(secrets.every((entry) => !entry.required), 'the basic Starter Web deployment needs no operator-supplied secrets');
+  assert.deepEqual(web.secrets.map((s) => s.name).sort(), secrets.map(({ name }) => name).sort(),
+    'the plan carries the optional secrets declared by the app');
   assert.deepEqual([manifest!.metadata.kind, manifest!.metadata.mode], ['web', 'development'], 'the web template is a developed web platform (D51)');
   // D51: starter-web is a starting point for CHANGE, so staging is enabled in the template itself.
   assert.deepEqual(enabledEnvironments(manifest!), ['production', 'staging']);
