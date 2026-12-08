@@ -16,7 +16,12 @@ test('catalog recovery is disabled unless explicitly enabled for the staging hub
   assert.throws(() => stagingCatalogRecovery('hub', artifacts, { ...config, PLATFOLIO_INSTALLATION_ID: 'platfolio-hub-production' }),
     /existing staging hub/);
   assert.throws(() => stagingCatalogRecovery('hub', undefined, config), /existing staging hub/);
+  const identity = { PLATFOLIO_STAGING_SHARED_IDENTITY: 'on' };
+  assert.throws(() => stagingCatalogRecovery('hub', artifacts, identity), /approved staging spoke/);
+  assert.throws(() => stagingCatalogRecovery('hub', artifacts, { ...config, ...identity, PLATFOLIO_DB_SCHEMA: 'platfolio' }),
+    /existing staging hub/);
   assert.equal(stagingCatalogRecovery('hub', artifacts, config)[0]?.id, 'staging-catalog-recovery');
+  assert.equal(stagingCatalogRecovery('hub', artifacts, { ...config, ...identity })[0]?.id, 'staging-catalog-recovery');
 });
 
 test('a changed recipe cannot make a catalog entry available', async () => {

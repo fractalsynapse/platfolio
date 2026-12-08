@@ -6,8 +6,9 @@ interface Props {
   services: components['schemas']['DetectedComposeService'][];
   mappings: components['schemas']['ServiceHostingMapping'][];
   eligibleVolumes: components['schemas']['EligibleHostingVolume'][] | undefined;
+  allowSharedIdentity: boolean;
 }
-const { services, mappings, eligibleVolumes } = Astro.props;
+const { services, mappings, eligibleVolumes, allowSharedIdentity } = Astro.props;
 ---
 {services.map((service, index) => {
   const saved = mappings.find(({ service: name }) => name === service.name);
@@ -26,6 +27,11 @@ const { services, mappings, eligibleVolumes } = Astro.props;
       <option value="">Choose a port</option>
       {service.containerPorts.map((port) => <option value={port} selected={port === saved?.containerPort}>{port}</option>)}
     </select></label> : <input type="hidden" name={index + '-port'} value="" />}
+    {allowSharedIdentity && service.containerPorts.length > 0 && <div>
+      <label><input type="checkbox" name={index + '-sharedIdentity'} checked={saved?.sharedIdentity}
+        aria-describedby={'shared-identity-help-' + index} /> Use Shared Identity</label>
+      <small id={'shared-identity-help-' + index}>Approve the connection in Dependencies after this service is running.</small>
+    </div>}
     {service.inputs.map((input, item) => {
       const entry = saved?.inputs.find((mapping) => mapping.input === input);
       const value = inputValue(entry);

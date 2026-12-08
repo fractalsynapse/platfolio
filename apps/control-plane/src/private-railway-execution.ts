@@ -172,19 +172,22 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   async function withIdentityDeployment<T>(target: IdentityHostingTarget, environment: string, callback: string, writing: boolean,
     run: (driver: RailwayInfraProvider, input: IdentityPlacement) => Promise<T>) {
     const { artifact, build } = target;
+    const service = target.service ?? 'web';
     if (target.teamId !== team || artifact && build || !(artifact?.images.includes(target.image) ||
-        build?.images.some((image) => buildImageName(image) + '@' + image.digest === target.image))) throw new Error('Invalid hosting scope');
+        build?.images.some((image) => image.service === service && buildImageName(image) + '@' + image.digest === target.image))) {
+      throw new Error('Invalid hosting scope');
+    }
     return perform(target, async (driver, credentials) => {
       const retained = artifact && await sources.retained(artifact);
       const alias = retained?.images.get(target.image);
       const services = alias ? await observed(driver, target) : [];
-      const web = services.find((service) => service.environment === environment && service.name === physicalServiceName('web', environment));
+      const web = services.find((row) => row.environment === environment && row.name === physicalServiceName(service, environment));
       const image = alias && web?.image === alias ? alias : target.image;
       if (writing) {
         if (artifact) await authorize(artifact, retained, [image], credentials);
         else if (sources.built) credentials.set(image, await sources.built(target));
       }
-      return run(driver, { instanceId: target.id, environment, image, planHash: target.planHash, callback,
+      return run(driver, { instanceId: target.id, environment, service, image, planHash: target.planHash, callback,
         ...(target.projectId ? { projectId: target.projectId } : {}) });
     });
   }

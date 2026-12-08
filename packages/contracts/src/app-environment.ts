@@ -14,6 +14,7 @@ export const AppHostingMappingsSchema = z.strictObject({
   services: z.array(z.strictObject({
     service: serviceName, runtime, exposure: z.enum(['private', 'https']),
     containerPort: z.number().int().min(1).max(65535).optional(),
+    sharedIdentity: z.literal(true).optional(),
     inputs: z.array(z.union([
       z.strictObject({ input: namedInput, source: z.enum(['secret', 'variable']), name: namedInput }),
       z.strictObject({ input: namedInput, source: z.literal('resource'), service: serviceName,

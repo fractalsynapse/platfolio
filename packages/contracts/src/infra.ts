@@ -117,6 +117,8 @@ export const ServicePlanSchema = z.object({
   port: z.number().int().min(1).max(65535).optional(),
   healthPath: z.string().startsWith('/').optional(),
   preDeployCommand: z.string().optional(),
+  /** Owner-approved reservation. The binding worker places the inputs after a separate review. */
+  sharedIdentity: z.literal(true).optional(),
   replicas: z.number().int().min(1),
   limits: z.object({ cpu: z.number().positive(), memoryMB: z.number().int().positive() }),
   env: z.array(z.object({ name: NameSchema, literal: z.string().optional() }).strict()),

@@ -38,6 +38,8 @@ export interface InstanceConfig {
   inventory?: readonly InventoryEntry[];
   /** Exact existing mounts selected for one environment. */
   existingVolumes?: readonly { name: string; service: string; resourceId: string }[];
+  /** The public service whose hosting review reserves the managed identity inputs. */
+  sharedIdentityService?: string;
 }
 
 // Template documentation values, e.g. sha256:1111... or sha2222...: a single repeated character is not what a
@@ -93,6 +95,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
           digest,
           ...(svc.start ? { command: svc.start } : {}),
           ...(svc.preDeploy ? { preDeployCommand: svc.preDeploy } : {}),
+          ...(config.sharedIdentityService === name ? { sharedIdentity: true as const } : {}),
           ...(svc.port !== undefined ? { port: svc.port, healthPath: svc.healthPath ?? '/' } : {}),
           // Staging is a duplicate that sleeps by default (D23): one replica, never the production count.
           replicas: envName === 'production' ? svc.replicas : 1,

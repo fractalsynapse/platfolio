@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.8
+version: 0.1.9
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -962,7 +962,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: configuration
   platfolio_set_hosting_mappings:
-    description: Save named resource and secret references in an app environment draft
+    description: Save resource mappings, secret references, and Shared Identity selection in an app environment draft
     audience: product
     operationId: setHostingMappings
     installation: spoke

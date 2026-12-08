@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.4.0";
+var CONTRACT_VERSION = "46.7.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25113,6 +25113,8 @@ var ServicePlanSchema = external_exports.object({
   port: external_exports.number().int().min(1).max(65535).optional(),
   healthPath: external_exports.string().startsWith("/").optional(),
   preDeployCommand: external_exports.string().optional(),
+  /** Owner-approved reservation. The binding worker places the inputs after a separate review. */
+  sharedIdentity: external_exports.literal(true).optional(),
   replicas: external_exports.number().int().min(1),
   limits: external_exports.object({ cpu: external_exports.number().positive(), memoryMB: external_exports.number().int().positive() }),
   env: external_exports.array(external_exports.object({ name: NameSchema, literal: external_exports.string().optional() }).strict()),
@@ -26397,7 +26399,8 @@ var RetainedCatalogReleaseSchema = external_exports.strictObject({
   platform: MarketplacePublisherPlatformSchema,
   descriptor: MarketplacePlatformDescriptorSchema,
   summary: external_exports.string().trim().min(1).max(1200),
-  sourceCommit: MarketplaceReleaseSelectionSchema.shape.revision
+  sourceCommit: MarketplaceReleaseSelectionSchema.shape.revision,
+  visibility: external_exports.literal("unlisted").optional()
 }).refine(({ platform, descriptor }) => platform.id === descriptor.platformId && platform.variant !== "starter-template" && Boolean(descriptor.bundle?.deployment));
 var MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
   platformId: true,
@@ -28194,7 +28197,8 @@ var RailwayInfraProvider = class {
     }
     const workspace = await this.credentials.workspace();
     const environment3 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
-    const service2 = environment3 && await this.serviceInEnvironment(project.id, environment3, "web", workspace);
+    const serviceName3 = input2.service ?? "web";
+    const service2 = environment3 && await this.serviceInEnvironment(project.id, environment3, serviceName3, workspace);
     if (!environment3 || !service2) throw new Error("The pinned web service is missing from this environment");
     const credential = await this.credentials.forEnvironment(project.id, environment3.name);
     const active = await this.instanceStatus(project.id, environment3.id, service2.id, credential);
@@ -28239,7 +28243,7 @@ var RailwayInfraProvider = class {
     if (names.some((name2) => present.includes(name2) !== Boolean(input2.variables?.[name2]))) {
       throw new Error("Railway did not verify the identity variable names");
     }
-    const result = await this.redeploy({ instanceId: input2.instanceId, environment: input2.environment, service: "web" }, input2.image);
+    const result = await this.redeploy({ instanceId: input2.instanceId, environment: input2.environment, service: serviceName3 }, input2.image);
     if (!result.verified) throw new Error("Railway did not verify a new web deployment");
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
@@ -29813,6 +29817,7 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     runtime,
     exposure: external_exports.enum(["private", "https"]),
     containerPort: external_exports.number().int().min(1).max(65535).optional(),
+    sharedIdentity: external_exports.literal(true).optional(),
     inputs: external_exports.array(external_exports.union([
       external_exports.strictObject({ input: namedInput, source: external_exports.enum(["secret", "variable"]), name: namedInput }),
       external_exports.strictObject({
@@ -30777,7 +30782,8 @@ var IdentityHostingTargetSchema = HostingTargetSchema.extend({
   provider: external_exports.literal("railway"),
   image: external_exports.string().min(1).max(512),
   planHash: external_exports.string().min(1).max(128),
-  projectId: external_exports.string().min(1).max(160).optional()
+  projectId: external_exports.string().min(1).max(160).optional(),
+  service: external_exports.string().min(1).max(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
 });
 var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
   target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
@@ -30958,6 +30964,10 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     hubTeamId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     requestKey: external_exports.uuid(),
     advertisement: ServiceAdvertisementSchema
+  })),
+  command("marketplace-withdraw-service", external_exports.strictObject({
+    requestKey: external_exports.uuid(),
+    serviceId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/)
   })),
   command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
   command("service-binding-provider", ServiceBindingProviderCommandSchema),

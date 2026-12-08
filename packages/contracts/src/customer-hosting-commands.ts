@@ -38,6 +38,7 @@ export const HostingTargetSchema = z.object({
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;
 export const IdentityHostingTargetSchema = HostingTargetSchema.extend({
   provider: z.literal('railway'), image: z.string().min(1).max(512), planHash: z.string().min(1).max(128), projectId: z.string().min(1).max(160).optional(),
+  service: z.string().min(1).max(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
 });
 export type IdentityHostingTarget = z.infer<typeof IdentityHostingTargetSchema>;
 export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
@@ -207,6 +208,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-publish-service', z.strictObject({
     hubTeamId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     requestKey: z.uuid(), advertisement: ServiceAdvertisementSchema,
+  })),
+  command('marketplace-withdraw-service', z.strictObject({
+    requestKey: z.uuid(), serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
   })),
   command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
   command('service-binding-provider', ServiceBindingProviderCommandSchema),

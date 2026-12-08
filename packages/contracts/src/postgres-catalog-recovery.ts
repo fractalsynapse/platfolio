@@ -7,7 +7,7 @@ type Audit = Omit<AuditEntry, 'id' | 'at'>;
 /** Catalog publication and deployable bytes share one commit boundary. */
 export async function recoverMarketplaceCatalogRelease(pool: Pool, table: (name: string) => string,
   input: RetainedCatalogRelease, audit: (client: PoolClient, entry: Audit) => Promise<void>): Promise<CatalogRecoveryResult> {
-  const { platform, descriptor, summary, sourceCommit } = RetainedCatalogReleaseSchema.parse(input);
+  const { platform, descriptor, summary, sourceCommit, visibility = 'published' } = RetainedCatalogReleaseSchema.parse(input);
   const { id, variant, publisherTeamId, slug, title } = platform;
   const { version } = descriptor;
   const client = await pool.connect();
@@ -37,7 +37,7 @@ export async function recoverMarketplaceCatalogRelease(pool: Pool, table: (name:
     }
     // Leave intentional unlisting, retirement, withdrawal, and any changed presentation intact.
     await client.query(`INSERT INTO ${table('marketplace_listing_metadata')} (platform_id, visibility, summary, published_at)
-      VALUES ($1, 'published', $2, now()) ON CONFLICT (platform_id) DO NOTHING`, [id, summary]);
+      VALUES ($1, $2, $3, now()) ON CONFLICT (platform_id) DO NOTHING`, [id, visibility, summary]);
     if (recorded.rowCount) await audit(client, { actorKind: 'controller', actorRef: 'catalog-recovery',
       action: 'marketplace.platform.recover-publication', target: id + '@' + version, detail: { publisherTeamId, sourceCommit } });
     await client.query('COMMIT');

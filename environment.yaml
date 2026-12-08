@@ -536,6 +536,14 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Existing Fractal Synapse staging spoke project ID for the reviewed Starter Web OCI 0.1.1 catalog recovery."
+  - name: PLATFOLIO_STAGING_SHARED_IDENTITY
+    kind: value
+    secret: false
+    environments: [staging]
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Prepare the reviewed unlisted Shared Identity release in the staging hub registry."
   - name: PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM
     kind: value
     secret: false

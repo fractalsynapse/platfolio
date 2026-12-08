@@ -17,25 +17,27 @@ export async function bindingConsumerTarget(store: Evidence, address: ServiceAdd
   const matched = await rollbackDeployment(store, address, current.id);
   if (!matched || matched.record.revision !== current.revision) return;
   const environment = matched.review.providerPlan.environments[0]!;
-  const web = environment.services.find(({ name }) => name === 'web');
+  const reserved = environment.services.filter(({ sharedIdentity }) => sharedIdentity);
+  if (reserved.length > 1) return;
+  const web = reserved[0] ?? environment.services.find(({ name }) => name === 'web');
   const reference = web?.env.find(({ name }) => name === 'OIDC_REDIRECT_URI');
   const callback = 'https://' + current.providerHostname + '/auth/callback';
   if (!web || !environment.domains.some(({ service }) => service === web.name) || !bindingCallback(callback) ||
-      reference?.literal && reference.literal !== callback || !names.every((name) => web.env.some((row) => row.name === name)) ||
-      !web.secrets.some(({ name, source }) => name === 'OIDC_CLIENT_SECRET' && (source === 'customer-held' || source === 'preserve'))) return;
-  return { callback, ...matched };
+      reference?.literal && reference.literal !== callback) return;
+  if (!web.sharedIdentity && (!names.every((name) => web.env.some((row) => row.name === name)) ||
+      !web.secrets.some(({ name, source }) => name === 'OIDC_CLIENT_SECRET' && (source === 'customer-held' || source === 'preserve')))) return;
+  return { callback, web, ...matched };
 }
 
 export async function bindingHostingTarget(store: Evidence, address: ServiceAddress) {
   const [app, matched] = await Promise.all([store.findAppDraft(address.teamId, { id: address.appId }), bindingConsumerTarget(store, address)]);
   if (!app || !matched || matched.review.providerPlan.provider !== 'railway') return;
-  const { review, pin, record } = matched;
+  const { review, pin, record, web } = matched;
   if (!review.providerTarget || !record.projectId) return;
-  const web = review.providerPlan.environments[0]!.services.find(({ name }) => name === 'web')!;
   if (!web.image || !web.digest) return;
   const target: ServiceBindingConsumerCommand['target'] = { id: app.id, name: app.slug, teamId: address.teamId,
     provider: 'railway', workspaceId: review.providerTarget, projectId: record.projectId, planHash: review.providerPlan.planHash,
-    image: web.image + '@' + web.digest };
+    image: web.image + '@' + web.digest, ...(web.sharedIdentity ? { service: web.name } : {}) };
   if (app.acquisition) {
     const acquired = await store.readSpokeAcquisition(address.teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
     if (!acquired || acquiredDeployment(acquired)?.source.digest !== pin.digest || !acquired.acquisition.release.images.includes(target.image)) return;
@@ -49,7 +51,7 @@ export async function bindingHostingTarget(store: Evidence, address: ServiceAddr
         !buildImagesMatchPlan(review.providerPlan, address.environment, verified.images)) return;
     target.build = { id: build.id, environment: build.environment, images: verified.images };
   }
-  const supportsSuccessor = [...successorIdentityInputs, 'OIDC_APP_ACCOUNTS'].every((input) =>
+  const supportsSuccessor = web.sharedIdentity || [...successorIdentityInputs, 'OIDC_APP_ACCOUNTS'].every((input) =>
     web.secrets.some(({ name, source }) => name === input && (source === 'customer-held' || source === 'preserve')));
   return { target, callback: matched.callback, pin, digest: web.digest, deploymentId: record.id, revision: record.revision, supportsSuccessor,
     mappingRevision: review.mappingRevision, name: app.displayName, slug: app.slug };

@@ -23,6 +23,7 @@ export function serviceAdvertisementVisible({ teamId, advertisement }: Published
 type Receipt = { status: 'published'; advertisement: ServiceAdvertisement } | { status: 'hidden' | 'conflict' };
 export interface ServiceAdvertisements {
   publish(enrollment: ServiceEnrollment, input: ServiceAdvertisement): Promise<Receipt>;
+  withdraw(enrollment: ServiceEnrollment, serviceId: string): Promise<ServiceAdvertisement | undefined>;
   forEnrollment(enrollment: ServiceEnrollment): Promise<PublishedServiceAdvertisement[] | undefined>;
   forTeams(teamIds: readonly string[]): Promise<PublishedServiceAdvertisement[]>;
 }
@@ -32,17 +33,25 @@ export function memoryServiceAdvertisements(link: (id: string) => MarketplaceSer
   publication(id: string): Promise<PublishedServiceAdvertisement | undefined>;
 } {
   const published = new Map<string, PublishedServiceAdvertisement>();
+  const retired = new Set<string>();
   const authenticated = (enrollment: ServiceEnrollment) => {
     const saved = link(enrollment.spokeId);
     return saved && !saved.disconnected && saved.teamId === enrollment.hubTeamId && saved.registryDigest === enrollment.registryDigest;
   };
   const forTeams = async (teamIds: readonly string[]) => [...published.values()].flatMap((record) => {
     const saved = link(record.spokeId);
-    return saved && !saved.disconnected && saved.registryDigest && serviceAdvertisementVisible(record, teamIds) ? [structuredClone(record)] : [];
+    return saved && !saved.disconnected && saved.registryDigest && !retired.has(record.advertisement.serviceId) &&
+      serviceAdvertisementVisible(record, teamIds) ? [structuredClone(record)] : [];
   });
   return {
-    async publication(id) { return structuredClone(published.get(id)); },
+    async publication(id) { if (!retired.has(id)) return structuredClone(published.get(id)); },
     forTeams,
+    async withdraw(enrollment, id) {
+      const record = published.get(id);
+      if (!authenticated(enrollment) || record?.spokeId !== enrollment.spokeId || record.teamId !== enrollment.hubTeamId) return;
+      retired.add(id);
+      return structuredClone(record.advertisement);
+    },
     async forEnrollment(enrollment) {
       if (authenticated(enrollment)) return forTeams([enrollment.hubTeamId]);
     },
@@ -52,7 +61,7 @@ export function memoryServiceAdvertisements(link: (id: string) => MarketplaceSer
       const advertisement = ServiceAdvertisementSchema.parse(input);
       const prior = published.get(advertisement.serviceId);
       if (prior && (prior.spokeId !== spokeId || prior.teamId !== hubTeamId)) return { status: 'hidden' };
-      if (prior && !isDeepStrictEqual(prior.advertisement, advertisement)) return { status: 'conflict' };
+      if (prior && (retired.has(advertisement.serviceId) || !isDeepStrictEqual(prior.advertisement, advertisement))) return { status: 'conflict' };
       published.set(advertisement.serviceId, { spokeId, teamId: hubTeamId, advertisement: structuredClone(advertisement) });
       return { status: 'published', advertisement: structuredClone(advertisement) };
     },

@@ -127,6 +127,16 @@ For P4.4, restore the approved first-party Starter Web OCI 0.1.1 publication fro
 
 **Gate.** Role and credential boundaries survive cross-project operations and hub interruption. [Shared services and identity](design-index.md#5-connect-apps-into-a-larger-system) · [App-owned identity](design-index.md#app-user-identity)
 
+### Private platform production pilot
+
+The first production pilot follows completed Phase 6 hosted acceptance. Fractal Synapse will deploy its company website and governance portal through its production private workspace, using the source repository, original Compose file, and workspace registry. Rehearse on approved staging workloads. Use production Platfolio for the company workload's first deployment. Marketplace publishing, commerce, and support follow their existing plan phases. Keep live Stripe off for this pilot.
+
+1. **Close the staging gate.** Verify the existing hub and spoke on the same reviewed commit. Record real Railway settings and secret placement, app DNS and HTTPS, health and notification delivery, and the exact pinned deploy and redeploy. Verify the Phase 6 identity and access boundaries. Rehearse application rollback and data restore with known data and confirm local sign-in and retained delivery remain available during authorized hub interruption. [Staging checklist](checklist.md#p63-staging-checkpoint)
+2. **Rehearse the platform-only release.** Select the exact staging candidate and immutable images. Inventory the production hub, database, and any existing spoke before changes. Verify the upgrade and recovery path on an isolated, representative copy, including backups, migrations, retained pins, and the previous working images. Check production Stripe-off configuration. Follow the normal approval, protected `main`, and stable-tag gates for that exact release. [Release policy](MAINTAINING.md#release-policy)
+3. **Deploy and verify through production Platfolio.** Verify the production hub's commit, TLS, issuer, and health. Launch or update the authorized Fractal Synapse spoke from the pinned package and confirm local owner sign-in and Vault readiness. Import the original Compose definition, map provider settings, and deploy images from the spoke's registry. Verify the website endpoint and the governance portal's access, storage, and recovery before routing real traffic. Record the exact app and Platfolio release pins and rehearse their subsequent updates as separate operations. [Official hub and spoke release](MAINTAINING.md#official-hub-and-private-spoke-release)
+
+**Pilot gate.** Fractal Synapse can deploy, inspect, update, and recover its own platform through the production spoke. The remaining implementation phases and the full integrated release rehearsal remain required for the complete platform. [Pilot checklist](checklist.md#private-platform-production-pilot)
+
 ## P7 · Marketplace publishing and delivery
 
 | Task | Work and completion evidence |

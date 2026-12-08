@@ -151,6 +151,24 @@ async function verifyServiceAccess(page: Page, info: TestInfo) {
   await expect(page.getByRole('alert')).toContainText('Verify the pinned web deployment');
   await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open app', exact: true })).toHaveCount(0);
+
+  await page.goto(providerUrl);
+  await partner.getByRole('button', { name: 'Review retirement', exact: true }).click();
+  expect((await page.request.post(hub + '/fixture/recovery-offline')).status()).toBe(204);
+  let pending: string;
+  try {
+    await page.getByRole('button', { name: 'Retire Partner identity', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Service retirement awaiting confirmation', exact: true })).toBeVisible();
+    pending = page.url();
+  } finally {
+    expect((await page.request.post(hub + '/fixture/recovery-online')).status()).toBe(204);
+  }
+  await page.getByRole('button', { name: 'Retry retirement', exact: true }).click();
+  await expect(page).toHaveURL(pending);
+  await expect(page.getByRole('heading', { name: 'Service retirement verified', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'View retired service', exact: true }).click();
+  await expect(partner.getByText('Retired', { exact: true })).toBeVisible();
+  await expect(partner.getByRole('link', { name: 'View access requests', exact: true })).toBeVisible();
 }
 
 export async function verifyServiceDiscoveryScope(page: Page, production: string) {

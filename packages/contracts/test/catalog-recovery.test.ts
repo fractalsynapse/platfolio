@@ -8,7 +8,7 @@ import { PostgresStore } from '../src/postgres-store.ts';
 
 const db = process.env.PLATFOLIO_DB_URL;
 for (const driver of ['memory', 'postgres'] as const) {
-  test(`catalog recovery preserves the exact release across retries and rejects a different publisher or pin (${driver})`,
+  test(`catalog recovery preserves visibility and the exact release across retries and rejects a different publisher or pin (${driver})`,
     { skip: driver === 'postgres' && !db }, async (t) => {
       const schema = 'catalog_recovery_' + randomUUID().replaceAll('-', '');
       const postgres = driver === 'postgres' ? { connectionString: db!, schema } : undefined;
@@ -41,6 +41,7 @@ for (const driver of ['memory', 'postgres'] as const) {
       assert.deepEqual(responses.sort(), ['created', 'existing']);
       const [baseline] = await store.readMarketplaceCatalogPublications();
       assert.ok(baseline);
+      assert.equal(baseline.visibility, 'published');
       assert.equal(baseline.delivery, 'hub_registry');
       assert.equal(baseline.platform.publisherTeamId, publisher.value.id);
       assert.equal(marketplacePlatformDescriptorDigest(baseline.descriptor), marketplacePlatformDescriptorDigest(publication.descriptor));
@@ -52,5 +53,14 @@ for (const driver of ['memory', 'postgres'] as const) {
       }), 'conflict');
       assert.deepEqual(await second.readMarketplaceCatalogPublications(), [baseline]);
       assert.equal((await second.recentAudit()).filter(({ action }) => action === 'marketplace.platform.recover-publication').length, 1);
+
+      const unlistedId = 'platform-unlisted';
+      const unlisted = { ...publication, platform: { ...publication.platform, id: unlistedId, slug: 'unlisted' },
+        descriptor: { ...publication.descriptor, platformId: unlistedId }, visibility: 'unlisted' as const };
+      assert.equal(await store.recoverMarketplaceCatalogRelease(unlisted), 'created');
+      assert.equal(await second.recoverMarketplaceCatalogRelease({ ...unlisted, visibility: undefined }), 'existing');
+      const retained = (await store.readMarketplaceCatalogPublications()).find(({ platform }) => platform.id === unlistedId);
+      assert.equal(retained?.visibility, 'unlisted');
+      assert.equal(retained?.descriptor.version, publication.descriptor.version);
     });
 }

@@ -31,7 +31,7 @@ function operations(client: PoolClient, tables: Tables, links: RelayTransaction[
       const { rows } = await client.query<{ advertisement: unknown; spokeId: string; teamId: string }>(`SELECT a.advertisement,
         a.spoke_id AS "spokeId", a.hub_team_id AS "teamId" FROM ${tables.advertisements} a JOIN ${tables.links} p ON
         p.installation_id = a.spoke_id AND p.team_id = a.hub_team_id AND p.registry_digest IS NOT NULL AND NOT p.disconnected
-        WHERE a.service_id = $1`, [id]);
+        WHERE a.service_id = $1 AND a.retired_at IS NULL`, [id]);
       const match = rows[0];
       if (match) return { ...match, advertisement: ServiceAdvertisementSchema.parse(match.advertisement) };
     },

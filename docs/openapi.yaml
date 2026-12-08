@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.18
+  version: 0.1.20
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -6832,6 +6832,40 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: withdrawSharedService
+      summary: Withdraw the publishing installation's shared-service advertisement
+      description: >-
+        The installation grant binds the exact service path, DELETE method, and idempotency key.
+        Repeating a withdrawal returns the same retired contract. Prior relay receipts and decisions remain available.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "200":
+          description: The retired advertisement owned by this enrolled installation and hub team
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceContract" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/priority-credit-reservations:
     post:
       operationId: reserveCredits
@@ -10141,6 +10175,9 @@ components:
         runtime: { type: string, enum: [ container, managed_postgres, managed_redis ] }
         exposure: { type: string, enum: [ private, https ] }
         containerPort: { type: integer, minimum: 1, maximum: 65535 }
+        sharedIdentity:
+          const: true
+          description: Reserve Shared Identity for this public container. An approved binding supplies the managed inputs separately.
         inputs:
           type: array
           maxItems: 100

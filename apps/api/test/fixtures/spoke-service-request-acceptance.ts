@@ -44,6 +44,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   const provider = fixtureBindingProvider(teamId);
   const sends: string[] = [];
   const acks: string[] = [];
+  const withdrawals: string[] = [];
   let dropSend = type === 'consumer';
   let dropAck = type === 'provider';
   const grants = fixtureAppAccessGrants();
@@ -58,11 +59,13 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     }
     if (command.action === 'service-binding-consumer') {
       assert.ok(delivery);
+      assert.equal(command.body.target.service, 'frontend');
       const result = await delivery.execute(command.body);
       return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
     }
     if (command.action === 'service-binding-successor') {
       assert.ok(successor);
+      assert.equal(command.body.target.service, 'frontend');
       const result = successor.command(command.body);
       return result ? Response.json(result) : new Response(null, { status: 503 });
     }
@@ -84,6 +87,12 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     }
     if (command.action === 'service-identity-provider') {
       const result = await provider.setup(command.body);
+      return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
+    }
+    if (command.action === 'marketplace-withdraw-service') {
+      withdrawals.push(command.body.requestKey);
+      if (withdrawals.length === 1) return new Response(null, { status: 503 });
+      const result = await enrollment.worker.withdrawService(command.body.serviceId, command.body.requestKey);
       return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
     }
     assert.ok(command.action.startsWith('marketplace-'));
@@ -133,7 +142,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   }
   const localOrigin = () => 'http://127.0.0.1:' + running.address.port;
   const scope = { installationId, teamId, appId, environment: 'production' };
-  return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin, provider, grants,
+  return { scope, site, slug, api, identity, owner, sends, acks, withdrawals, store, localOrigin, provider, grants,
     mail: (address: string) => running.ctx.email.listMessages(address),
     path: { teamId, appId, environment: 'production' },
     client: () => createProductClient({ baseUrl: localOrigin() + '/api/v2' }),
@@ -318,7 +327,7 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   const delivery = fixtureConsumerDelivery('team-local-consumer', consumer.worker, publisher.api, publisher.localOrigin);
   const successor = fixtureSuccessorDelivery();
   const buyer = await startSpoke(t, 'consumer', consumer, database, delivery, successor);
-  const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner);
+  const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner, 'frontend');
   const { contract: input, deploymentId } = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
   await verifyProviderSetup(publisher, deploymentId);
   await verifyWorkspaceRetirement(t, publisher, deploymentId);
@@ -449,4 +458,28 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
     ...(database ? { restart: buyer.restart } : {}) });
   assert.deepEqual(publisher.provider.writes, { create: 2, issue: 2, revoke: 2 });
   await verifySuccessorReview(t, buyer, deployment, successor, until, database ? buyer.restart : undefined);
+  const retirement = providerRetirement(publisher);
+  const review = (await retirement.preview(input.serviceId)).data;
+  assert.ok(review);
+  assert.deepEqual(review.blockers, []);
+  const approval = (await retirement.approve(review)).data;
+  assert.ok(approval);
+  const firstWithdrawal = await retirement.apply(review, approval.id);
+  assert.equal(firstWithdrawal.response.status, 202);
+  assert.equal(firstWithdrawal.data?.state, 'uncertain');
+  assert.equal(firstWithdrawal.data?.retryable, true);
+  const retirementRecord = () => publisher.store().serviceDrafts.publishedService(publisher.scope.installationId, input.serviceId);
+  assert.equal((await retirementRecord())?.retirement?.planId, review.id);
+  assert.equal((await retirementRecord())?.retirement?.retiredAt, undefined);
+  if (database) await publisher.restart();
+  const resumed = await publisher.client().POST('/operations/{operationId}/retries', {
+    headers: publisher.auth('owner'), params: { path: { operationId: review.id }, header: { 'Idempotency-Key': randomUUID() } },
+  });
+  assert.equal(resumed.response.status, 202);
+  assert.equal(resumed.data?.state, 'succeeded');
+  assert.deepEqual(publisher.withdrawals, [review.id, review.id]);
+  assert.ok((await retirementRecord())?.retirement?.retiredAt);
+  assert.deepEqual((await provider.worker.sharedServices({ serviceId: input.serviceId })).body, { items: [] });
+  assert.equal((await publisher.store().latestAppDeployment(publisher.scope))?.id, deploymentId);
+  assert.ok((await list()).data?.items.some(({ id }) => id === incoming.id));
 }

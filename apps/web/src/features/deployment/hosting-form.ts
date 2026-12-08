@@ -40,7 +40,8 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       else if (storage.startsWith('disk:')) volumes.push({ volume, storage: 'existing', resourceId: storage.slice(5) });
       else if (storage !== '' || entry?.storage === 'existing') return;
     }
-    services.push({ service: source.name, runtime, exposure, ...(containerPort ? { containerPort } : {}), inputs, volumes });
+    services.push({ service: source.name, runtime, exposure, ...(containerPort ? { containerPort } : {}),
+      ...(form.has(index + '-sharedIdentity') ? { sharedIdentity: true } : {}), inputs, volumes });
   }
   const connectionId = read('connectionId');
   return { definitionDigest: read('definitionDigest'), ...(connectionId ? { connectionId } : {}), services };

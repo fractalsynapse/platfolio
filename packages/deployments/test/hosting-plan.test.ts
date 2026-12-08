@@ -71,6 +71,31 @@ test('the planner refuses stale scope and missing inputs', () => {
   }
 });
 
+test('the owner reserves Shared Identity for the selected public service without changing Compose or provisioning a credential', () => {
+  const { app, environment } = fixture();
+  const ordinary = compileHostingPlan(app, environment).plan!;
+  const selected = { ...environment.mappings.services[0]!, sharedIdentity: true } as const;
+  environment.mappings.services[0] = selected;
+  const configured = compileHostingPlan(app, environment);
+  assert.deepEqual(configured.issues, []);
+  const service = configured.plan?.environments[0]?.services[0];
+  assert.equal(service?.sharedIdentity, true);
+  assert.equal(service?.digest, imageDigest);
+  assert.deepEqual(service?.env, ordinary.environments[0]?.services[0]?.env);
+  assert.deepEqual(service?.secrets, []);
+  assert.notEqual(configured.plan?.planHash, ordinary.planHash);
+  assert.equal(app.compose?.text, source);
+
+  environment.mappings.services[0] = { ...selected, exposure: 'private' };
+  assert.ok(compileHostingPlan(app, environment).issues.some(({ field }) => field === 'services.web.sharedIdentity'));
+
+  const conflict = source.replace('      - SITE_NAME=Fixture', '      - SITE_NAME=Fixture\r\n      - OIDC_ISSUER=https://existing.fixture.test');
+  const digest = 'sha256:' + createHash('sha256').update(conflict).digest('hex');
+  app.compose = { filename: 'compose.yaml', text: conflict, digest };
+  environment.mappings = { ...environment.mappings, definitionDigest: digest, services: [selected, environment.mappings.services[1]!] };
+  assert.ok(compileHostingPlan(app, environment).issues.some(({ field }) => field === 'services.web.sharedIdentity'));
+});
+
 test('a saved variable flows through the mapped Compose input while the pin and resource references stay intact', () => {
   const { app, environment } = fixture();
   const mapping = environment.mappings.services[0]!;

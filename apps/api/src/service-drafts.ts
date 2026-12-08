@@ -37,7 +37,13 @@ export function bindServiceDrafts(contract: ProductContract, context: KernelCont
     },
   };
   const publication = enabled ? servicePublications(context.store, installationId, siteOrigin, Date.now, remote) : undefined;
-  const retirement = enabled ? serviceRetirements(context.store, installationId, siteOrigin) : undefined;
+  const retirement = enabled ? serviceRetirements(context.store, installationId, siteOrigin, installed && (async (teamId, serviceId, requestKey) => {
+    if (teamId !== installed.teamId) return false;
+    const reply = await installed.worker.call('marketplace-withdraw-service', { serviceId, requestKey });
+    if (!reply.ok || !validateResponse(contract.api, 'withdrawSharedService', 200, reply.body).ok) return false;
+    const result = reply.body as components['schemas']['ServiceContract'];
+    return result.id === serviceId && result.publicationState === 'retired';
+  })) : undefined;
   const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
     teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });
   return {

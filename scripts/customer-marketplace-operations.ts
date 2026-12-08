@@ -5,6 +5,7 @@ import { customerServiceRelay, type ServiceRelayCommand } from './customer-servi
 
 type MarketplaceCommand = Extract<CustomerHostingCommand, {
   action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
+    | 'marketplace-withdraw-service'
     | 'marketplace-verify-receipt' | 'marketplace-verify-install' | 'marketplace-status' | 'marketplace-enroll' | 'marketplace-managed-status'
     | 'marketplace-disconnect-target' | 'marketplace-disconnect' | 'marketplace-connect-managed' | 'marketplace-catalog'
     | 'marketplace-public-catalog' | 'marketplace-platforms' | 'marketplace-platform-releases' | 'marketplace-purchase-options';
@@ -46,6 +47,8 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
         return marketplace.sharedServices(command.body);
       case 'marketplace-publish-service':
         return marketplace.publishService(command.body.hubTeamId, command.body.requestKey, command.body.advertisement);
+      case 'marketplace-withdraw-service':
+        return marketplace.withdrawService(command.body.serviceId, command.body.requestKey);
       case 'marketplace-prepare-service-message':
       case 'marketplace-send-service-message':
       case 'marketplace-read-service-messages':

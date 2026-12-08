@@ -1,7 +1,7 @@
 import { InvalidCursor, paginateById, validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { sharedServiceDiscoveryPath, verifySharedServiceDiscovery, verifySharedServicePublication,
+import { sharedServiceDiscoveryPath, verifySharedServiceDiscovery, verifySharedServicePublication, verifySharedServiceWithdrawal,
   type SharedServiceQuery } from '@platfolio/workspaces/marketplace-enrollment';
 import { projectServiceAdvertisement, ServiceAdvertisementSchema, type PublishedServiceAdvertisement } from '../../../packages/contracts/src/service-advertisements.ts';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -31,7 +31,7 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
     const { items, nextCursor } = select(rows, query, scope);
     return { items: await Promise.all(items.map(project)), ...(nextCursor ? { nextCursor } : {}) };
   }
-  function operation(name: string, method: 'GET' | 'PUT', expectedPath: string) {
+  function operation(name: string, method: 'GET' | 'PUT' | 'DELETE', expectedPath: string) {
     const entry = contract.operations.get(name)!;
     const path = operationPath(contract.base, entry);
     if (entry.method !== method || path !== expectedPath || entry.installation !== 'hub' || !entry.security.includes('InstallationGrant')) {
@@ -41,6 +41,7 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
   }
   const discover = operation('discoverSpokeSharedServices', 'GET', sharedServiceDiscoveryPath);
   const publish = operation('receiveSharedService', 'PUT', sharedServiceDiscoveryPath + '/:serviceId');
+  const withdraw = operation('withdrawSharedService', 'DELETE', publish.path);
   const key = publish.parameters.find(({ name }) => name === 'Idempotency-Key')!;
   const bearer = (request: Request) => /^Bearer ([A-Za-z0-9_.-]+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
   function reply(name: string, body: object) {
@@ -85,6 +86,21 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
           const result = await directory.publish(grant, input.data);
           if (result.status !== 'published') return productProblem(result.status === 'hidden' ? 404 : 409);
           return reply('receiveSharedService', projectServiceAdvertisement(result.advertisement));
+        } catch { return productProblem(503); }
+      } },
+      { method: withdraw.method, path: withdraw.path, async request(request: Request, raw: Groups) {
+        const token = bearer(request);
+        if (!token) return productProblem(401);
+        const checked = validateParameters(contract.api, withdraw.parameters.filter(({ in: location }) => location === 'path'), raw);
+        if (!checked.valid) return productProblem(400);
+        const serviceId = String(checked.input.path.serviceId);
+        const requestKey = request.headers.get('Idempotency-Key');
+        if (!requestKey || !validateAgainst(contract.api, key.schema, requestKey).ok) return productProblem(400);
+        const grant = verifySharedServiceWithdrawal(secret, origin, token, { serviceId, requestKey });
+        if (!grant) return productProblem(401);
+        try {
+          const advertisement = await directory.withdraw(grant, serviceId);
+          return advertisement ? reply('withdrawSharedService', { ...projectServiceAdvertisement(advertisement), publicationState: 'retired' }) : productProblem(404);
         } catch { return productProblem(503); }
       } },
     ],

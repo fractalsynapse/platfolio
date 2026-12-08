@@ -8,7 +8,8 @@ import { createServiceRelayKey, openServiceRelayMessage, sealServiceRelayMessage
 type Actor = { proof: ReturnType<typeof spokeMarketplaceEnrollment>; placement: { spokeId: string; hubTeamId: string } };
 type Types = components['schemas'];
 
-export async function verifyServiceRelayThroughHttp(base: string, service: { id: string; version: string }, provider: Actor, consumer: Actor, outsider: Actor) {
+export async function verifyServiceRelayThroughHttp(base: string, service: { id: string; version: string }, provider: Actor, consumer: Actor, outsider: Actor,
+  withdraw: () => Promise<void>) {
   const providerId = provider.placement.spokeId;
   const consumerId = consumer.placement.spokeId;
   async function invoke(actor: Actor, operation: ServiceRelayOperation, token = actor.proof.serviceRelayProof(operation)) {
@@ -95,6 +96,14 @@ export async function verifyServiceRelayThroughHttp(base: string, service: { id:
   const next = await (await invoke(provider, { ...inbox, cursor: delivery.nextCursor })).json() as Types['ServiceRelayMessagePage'];
   assert.deepEqual(next.items.map(({ id }) => id), [second.messageId]);
   assert.deepEqual(await openServiceRelayMessage(secondId, consumerId, providerId, next.items[0]!.envelope, providerKeys), request);
+  assert.deepEqual(await (await invoke(consumer, post)).json(), receipt);
+
+  await withdraw();
+  assert.equal((await invoke(consumer, target)).status, 404);
+  const freshId = randomUUID();
+  const newEnvelope = await sealServiceRelayMessage(freshId, consumerId,
+    { ...requestRoute, requestId: randomUUID(), recipientKeyId: rotatedProvider.public.id }, rotatedProvider.public, request);
+  assert.equal((await invoke(consumer, { ...post, messageId: freshId, envelope: newEnvelope })).status, 404);
   assert.deepEqual(await (await invoke(consumer, post)).json(), receipt);
 
   const decisionId = randomUUID();

@@ -34,13 +34,13 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   const base = 'http://127.0.0.1:' + String(app.address.port);
   const path = sharedServiceDiscoveryPath;
 
-  async function enroll(name: string, allowRelayKeyWrite = false) {
+  async function enroll(name: string, allowRelayKeyWrite = false, existingTeamId?: string) {
     const actor = await store.resolvePerson({ issuer: identity.issuer, subject: name });
     assert.ok(actor.ok);
-    const placement = { spokeId: randomUUID(), intentId: randomUUID(), hubTeamId: 'team-' + name,
+    const placement = { spokeId: randomUUID(), intentId: randomUUID(), hubTeamId: existingTeamId ?? 'team-' + name,
       actorId: actor.value.person.id, hub };
     const { hubTeamId, spokeId } = placement;
-    assert.ok((await store.seedInstallationTeam({ id: hubTeamId, personId: placement.actorId, name, displayName: name })).ok);
+    if (!existingTeamId) assert.ok((await store.seedInstallationTeam({ id: hubTeamId, personId: placement.actorId, name, displayName: name })).ok);
     const proof = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, placement), hub);
     const registryDigest = marketplaceCredentialDigest(proof.credential);
     assert.ok(await store.issueMarketplaceEnrollment(hubTeamId, spokeId, 'fixture-code', new Date(Date.now() + 60_000).toISOString()));
@@ -124,7 +124,33 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   assert.deepEqual((await consumer.worker.sharedServices(filter)).body, { items: [{ ...published, provider: providerProfile }] });
   assert.deepEqual((await outsider.worker.sharedServices(filter)).body, { items: [] });
 
-  const verifyRelayRevoked = await verifyServiceRelayThroughHttp(base, { id: advertisement.serviceId, version: advertisement.version }, provider, consumer, outsider);
+  const retirementKey = randomUUID();
+  const withdrawal = { ...filter, requestKey: retirementKey };
+  const retire = (token: string, serviceId = withdrawal.serviceId, key = retirementKey) => fetch(base + path + '/' + serviceId, {
+    method: 'DELETE', headers: { authorization: 'Bearer ' + token, 'Idempotency-Key': key },
+  });
+  const verifyRelayRevoked = await verifyServiceRelayThroughHttp(base, { id: advertisement.serviceId, version: advertisement.version }, provider, consumer, outsider,
+    async () => {
+      const token = provider.proof.sharedServiceWithdrawalProof(withdrawal);
+      assert.equal((await retire(provider.proof.sharedServicePublicationProof({ ...advertisement, requestKey: retirementKey }))).status, 401);
+      assert.equal((await retire(token, publicAd.serviceId)).status, 401);
+      assert.equal((await retire(token, withdrawal.serviceId, randomUUID())).status, 401);
+      assert.equal((await retire(consumer.proof.sharedServiceWithdrawalProof(withdrawal))).status, 404);
+      const anotherInstallation = await enroll('provider-sibling', false, provider.placement.hubTeamId);
+      assert.equal((await retire(anotherInstallation.proof.sharedServiceWithdrawalProof(withdrawal))).status, 404);
+      const retired = { ...published, publicationState: 'retired' };
+      assert.deepEqual(await provider.worker.withdrawService(withdrawal.serviceId, retirementKey), { status: 200, body: retired });
+      const replay = await retire(token);
+      assert.equal(replay.status, 200);
+      assert.deepEqual(await replay.json(), retired);
+      assert.deepEqual((await consumer.worker.sharedServices(filter)).body, { items: [] });
+      assert.ok(!(await store.serviceAdvertisements.forTeams([consumer.placement.hubTeamId]))
+        .some((record) => record.advertisement.serviceId === withdrawal.serviceId));
+      assert.equal((await publish(advertisement)).status, 409);
+      const sibling = await consumer.worker.sharedServices({ serviceId: publicAd.serviceId });
+      assert.deepEqual(sibling.body, { items: [{ id: publicAd.serviceId, name: publicAd.name, capability: publicAd.capability,
+        version: publicAd.version, audience: publicAd.audience, availability: publicAd.availability, publicationState: 'published', provider: providerProfile }] });
+    });
   const workerEnrollment = await enroll('worker-relay', true);
   const workerKey = await workerEnrollment.worker.registerServiceRelay();
   assert.ok(workerKey);
@@ -139,5 +165,6 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   await verifyRelayRevoked();
   assert.equal((await consumer.worker.sharedServices(filter)).status, 404);
   assert.ok(await store.revokeMarketplaceCredential(provider.placement.spokeId, provider.registryDigest));
+  assert.equal((await retire(provider.proof.sharedServiceWithdrawalProof(withdrawal))).status, 404);
   assert.deepEqual((await outsider.worker.sharedServices({})).body, { items: [] });
 });

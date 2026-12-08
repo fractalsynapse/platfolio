@@ -830,10 +830,11 @@ test('a bound staging launch uses the platform name and can add production witho
 });
 
 test('identity delivery and revocation only change the approved web service and keep its release pin', async () => {
+  const service = 'frontend';
   const plan = planWith((input) => {
     for (const environment of input.environments) {
-      environment.services[0]!.name = 'web';
-      environment.domains = [{ host: 'web.example.test', service: 'web', port: 8080, verificationName: 'test-proof' }];
+      environment.services[0]!.name = service;
+      environment.domains = [{ host: 'web.example.test', service, port: 8080, verificationName: 'test-proof' }];
     }
   });
   const mock = new RailwayMock();
@@ -844,16 +845,17 @@ test('identity delivery and revocation only change the approved web service and 
     deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {} });
   const applied = await provider.applyPlan(plan);
   assert.deepEqual(applied.failures, []);
-  const scope = { instanceId: plan.instanceId, environment: 'staging', image, planHash: plan.planHash, callback: 'https://web.example.test/auth/callback' };
+  const scope = { instanceId: plan.instanceId, environment: 'staging', service, image, planHash: plan.planHash, callback: 'https://web.example.test/auth/callback' };
   const variables = { OIDC_ISSUER: 'https://identity.example.test/realms/apps', OIDC_JWKS_URI: 'https://identity.example.test/certs',
     OIDC_CLIENT_ID: 'fixture', OIDC_REDIRECT_URI: scope.callback, OIDC_CLIENT_SECRET: 'issued-for-this-binding' };
-  const staging = mock.instances.get(environmentId(mock, 'staging') + ':' + serviceByNames(mock, 'web-staging')!.id)!;
-  const production = mock.instances.get(environmentId(mock, 'production') + ':' + serviceByNames(mock, 'web-production')!.id)!;
+  const staging = mock.instances.get(environmentId(mock, 'staging') + ':' + serviceByNames(mock, 'frontend-staging')!.id)!;
+  const production = mock.instances.get(environmentId(mock, 'production') + ':' + serviceByNames(mock, 'frontend-production')!.id)!;
   staging.variables.add('DATABASE_URL');
   production.variables.add('OIDC_CLIENT_SECRET');
   await assert.rejects(provider.configureIdentityClient({ ...scope, planHash: 'wrong', variables }), /pinned plan/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, image: IMAGE, variables }), /running image/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, callback: 'https://elsewhere.example.test/auth/callback', variables }), /callback/);
+  await assert.rejects(provider.configureIdentityClient({ ...scope, service: 'other-service', variables }), /service is missing/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, projectId: 'other-project', checkOnly: true }), /pinned plan/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, variables: { ...variables, DATABASE_URL: 'wrong' } }), /Invalid OIDC/);
   assert.equal(mock.operations.filter((operation) => operation.startsWith('variableCollectionUpsert')).length, 0);

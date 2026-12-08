@@ -1,10 +1,11 @@
-import { createHash } from 'node:crypto';
 import {
   RetainedCatalogReleaseSchema, type RetainedCatalogRelease, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
 import { artifactImages, artifactNamespace, readArtifactGraph, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { readCatalogRecipe } from './catalog-recipe-source.ts';
+import { stageSharedIdentityCatalog } from './staging-shared-identity-catalog.ts';
 
 /** The maintainer-reviewed staging recovery record. Read only these files at the original release source. */
 export const starterWebStagingRecovery = {
@@ -23,25 +24,7 @@ export const starterWebStagingRecovery = {
 
 async function readRecipeFile(path: keyof typeof starterWebStagingRecovery.files, request: typeof fetch) {
   const { repository, sourceCommit, files } = starterWebStagingRecovery;
-  const url = `https://raw.githubusercontent.com/${repository}/${sourceCommit}/${path}`;
-  const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
-  if (!response.ok || !response.body) throw new Error('The pinned publication recipe could not be read');
-  const reader = response.body.getReader();
-  const hash = createHash('sha256');
-  const chunks: Buffer[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 131072) throw new Error('The pinned publication recipe is too large');
-      hash.update(value);
-      chunks.push(Buffer.from(value));
-    }
-  } finally { await reader.cancel(); }
-  if (hash.digest('hex') !== files[path]) throw new Error('The pinned publication recipe has changed');
-  return Buffer.concat(chunks).toString('utf8');
+  return readCatalogRecipe(repository, sourceCommit, path, files[path], request);
 }
 
 export async function restoreStarterWebCatalog(store: Pick<Store, 'recoverMarketplaceCatalogRelease'>,
@@ -74,6 +57,8 @@ export async function restoreStarterWebCatalog(store: Pick<Store, 'recoverMarket
 export function stagingCatalogRecovery(role: string | undefined, artifacts: ArtifactConfig | undefined,
   env: NodeJS.ProcessEnv, request = fetch): ExtensionDescriptor[] {
   const spokeId = env.PLATFOLIO_STAGING_RECOVERY_SPOKE;
+  const sharedIdentity = env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
+  if (sharedIdentity && !spokeId) throw new Error('Shared Identity publication requires the approved staging spoke');
   if (!spokeId) return [];
   if (role !== 'hub' || env.PLATFOLIO_INSTALLATION_ID !== 'platfolio-hub' || env.PLATFOLIO_DB_SCHEMA !== 'platfolio_product' ||
     !artifacts?.r2 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(spokeId)) {
@@ -101,13 +86,18 @@ export function stagingCatalogRecovery(role: string | undefined, artifacts: Arti
           const result = await restoreStarterWebCatalog(store, team.id, target.artifacts, request);
           if (result === 'created' || result === 'existing') {
             console.info('Starter Web OCI 0.1.1 catalog recovery verified');
+            if (sharedIdentity) {
+              const identity = await stageSharedIdentityCatalog(store, team.id, target.artifacts, request);
+              if (identity !== 'created' && identity !== 'existing') throw new Error('The unlisted Shared Identity package could not be staged');
+              console.info('Unlisted Shared Identity 0.1.1 catalog package verified');
+            }
           } else {
             process.emitWarning(`Starter Web catalog recovery refused: ${result}`);
           }
         } catch {
           if (closed) return;
           if (attempts >= 6) {
-            process.emitWarning('Starter Web catalog recovery could not verify the retained recipe or registry');
+            process.emitWarning('Staging catalog recovery could not verify an approved recipe or registry image');
           } else {
             timer = setTimeout(() => { void reconcile(); }, 15_000);
             timer.unref();

@@ -15,7 +15,8 @@ const raw = { services: Object.fromEntries(names.map((name, index) => [index, {
   name: name + '-staging', source: { image: name === 'spoke-registry-backend' ? 'registry:3@sha256:' + '9'.repeat(64) : image },
   ...(index < 3 ? { networking: { serviceDomains: {}, targetPort: 4321 } } : {}),
   ...(name === 'installation-worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } } } : {}),
-  variables: { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' } },
+  variables: { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
+    ...(name === 'private-api' ? { PLATFOLIO_CROSS_SPOKE_SERVICES: { defaultValue: 'on' } } : {}) },
   deploy: name === 'installation-worker' ? { healthcheckPath: '/readyz' } : {},
 }])) };
 const callback = 'https://api.example.test/api/v1/hosting/installation-authorization/callback';
@@ -120,13 +121,13 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
             domainUpdates.push([change.serviceId, change.name, change.value].join(' '));
             return { variableUpsert: true } as T;
           }
-          if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION') {
+          if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' || change.name === 'PLATFOLIO_CROSS_SPOKE_SERVICES') {
             assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-api-staging',
-              name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: 'fixture-upgrade-registration', skipDeploys: true });
+              name: change.name, value: change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' ? 'fixture-upgrade-registration' : 'on', skipDeploys: true });
             const api = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-api-staging');
             assert.ok(api?.variables);
             assert.equal(revisions.get('private-api-staging'), undefined);
-            Object.assign(api.variables, { PLATFOLIO_HUB_SIGN_IN_REGISTRATION: { defaultValue: change.value } });
+            Object.assign(api.variables, { [change.name]: { defaultValue: change.value } });
             return { variableUpsert: true } as T;
           }
           assert.deepEqual(variables?.input, { projectId, environmentId: 'env-staging', serviceId: 'private-site-staging',
@@ -431,13 +432,18 @@ test('maintenance updates the installed environment in place and wipes only the 
   stagingServices.supportWorker = structuredClone(supportWorker);
   const worker = Object.values(stagingServices).find(({ name }) => name === 'installation-worker-staging');
   assert.ok(worker);
+  const api = Object.values(stagingServices).find(({ name }) => name === 'private-api-staging');
+  const apiVariables = api?.variables as Record<string, unknown>;
+  assert.deepEqual(apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES, { defaultValue: 'on' });
+  delete apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES;
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
   assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);
   assert.equal(installedSource.image, image);
   assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
     PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' } });
-  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 2);
+  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 3);
+  assert.deepEqual(apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES, { defaultValue: 'on' });
   assert.deepEqual(run.deployments.get('env-production'), production);
   assert.deepEqual(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'), existingVault);
   assert.equal(run.calls.filter((name) => name === 'templateDeployV2').length, 2);
