@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Match the reviewed Account navigation (#288)
+
+Account pages share the same five section links across desktop and mobile.
+Sign-in methods highlights the current section and keeps the workspace identity
+visible during hub account linking and unlinking.
+
 ### Fixed — Bound the operator sign-in service's Java heap (#288)
 
 Hub and private workspace identity containers use a 1 GiB maximum Java heap
