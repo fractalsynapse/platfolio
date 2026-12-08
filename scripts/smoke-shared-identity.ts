@@ -15,6 +15,9 @@ import { verifyStarterWebIdentity } from './shared-identity-app-smoke.ts';
 import { realmManagerSlot } from './customer-identity-provider.ts';
 import { verifyRealmManager } from './keycloak-application-realm.ts';
 import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '../packages/contracts/src/service-binding-peer.ts';
+import { AppAccessWorkerCommandSchema } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { customerOpenBao } from './customer-openbao.ts';
+import { verifyAppAccessWorker } from './smoke-app-access-worker.ts';
 
 const checkout = process.argv[2];
 if (!checkout || process.argv.length !== 3) throw new Error('Pass the local Starter Web checkout');
@@ -46,13 +49,15 @@ async function freePort() {
   await new Promise<void>((closed) => server.close(() => closed()));
   return address.port;
 }
-async function waitFor(url: string, name: string) {
+async function waitUntil(ready: () => boolean | Promise<boolean>, name: string) {
   for (let attempt = 0; attempt < 90; attempt++) {
-    try { if ((await fetch(url, { signal: AbortSignal.timeout(1000) })).ok) return; } catch {}
+    try { if (await ready()) return; } catch {}
     await delay(500);
   }
   throw new Error(name + ' did not become ready');
 }
+const waitFor = (url: string, name: string) => waitUntil(async () =>
+  (await fetch(url, { signal: AbortSignal.timeout(1000) })).ok, name);
 async function requireStatus(response: Response, expected: number, stage: string) {
   assert.equal(response.status, expected, stage + ' HTTP status');
   return response;
@@ -194,7 +199,7 @@ async function runSmoke() {
     await exited;
   }
   const workerCall = (action: string, body?: object) => http(workerOrigin + '/launch', {
-    method: 'POST', headers: { authorization: 'Bearer ' + workerKey, 'content-type': 'application/json' },
+    method: 'POST', headers: { authorization: 'Bearer ' + workerKey, 'content-type': 'application/json', connection: 'close' },
     body: JSON.stringify({ action, body }),
   });
   const controlPlaneIdentity = createIdentityFixture();
@@ -274,10 +279,10 @@ async function runSmoke() {
       throw new Error('Starter Web did not become ready. Container state ' + state);
     }
     assert.equal(docker(['inspect', '--format', '{{.Config.Image}}', container]), pin);
-    await verifyStarterWebIdentity(appOrigin, kc, testUser, testPassword);
     return container;
   }
   const originalApp = await startApp(placed);
+  await verifyStarterWebIdentity(appOrigin, kc, testUser, testPassword);
   const operator = signToken(controlPlaneIdentity, { scope: 'platfolio.user', subject: 'owner' });
   await requireStatus(await http(appOrigin + '/api/session', { headers: { authorization: 'Bearer ' + operator } }),
     401, 'control plane credential does not authenticate application users');
@@ -295,7 +300,9 @@ async function runSmoke() {
   assert.ok(restored.OIDC_CLIENT_SECRET === placed.OIDC_CLIENT_SECRET, 'recovery returned the original client credential');
   assert.deepEqual(await clients(), registered, 'recovery created no additional client');
   docker(['stop', originalApp]);
-  assert.notEqual(await startApp(restored), originalApp, 'cold start used a new container with the same pin');
+  const recoveredApp = await startApp(restored);
+  assert.notEqual(recoveredApp, originalApp, 'cold start used a new container with the same pin');
+  await verifyStarterWebIdentity(appOrigin, kc, testUser, testPassword);
 
   stage = 'revoke the restored client and reject delayed placement';
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -309,6 +316,35 @@ async function runSmoke() {
   const nextLogin = await requireStatus(await http(appOrigin + '/login'), 302, 'start a fresh app sign-in');
   await requireStatus(await http(nextLogin.headers.get('location')!), 400, 'Keycloak refuses sign-in from the revoked app client');
   console.log('Shared Identity recovered the approved client and pinned Starter Web sign-in with the hub offline, then verified revocation.');
+
+  stage = 'verify app invitations using the worker authority and Vault';
+  docker(['stop', recoveredApp]);
+  // The provider and consumer share this rehearsal vault and use different slots.
+  const invitePlacement = { ...peerCommand, requestId: randomUUID(), bindingId: randomUUID(), approvalId: randomUUID(),
+    callback: 'https://starter-access.fixture.test/auth/callback' };
+  const issued = ServiceBindingPeerResultSchema.parse(await (await requireStatus(
+    await workerCall('service-binding-provider', { ...invitePlacement, action: 'place' }), 200, 'register the exact app access callback')).json());
+  assert.equal(issued.state, 'placed');
+  assert.ok(issued.credentialEnvelope);
+  const credential = ServiceBindingCredentialSchema.parse(await openServiceBindingCredential(issued.credentialEnvelope, peer));
+  assert.equal(credential.callback, invitePlacement.callback);
+  const databasePassword = secret();
+  const database = docker(['run', '--detach', '--rm', '--publish', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD', 'postgres:17.11'],
+    { POSTGRES_PASSWORD: databasePassword });
+  containers.push(database);
+  await waitUntil(() => docker(['exec', database, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']).includes('accepting connections'), 'app database');
+  const databaseUrl = 'postgres://postgres:' + databasePassword + '@' + docker(['port', database, '5432/tcp']) + '/postgres';
+  const accessApp = await startApp({ ...credential.configuration, DATABASE_URL: databaseUrl, OIDC_APP_INVITE_ROLE: 'app-member' });
+  const command = AppAccessWorkerCommandSchema.parse({ installationId: 'local-fixture',
+    requestId: invitePlacement.requestId, approvalId: invitePlacement.approvalId, callback: invitePlacement.callback,
+    controlPlaneIssuer: controlPlaneIdentity.issuer, environment: 'staging', providerApiOrigin: 'https://provider.fixture.test',
+    operationKey: 'starter-web-app-access-rehearsal', target: { id: randomUUID(), name: 'starter-web', teamId, provider: 'railway',
+      workspaceId: 'local-fixture', projectId: 'fixture-project', image: pin, planHash: 'reviewed-app-access' },
+  });
+  await verifyAppAccessWorker({ command, configuration: credential.configuration, appOrigin,
+    vault: customerOpenBao(bao, baoWorkerSecret, workDir).identity, deploymentId: accessApp,
+    readRunningImage: () => docker(['inspect', '--format', '{{if .State.Running}}{{.Config.Image}}{{end}}', accessApp]) });
+  console.log('The private worker used the Vault credential to observe app policy, retry the same invitation and revoke that grant on the verified Starter Web container.');
 }
 
 try {
@@ -317,7 +353,12 @@ try {
   console.error('Shared Identity smoke failed during ' + stage);
   if (error instanceof assert.AssertionError) console.error(error.message);
   else if (error instanceof Error && error.message.startsWith('Starter Web did not become ready. Container state ')) console.error(error.message);
-  else console.error(error instanceof Error ? error.name : 'Unexpected error');
+  else if (error instanceof Error) {
+    const frames = error.stack?.split('\n').filter((line) => line.startsWith('    at ')).slice(0, 3) ?? [];
+    const cause = error.cause && typeof error.cause === 'object' && 'code' in error.cause ? error.cause.code : undefined;
+    const reason = typeof cause === 'string' && /^[A-Z_]{1,40}$/.test(cause) ? cause : '';
+    console.error([error.name, reason, ...frames].filter(Boolean).join('\n'));
+  } else console.error('Unexpected error');
   process.exitCode = 1;
 } finally {
   for (const child of processes) child.kill();

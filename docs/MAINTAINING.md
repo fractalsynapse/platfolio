@@ -181,12 +181,17 @@ with Keycloak and Starter Web.
 
 For the current provider worker and its real credential storage, run
 `pnpm exec tsx scripts/smoke-shared-identity.ts /path/to/platfolio-starter-web`
-against a clean Starter Web checkout. The rehearsal interrupts the Vault write,
+against a clean checkout of the Starter Web app-access candidate. The rehearsal interrupts the Vault write,
 retries the same client placement, and restarts the Vault and worker with the hub
 unreachable. It then cold-pulls the same image, signs in through Keycloak, and
 verifies client revocation. The local app receives the sealed credential through
 the fixture. [Product gateway acceptance](../apps/api/test/shared-service-bridge.test.ts)
 exercises the separate request, approval, and delivery path over HTTP and MCP.
+The same command uses a second Keycloak client to verify invitation and
+revocation through the worker's app-access
+authority. The fixture maps the approved HTTPS address to the local app and
+checks the running image through Docker. The worker reads the credential from
+OpenBao and the app persists grants in PostgreSQL.
 
 Pass `--hub-federation` to run the Sign-in administration and linked account
 checks with two local Keycloak instances. The packaged hub identity provider
