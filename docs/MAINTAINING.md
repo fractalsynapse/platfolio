@@ -201,12 +201,15 @@ the same client on retry, and the hub refuses an unverified environment or a
 different origin. Chromium sends the managed client's exact callback to a
 loopback HTTPS listener. The same spoke API exchanges the code with Keycloak
 and verifies denial before linking, access after linking, MCP denial, and
-revocation after unlinking. The separate full-site browser flow stops the hub
-issuer to verify local password sign-in.
-Development CI runs this rehearsal first in **Product acceptance (Compose)**.
-The host-side Astro process writes its generated files before the catalog
-container mounts the same checkout. Both Keycloak instances and the other test
-services run in an isolated Compose project on the runner.
+revocation after unlinking. The browser stops the hub issuer and verifies local
+password sign-in on the spoke.
+
+Pass `--with-hub-federation` to continue through the full private spoke journey
+in the same Compose project. It exercises shared-service discovery, approval and
+retirement, app deployment, offline restore, and a registry cold pull after
+the marketplace hub and registry stop. **Product acceptance (Compose)** runs
+this mode before the catalog tests. The host-side Astro process writes its
+generated files before the catalog container mounts the same checkout.
 The separate PostgreSQL gateway test checks automatic registration and retry
 through the managed spoke registration seam. [Gateway acceptance](../apps/api/test/hub-federation.test.ts)
 

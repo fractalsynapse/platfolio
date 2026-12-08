@@ -36,7 +36,9 @@ const wholeSpoke = process.argv.includes('--whole-spoke');
 const rehearseRemoval = process.argv.includes('--app-removal');
 const sharedIdentityOnly = process.argv.includes('--shared-identity');
 const hubFederationOnly = process.argv.includes('--hub-federation');
-assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly, hubFederationOnly].filter(Boolean).length <= 1, 'Choose one targeted rehearsal');
+const includeHubFederation = process.argv.includes('--with-hub-federation');
+assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly, hubFederationOnly, includeHubFederation].filter(Boolean).length <= 1,
+  'Choose one rehearsal mode');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
 const execute = promisify(execFile);
@@ -118,7 +120,8 @@ async function rehearse() {
   const ownerPassword = 'fixture-temporary-owner-password-0123456789';
   const cert = join(directory, 'smtp-cert.pem');
   const key = join(directory, 'smtp-key.pem');
-  const federationTls = hubFederationOnly && await prepareFederationTls(directory, hubIdentityPort, (args) => run('openssl', args));
+  const federationTls = (hubFederationOnly || includeHubFederation) &&
+    await prepareFederationTls(directory, hubIdentityPort, (args) => run('openssl', args));
   if (federationTls) closeManagedFederation = federationTls.close;
   const registry = parse(await readFile(join(cwd, 'compose.yaml'), 'utf8')).services['artifact-backend'];
   await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=mailpit',
@@ -333,6 +336,7 @@ async function rehearse() {
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
+      ...(hubFederationOnly ? { PLAYWRIGHT_HUB_FEDERATION_ONLY: '1' } : {}),
       ...(federationHub && federationTls ? { PLAYWRIGHT_HUB_FEDERATION: JSON.stringify({ ...federationHub, project, config }),
         ...federationTls.browserEnv } : {}),
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1', PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile } : {}),

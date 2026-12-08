@@ -121,7 +121,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.locator('input[name="password"]')).toHaveValue('');
   if (process.env.PLAYWRIGHT_HUB_FEDERATION) {
     await verifyHubFederation(page, info, process.env.PLAYWRIGHT_HUB_FEDERATION);
-    return;
+    if (process.env.PLAYWRIGHT_HUB_FEDERATION_ONLY === '1') return;
   }
 
   const owner = 'owner@fixture.test';

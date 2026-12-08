@@ -111,6 +111,7 @@ async function verifyManagedLink(page: Page, { managed, issuer, name, password }
 export async function verifyHubFederation(page: Page, info: TestInfo, config: string) {
   const hub = JSON.parse(config) as Parameters<typeof verifyManagedClient>[1] & { project: string; config: string };
   assert.match(hub.project, /^platfolio-private-setup-[a-f0-9]{8}$/);
+  const viewport = page.viewportSize();
   const methods = site + '/dashboard/account/sign-in-methods';
   const browser = page.context().browser()!;
   const managedBrowser = await browser.newContext();
@@ -211,5 +212,8 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
     await owner.getByRole('link', { name: 'Review disabling' }).click();
     await owner.getByRole('button', { name: 'Disable hub sign-in' }).click();
     await expect(owner.getByRole('heading', { name: 'Hub sign-in disabled' })).toBeVisible({ timeout: 20_000 });
-  } finally { await offline.close(); }
+  } finally {
+    await offline.close();
+    if (viewport) await page.setViewportSize(viewport);
+  }
 }
