@@ -1,7 +1,13 @@
 ---
 import '@platfolio/ui/styles/demo.css';
 import Public from '../layouts/Public.astro';
+import { marketplaceDeploymentHref, marketplaceSelection } from '../server/marketplace-deployment.ts';
 import '../features/public/marketing.css';
+
+const release = marketplaceSelection(Astro.url.searchParams);
+const deployPrivate = release
+  ? '/sign-in?' + new URLSearchParams({ next: '/dashboard?' + new URLSearchParams({ launch: 'private', ...release }) })
+  : '/sign-in?intent=launch-private';
 
 const services = [
   ['Platfolio', 'Manage apps and deployments'],
@@ -31,7 +37,8 @@ const next = [
       <div>
         <h1 class="public-title">Run private <span>Platfolio</span></h1>
         <p class="launch-lead">Take your apps from Docker Compose to production. Give your team one place to deploy, connect, and recover them in your own Railway account.</p>
-        <a class="button primary large" href="/sign-in?intent=launch-private">Deploy private Platfolio <span aria-hidden="true">→</span></a>
+        <a class="button primary large" href={deployPrivate}>Deploy private Platfolio <span aria-hidden="true">→</span></a>
+        {release && <a href={marketplaceDeploymentHref(release)}>Return to the selected release</a>}
         <small>Review the launch plan before authorizing Railway.</small>
       </div>
       <aside class="product-example" aria-label="Example private workspace">

@@ -13,14 +13,23 @@ import { sessionUnavailable } from '../../server/session.ts';
 import { readWorkspaceTeams } from '../../server/team.ts';
 import { readCriticalNotifications } from '../../server/notification-inbox.ts';
 import { readRecentEnvironments } from '../../server/recent-environments.ts';
+import { marketplaceDeploymentHref, marketplaceSelection, recalledMarketplaceSelection, rememberMarketplaceSelection } from '../../server/marketplace-deployment.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const role = installationRole();
 const sdk = productClient(Astro.request, identity.access);
+const selectedRelease = marketplaceSelection(Astro.url.searchParams);
+const launchWithRelease = role === 'hub' && Astro.url.searchParams.get('launch') === 'private';
+const release = selectedRelease ?? (launchWithRelease ? recalledMarketplaceSelection(Astro.cookies) : undefined);
 const setup = Astro.locals.privateSetup;
+const connectMarketplace = role === 'spoke' && Boolean(setup && setup.marketplace !== 'connected');
+const deploymentTeams = release ? await readWorkspaceTeams(sdk) : undefined;
+const deploymentOwners = deploymentTeams?.filter(({ role }) => role === 'owner') ?? [];
+if ((launchWithRelease || connectMarketplace) && selectedRelease) rememberMarketplaceSelection(Astro.cookies, Astro.locals.browserOrigin, selectedRelease);
+if (release && !deploymentTeams) return sessionUnavailable();
 const [list, invites, notices, critical, backup] = await Promise.all([
-  readWorkspaceTeams(sdk),
+  deploymentTeams ?? readWorkspaceTeams(sdk),
   sdk.GET('/account/invitations').catch(() => null),
   sdk.GET('/account/notifications', { params: { query: { limit: 1 } } }).catch(() => null),
   readCriticalNotifications(sdk),
@@ -45,6 +54,17 @@ const moreWorkspaces = teams.length > dashboardTeamLimit || workspaceLists.some(
 if (!list) Astro.response.status = 503;
 ---
 <Workspace title="Your workspaces" teams={teams}>
+  {release && (role === 'spoke' || launchWithRelease) && <section class="panel workspace-highlight" aria-labelledby="release-handoff">
+    <h2 id="release-handoff">{role === 'spoke' ? 'Choose the team that will deploy this release' : 'Choose a team to launch private Platfolio'}</h2>
+    {connectMarketplace && deploymentOwners.length ? <p><a href="/dashboard/setup">Connect the marketplace</a> to continue with the selected release.</p>
+      : deploymentOwners.length ? <ul class="workspace-list">{deploymentOwners.map((team) => <li>
+      <strong>{team.displayName}</strong>
+      <a href={teamPath(team.slug) + (role === 'spoke' ? '/marketplace?' + new URLSearchParams({ ...release }) : '/spokes/new')}>
+        {role === 'spoke' ? 'Review release' : 'Launch private workspace'}
+      </a>
+    </li>)}</ul> : <p>Use a team you own or <a href="/dashboard/create-team">create a team</a> to continue.</p>}
+    {role === 'hub' && <a href={marketplaceDeploymentHref(release)}>Return to the selected release</a>}
+  </section>}
   <span class="workspace-kicker">{role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio'}</span>
   <header class="workspace-heading workspace-heading-actions dashboard-heading">
     <div><h1 class="workspace-title">Your workspaces</h1>

@@ -229,22 +229,27 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
 
   const ociListingId = 'retained-fixture-platform';
   const imageDigest = 'sha256:' + '3'.repeat(64);
-  const pin = `registry.fixture.test/releases/${ociListingId}/0.1.1/web:release@${imageDigest}`;
+  const pin = `registry.fixture.test/releases/${ociListingId}/0.1.1/keycloak:release@${imageDigest}`;
   const oci = { platformId: ociListingId, version: '0.1.1', installer: 'compose-bundle@1', images: [pin],
     bundle: { compose: 'services: {}', inventory: 'variables: []', offer: 'free' as const,
-      deployment: { configuration: 'platform: {}', services: { web: pin } } } };
+      deployment: { configuration: 'platform: {}', services: { keycloak: pin } } } };
   assert.equal(await app.ctx.store.recoverMarketplaceCatalogRelease({
-    platform: { id: ociListingId, publisherTeamId: hubTeamId, slug: 'retained-fixture', title: 'Retained fixture', variant: 'hosted-application' },
-    descriptor: oci, summary: 'Reviewed immutable release', sourceCommit: '4'.repeat(40),
+    platform: { id: ociListingId, publisherTeamId: hubTeamId, slug: 'retained-fixture', title: 'Retained fixture', variant: 'shared-service' },
+    descriptor: oci, summary: 'Reviewed immutable release', sourceCommit: '4'.repeat(40), visibility: 'unlisted',
   }), 'created');
+  const discovered = await rest.GET('/platforms', { params: { query: { q: 'Retained fixture' } } });
+  assert.equal(discovered.response.status, 200);
+  assert.deepEqual(discovered.data?.items, []);
   const listing = (await rest.GET('/platforms/{listingId}', { params: { path: { listingId: ociListingId } } })).data;
+  assert.equal(listing?.status, 'unlisted');
+  assert.equal(listing.kind, 'shared_service');
   const ociReleaseId = listing?.latestReleaseId;
   assert.ok(ociReleaseId);
   const release = (await rest.GET('/platforms/{listingId}/releases/{releaseId}', {
     params: { path: { listingId: ociListingId, releaseId: ociReleaseId } },
   })).data;
   assert.ok(release);
-  assert.deepEqual(release.pin.images, [{ service: 'web', digest: imageDigest }]);
+  assert.deepEqual(release.pin.images, [{ service: 'keycloak', digest: imageDigest }]);
   assert.equal(release.pin.digest, 'sha256:' + marketplacePlatformDescriptorDigest(oci));
   assert.doesNotMatch(JSON.stringify(release), /registry\.fixture\.test/);
 
@@ -265,6 +270,7 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   assert.ok('body' in bought);
   assert.deepEqual(bought.body.receipt.pin, release.pin);
   assert.deepEqual(bought.body.acquisition.release.bundle, oci.bundle);
+  assert.deepEqual(await retried.acquireProduct({ releaseId: ociReleaseId }, 'fixture-oci-acquisition'), bought);
   const preserved = await issue(proof.acquisitionProof(selection, renewedId));
   assert.equal(preserved.status, 200);
   assert.deepEqual(await preserved.json(), acquired);

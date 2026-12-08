@@ -1,0 +1,89 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import CatalogCover from '../../../../../features/public/CatalogCover.astro';
+import { kindLabel, listingHref, releaseHref } from '../../../../../features/public/catalog.ts';
+import { readProductCollection } from '../../../../../server/collection.ts';
+import { marketplaceWorkspaceHref, marketplaceSelection, readMarketplaceRelease } from '../../../../../server/marketplace-deployment.ts';
+import { productClient } from '../../../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { readWorkspaceTeams } from '../../../../../server/team.ts';
+import '../../../../../features/public/catalog.css';
+
+const { listingId, releaseId } = Astro.params;
+const selection = marketplaceSelection(new URLSearchParams({ listing: listingId ?? '', release: releaseId ?? '' }));
+if (!selection) return Astro.rewrite('/404');
+const identity = Astro.locals.identity;
+if (identity.state === 'anonymous') return redirect('/sign-in?' + new URLSearchParams({ next: Astro.url.pathname }));
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const [catalog, teams] = await Promise.all([
+  readMarketplaceRelease(client, selection),
+  readWorkspaceTeams(client),
+]);
+if (catalog.state === 'hidden') return Astro.rewrite('/404');
+if (catalog.state !== 'ready' || !teams) return sessionUnavailable();
+const { listing: platform, release: selectedRelease } = catalog;
+if (!['published', 'unlisted'].includes(platform.status) || selectedRelease.status !== 'published') return Astro.rewrite('/404');
+const installed = await Promise.all(teams.map(async (team) => ({ team, spokes: await readProductCollection((cursor) =>
+  client.GET('/teams/{teamId}/spokes', { params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } } })) })));
+const destinations = installed.flatMap(({ team, spokes }) => (spokes ?? []).flatMap((spoke) => {
+  const url = spoke.site && spoke.state === 'succeeded' ? marketplaceWorkspaceHref(spoke.site, selection) : undefined;
+  return url ? [{ id: team.id + '/' + spoke.id, name: spoke.name, team: team.displayName, url }] : [];
+}));
+const workspace = Astro.url.searchParams.get('workspace');
+const target = workspace && destinations.find(({ id }) => id === workspace);
+if (target) return redirect(target.url);
+if (workspace) Astro.response.status = 404;
+const back = releaseHref(platform.id, selectedRelease.id);
+const launch = '/run-private?' + new URLSearchParams({ ...selection });
+---
+<Workspace title="Choose a private workspace" {teams}>
+  <div class="marketplace-handoff">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/marketplace">Marketplace</a><span aria-hidden="true">›</span><a href={listingHref(platform.id)}>{platform.title}</a></nav>
+    <header class="workspace-heading"><h1 class="workspace-title">Choose a private workspace</h1><p>Continue with the exact release you selected.</p></header>
+    <p class="workspace-kicker"><strong>Source</strong> <span aria-hidden="true">›</span> Configure <span aria-hidden="true">›</span> Review <span aria-hidden="true">›</span> Deploy</p>
+    <div class="workspace-launch-layout">
+      <div>
+        <section class="panel handoff-panel">
+          <h2>Deployment destination</h2>
+          {workspace && <p class="workspace-error" role="alert">That workspace isn’t available. Choose a workspace you can access.</p>}
+          {installed.some(({ spokes }) => !spokes) && <p class="workspace-error" role="status">Some workspaces could not load. <a href={Astro.url.pathname}>Refresh the list</a>.</p>}
+          {destinations.length ? <form method="get" class="workspace-form" action={Astro.url.pathname}>
+            <div class="destination-field">
+              <label for="deployment-workspace">Private workspace</label>
+              <select name="workspace" id="deployment-workspace" required>
+                {destinations.map((entry) => <option value={entry.id}>{entry.name} · {entry.team}</option>)}
+              </select>
+            </div>
+            <p>Choose the owning team on the next screen.</p>
+            <div class="workspace-actions"><button class="button primary" type="submit">Continue to workspace <span aria-hidden="true">↗</span></button><a href={back}>Back to release</a></div>
+          </form> : <><p>No private workspace is ready for deployment.</p><a href={back}>Back to release</a></>}
+        </section>
+        <p>Need a workspace? <a href={launch}>Run private Platfolio</a> and return to this release.</p>
+      </div>
+      <aside class="panel handoff-panel">
+        <h2>Selected release</h2>
+        <div class="selected-release"><CatalogCover kind={platform.kind} banner={platform.presentation?.bannerUrl} />
+          <div><strong>{platform.title} {selectedRelease.version}</strong><p>{platform.publisher.displayName} · {kindLabel[platform.kind]}</p></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</Workspace>
+<style>
+  .marketplace-handoff { max-width: 60rem; margin-inline: auto; }
+  .workspace-heading { margin-block: .8rem 0; }
+  .workspace-kicker { font-weight: 400; padding-block: .9rem; margin: 0; word-spacing: .2em; }
+  .workspace-kicker strong { color: var(--link); }
+  .workspace-launch-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .handoff-panel { padding: 1rem; }
+  .handoff-panel h2 { font-size: 1.15rem; margin: 0 0 .65rem; }
+  .handoff-panel p { margin: 0; }
+  .handoff-panel .workspace-error { margin-block-end: .65rem; }
+  .destination-field { display: grid; gap: .3rem; }
+  .destination-field select { min-inline-size: 0; }
+  .selected-release { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: .7rem; align-items: center; }
+  .selected-release :global(.catalog-cover) { inline-size: 100%; height: 3rem; border-radius: var(--radius); }
+  .selected-release p { color: var(--muted); }
+  @container (width < 42rem) { .workspace-launch-layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
