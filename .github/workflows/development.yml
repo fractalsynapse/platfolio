@@ -107,6 +107,9 @@ jobs:
           pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
           pnpm run test:browser
 
-      - name: Remove the CI rehearsal stack
+      - name: Remove the catalog rehearsal stack
         if: always()
         run: docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml down --volumes
+
+      - name: Verify managed hub sign-in and offline spoke access
+        run: pnpm exec tsx apps/api/test/fixtures/private-setup.ts --hub-federation

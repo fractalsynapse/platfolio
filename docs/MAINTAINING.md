@@ -194,6 +194,9 @@ must register the same managed client on retry, reject a different origin,
 and issue correctly scoped tokens for the exact callback. The browser fulfils
 that callback locally. The spoke browser flow uses its own loopback client and
 stops the hub issuer to test the spoke password.
+Development CI runs this rehearsal in **Product acceptance (Compose)** after
+removing the catalog rehearsal stack. Both Keycloak instances and the other
+test services run in an isolated Compose project on the runner.
 The separate PostgreSQL gateway test checks automatic registration and retry
 through the managed spoke registration seam. [Gateway acceptance](../apps/api/test/hub-federation.test.ts)
 
