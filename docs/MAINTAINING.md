@@ -189,8 +189,11 @@ the fixture. [Product gateway acceptance](../apps/api/test/shared-service-bridge
 exercises the separate request, approval, and delivery path over HTTP and MCP.
 
 Pass `--hub-federation` to run the Sign-in administration and linked account
-checks with two local Keycloak instances. The fixture uses an explicitly
-registered test client and stops the hub issuer to test the spoke password.
+checks with two local Keycloak instances. The packaged hub identity provider
+must register the same managed client on retry, reject a different origin,
+and issue correctly scoped tokens for the exact callback. The browser fulfils
+that callback locally. The spoke browser flow uses its own loopback client and
+stops the hub issuer to test the spoke password.
 The separate PostgreSQL gateway test checks automatic registration and retry
 through the managed spoke registration seam. [Gateway acceptance](../apps/api/test/hub-federation.test.ts)
 

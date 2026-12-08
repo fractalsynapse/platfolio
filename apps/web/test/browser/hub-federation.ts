@@ -1,20 +1,56 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { expect, type Page, type TestInfo } from '@playwright/test';
+import { createPkcePair } from '../../../../scripts/browser-auth.ts';
+import { hubSignInScope, hubSignInService } from '../../../control-plane/src/hub-sign-in-service.ts';
 import { captureLayout } from './capture-layout.ts';
 import { site } from './local-mail.ts';
 
+async function signIn(target: Page, name: string, password: string) {
+  await target.locator('#username').fill(name);
+  await target.locator('#password').fill(password);
+  await target.locator('#kc-login').click();
+}
+
+async function verifyManagedClient(page: Page, hub: { issuer: string; name: string; password: string;
+  managed: { id: string; callback: string } }) {
+  const { issuer, managed: { id: clientId, callback } } = hub;
+  const { verifier, challenge, method } = createPkcePair();
+  const state = randomUUID();
+  const authorize = new URL(issuer + '/protocol/openid-connect/auth');
+  authorize.search = new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code',
+    scope: 'openid ' + hubSignInScope, code_challenge: challenge, code_challenge_method: method, state }).toString();
+  const invalid = new URL(authorize);
+  invalid.searchParams.set('redirect_uri', new URL('/other', callback).href);
+  expect((await page.request.get(invalid.href, { maxRedirects: 0 })).status()).toBe(400);
+  await page.route((url) => url.origin + url.pathname === callback, (route) => route.fulfill({ body: 'Local callback fixture' }));
+  await page.goto(authorize.href);
+  await signIn(page, hub.name, hub.password);
+  await expect(page).toHaveURL((url) => url.origin + url.pathname === callback);
+  const returned = new URL(page.url()).searchParams;
+  assert.ok(returned.get('state') === state && returned.get('iss') === issuer, 'Keycloak must bind the callback to the issuer and attempt');
+  const code = returned.get('code');
+  assert.ok(code, 'The exact callback must receive an authorization code');
+  const response = await fetch(issuer + '/protocol/openid-connect/token', {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId,
+      redirect_uri: callback, code_verifier: verifier, code }),
+  });
+  assert.equal(response.status, 200);
+  const { access_token: token } = await response.json() as { access_token: string };
+  const service = hubSignInService(undefined, { issuer, clientId }, fetch);
+  assert.ok(await service.verify(token, service.candidates[0]!), 'The managed token must have the dedicated audience, issuer and scope');
+}
+
 export async function verifyHubFederation(page: Page, info: TestInfo, config: string) {
-  const hub = JSON.parse(config) as { issuer: string; project: string; config: string; name: string; password: string };
+  const hub = JSON.parse(config) as Parameters<typeof verifyManagedClient>[1] & { project: string; config: string };
   assert.match(hub.project, /^platfolio-private-setup-[a-f0-9]{8}$/);
   const methods = site + '/dashboard/account/sign-in-methods';
   const browser = page.context().browser()!;
-  const signIn = async (target: Page, name: string, password: string) => {
-    await target.locator('#username').fill(name);
-    await target.locator('#password').fill(password);
-    await target.locator('#kc-login').click();
-  };
+  const managedBrowser = await browser.newContext();
+  try { await verifyManagedClient(await managedBrowser.newPage(), hub); }
+  finally { await managedBrowser.close(); }
   const enterHub = async (target: Page) => {
     await expect(target).toHaveURL((url) => url.href.startsWith(hub.issuer + '/protocol/openid-connect/auth'));
     await signIn(target, hub.name, hub.password);

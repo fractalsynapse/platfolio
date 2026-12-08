@@ -27,7 +27,6 @@ import { seedHandoverOperators } from './handover-operators.ts';
 import { browserBuildReport } from './build-report-browser.ts';
 import { initializeRecoveryStore, prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
 import { seedFederationHub } from './hub-federation-realm.ts';
-import { SHARED_IDENTITY_RELEASE } from '../../../../packages/manifest/src/index.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -140,6 +139,7 @@ async function rehearse() {
   const dbPassword = randomSecret();
   const identityAdmin = 'fixture-admin';
   const identityPassword = randomSecret();
+  const registrationKey = randomBytes(32).toString('base64url');
   const ownerAddress = 'owner@fixture.test';
   const ownerPassword = 'fixture-temporary-owner-password-0123456789';
   const cert = join(directory, 'smtp-cert.pem');
@@ -172,9 +172,10 @@ async function rehearse() {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
-    ...(hubFederationOnly ? { 'hub-identity': { image: SHARED_IDENTITY_RELEASE.image, ports: publish(hubIdentityPort, 8080),
+    ...(hubFederationOnly ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ports: publish(hubIdentityPort, 8080),
       command: ['start-dev', '--hostname=' + origin(hubIdentityPort)],
-      environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword } } } : {}),
+      environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword,
+        PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
   }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
@@ -183,7 +184,7 @@ async function rehearse() {
   const federationHub = hubFederationOnly ? await (async () => {
     const address = origin(hubIdentityPort);
     await waitFor(address, '/realms/master');
-    return seedFederationHub(address, origin(sitePort), identityAdmin, identityPassword);
+    return seedFederationHub(address, origin(sitePort), identityAdmin, identityPassword, registrationKey);
   })() : undefined;
   await Promise.all([waitFor(origin(identityPort), '/realms/platfolio'), waitFor(origin(vaultPort), '/v1/sys/init')]);
   const workerSecret = randomSecret();
