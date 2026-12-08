@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.8.0";
+var CONTRACT_VERSION = "46.9.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29831,6 +29831,7 @@ var nonsecretValue = external_exports.strictObject({ name: namedInput, value: ex
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var serviceName2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
+var readinessPath = external_exports.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
 var AppHostingMappingsSchema = external_exports.strictObject({
   definitionDigest: digest2,
   connectionId: id6.optional(),
@@ -29839,6 +29840,7 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     runtime,
     exposure: external_exports.enum(["private", "https"]),
     containerPort: external_exports.number().int().min(1).max(65535).optional(),
+    healthPath: readinessPath.optional(),
     sharedIdentity: external_exports.literal(true).optional(),
     inputs: external_exports.array(external_exports.union([
       external_exports.strictObject({ input: namedInput, source: external_exports.enum(["secret", "variable"]), name: namedInput }),

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { planIssues } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
-import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
+import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
@@ -73,6 +73,26 @@ test('the planner refuses stale scope and missing inputs', () => {
     assert.equal(result.plan, undefined);
     assert.ok(result.issues.length);
   }
+});
+
+test('readiness overrides are same-service paths bound to the reviewed plan', () => {
+  const { app, environment } = fixture();
+  const original = compileHostingPlan(app, environment).plan!;
+  const [web] = environment.mappings.services;
+  const setPath = (healthPath: string) => { environment.mappings.services[0] = { ...web!, healthPath }; };
+  for (const path of ['https://elsewhere.test/', '//elsewhere.test/', '/a/../b', '/./a', '/%2e%2e', '/a?x=1', '/a#x', '/a\\b', '/a\n']) {
+    setPath(path);
+    assert.equal(AppHostingMappingsSchema.safeParse(environment.mappings).success, false, path);
+  }
+  setPath('/realms/master');
+  assert.equal(AppHostingMappingsSchema.safeParse(environment.mappings).success, true);
+  const changed = compileHostingPlan(app, environment).plan!;
+  assert.equal(changed.environments[0]?.services[0]?.healthPath, '/realms/master');
+  assert.equal(changed.environments[0]?.services[0]?.digest, original.environments[0]?.services[0]?.digest);
+  assert.equal(matchesApprovedPlan(changed, original), false);
+  assert.equal(app.compose?.text, source);
+  environment.mappings.services[0]!.exposure = 'private';
+  assert.equal(compileHostingPlan(app, environment).issues[0]?.field, 'services.web.healthPath');
 });
 
 test('the owner reserves Shared Identity for the selected public service without changing Compose or provisioning a credential', () => {

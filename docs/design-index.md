@@ -3624,3 +3624,13 @@ For a published release, the destination spoke acquires the exact release from t
 Verify through the browser as the owner and a separate recipient. Check that a different team member and a removed recipient cannot read the handover. Reject a changed source pin, expired review, wrong image digest, or different destination. Confirm that each image cold-pulls from the destination registry with the hub unavailable after retention. Rehearse data and applicable sign-in before moving traffic or revoking the source connection. Use the approved registry-first recipient view and the Docker and Podman instructions for browser acceptance. [Destination mockups](design/mockups/README.md#registry-first-handover) · [Stateful rehearsal](MAINTAINING.md#rehearse-a-stateful-app-handover)
 
 Update the affected workflow, page, and reverse-lookup entries together after an approved source change. The [mockup checklist](design/mockups/remaining.md) tracks the shared visual states that still need review.
+
+### Hosting readiness path proposal
+
+Railway rejected the staged Shared Identity release’s HTTP readiness path before attaching its image. Repeating the exact nonsecret service settings through Railway returned `BAD_USER_INPUT` for `healthcheckPath`. The same pinned Keycloak image served `/realms/master`, OIDC discovery, and signing keys locally. [Configure secrets and domains](#43-configure-secrets-and-domains) · [Railway health checks](https://docs.railway.com/deployments/healthchecks)
+
+The maintainer approved this contract change on December 8, 2026, for OpenAPI `0.1.21` and MCP `0.1.10`. An optional per-service HTTP readiness path belongs to the existing hosting mapping and deployment review. The existing MCP tools inherit both fields. The spoke’s Configuration page exposes the override for a selected public HTTP container. It accepts a same-service absolute path with no scheme, query, fragment, or traversal. The resolved path is bound to the provider plan and a change requires a new approval. Omission preserves the published Compose and release behavior. [Configuration](#configuration) · [Hosting mappings](openapi.yaml#L3360) · [MCP mapping tool](mcp.yaml#L964)
+
+On staging, use `/realms/master` for Railway and check issuer discovery and signing keys independently over the public HTTPS address. Verify the original image digest, saved hostname, bootstrap secret presence, and database attachment. Refuse stale approvals and leave the immutable release recipe intact.
+
+The additive `healthPath` field advances the package contract to `46.9.0`. The API and worker packages deploy together for the hosted check.

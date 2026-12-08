@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.20
+  version: 0.1.21
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10166,6 +10166,12 @@ components:
             volume: { $ref: "#/components/schemas/ComposeServiceName" }
             storage: { const: existing }
             resourceId: { $ref: "#/components/schemas/Id" }
+    ReadinessPath:
+      type: string
+      maxLength: 256
+      pattern: '^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])'
+      description: An absolute HTTP path on the selected service, with no authority, query, fragment, or traversal.
+      example: /realms/master
     ServiceHostingMapping:
       type: object
       additionalProperties: false
@@ -10175,6 +10181,9 @@ components:
         runtime: { type: string, enum: [ container, managed_postgres, managed_redis ] }
         exposure: { type: string, enum: [ private, https ] }
         containerPort: { type: integer, minimum: 1, maximum: 65535 }
+        healthPath:
+          $ref: '#/components/schemas/ReadinessPath'
+          description: Optional hosting override for a public HTTP container. Omission keeps the Compose or release readiness path.
         sharedIdentity:
           const: true
           description: Reserve Shared Identity for this public container. An approved binding supplies the managed inputs separately.
@@ -10186,6 +10195,12 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/HostingVolumeMapping" }
+      if: { required: [ healthPath ] }
+      then:
+        required: [ containerPort ]
+        properties:
+          runtime: { const: container }
+          exposure: { const: https }
     HostingMappings:
       type: object
       additionalProperties: false
@@ -10776,6 +10791,9 @@ components:
           enum: [ create, update, reuse, stop, remove, verify ]
         public: { type: boolean }
         imageDigest: { $ref: "#/components/schemas/Digest" }
+        healthPath:
+          $ref: '#/components/schemas/ReadinessPath'
+          description: Explicit readiness override bound to this reviewed deployment plan.
     PlannedConfigurationChange:
       type: object
       additionalProperties: false

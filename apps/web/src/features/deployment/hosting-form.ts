@@ -18,6 +18,7 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
     const exposure = read(index + '-exposure');
     if (exposure !== 'private' && exposure !== 'https') return;
     const containerPort = Number(read(index + '-port'));
+    const healthPath = runtime === 'container' && exposure === 'https' && containerPort ? read(index + '-healthPath').trim() : '';
     const inputs: Input[] = [];
     for (const [item, input] of source.inputs.entries()) {
       const field = index + '-input-' + item;
@@ -41,6 +42,7 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       else if (storage !== '' || entry?.storage === 'existing') return;
     }
     services.push({ service: source.name, runtime, exposure, ...(containerPort ? { containerPort } : {}),
+      ...(healthPath ? { healthPath } : {}),
       ...(form.has(index + '-sharedIdentity') ? { sharedIdentity: true } : {}), inputs, volumes });
   }
   const connectionId = read('connectionId');
