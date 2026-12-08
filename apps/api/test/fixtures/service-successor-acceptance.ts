@@ -26,6 +26,7 @@ export function fixtureSuccessorDelivery() {
   const calls: ServiceBindingSuccessorCommand[] = [];
   let verdict: ServiceBindingSuccessorResult['state'] = 'pending';
   let drop = true;
+  let dropRestore = true;
   const expiry = new Date(Date.now() + 10 * 60_000).toISOString();
   return {
     calls,
@@ -33,7 +34,9 @@ export function fixtureSuccessorDelivery() {
     command(command: ServiceBindingSuccessorCommand): ServiceBindingSuccessorResult | undefined {
       calls.push(command);
       if (drop) { drop = false; return; }
-      return { state: command.mode === 'retire' && verdict === 'verified' ? 'retired' : verdict, expiresAt: expiry, observedAt: new Date().toISOString() };
+      if (command.mode === 'restore' && dropRestore) { dropRestore = false; return; }
+      const state = command.mode === 'restore' ? 'restored' : command.mode === 'retire' && verdict === 'verified' ? 'retired' : verdict;
+      return { state, expiresAt: expiry, observedAt: new Date().toISOString() };
     },
   };
 }
@@ -73,6 +76,8 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   });
   const read = (id: string, subject = 'owner') => buyer.client().GET('/operations/{operationId}',
     { headers: buyer.auth(subject), params: { path: { operationId: id } } });
+  const cancel = (id: string, subject = 'owner', key = randomUUID()) => buyer.client().POST('/operations/{operationId}/cancellation',
+    { headers: buyer.auth(subject), params: { path: { operationId: id }, header: header(key) } });
   const selected = await preview();
   assert.equal(selected.response.status, 201, JSON.stringify(selected.error));
   const plan = selected.data!;
@@ -97,10 +102,11 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   const approved = await approve(plan);
   assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
   assert.equal((await apply(plan, approved.data!.id)).data?.state, 'queued');
-  const check = (expected: string) => until(async () => {
-    const result = (await read(plan.id)).data;
+  const awaitOperation = (id: string, expected: string) => until(async () => {
+    const result = (await read(id)).data;
     return result && (result.state === expected || result.evidence.some(({ reference }) => reference === expected)) ? result : undefined;
-  }, 'Replacement operation did not reach ' + expected);
+  }, 'Identity operation did not reach ' + expected);
+  const check = (expected: string) => awaitOperation(plan.id, expected);
   await check('uncertain');
   if (restart) { await restart(); await check('uncertain'); }
   assert.equal((await read(plan.id, 'member')).response.status, 404);
@@ -135,28 +141,69 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   const switchApproval = await approve(switching);
   assert.equal(switchApproval.response.status, 200, JSON.stringify(switchApproval.error));
   delivery.set('pending');
-  const switchCheck = (expected: string) => until(async () => {
-    const result = (await read(switching.id)).data;
-    return result && (result.state === expected || result.evidence.some(({ reference }) => reference === expected)) ? result : undefined;
-  }, 'Cutover operation did not reach ' + expected);
+  const switchCheck = (expected: string) => awaitOperation(switching.id, expected);
   assert.equal((await apply(switching, switchApproval.data!.id)).data?.state, 'queued');
   await switchCheck('pending');
   if (restart) { await restart(); await switchCheck('pending'); }
   delivery.set('role_mismatch');
-  await switchCheck('role_mismatch');
+  assert.equal((await switchCheck('role_mismatch')).cancellable, true);
   assert.ok(!delivery.calls.some(({ mode }) => mode === 'retire'));
+  assert.equal((await cancel(switching.id, 'member')).response.status, 404);
+  const cancellation = new Client({ name: 'successor-cancellation-acceptance', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => cancellation.close());
+  const cancelToken = signToken(buyer.identity, { subject: 'owner', audience: buyer.api + '/mcp', scope: 'platfolio.user plan:cancel' });
+  await cancellation.connect(new StreamableHTTPClientTransport(new URL('/mcp', buyer.localOrigin()),
+    { requestInit: { headers: { Authorization: 'Bearer ' + cancelToken } } }));
+  const key = randomUUID();
+  const queued = (await cancellation.callTool({ name: 'platfolio_cancel_operation',
+    arguments: { operationId: switching.id, requestKey: key } })).structuredContent;
+  assert.ok(queued && typeof queued === 'object' && 'ok' in queued && queued.ok === true, JSON.stringify(queued));
+  await cancellation.close();
+  const interrupted = await switchCheck('uncertain');
+  assert.equal(interrupted.retryable, true);
+  assert.match(interrupted.blockers[0]!.message, /retry restoration/);
   assert.equal((await buyer.store().serviceRequests.get(lookup))?.placement, 'placed');
+  if (restart) { await restart(); await switchCheck('uncertain'); }
+  const resumed = await buyer.client().POST('/operations/{operationId}/retries', {
+    headers: buyer.auth(), params: { path: { operationId: switching.id }, header: header() },
+  });
+  assert.equal(resumed.data?.state, 'queued');
+  const restored = await switchCheck('cancelled');
+  assert.equal(restored.cancellable, false);
+  assert.deepEqual(restored.observed, deployment.pin);
+  assert.ok(restored.evidence.some(({ reference }) => reference === 'Previous sign-in restored on the reviewed release'));
+  assert.deepEqual((await cancel(switching.id, 'owner', key)).data, restored);
+  assert.equal((await buyer.store().serviceRequests.get(lookup))?.placement, 'placed');
+  assert.equal((await buyer.store().serviceRequests.get({ ...lookup, id: successorId }))?.placement, undefined);
+  const restoreCalls = delivery.calls.filter(({ mode }) => mode === 'restore');
+  assert.equal(restoreCalls.length, 2);
+  assert.deepEqual(restoreCalls[0], restoreCalls[1]);
+
+  const fresh = (await preview(input, 'owner', buyer.path.environment, randomUUID())).data!;
+  assert.equal(fresh.action, 'verify_service_successor');
+  assert.notEqual(fresh.id, plan.id);
   delivery.set('verified');
-  const done = await switchCheck('succeeded');
+  const freshApproval = await approve(fresh);
+  assert.equal((await apply(fresh, freshApproval.data!.id)).data?.state, 'queued');
+  await awaitOperation(fresh.id, 'succeeded');
+  const nextSwitch = (await preview(input, 'owner', buyer.path.environment, randomUUID())).data!;
+  assert.equal(nextSwitch.action, 'switch_service_successor');
+  assert.notEqual(nextSwitch.id, switching.id);
+  const nextApproval = await approve(nextSwitch);
+  assert.equal((await apply(nextSwitch, nextApproval.data!.id)).data?.state, 'queued');
+  const done = await awaitOperation(nextSwitch.id, 'succeeded');
   assert.deepEqual(done.observed, deployment.pin);
   assert.ok(done.evidence.some(({ reference }) => reference === 'Previous client revoked and its Vault copy removed'));
-  assert.ok(delivery.calls.some((entry) => entry.mode === 'retire' && entry.preparationPlanId === plan.id));
+  assert.ok(delivery.calls.some((entry) => entry.mode === 'retire' && entry.preparationPlanId === fresh.id));
   assert.equal((await buyer.store().serviceRequests.get(lookup))?.placement, 'revoked');
   assert.equal((await buyer.store().serviceRequests.get({ ...lookup, id: successorId }))?.placement, 'placed');
-  assert.deepEqual((await apply(switching, switchApproval.data!.id)).data, done);
-  const preparationHistory = (await read(plan.id)).data;
+  assert.deepEqual((await apply(nextSwitch, nextApproval.data!.id)).data, done);
+  assert.equal((await cancel(nextSwitch.id)).response.status, 409);
+  assert.deepEqual((await read(switching.id)).data, restored);
+  assert.deepEqual((await cancel(switching.id)).data, restored);
+  const preparationHistory = (await read(fresh.id)).data;
   assert.equal(preparationHistory?.state, 'succeeded');
   assert.ok(!preparationHistory.evidence.some(({ link }) => link?.rel === 'review_cutover'));
-  assert.ok(preparationHistory.evidence.some(({ link }) => link?.rel === 'successor_cutover' && link.href.endsWith('/' + switching.id)));
+  assert.ok(preparationHistory.evidence.some(({ link }) => link?.rel === 'successor_cutover' && link.href.endsWith('/' + nextSwitch.id)));
   assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.id, deployment.id);
 }

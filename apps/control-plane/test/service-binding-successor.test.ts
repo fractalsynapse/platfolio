@@ -8,7 +8,7 @@ import { customerBindingScope, customerBindingTransport } from '../../../scripts
 import type { customerOpenBao } from '../../../scripts/customer-openbao.ts';
 import { customerServiceBindingSuccessor } from '../../../scripts/customer-service-binding-successor.ts';
 
-test('the private successor worker reconciles placement without changing the active sign-in or revealing credentials', async () => {
+test('the private successor worker verifies, restores, and retires sign-in on the exact reviewed deployment', async () => {
   const command = ServiceBindingSuccessorCommandSchema.parse({ mode: 'stage', planId: randomUUID(), deploymentId: randomUUID(),
     installationId: 'local-spoke', requestId: randomUUID(), approvalId: randomUUID(), providerApiOrigin: 'https://next-provider.fixture.test',
     previous: { approvalId: randomUUID(), requestId: randomUUID(), providerApiOrigin: 'https://old-provider.fixture.test' },
@@ -50,6 +50,8 @@ test('the private successor worker reconciles placement without changing the act
   let activeClient = original;
   let policyTag = 'p'.repeat(43);
   let activations = 0;
+  let restorations = 0;
+  let providerChecks = 0;
   const revocations: string[] = [];
   const network = customerBindingTransport({ async serviceRelayIdentity() { return { installationId: command.installationId, credential: 'test', keys: relay }; },
     async serviceBindingSigningKey() { return signing; } }, async (input, options) => {
@@ -59,10 +61,14 @@ test('the private successor worker reconciles placement without changing the act
       assert.equal(url.pathname, '/api/v2/bridge/service-bindings/' + command.previous.requestId + '/reconcile');
       const intent = ServiceBindingPeerIntentSchema.parse(JSON.parse(String(options?.body)));
       const operationKey = headers.get('Idempotency-Key')!;
-      assert.equal(intent.action, 'revoke');
       assert.equal(intent.approvalId, command.previous.approvalId);
       assert.ok(verifyServiceBindingPeer({ origin: url.origin, requestId: command.previous.requestId, operationKey, intent },
         headers.get('Authorization')!.slice(7), signing.publicKey));
+      if (intent.action === 'check') {
+        providerChecks++;
+        return Response.json({ state: 'placed', clientId: original.OIDC_CLIENT_ID });
+      }
+      assert.equal(intent.action, 'revoke');
       revocations.push(operationKey);
       return revocations.length === 1 ? new Response(null, { status: 503 }) : Response.json({ state: 'revoked' });
     }
@@ -111,9 +117,16 @@ test('the private successor worker reconciles placement without changing the act
     if (action.mode === 'activate') {
       assert.equal(action.expectedDeploymentId, hostedDeployment);
       const { OIDC_SUCCESSOR_CLIENT, OIDC_SUCCESSOR_CHECK, ...config } = action.variables;
-      assert.deepEqual(config, candidate);
       assert.equal(OIDC_SUCCESSOR_CLIENT, '{}');
       challenge = JSON.parse(OIDC_SUCCESSOR_CHECK);
+      if (config.OIDC_CLIENT_ID === original.OIDC_CLIENT_ID) {
+        assert.deepEqual(config, original);
+        hostedDeployment = 'restored-deployment-' + ++restorations;
+        activeClient = original;
+        verdict = 'pending';
+        throw new Error('Lost restoration response after the provider restored sign-in');
+      }
+      assert.deepEqual(config, candidate);
       hostedDeployment = 'active-successor-deployment-' + ++activations;
       activeClient = candidate;
       verdict = 'pending';
@@ -173,18 +186,47 @@ test('the private successor worker reconciles placement without changing the act
   assert.ok('body' in refused && refused.body.state === 'role_mismatch');
   assert.deepEqual(revocations, []);
   assert.deepEqual((await vault.read('clients', command.previous.requestId, command.environment)).grant, original);
+  const restorePlan = { ...switchPlan, mode: 'restore' as const };
+  assert.equal((await worker()({ ...restorePlan, planId: randomUUID() })).status, 409);
+  const activeDeployment = hostedDeployment;
+  hostedDeployment = 'unreviewed-hosting-redeploy';
+  assert.equal((await worker()(restorePlan)).status, 409);
+  hostedDeployment = activeDeployment;
+  assert.equal((await worker()(restorePlan)).status, 503);
+  assert.equal(restorations, 1);
+  const restored = await worker()(restorePlan);
+  assert.deepEqual(restored, { status: 200, body: { state: 'restored',
+    observedAt: new Date(time).toISOString(), expiresAt: challenge!.expiresAt } });
+  assert.deepEqual(await worker()(restorePlan), restored);
+  assert.equal(restorations, 1);
+  assert.ok(providerChecks >= 2);
+  assert.deepEqual(revocations, []);
+  assert.deepEqual(activeClient, original);
+  assert.deepEqual((await vault.read('clients', command.requestId, command.environment)).grant, candidate);
+  assert.equal((await worker()(retirePlan)).status, 409);
+  assert.equal((await worker()({ ...command, mode: 'observe', planId: preparationPlanId })).status, 409);
+  const freshPreparation = randomUUID();
+  assert.equal((await worker()({ ...command, planId: freshPreparation })).status, 200);
+  const freshSwitch = { ...switchPlan, planId: randomUUID(), preparationPlanId: freshPreparation };
+  const freshRetirement = { ...freshSwitch, mode: 'retire' as const };
+  verdict = 'verified';
+  assert.equal((await worker()(freshSwitch)).status, 503);
+  assert.ok('body' in await worker()(freshSwitch));
+  assert.deepEqual(activeClient, candidate);
   verdict = 'verified';
   policyTag = 'q'.repeat(43);
-  const drift = await worker()(retirePlan);
+  const drift = await worker()(freshRetirement);
   assert.ok('body' in drift && drift.body.state === 'account_mismatch');
   assert.deepEqual(revocations, []);
   policyTag = 'p'.repeat(43);
-  assert.equal((await worker()(retirePlan)).status, 503, 'Lost provider response must leave a resumable revocation');
+  assert.equal((await worker()(freshRetirement)).status, 503, 'Lost provider response must leave a resumable revocation');
   assert.deepEqual((await vault.read('clients', command.previous.requestId, command.environment)).grant, original);
+  const tooLate = await worker()({ ...freshSwitch, mode: 'restore' });
+  assert.ok('body' in tooLate && tooLate.body.state === 'irreversible');
   time = Date.parse(challenge!.expiresAt) + 1;
-  const retired = await worker()(retirePlan);
+  const retired = await worker()(freshRetirement);
   assert.ok('body' in retired && retired.body.state === 'retired');
-  assert.deepEqual(await worker()(retirePlan), retired);
+  assert.deepEqual(await worker()(freshRetirement), retired);
   assert.equal(revocations.length, 2);
   assert.equal(revocations[0], revocations[1]);
   assert.equal((await vault.read('clients', command.previous.requestId, command.environment)).grant, undefined);

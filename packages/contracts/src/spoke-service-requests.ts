@@ -9,7 +9,7 @@ export type PreparedServiceMessage = z.infer<typeof PreparedServiceRelaySchema>;
 export type ConsumerBindingAction = 'bind' | 'revoke';
 export type ConsumerBindingWork = { planId: string; actorId: string; approvalId: string; state: 'queued' | 'uncertain' | 'succeeded';
   startedAt: string; observedAt?: string };
-export type ConsumerSuccessorWork = ConsumerBindingWork & { successorId: string; proof?: ServiceBindingSuccessorResult };
+export type ConsumerSuccessorWork = ConsumerBindingWork & { successorId: string; proof?: ServiceBindingSuccessorResult; restoring?: boolean };
 export type SpokeServiceRequest = {
   id: string;
   requestId: string;
@@ -28,6 +28,7 @@ export type SpokeServiceRequest = {
   consumerWork?: Partial<Record<ConsumerBindingAction, ConsumerBindingWork>>;
   successorWork?: ConsumerSuccessorWork;
   successorCutover?: ConsumerSuccessorWork;
+  cancelledCutovers?: Record<string, ConsumerSuccessorWork>;
   acceptedMessage?: string;
   appName: string;
   teamName: string;
@@ -51,7 +52,7 @@ export function completeConsumerCutover(previous: SpokeServiceRequest | undefine
   if (!previous || !successor || previous.scope.installationId !== intent.installationId || previous.id !== intent.id ||
       previous.id === successor.id || successor.id !== intent.successorId || !sameServiceEnvironment(previous.scope, successor.scope) ||
       previous.direction !== 'outgoing' || successor.direction !== 'outgoing' || work?.state !== 'queued' || work.planId !== intent.planId ||
-      work.successorId !== successor.id || previous.placement !== 'placed' || successor.placement || intent.proof.state !== 'retired') return;
+      work.restoring || work.successorId !== successor.id || previous.placement !== 'placed' || successor.placement || intent.proof.state !== 'retired') return;
   const { planId, actorId, approvalId, startedAt } = work;
   const completed = { planId, actorId, approvalId, startedAt, state: 'succeeded', observedAt: intent.observedAt } as const;
   return [

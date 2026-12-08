@@ -58,10 +58,20 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   }
   const dependencies = new URL('/dashboard/teams/' + teamSlug + '/apps/' + slug + '/environments/production/dependencies', origin).href;
   await page.goto(dependencies + '?binding=' + activeId);
-  await page.getByRole('link', { name: 'Replace identity service', exact: true }).click();
-  await page.getByLabel('Approved service (required)', { exact: true }).selectOption(nextService);
-  await page.getByRole('button', { name: 'Review identity replacement', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Review identity replacement', exact: true })).toBeVisible();
+  async function reviewSuccessor() {
+    await page.getByRole('link', { name: 'Replace identity service', exact: true }).click();
+    await page.getByLabel('Approved service (required)', { exact: true }).selectOption(nextService);
+    await page.getByRole('button', { name: 'Review identity replacement', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Review identity replacement', exact: true })).toBeVisible();
+  }
+  async function switchSignIn() {
+    await page.getByRole('button', { name: 'Review identity switch', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Review identity switch', exact: true })).toBeVisible();
+    await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
+    await page.getByRole('button', { name: 'Switch sign-in', exact: true }).click();
+    await expect(page.getByRole('link', { name: /Test active sign-in/ })).toHaveAttribute('href', new URL('/auth/verify-successor', fixtureCallback).href, { timeout: 20_000 });
+  }
+  await reviewSuccessor();
   await expect(page.getByText('Shared Identity Next · 1.0', { exact: true })).toBeVisible();
   await captureLayout(page, info, 'shared-identity-successor-review');
   await page.getByRole('button', { name: 'Verify successor connection', exact: true }).click();
@@ -79,13 +89,24 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
   await expect(page.getByText('Identity connection verified', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'View successor verification', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'View successor verification', exact: true }).click();
-  await page.getByRole('button', { name: 'Review identity switch', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Review identity switch', exact: true })).toBeVisible();
-  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'pending');
-  await page.getByRole('button', { name: 'Switch sign-in', exact: true }).click();
-  await expect(page.getByRole('link', { name: /Test active sign-in/ })).toHaveAttribute('href', new URL('/auth/verify-successor', fixtureCallback).href, { timeout: 20_000 });
+  await switchSignIn();
   assert.equal((await store.serviceRequests.get({ installationId, id: activeId }))?.placement, 'placed');
   await captureLayout(page, info, 'shared-identity-cutover-pending');
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'role_mismatch');
+  await expect(page.getByText('The successor sign-in returned without the expected role', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Restore previous sign-in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Previous sign-in restored', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Restore previous sign-in', exact: true })).toHaveCount(0);
+  await captureLayout(page, info, 'shared-identity-cutover-restored');
+  await page.getByRole('link', { name: 'Back to active binding', exact: true }).click();
+  await expect(page.getByText('Identity connection verified', { exact: true })).toBeVisible();
+  assert.equal((await store.latestAppDeployment(scope))?.id, deployment.id);
+  assert.equal((await store.serviceRequests.get({ installationId, id: activeId }))?.placement, 'placed');
+  await reviewSuccessor();
+  await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'verified');
+  await page.getByRole('button', { name: 'Verify successor connection', exact: true }).click();
+  await expect(page.getByText('Successor sign-in verified', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await switchSignIn();
   await writeFile(process.env.PLAYWRIGHT_SUCCESSOR_PROOF!, 'verified');
   await expect(page.getByRole('heading', { name: 'Identity switch verified', exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Previous client revoked', { exact: true })).toBeVisible();

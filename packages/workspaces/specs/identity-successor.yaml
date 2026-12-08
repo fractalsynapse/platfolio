@@ -38,3 +38,10 @@ cutover:
   predecessorRevocation: [ verify_provider_result, recheck_successor, erase_only_predecessor_vault_credential ]
   retry: original_revocation_key_after_confirmed_proof_and_current_placement
   completion: publish_both_binding_states_in_one_store_transaction
+  restoration:
+    authority: owner_or_scoped_cancellation_grant
+    irreversibleBoundary: worker_journals_predecessor_revocation_before_contacting_provider
+    prerequisites: [ unchanged_hosted_deployment, provider_confirms_predecessor_still_placed, predecessor_credential_in_consumer_vault ]
+    inputs: restore_only_previous_client_inputs_and_clear_the_candidate_runtime_input
+    verification: [ exact_original_image, fresh_deployment_challenge, original_app_sign_in_redirect ]
+    completion: keep_previous_binding_ready_and_successor_approval_available_for_a_fresh_review

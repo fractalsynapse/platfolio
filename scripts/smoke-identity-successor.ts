@@ -97,9 +97,18 @@ try {
       { issuer: before.issuer, subject: previous.subject }, ...[successor, wrongRole].map(({ subject }) => ({ issuer: next.issuer, subject })),
     ] }] }), OIDC_SUCCESSOR_CLIENT: JSON.stringify(next), OIDC_SUCCESSOR_CHECK: JSON.stringify(check),
   };
-  const appContainer = docker(['run', '--detach', '--rm', '--network', 'host', ...Object.keys(env).flatMap((key) => ['-e', key]), image], env);
-  containers.push(appContainer);
-  await ready(app + '/healthz');
+  async function startApp(config: typeof env) {
+    const id = docker(['run', '--detach', '--rm', '--network', 'host', ...Object.keys(config).flatMap((key) => ['-e', key]), digest], config);
+    containers.push(id);
+    await ready(app + '/healthz');
+    return id;
+  }
+  function stopApp(id: string) {
+    assert.equal(containers.at(-1), id);
+    docker(['stop', id]);
+    containers.pop();
+  }
+  const appContainer = await startApp(env);
   const read = () => readIdentitySuccessorProof(target, check, request);
   assert.equal((await request(app + '/api/identity-transition')).status, 404);
   assert.equal((await read())?.verdict, 'pending');
@@ -134,14 +143,12 @@ try {
       } finally { await context.close(); }
     }
     const preparedPolicy = (await read())?.policyTag;
-    docker(['stop', appContainer]);
-    containers.pop();
+    stopApp(appContainer);
     const activation = { ...target, activation: { planId: randomUUID(), hostedDeploymentId: appContainer, issuer: next.issuer, clientId: next.clientId } };
     const activeCheck = makeIdentitySuccessorCheck(activation, Date.now(), check.policyKey);
     const switched = { ...env, OIDC_ISSUER: next.issuer, OIDC_CLIENT_ID: next.clientId, OIDC_CLIENT_SECRET: next.secret, OIDC_JWKS_URI: next.jwks,
       OIDC_SUCCESSOR_CLIENT: '{}', OIDC_SUCCESSOR_CHECK: JSON.stringify(activeCheck) };
-    containers.push(docker(['run', '--detach', '--rm', '--network', 'host', ...Object.keys(switched).flatMap((key) => ['-e', key]), image], switched));
-    await ready(app + '/healthz');
+    const switchedContainer = await startApp(switched);
     const readActive = () => readIdentitySuccessorProof(activation, activeCheck, request);
     assert.equal(await read(), undefined);
     assert.equal((await readActive())?.verdict, 'pending');
@@ -161,6 +168,33 @@ try {
       } finally { await context.close(); }
     }
     assert.equal((await readActive())?.verdict, 'verified');
+    stopApp(switchedContainer);
+    const restoration = { ...target, activation: { ...activation.activation, hostedDeploymentId: switchedContainer, issuer: before.issuer, clientId: before.clientId } };
+    const restoredCheck = makeIdentitySuccessorCheck(restoration);
+    const restoredContainer = await startApp({ ...env, OIDC_SUCCESSOR_CLIENT: '{}', OIDC_SUCCESSOR_CHECK: JSON.stringify(restoredCheck) });
+    assert.equal(await readActive(), undefined);
+    assert.equal((await readIdentitySuccessorProof(restoration, restoredCheck, request))?.verdict, 'pending');
+    const recoveryContext = await browser.newContext();
+    try {
+      const page = await recoveryContext.newPage();
+      await page.goto(app + '/login');
+      await enter(page, before.issuer, previous, (url) => url.href === app + '/');
+      const session = await recoveryContext.request.get(app + '/api/session');
+      assert.equal(session.status(), 200);
+      assert.deepEqual(await session.json(), { signedIn: true, subject: previous.subject });
+    } finally { await recoveryContext.close(); }
+    console.log('Restored the original client on the pinned image and signed in as the original app user.');
+    stopApp(restoredContainer);
+    const replay = { ...target, activation: { ...activation.activation, planId: randomUUID(), hostedDeploymentId: restoredContainer } };
+    const replayCheck = makeIdentitySuccessorCheck(replay);
+    await startApp({ ...switched, OIDC_SUCCESSOR_CHECK: JSON.stringify(replayCheck) });
+    const successorContext = await browser.newContext();
+    try {
+      const page = await successorContext.newPage();
+      await page.goto(app + '/auth/verify-successor');
+      await enter(page, next.issuer, successor, (url) => url.href === app + '/');
+      assert.equal((await readIdentitySuccessorProof(replay, replayCheck, request))?.verdict, 'verified');
+    } finally { await successorContext.close(); }
     assert.ok(previousSignIn);
     const previousClients = identityOrigin + '/admin/realms/prior-identity/clients';
     const revokeHeaders = await adminHeaders();

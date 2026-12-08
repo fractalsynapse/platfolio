@@ -26,7 +26,11 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
     const review = saved?.document as StoredReviewDocument | undefined;
-    if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 } as const;
+    if (!saved || !review || !('kind' in review)) return { status: 404 } as const;
+    if (review.kind === 'service-binding' && review.intent === 'replace') {
+      return await services?.placement?.cancel(review, saved) ?? { status: 404 } as const;
+    }
+    if (review.kind !== 'deployment') return { status: 404 } as const;
     return await deployments?.cancel(review, saved) ?? { status: 503 } as const;
   }
   return {
@@ -99,7 +103,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('plan:cancel')) return { status: 403 };
       return cancel(operator.person.id, String(path.operationId));
     }),
-    cancelTool: deployments && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
+    cancelTool: (deployments || services?.placement) && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
     async readOperation(personId: string, id: string) {
       const handoverOperation = await handover?.readOperation(personId, id);
       if (handoverOperation) return handoverOperation;

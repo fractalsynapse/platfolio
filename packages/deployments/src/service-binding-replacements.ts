@@ -35,6 +35,8 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
   const verifiedPreparation = (row: SpokeServiceRequest) => row.successorWork?.state === 'succeeded' && row.successorWork.proof?.state === 'verified' &&
     !expired(row.successorWork) ? row.successorWork : undefined;
   const workSlot = ({ preparationPlanId }: ServiceReplacementReview) => preparationPlanId ? 'successorCutover' : 'successorWork';
+  const canRestore = (work: ConsumerSuccessorWork) => (work.state === 'queued' || work.state === 'uncertain') && !work.restoring &&
+    work.proof?.state !== 'verified' && work.proof?.state !== 'irreversible' && work.proof?.state !== 'retired';
 
   const owner = (address: ServiceAddress) => bindingReviewOwner(store, installationId, teamId, address);
 
@@ -53,15 +55,16 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
     const { plan, selection } = review;
     const cutover = Boolean(review.preparationPlanId);
     const retired = cutover && work.state === 'succeeded' && work.proof?.state === 'retired';
+    const restored = cutover && work.proof?.state === 'restored';
     const proof = expired(work) && !cutover && !cutoverWork ? 'expired' : work.proof?.state;
-    const waiting = work.state === 'queued' && (proof === 'pending' || proof === 'account_mismatch' || proof === 'role_mismatch');
+    const waiting = !work.restoring && work.state === 'queued' && (proof === 'pending' || proof === 'account_mismatch' || proof === 'role_mismatch');
     const verified = retired || proof === 'verified' && (cutover || work.state === 'succeeded');
     const observedAt = work.observedAt ?? work.startedAt;
     const dependencies = plan.evidence?.find(({ link }) => link?.rel === 'dependencies');
     const evidence: DTO['Observation'][] = [];
     if (dependencies?.link) {
       const href = new URL(dependencies.link.href);
-      if (retired || cutoverWork?.state === 'succeeded') href.searchParams.set('binding', review.successorId);
+      if (retired || cutoverWork?.proof?.state === 'retired') href.searchParams.set('binding', review.successorId);
       evidence.push({ ...dependencies, link: { ...dependencies.link, href: href.href } });
     }
     const cutoverTarget = plan.evidence?.find(({ link }) => link?.rel === 'review_cutover');
@@ -75,14 +78,19 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
         reference: verified ? 'verified' : proof ?? 'pending', ...(waiting ? { link: { rel: 'test_successor', href: new URL('/auth/verify-successor', selection.callback).href } } : {}) });
     }
     if (retired) evidence.push({ ...observation, source: 'provider', result: 'verified', reference: 'Previous client revoked and its Vault copy removed' });
-    if (cutover && proof && proof !== 'expired') evidence.push({ ...observation, source: 'worker', result: 'verified', reference: 'Active sign-in switched to the successor' });
+    if (restored) evidence.push({ ...observation, source: 'worker', result: 'verified', reference: 'Previous sign-in restored on the reviewed release' });
+    if (work.restoring && !restored) evidence.push({ ...observation, source: 'worker', result: 'pending', reference: 'Restoring the previous client' });
+    if (cutover && !work.restoring && (waiting || verified)) evidence.push({ ...observation, source: 'worker', result: 'verified', reference: 'Active sign-in switched to the successor' });
     const body: DTO['Operation'] = { id: plan.id, planId: plan.id, action: plan.action, scope: plan.scope,
-      state: proof === 'expired' && !cutover ? 'failed' : work.state === 'queued' && waiting ? 'verifying' : work.state,
-      createdAt: work.startedAt, updatedAt: observedAt, before: selection.pin, ...(verified ? { observed: selection.pin } : {}),
+      state: restored ? 'cancelled' : proof === 'expired' && !cutover ? 'failed' : work.state === 'queued' && waiting ? 'verifying' : work.state,
+      createdAt: work.startedAt, updatedAt: observedAt, before: selection.pin, ...(verified || restored ? { observed: selection.pin } : {}),
       link: { rel: 'operation', href: new URL('/dashboard/operations/' + plan.id, siteOrigin).href },
+      ...(cutover ? { cancellable: canRestore(work) } : {}),
       retryable: (cutover || proof !== 'expired') && work.state === 'uncertain', evidence, blockers: [],
     };
-    const message = proof === 'expired' ? cutover ? 'This sign-in check expired. Retry verification before the previous client can be revoked.'
+    const message = restored ? undefined : proof === 'irreversible' ? 'Revocation of the previous client has started. Retry the switch to verify the result.'
+      : work.restoring ? work.state === 'uncertain' ? 'The previous sign-in could not be confirmed. Check the deployment and provider, then retry restoration.' : undefined
+      : proof === 'expired' ? cutover ? 'This sign-in check expired. Retry verification before the previous client can be revoked.'
       : 'This sign-in test expired. Open Dependencies to review a fresh attempt.'
       : work.state === 'uncertain' ? transportIssue : proof === 'account_mismatch' || proof === 'role_mismatch' ? proofIssue[proof] : undefined;
     if (message) body.blockers.push({ code: 'integration_unverified', message });
@@ -114,8 +122,9 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
       const next = coordinates(successor)!;
       if (!previous || active.placement !== 'placed' || active.consumerWork?.revoke ||
           active.successorWork && active.successorWork.successorId !== successor.id) return conflict;
-      const preparation = verifiedPreparation(active);
-      const existing = active.successorCutover ?? (!preparation && active.successorWork && !expired(active.successorWork) ? active.successorWork : undefined);
+      const recovered = active.successorCutover?.proof?.state === 'restored';
+      const preparation = recovered ? undefined : verifiedPreparation(active);
+      const existing = recovered ? undefined : active.successorCutover ?? (!preparation && active.successorWork && !expired(active.successorWork) ? active.successorWork : undefined);
       if (existing) {
         const ongoing = await store.readWorkspaceReview(existing.planId, personId);
         return ongoing ? respond((ongoing.document as ServiceReplacementReview).plan) : conflict;
@@ -168,21 +177,48 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
       const work = await store.withAppDeploymentExecution(address.appId, async () => {
         const active = await records.get(lookup);
         if (!active) return;
+        if (slot === 'successorCutover' && active.cancelledCutovers?.[saved.id]) return active.cancelledCutovers[saved.id];
         const old = active[slot];
+        const recovered = slot === 'successorWork' && active.successorCutover?.proof?.state === 'restored';
         if (old?.planId === saved.id && (!retry || old.state !== 'uncertain' || !review.preparationPlanId && expired(old))) return old;
         if ((retry && old?.planId !== saved.id) || (old?.planId !== saved.id && Date.parse(saved.expiresAt) <= now()) ||
-            (old && (old.successorId !== review.successorId || old.planId !== saved.id && (slot === 'successorCutover' || !expired(old)))) ||
-            (slot === 'successorWork' && active.successorCutover) ||
+            (old && (old.successorId !== review.successorId || old.planId !== saved.id && !recovered && (slot === 'successorCutover' || !expired(old)))) ||
+            (slot === 'successorWork' && active.successorCutover && !recovered) ||
             (review.preparationPlanId && !old && verifiedPreparation(active)?.planId !== review.preparationPlanId) ||
             review.plan.blockers.length || !await current(review, address, active)) return;
         const latest = old?.planId === saved.id ? old : undefined;
         const queued: ConsumerSuccessorWork = { ...latest, successorId: review.successorId, planId: saved.id,
           approvalId, actorId: saved.actorId, state: 'queued', startedAt: latest?.startedAt ?? currentTime() };
-        return (await records.update(lookup, saved.actorId, (row) => ({ ...row, [slot]: queued })))?.[slot];
+        return (await records.update(lookup, saved.actorId, (row) => {
+          if (!recovered || row.successorCutover?.proof?.state !== 'restored') return { ...row, [slot]: queued };
+          const { successorCutover, ...rest } = row;
+          return { ...rest, successorWork: queued, cancelledCutovers: { ...rest.cancelledCutovers, [successorCutover.planId]: successorCutover } };
+        }))?.[slot];
       });
       if (work?.planId !== saved.id) return conflict;
       const cutover = slot === 'successorWork' ? (await records.get(lookup))?.successorCutover : undefined;
       return operation(review, work, cutover);
+    },
+
+    async cancel(review: ServiceReplacementReview, saved: StoredWorkspaceReview) {
+      const { scope } = review.plan;
+      if (!review.preparationPlanId || !scope.teamId || !scope.appId || !scope.environment || !saved.approvalId) return { status: 404 } as const;
+      const address = { ...scope, teamId: scope.teamId, appId: scope.appId, environment: scope.environment, personId: saved.actorId };
+      const allowed = await owner(address);
+      if (allowed !== 200) return { status: allowed } as const;
+      const lookup = { installationId, id: review.bindingId };
+      const stopped = await store.withAppDeploymentExecution(address.appId, async () => {
+        const row = await records.get(lookup);
+        if (!row) return;
+        const work = row.successorCutover?.planId === saved.id ? row.successorCutover : row.cancelledCutovers?.[saved.id];
+        if (work?.planId !== saved.id || work.approvalId !== saved.approvalId) return;
+        if (work.proof?.state === 'restored' || work.restoring) return work;
+        if (!canRestore(work) || !await current(review, address, row)) return;
+        return (await records.update(lookup, saved.actorId, (known) => ({ ...known,
+          successorCutover: { ...work, restoring: true, state: 'queued', observedAt: currentTime() } })))?.successorCutover;
+      });
+      return stopped ? operation(review, stopped) : { status: 409, code: 'operation_not_cancellable',
+        reason: 'The deployment changed or revocation has started. Reopen the switch operation to check its status.' } as const;
     },
 
     async execute(row: SpokeServiceRequest) {
@@ -201,27 +237,34 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
             workSlot(review) === slot && (!review.preparationPlanId || review.preparationPlanId === active.successorWork?.planId) &&
             await current(review, { ...active.scope, personId: work.actorId }, active)) {
           const { target, callback, deploymentId } = review.selection;
-          const phase = review.preparationPlanId ? { mode: work.proof?.state === 'verified' ? 'retire' : 'activate', preparationPlanId: review.preparationPlanId } as const
+          const phase = review.preparationPlanId ? { mode: work.restoring ? 'restore'
+            : work.proof?.state === 'verified' || work.proof?.state === 'irreversible' ? 'retire' : 'activate', preparationPlanId: review.preparationPlanId } as const
             : { mode: work.proof ? 'observe' : 'stage' } as const;
           proof = await worker({ ...review.successor, previous: review.previous, ...phase,
             planId: work.planId, deploymentId, installationId, target, callback, controlPlaneIssuer: issuer,
             environment: active.scope.environment as ServiceBindingSuccessorCommand['environment'],
             operationKey: bindingReviewDigest(['service-successor-execution', review.previous, review.successor]) }).catch(() => undefined);
         }
+        if (proof && (work.restoring
+          ? proof.state !== 'restored' && proof.state !== 'irreversible'
+          : proof.state === 'restored' || proof.state === 'irreversible')) proof = undefined;
         if (slot === 'successorCutover' && proof?.state === 'retired') {
           if (await records.completeCutover({ ...lookup, successorId: work.successorId, planId: work.planId, proof, observedAt: currentTime() })) return;
           proof = undefined;
         }
-        const state = !proof || proof.state === 'expired' ? 'uncertain' : proof.state === 'verified' && slot === 'successorWork' ? 'succeeded' : 'queued';
+        const state = !proof || proof.state === 'expired' || proof.state === 'irreversible' ? 'uncertain'
+          : proof.state === 'restored' || proof.state === 'verified' && slot === 'successorWork' ? 'succeeded' : 'queued';
         await records.update(lookup, undefined, (known) => known[slot]?.planId !== work.planId ? known : {
-          ...known, [slot]: { ...work, state, observedAt: currentTime(), ...(proof ? { proof } : {}) },
+          ...known, [slot]: { ...work, state, observedAt: currentTime(), ...(proof ? { proof } : {}),
+            ...(proof?.state === 'irreversible' ? { restoring: false } : {}) },
         });
       });
     },
 
     async operation(review: ServiceReplacementReview, saved: StoredWorkspaceReview) {
       const row = await records.get({ installationId, id: review.bindingId });
-      const work = row?.[workSlot(review)];
+      const known = row?.[workSlot(review)];
+      const work = known?.planId === saved.id ? known : row?.cancelledCutovers?.[saved.id];
       if (row && work?.planId === saved.id && work.actorId === saved.actorId &&
           await owner({ ...row.scope, personId: saved.actorId }) === 200) return operation(review, work, review.preparationPlanId ? undefined : row.successorCutover);
     },

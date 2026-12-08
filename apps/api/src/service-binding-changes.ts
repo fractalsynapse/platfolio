@@ -31,6 +31,11 @@ export function bindServiceBindingChanges(contract: ProductContract, context: Ke
   }, 5_000);
   timer.unref();
   return {
+    async cancel(review: ServiceReplacementReview, saved: StoredWorkspaceReview) {
+      const result = await replacements.cancel(review, saved);
+      if (result.status === 202) void changes.tick().catch(() => undefined);
+      return result;
+    },
     async apply(review: ServiceBindingReview | ServiceReplacementReview, saved: StoredWorkspaceReview, approvalId: string, retry = false) {
       if (review.intent !== 'replace') return changes.apply(review, saved, approvalId, retry);
       const result = await replacements.apply(review, saved, approvalId, retry);

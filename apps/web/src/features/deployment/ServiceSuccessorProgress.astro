@@ -2,8 +2,8 @@
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../account/StatusChip.astro';
 
-interface Props { operation: components['schemas']['Operation']; cutover?: boolean; }
-const { operation, cutover } = Astro.props;
+interface Props { operation: components['schemas']['Operation']; cutover?: boolean; restoring?: boolean; restored?: boolean; }
+const { operation, cutover, restoring, restored } = Astro.props;
 const callback = operation.evidence.find(({ link }) => link?.rel === 'application_callback')?.link?.href;
 const proof = operation.evidence.find(({ source }) => source === 'application');
 const placed = Boolean(callback);
@@ -26,6 +26,10 @@ const checks = [
     : 'Revocation waits for verified sign-in on the active connection.', status: retired ? 'Verified' : 'Waiting' }] : []),
 ];
 ---
+{restoring || restored ? <p class:list={['workspace-notice', stopped && 'verification-blocked', restored && 'restoration-verified']} role="status">
+  {restored ? 'The previous client handles sign-in on the same app release. The replacement is still approved for a new review.'
+    : issue ?? 'Platfolio is checking the previous client and restoring its sign-in settings on the reviewed deployment.'}
+</p> : <>
 <p class:list={['workspace-notice', (mismatch || stopped) && 'verification-blocked']} role="status">
   <strong>{retired ? 'Previous client revoked' : verified ? 'Successor sign-in verified' : mismatch ? mismatchTitle : stopped ? 'Successor verification needs attention'
     : placed ? cutover ? 'Confirm the active connection' : 'Test sign-in before switching the binding' : cutover ? 'Checking the identity switch' : 'Preparing the successor connection'}</strong><br />
@@ -42,9 +46,11 @@ const checks = [
     <StatusChip tone={status === 'Verified' ? 'success' : status === 'Failed' ? 'attention' : 'neutral'}>{status}</StatusChip>
   </li>)}
 </ul>
+</>}
 <style>
   h2 { font-size: 1.05rem; margin-block: 1rem .55rem; }
   .verification-blocked { color: var(--attention); background: var(--attention-bg); }
+  .restoration-verified { color: var(--success); background: var(--success-bg); }
   .successor-checks li { justify-content: space-between; align-items: start; padding: .55rem .75rem; font-size: .875rem; line-height: 1.4; }
   .successor-checks li > div { min-inline-size: 0; }
   .successor-checks li div span { color: var(--muted); overflow-wrap: anywhere; }

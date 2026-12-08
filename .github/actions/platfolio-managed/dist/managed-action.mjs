@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "45.7.0";
+var CONTRACT_VERSION = "45.8.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26092,10 +26092,10 @@ var ServiceBindingPeerResultSchema = external_exports.strictObject({
 });
 var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
 var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
-  state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired", "retired"]),
+  state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired", "retired", "restored", "irreversible"]),
   observedAt: external_exports.iso.datetime({ offset: true }).optional(),
   expiresAt: external_exports.iso.datetime({ offset: true })
-}).refine(({ state, expiresAt, observedAt }) => state === "expired" || observedAt !== void 0 && (state === "retired" || Date.parse(observedAt) <= Date.parse(expiresAt)));
+}).refine(({ state, expiresAt, observedAt }) => state === "expired" || state === "irreversible" || observedAt !== void 0 && (state === "retired" || state === "restored" || Date.parse(observedAt) <= Date.parse(expiresAt)));
 var activeIdentityInputs = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
 var successorIdentityInputs = ["OIDC_SUCCESSOR_CLIENT", "OIDC_SUCCESSOR_CHECK"];
 var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
@@ -30701,12 +30701,12 @@ var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.exten
   target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
 });
 var ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
-  mode: external_exports.enum(["stage", "observe", "activate", "retire"]),
+  mode: external_exports.enum(["stage", "observe", "activate", "retire", "restore"]),
   planId: external_exports.uuid(),
   deploymentId: external_exports.uuid(),
   preparationPlanId: external_exports.uuid().optional(),
   previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true })
-}).strict().refine((value) => value.requestId !== value.previous.requestId && (value.mode === "activate" || value.mode === "retire" ? value.preparationPlanId && value.preparationPlanId !== value.planId : !value.preparationPlanId));
+}).strict().refine((value) => value.requestId !== value.previous.requestId && (value.mode === "stage" || value.mode === "observe" ? !value.preparationPlanId : value.preparationPlanId && value.preparationPlanId !== value.planId));
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
 var target = external_exports.object({ projectId: external_exports.string().min(1), deploymentId: external_exports.string().min(1) }).strict();

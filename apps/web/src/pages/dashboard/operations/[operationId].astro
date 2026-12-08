@@ -82,6 +82,8 @@ const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const successorBlocked = successor && operation.blockers.length > 0;
+const restoredBinding = cutover && operation.state === 'cancelled';
+const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
 const revision = successor ? operation.state + ':' + (operation.evidence.find(({ source }) => source === 'application')?.reference ?? '') : undefined;
 const next = fromSetup && ready ? setupLink : undefined;
 if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
@@ -94,7 +96,8 @@ const update = operation.action === 'update_private_workspace';
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
-const title = cutover ? ready ? 'Identity switch verified' : 'Verify active sign-in' : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+const cutoverTitle = restoredBinding ? 'Previous sign-in restored' : restoringBinding ? 'Restore previous sign-in' : ready ? 'Identity switch verified' : 'Verify active sign-in';
+const title = cutover ? cutoverTitle : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
 const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
@@ -321,7 +324,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     {removalName && workspacePage && <><a href={workspacePage}>{removalName}</a> / </>}
     <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>}
   {successor ? <WorkspaceHeading title={heading} description={[app && app.data?.displayName, environmentName(operation.scope.environment ?? '')].filter(Boolean).join(' · ')}>
-    <StatusChip slot="status" tone={ready ? 'success' : successorBlocked ? 'attention' : 'neutral'}>{ready ? 'Verified' : successorBlocked ? 'Blocked' : 'Verifying'}</StatusChip>
+    <StatusChip slot="status" tone={ready || restoredBinding ? 'success' : successorBlocked ? 'attention' : 'neutral'}>{restoredBinding ? 'Restored' : ready ? 'Verified' : successorBlocked ? 'Blocked' : restoringBinding ? 'Restoring' : 'Verifying'}</StatusChip>
   </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
     : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
@@ -342,7 +345,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
-    : successor ? <ServiceSuccessorProgress {operation} {cutover} />
+    : successor ? <ServiceSuccessorProgress {operation} {cutover} restoring={restoringBinding} restored={restoredBinding} />
     : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
     {!restore && !successor && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
@@ -355,7 +358,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
         <button class="button primary" name="action" value="review-cutover">Review identity switch</button>
       </form>}
       {cutoverProgress && <a class="button primary" href={new URL(cutoverProgress.href).pathname}>View sign-in switch</a>}
-      {binding && dependencyLocation && <a href={dependencyLocation.pathname + dependencyLocation.search}>{successorBlocked && !cutover ? 'Back to active binding' : 'Back to Dependencies'}</a>}
+      {binding && dependencyLocation && <a href={dependencyLocation.pathname + dependencyLocation.search}>{restoredBinding || successorBlocked && !cutover ? 'Back to active binding' : 'Back to Dependencies'}</a>}
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
         {connectionId ? 'Back to connection' : 'Back to connections'}
       </a>}
@@ -388,7 +391,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
       {working && !rollback && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}
       {canRetry && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" class="button primary">{successor ? 'Retry successor verification' : retention ? 'Resume registry copy' : build ? imageCheckFailed ? 'Verify images again'
+        <button type="submit" class="button primary">{restoringBinding ? 'Retry restoration' : successor ? 'Retry successor verification' : retention ? 'Resume registry copy' : build ? imageCheckFailed ? 'Verify images again'
           : operation.state === 'uncertain' ? 'Check for GitHub run' : 'Retry build' :
           configuring ? 'Check configuration deployment' : redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
           stage ? operation.state === 'uncertain' ? 'Check staging update' : 'Retry staging update' :
@@ -402,9 +405,9 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
       {backupPolicy && <a class="button primary" href={backupsPage}>Back to backups</a>}
       {restoreLink && !ready && operation.state !== 'cancelled' && <a href={restoreLink} target="_blank" rel="noreferrer">Open Railway</a>}
       {lifecyclePage && (!(restore || retained || removing) || !ready) && <a href={lifecyclePage}>Back to Lifecycle</a>}
-      {operation.cancellable && <form method="post">
+      {operation.cancellable && (!cutover || team?.role === 'owner') && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" name="action" value="cancel" class="button secondary">{restore ? 'Cancel restore' : 'Cancel promotion'}</button>
+        <button type="submit" name="action" value="cancel" class="button secondary">{cutover ? 'Restore previous sign-in' : restore ? 'Cancel restore' : 'Cancel promotion'}</button>
       </form>}
       {!successor && !appHealth && !rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
     </div>

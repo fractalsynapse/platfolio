@@ -7,6 +7,7 @@ import type { privateRailwayExecution } from '../apps/control-plane/src/private-
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerBindingScope, type BindingCheckpoint, type customerBindingTransport } from './customer-binding-transport.ts';
 import { activateServiceBinding, type SuccessorJournal } from './customer-service-binding-activation.ts';
+import { restoreServiceBinding } from './customer-service-binding-restoration.ts';
 
 type Vault = ReturnType<typeof customerOpenBao>['identity'];
 type Network = ReturnType<typeof customerBindingTransport>;
@@ -33,8 +34,10 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
     busy.add(slot);
     try {
       const known = await vault.read<SuccessorJournal>('state', id, environment);
-      const prior = known.grant?.scope === scope ? known.grant : undefined;
-      if (known.grant && !prior && (mode !== 'stage' || !known.grant.activation?.retiredAt)) return conflict;
+      const restored = mode === 'stage' && known.grant?.restoration?.completedAt && known.grant.planId !== planId;
+      const prior = known.grant?.scope === scope && !restored ? known.grant : undefined;
+      if (known.grant && !prior && !restored && (mode !== 'stage' || !known.grant.activation?.retiredAt)) return conflict;
+      if (restored && known.grant?.scope !== scope) return conflict;
       let version = known.version;
       const save = async (next: SuccessorJournal) => {
         await vault.write('state', id, environment, next, version);
@@ -42,7 +45,9 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
       };
       if (mode === 'activate' || mode === 'retire') return prior && input.preparationPlanId
         ? await activateServiceBinding({ ...input, preparationPlanId: input.preparationPlanId }, prior, proofTarget, save, vault, deliver, network, now) : conflict;
-      if (prior?.activation || mode === 'observe' && (!prior || prior.planId !== planId)) return conflict;
+      if (mode === 'restore') return prior && input.preparationPlanId
+        ? await restoreServiceBinding(input, prior, proofTarget, save, vault, deliver, network, now) : conflict;
+      if (prior?.activation || prior?.restoration || mode === 'observe' && (!prior || prior.planId !== planId)) return conflict;
       const expired = prior && Date.parse(prior.check.expiresAt) <= now();
       if (prior && prior.planId !== planId && !expired) return conflict;
       if (expired && (mode === 'observe' || prior.planId === planId)) return result({ state: 'expired', expiresAt: prior.check.expiresAt });

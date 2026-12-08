@@ -16,7 +16,8 @@ type Activation = {
   retiredAt?: string;
 };
 export type SuccessorJournal = { scope: string; planId: string; check: IdentitySuccessorCheck; previousDeployment: string;
-  hostedDeployment?: string; activation?: Activation };
+  hostedDeployment?: string; activation?: Activation; restoration?: { planId: string; from: string; check: IdentitySuccessorCheck;
+    completedAt?: string } };
 type Command = ServiceBindingSuccessorCommand & { preparationPlanId: string };
 type Vault = ReturnType<typeof customerOpenBao>['identity'];
 type Deliver = ReturnType<typeof privateRailwayExecution>['configureIdentitySuccessor'];
@@ -29,7 +30,7 @@ export async function activateServiceBinding(input: Command, preparation: Succes
   save: (next: SuccessorJournal) => Promise<void>, vault: Vault, deliver: Deliver, network: Network, now: () => number) {
   const { target, environment, callback, installationId, requestId, previous, planId, mode } = input;
   const { hostedDeployment: stagedDeployment, activation: prior } = preparation;
-  if (preparation.planId !== input.preparationPlanId || !stagedDeployment || (prior && prior.planId !== planId) ||
+  if (preparation.restoration || preparation.planId !== input.preparationPlanId || !stagedDeployment || (prior && prior.planId !== planId) ||
       (!prior && mode === 'retire')) return conflict;
 
   const readClient = async (id: string) => ServiceBindingCredentialSchema.shape.configuration.safeParse(
