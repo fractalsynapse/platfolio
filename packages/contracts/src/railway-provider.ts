@@ -1406,6 +1406,7 @@ export class RailwayInfraProvider implements InfraProvider {
   /** Verify or configure identity on the approved image and exact application callback. */
   async configureIdentityClient(input: {
     instanceId: string; environment: string; image: string; planHash: string; callback: string;
+    service?: string;
     projectId?: string;
     variables?: Readonly<Record<string, string>>;
     checkOnly?: boolean;
@@ -1441,7 +1442,8 @@ export class RailwayInfraProvider implements InfraProvider {
     }
     const workspace = await this.credentials.workspace();
     const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === input.environment);
-    const service = environment && await this.serviceInEnvironment(project.id, environment, 'web', workspace);
+    const serviceName = input.service ?? 'web';
+    const service = environment && await this.serviceInEnvironment(project.id, environment, serviceName, workspace);
     if (!environment || !service) throw new Error('The pinned web service is missing from this environment');
     const credential = await this.credentials.forEnvironment(project.id, environment.name);
     const active = await this.instanceStatus(project.id, environment.id, service.id, credential);
@@ -1490,7 +1492,7 @@ export class RailwayInfraProvider implements InfraProvider {
       throw new Error('Railway did not verify the identity variable names');
     }
 
-    const result = await this.redeploy({ instanceId: input.instanceId, environment: input.environment, service: 'web' }, input.image);
+    const result = await this.redeploy({ instanceId: input.instanceId, environment: input.environment, service: serviceName }, input.image);
     if (!result.verified) throw new Error('Railway did not verify a new web deployment');
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);

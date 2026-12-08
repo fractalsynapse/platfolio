@@ -461,6 +461,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       for (const service of providerPlan.environments[0]!.services) {
         changes.push(service.port === undefined ? `${service.name} runs as a private background worker.` :
           `${service.name} uses container port ${service.port}.`);
+        if (service.sharedIdentity) changes.push(`${service.name} reserves Shared Identity. Credentials require a separate binding approval.`);
       }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }

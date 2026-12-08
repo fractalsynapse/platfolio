@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.19
+  version: 0.1.20
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10175,6 +10175,9 @@ components:
         runtime: { type: string, enum: [ container, managed_postgres, managed_redis ] }
         exposure: { type: string, enum: [ private, https ] }
         containerPort: { type: integer, minimum: 1, maximum: 65535 }
+        sharedIdentity:
+          const: true
+          description: Reserve Shared Identity for this public container. An approved binding supplies the managed inputs separately.
         inputs:
           type: array
           maxItems: 100

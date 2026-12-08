@@ -11,7 +11,7 @@ export type BindingCheckpoint = { scope: string; state: 'placing' | 'placed' | '
 export type BindingTransportInput = Omit<ServiceBindingConsumerCommand, 'action'>;
 export function customerBindingScope({ installationId, requestId, approvalId, providerApiOrigin, callback, environment, target }: BindingTransportInput) {
   return createHash('sha256').update(JSON.stringify([installationId, requestId, approvalId, providerApiOrigin, callback,
-    environment, target.teamId, target.id, target.projectId, target.workspaceId])).digest('hex');
+    environment, target.teamId, target.id, target.projectId, target.workspaceId, ...(target.service ? [target.service] : [])])).digest('hex');
 }
 
 export function customerBindingTransport(marketplace: Pick<ReturnType<typeof customerMarketplaceConnection>, 'serviceRelayIdentity' | 'serviceBindingSigningKey'>,

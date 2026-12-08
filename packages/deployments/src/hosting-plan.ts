@@ -4,6 +4,7 @@ import { planIssues, type InfraPlan } from '@platfolio/contracts';
 import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
+import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
 import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
 
@@ -20,6 +21,22 @@ const issue = (message: string, field: string, code: Issue['code'] = 'invalid_re
   ({ code, message, field: field.slice(0, 160) });
 
 type Placement = InfraPlan['environments'][number];
+type Definition = components['schemas']['AppDeploymentDefinition'];
+const managedIdentityInputs = new Set<string>([...activeIdentityInputs, ...successorIdentityInputs, 'OIDC_APP_ACCOUNTS']);
+
+export function sharedIdentityMappingIssue(mappings: Mapping[], services: Pick<Definition['services'][number], 'name' | 'inputs'>[], acquired = false) {
+  const enabled = mappings.find(({ sharedIdentity }) => sharedIdentity);
+  if (!enabled) return;
+  const field = 'services.' + enabled.service + '.sharedIdentity';
+  if (acquired) return issue('Use the shared-service inputs declared by this exact release.', field, 'unsupported_capability');
+  if (enabled.exposure !== 'https' || enabled.runtime !== 'container' || !enabled.containerPort ||
+      mappings.some((mapping) => mapping !== enabled && (mapping.exposure === 'https' || mapping.sharedIdentity))) {
+    return issue('Choose one public HTTPS container for Shared Identity in this environment.', field);
+  }
+  if (services.find(({ name }) => name === enabled.service)?.inputs.some((name) => managedIdentityInputs.has(name))) {
+    return issue('The service already owns an identity input. Review its existing configuration before enabling managed identity.', field);
+  }
+}
 
 /** An initial explicit pin can confirm the disk already mounted by the old recipe. */
 export function sameDeploymentRecipe(current: Placement | undefined, candidate: Placement | undefined) {
@@ -37,7 +54,9 @@ function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDr
   try {
     const existingVolumes = draft.mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
       volume.storage === 'existing' ? [{ name: volume.volume, service, resourceId: volume.resourceId }] : []));
+    const sharedIdentityService = draft.mappings.services.find(({ sharedIdentity }) => sharedIdentity)?.service;
     const plan = buildPlan(manifest, { instanceId: app.id, teamId: app.teamId, provider: 'railway',
+      ...(sharedIdentityService ? { sharedIdentityService } : {}),
       environment: draft.name, domains: 'generated-public', existingVolumes, ...(inventory ? { inventory } : {}) });
     const problems = planIssues(plan);
     return problems.length ? { issues: problems.slice(0, 100).map(({ path }) =>
@@ -59,6 +78,8 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
   }
   const manifest = structuredClone(release.manifest);
   const issues: Issue[] = [];
+  const identityIssue = sharedIdentityMappingIssue(environment.mappings.services, release.definition.services, true);
+  if (identityIssue) return { issues: [identityIssue] };
   const seen = new Set<string>();
   for (const mapping of environment.mappings.services) {
     const field = 'services.' + mapping.service;
@@ -143,6 +164,8 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   }
   const inspected = inspectComposeSource(compose.text);
   const issues: Issue[] = inspected.issues.map(({ path, message }) => issue(message, path, 'unsupported_capability'));
+  const identityIssue = sharedIdentityMappingIssue(mappings.services, inspected.services);
+  if (identityIssue) issues.push(identityIssue);
   const selected = new Map(mappings.services.map((mapping) => [mapping.service, mapping]));
   const known = new Set(inspected.services.map((service) => service.name));
   if (selected.size !== mappings.services.length || [...selected.keys()].some((name) => !known.has(name))) {

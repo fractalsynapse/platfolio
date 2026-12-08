@@ -287,6 +287,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.ok(before.data?.revision);
   const mapping: components['schemas']['HostingMappings'] = { definitionDigest: digest, services: [
     { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 8080, volumes: [],
+      sharedIdentity: true,
       inputs: [{ input: 'DATABASE_URL', source: 'resource' as const, service: 'db', output: 'connection_url' as const }] },
     { service: 'db', runtime: 'managed_postgres' as const, exposure: 'private' as const, inputs: [],
       volumes: [{ volume: 'data', storage: 'new' as const }] },
@@ -459,8 +460,14 @@ test('Compose drafts and independent hosting settings survive restart and share 
     input: { ...mapping, services: [] },
   } });
   assert.equal(toolMapping.isError, false);
-  assert.deepEqual((await readMappings()).data?.mappings.services, []);
+  const blank = (await readMappings()).data;
+  assert.deepEqual(blank?.mappings.services, []);
   assert.equal((await preview()).response.status, 409);
+  const toolRestore = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
+    ...environment, requestKey: randomUUID(), revision: blank!.revision, input: mapping,
+  } });
+  assert.equal(toolRestore.isError, false);
+  assert.deepEqual((await readMappings()).data?.mappings, mapping);
   const starterKey = randomUUID();
   const starterInput = { slug: 'my-starter-web', displayName: 'My Starter Web',
     source: { kind: 'starter' as const, connectionId: 'github', repository: starterTarget.repository, releaseId } };

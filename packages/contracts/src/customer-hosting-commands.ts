@@ -38,6 +38,7 @@ export const HostingTargetSchema = z.object({
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;
 export const IdentityHostingTargetSchema = HostingTargetSchema.extend({
   provider: z.literal('railway'), image: z.string().min(1).max(512), planHash: z.string().min(1).max(128), projectId: z.string().min(1).max(160).optional(),
+  service: z.string().min(1).max(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
 });
 export type IdentityHostingTarget = z.infer<typeof IdentityHostingTargetSchema>;
 export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({

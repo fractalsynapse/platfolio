@@ -40,6 +40,9 @@ export async function verifySavedDisk(page: Page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByLabel('Public access').selectOption('private');
     await page.getByRole('button', { name: 'Save hosting settings' }).click();
+    await expect(page.getByRole('alert')).toContainText('Choose one public HTTPS container for Shared Identity');
+    await page.getByRole('checkbox', { name: 'Use Shared Identity', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Save hosting settings' }).click();
     await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
     await expect(storage).toHaveValue('existing');
     const updated = (await read())?.mappings.services.find(({ service }) => service === 'web');

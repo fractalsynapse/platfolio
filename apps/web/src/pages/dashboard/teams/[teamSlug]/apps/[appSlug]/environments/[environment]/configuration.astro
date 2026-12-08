@@ -263,7 +263,8 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
         {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
       </select></label>
       {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
-      <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes} />
+      <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
+        allowSharedIdentity={definition.sourceKind !== 'acquisition'} />
       <div class="workspace-actions">
         <button type="submit" class="button primary" name="intent" value="review">{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>

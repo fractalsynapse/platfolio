@@ -10,6 +10,7 @@ import { reportableWorkerServices } from '../../contracts/src/worker-report-gran
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
+import { sharedIdentityMappingIssue } from './hosting-plan.ts';
 
 type Environment = components['schemas']['Environment'];
 type Mappings = components['schemas']['HostingMappings'];
@@ -64,6 +65,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
   const detected = new Map(source.services.map((item) => [item.name, item]));
   const mapped = new Map(mappings.services.map((item) => [item.service, item]));
   if (mapped.size !== mappings.services.length) return 'Set one mapping per Compose service.';
+  const identityIssue = sharedIdentityMappingIssue(mappings.services, source.services, source.sourceKind === 'acquisition');
+  if (identityIssue) return identityIssue.message;
   for (const item of mappings.services) {
     const service = detected.get(item.service);
     if (!service) return 'Choose services named in the Compose definition.';

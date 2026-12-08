@@ -114,10 +114,17 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
   await page.getByLabel('Storage for assets').selectOption('new');
+  const sharedIdentity = page.getByRole('checkbox', { name: 'Use Shared Identity', exact: true });
+  if (run === 'update') await expect(sharedIdentity).toBeChecked();
+  else {
+    await expect(sharedIdentity).not.toBeChecked();
+    await sharedIdentity.check();
+  }
   const review = run === 'update' ? 'Save and review staging update' : 'Save and review deployment';
   await page.getByRole('button', { name: review }).click();
   await expect(page.getByRole('heading', { name: 'Review ' + environment + ' deployment' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  if (run !== 'update') await expect(page.getByText(/reserves Shared Identity/)).toBeVisible();
   await expect(page.getByText(digest, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve and deploy' }).click();
   await expectHeading('Deployment verified', 45_000);

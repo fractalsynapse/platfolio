@@ -59,11 +59,13 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     }
     if (command.action === 'service-binding-consumer') {
       assert.ok(delivery);
+      assert.equal(command.body.target.service, 'frontend');
       const result = await delivery.execute(command.body);
       return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
     }
     if (command.action === 'service-binding-successor') {
       assert.ok(successor);
+      assert.equal(command.body.target.service, 'frontend');
       const result = successor.command(command.body);
       return result ? Response.json(result) : new Response(null, { status: 503 });
     }
@@ -325,7 +327,7 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   const delivery = fixtureConsumerDelivery('team-local-consumer', consumer.worker, publisher.api, publisher.localOrigin);
   const successor = fixtureSuccessorDelivery();
   const buyer = await startSpoke(t, 'consumer', consumer, database, delivery, successor);
-  const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner);
+  const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner, 'frontend');
   const { contract: input, deploymentId } = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
   await verifyProviderSetup(publisher, deploymentId);
   await verifyWorkspaceRetirement(t, publisher, deploymentId);

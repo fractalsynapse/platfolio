@@ -1,5 +1,5 @@
 name: App environment drafts
-version: 0.5.0
+version: 0.6.0
 owner: private workspace
 interfaces:
   environment: ../../../docs/openapi.yaml#/components/schemas/Environment
@@ -15,6 +15,7 @@ persistence:
   custody: Mappings hold input names and managed output references. The environment draft can also hold declared nonsecret overrides. Both stay separate from Compose.
   deployment: An environment draft has no applied version or observed provider health.
   existingStorage: An existing disk selection must match the current verified app placement, Compose mount and Railway attachment. This selection never moves or creates a disk.
+  sharedIdentity: An imported Compose app can reserve Shared Identity on its single public HTTPS container. Existing ownership of a managed identity input blocks the setting.
 firstDeploymentReview:
   http: planEnvironmentChange
   mcp: platfolio_plan_deployment
@@ -22,6 +23,7 @@ firstDeploymentReview:
   source: The saved definition digest and environment draft revision identify the review inputs.
   pin: An imported source build uses verified registry images from the selected commit and environment, bound to the saved Compose definition. An acquired recipe retains its verified image digests and can be deployed separately to each environment it enables.
   custody: The persisted provider plan is internal. Both gateways expose the same scoped review, pin, service and blocker projection.
+  sharedIdentity: The review identifies the target service and includes its reservation in the sealed plan. Deployment does not provision an identity client or place a credential. The separate approved binding checks the observed callback, service and image before making those changes.
   effect: Record an immutable review. Provider execution and observed health are separate.
   retry: Replay the same review for the same request key and mapping revision. A changed revision requires a new review.
 firstDeploymentExecution:

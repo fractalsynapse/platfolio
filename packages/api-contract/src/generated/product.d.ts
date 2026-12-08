@@ -4314,6 +4314,11 @@ export interface components {
             /** @enum {string} */
             exposure: "private" | "https";
             containerPort?: number;
+            /**
+             * @description Reserve Shared Identity for this public container. An approved binding supplies the managed inputs separately.
+             * @constant
+             */
+            sharedIdentity?: true;
             inputs: components["schemas"]["HostingInputMapping"][];
             volumes: components["schemas"]["HostingVolumeMapping"][];
         };
