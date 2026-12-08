@@ -28,6 +28,26 @@ async function createTeam(page: Page, slug = 'workspace-' + randomUUID().slice(0
   return { destination, displayName };
 }
 
+test('a marketplace release resumes its deployment handoff after sign-in', async ({ page }) => {
+  const release = '/marketplace/starter-web/releases/0.1.0';
+  await page.goto(origin + release);
+  await page.getByRole('link', { name: 'Deploy', exact: true }).click();
+  await page.locator('#username').fill('adrian');
+  await page.locator('#password').fill('platfolio-dev-only');
+  await page.locator('#kc-login').click();
+  await expect(page).toHaveURL(origin + release + '/deploy');
+  await expect(page.getByRole('heading', { name: 'Choose a private workspace' })).toBeVisible();
+  await expect(page.getByRole('complementary').filter({ hasText: 'Selected release' })).toContainText('Starter Web 0.1.0');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  const forbidden = await page.goto(origin + release + '/deploy?workspace=https%3A%2F%2Foutside.example.test');
+  expect(forbidden?.status()).toBe(404);
+  await expect(page.getByRole('alert')).toContainText('That workspace isn’t available.');
+  await page.getByRole('link', { name: 'Run private Platfolio', exact: true }).last().click();
+  await page.getByRole('link', { name: 'Deploy private Platfolio', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a team to launch private Platfolio' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Return to the selected release', exact: true })).toHaveAttribute('href', release + '/deploy');
+});
+
 test('a team created from the dashboard is visible to its owner and hidden from another operator', async ({ page, browser }) => {
   await signIn(page, 'adrian');
   const { destination, displayName } = await createTeam(page);

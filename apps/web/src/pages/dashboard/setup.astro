@@ -12,6 +12,7 @@ import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { submitRelay } from '../../server/setup-mail.ts';
 import { marketplaceAuthorization, setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
+import { recalledMarketplaceSelection } from '../../server/marketplace-deployment.ts';
 
 if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const identity = Astro.locals.identity;
@@ -80,6 +81,7 @@ const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURICo
 const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
 const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
 const connected = connection?.state === 'connected';
+const release = setup.currentStep === 'ready' ? recalledMarketplaceSelection(Astro.cookies) : undefined;
 const checks = [
   { label: 'Owner password', status: 'Changed', ready: true },
   { label: 'SMTP relay', status: setup.mail === 'ready' ? 'Verified' : 'Needs attention', ready: setup.mail === 'ready' },
@@ -123,6 +125,7 @@ const checks = [
               </span>}
             </dd>
           </div>)}</WorkspaceFacts>
+          {release && connected && <div class="workspace-actions"><a class="button primary" href={'/dashboard?' + new URLSearchParams({ ...release })}>Continue to the selected release</a></div>}
         </section>}
         {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
       </div>

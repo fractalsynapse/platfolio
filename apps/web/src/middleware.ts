@@ -2,6 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { installationRole } from './server/installation.ts';
 import { browserSiteOrigin } from './server/oidc.ts';
 import { productClient } from './server/product.ts';
+import { marketplaceSelection, rememberMarketplaceSelection } from './server/marketplace-deployment.ts';
 import { redirect, resolveRequestIdentity, safeDestination, sessionUnavailable, startSignIn } from './server/session.ts';
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -31,7 +32,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
       const setup = await productClient(context.request, identity.access).GET('/setup').catch(() => null);
       if (setup?.data) {
         context.locals.privateSetup = setup.data;
-        if (setup.data.required && path !== '/dashboard/setup') return redirect('/dashboard/setup');
+        if (setup.data.required && path !== '/dashboard/setup') {
+          const release = path === '/dashboard' && marketplaceSelection(context.url.searchParams);
+          if (release) rememberMarketplaceSelection(context.cookies, origin, release);
+          return redirect('/dashboard/setup');
+        }
       }
     }
   }

@@ -10,6 +10,7 @@ import { installationRole, spokePackageLabel } from '../../../../../server/insta
 import { confirmFirstSignIn, firstSignInActionKey, redirect, resumeFirstSignIn, sessionActionKey, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
+import { marketplaceWorkspaceHref, recalledMarketplaceSelection } from '../../../../../server/marketplace-deployment.ts';
 
 if (installationRole() !== 'hub') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
@@ -27,6 +28,8 @@ const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-upd
 const removal = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-removal');
 const retired = removal?.result === 'verified';
 const owner = team.role === 'owner';
+const release = owner && !removal ? recalledMarketplaceSelection(Astro.cookies) : undefined;
+const deploymentUrl = release && spoke.site ? marketplaceWorkspaceHref(spoke.site, release) : undefined;
 const firstSignInComplete = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
 const setupKey = owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
@@ -113,7 +116,8 @@ if (owner && Astro.request.method === 'POST') {
     <h2>First sign-in complete</h2>
     <p>The owner has replaced the temporary password.</p>
     <a class="button primary" href={spoke.site}>Open private workspace</a>
-  </section> : <SpokeFirstSignIn site={spoke.site} credential={firstSignIn} error={firstSignInError} {resume} />)}
+    {deploymentUrl && <a class="button secondary" href={deploymentUrl}>Continue to the selected release</a>}
+  </section> : <SpokeFirstSignIn site={spoke.site} {deploymentUrl} credential={firstSignIn} error={firstSignInError} {resume} />)}
   {spoke.site && <section class="workspace-block details-section">
     <h2>Workspace address</h2>
     <WorkspaceFacts>

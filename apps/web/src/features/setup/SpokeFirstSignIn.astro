@@ -4,12 +4,16 @@ import type { components } from '@platfolio/api-contract/product-types';
 
 interface Props {
   site: string;
+  deploymentUrl?: string | undefined;
   credential: components['schemas']['BootstrapCredential'] | undefined;
   error: string | undefined;
   resume: boolean;
 }
 
-const { site, credential, error, resume } = Astro.props;
+const { site, deploymentUrl, credential, error, resume } = Astro.props;
+const destination = deploymentUrl ? new URL(deploymentUrl) : undefined;
+const signIn = new URL('/sign-in', site);
+if (destination) signIn.searchParams.set('next', destination.pathname + destination.search);
 ---
 <section class="panel workspace-highlight" data-spoke-first-sign-in data-resume={resume ? 'true' : undefined}>
   <h2>First sign-in</h2>
@@ -20,7 +24,7 @@ const { site, credential, error, resume } = Astro.props;
       <input type="hidden" name="action" value="first-sign-in" />
       <button class="button primary" type="submit">Show temporary password</button>
     </form>
-    <a href={site}>Open private workspace</a>
+    <a href={deploymentUrl ?? site}>Open private workspace</a>
   </div>
   <dialog class="panel" data-first-sign-in-result open={Boolean(credential)} aria-labelledby="first-sign-in-title">
     <h3 id="first-sign-in-title">Private workspace first sign-in</h3>
@@ -32,7 +36,7 @@ const { site, credential, error, resume } = Astro.props;
       <div><CopyText target="first-sign-in-password" label="Copy temporary password" text="Copy temporary password" /></div>
       <p>The workspace will retire this password after you choose a new one.</p>
       <div class="workspace-actions">
-        <a class="button primary" href={site + '/sign-in'} rel="noreferrer">Sign in to private Platfolio</a>
+        <a class="button primary" href={signIn.href} rel="noreferrer">Sign in to private Platfolio</a>
         <form method="dialog"><button class="button secondary">Close</button></form>
       </div>
     </div>
