@@ -837,6 +837,20 @@ Profile sharing candidate `65b404d8` passed live HTTP against memory and Postgre
   - [x] Verify first-time app account registration and independently verified, opt-in public registration locally. [Enrollment evidence](#p62-app-enrollment-evidence)
 - [ ] **P6.3 · Staging** Verify P5/P6 against approved workloads. Capture network, identity, OpenBao, notification, scoped configuration/domain and recovery evidence. Record hub/service restoration and target inventory after destructive or offline rehearsal.
 
+### P6.3 staging checkpoint
+
+Use the existing staging hub and Fractal Synapse spoke. Keep the original Starter Web `0.1.0` source pin separate from the successor rehearsal. Record each hosted result here against the exact image and environment. If an approved workload has no suitable existing target, obtain approval for its temporary Railway project before deploying it. [Hosted verification costs](MAINTAINING.md#hosted-verification-costs)
+
+The staging site and API both report `a910883eb4f59ebbafc0498c5534570cf3046c13`. The Phase 5 draft passed Development and Image at `8d3e60f3`. The separate Starter Web candidate `b3f6818` is based on `8e0842d`, which contains the current source-build workflow. Its image recipe exposes the opt-in app role and keeps successor inputs optional. [Phase 5 Development](https://github.com/fractalsynapse/platfolio/actions/runs/47869401583) · [Phase 5 Image](https://github.com/fractalsynapse/platfolio/actions/runs/47869401676) · [Candidate rehearsal](../scripts/smoke-identity-successor.ts)
+
+| Check | Evidence to record |
+| --- | --- |
+| Candidate and inventory | Record the staging hub and spoke build commits, exact package and worker image digests, the provider's existing project inventory, and the scoped app pin. Record the before and after provider inventory. [Official hub and spoke release](MAINTAINING.md#official-hub-and-private-spoke-release) |
+| Shared Identity | From Dependencies, verify the provider realm, accept a cross-spoke request, and verify the consumer's OpenBao placement and real app sign-in. Verify a replacement and old client revocation on the reviewed image. Confirm approved retirement stops discovery while preserving prior requests. [Shared service workflows](design-index.md#5-connect-apps-into-a-larger-system) |
+| Spoke and app access | Configure optional hub sign-in through the spoke. Verify denial before linking, sign-in and unlink after linking, and local owner sign-in during hub interruption. From Starter Web Configuration, verify a first-time invitation, opt-in public registration, and app-role revocation. [Hub sign-in](design-index.md#55-enable-optional-hub-sign-in-and-link-an-account) · [App enrollment](design-index.md#56-offer-sign-in-or-registration-to-an-apps-own-users) |
+| Operations and mail | Verify the provider's read-back of a scoped app setting and required DNS records, including certificate and endpoint state. Verify an app notification arrives using the configured spoke relay. [Daily operations](design-index.md#4-operate-a-portfolio-day-to-day) · [Staging mail](MAINTAINING.md#staging-mail-relay) |
+| Recovery | Rehearse scheduled backup and a scoped restore on the authorized workload. Check the known data, exact retained image and cold pull while the hub is unavailable. Restore staging hub availability, verify the app and sibling workloads, and account for any temporary projects and storage. [Recovery workflow](design-index.md#73-restore-a-checkpoint-with-the-hub-offline) |
+
 ### P6.1 private service draft evidence
 
 - The live local Hono gateway saved a private Shared Identity contract from its recorded production environment. The owner received one stable draft on concurrent retries, a different payload conflicted, and a member could read without being able to write. An outside account and a nonexistent environment received scoped refusals. The response omitted the eligible-team IDs and draft description. [Gateway acceptance](../apps/api/test/fixtures/service-draft-acceptance.ts)

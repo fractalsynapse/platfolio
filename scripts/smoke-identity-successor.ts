@@ -10,7 +10,7 @@ import { makeIdentitySuccessorCheck, readIdentitySuccessorProof } from '../packa
 import { appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature, type AppAccessRead } from '../packages/contracts/src/app-access-authority.ts';
 import { unverifiedInviteeName, verifyAppInvitations } from './smoke-app-invitations.ts';
-import { verifyFirstTimeAppEnrollment } from './smoke-app-enrollment.ts';
+import { verifyEnrollmentRecipe, verifyFirstTimeAppEnrollment } from './smoke-app-enrollment.ts';
 
 const source = resolve(process.argv[2] ?? '');
 const starter = templateCatalogEntry('starter-web');
@@ -66,6 +66,7 @@ function realm(name: string, clientId: string, callback: string, password: strin
 
 try {
   const digest = docker(['build', '--quiet', '--tag', image, source]);
+  verifyEnrollmentRecipe(source, digest);
   docker(['network', 'create', network]);
   const admin = secret();
   const keycloakEnv = { KC_BOOTSTRAP_ADMIN_USERNAME: 'local-admin', KC_BOOTSTRAP_ADMIN_PASSWORD: admin };

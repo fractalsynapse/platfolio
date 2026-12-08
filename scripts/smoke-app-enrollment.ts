@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { AppAccessEnrollmentObservationSchema, AppAccessGrantPageSchema, AppAccessInviteResultSchema } from '../packages/contracts/src/app-access-authority.ts';
+import { successorIdentityInputs } from '../packages/contracts/src/service-binding-peer.ts';
+import { buildPlan, marketplaceBundleManifest } from '../packages/manifest/src/index.ts';
 import { appAccessRequest, type FixtureAppBinding } from './smoke-app-invitations.ts';
+
+export function verifyEnrollmentRecipe(source: string, digest: string) {
+  const read = (name: string) => readFileSync(join(source, name), 'utf8');
+  const image = 'registry.fixture.test/platfolio-starter-web:enrollment-rehearsal@' + digest;
+  const { manifest, inventory } = marketplaceBundleManifest({ compose: read('compose.yaml'), inventory: read('environment.yaml'), offer: 'free',
+    deployment: { configuration: read('platfolio.marketplace.yaml'), services: { web: image } } }, [image], 'hosted-application');
+  const plan = buildPlan(manifest, { instanceId: randomUUID(), teamId: 'fixture-team', environment: 'staging', inventory });
+  const web = plan.environments[0]?.services.find(({ name }) => name === 'web');
+  assert.equal(web?.digest, digest);
+  assert.deepEqual(web?.env.find(({ name }) => name === 'OIDC_APP_INVITE_ROLE'), { name: 'OIDC_APP_INVITE_ROLE', literal: '' });
+  for (const name of ['OIDC_APP_ACCOUNTS', ...successorIdentityInputs]) {
+    const entry = inventory.find((item) => item.name === name);
+    assert.ok(entry?.kind === 'secret' && entry.service === 'web' && !entry.required);
+    assert.deepEqual(web?.secrets.find((secret) => secret.name === name), { name, source: 'preserve' });
+  }
+}
 
 async function verifyEmail(page: Page, mailbox: string, issuer: string, email: string) {
   let link: string | undefined;
