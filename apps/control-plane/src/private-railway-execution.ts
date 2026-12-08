@@ -430,10 +430,15 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
                 const name = physicalServiceName(service.name, environment.name);
                 const existing = services.find((entry) => entry.environment === environment.name && entry.name === name)
                   ?? services.find((entry) => entry.environment === environment.name && entry.name === service.name);
-                if (existing?.image && existing.image !== published && existing.image !== alias) {
+                // The Railway adapter reports a verified empty slot as stopped with no raw
+                // deployment status. An unknown image alone could still be a repository.
+                const prepared = existing?.image === 'unknown' && existing.status === 'stopped' &&
+                  existing.rawStatus === undefined && existing.deploymentId === undefined;
+                const source = prepared ? undefined : existing?.image;
+                if (source && source !== published && source !== alias) {
                   throw new Error('The existing service source did not match this acquired release');
                 }
-                return alias && (!existing?.image || existing.image === alias)
+                return alias && (!source || source === alias)
                   ? { ...service, image: alias.slice(0, alias.lastIndexOf('@')) } : service;
               }),
             }));
