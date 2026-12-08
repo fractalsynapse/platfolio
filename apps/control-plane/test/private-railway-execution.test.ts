@@ -7,7 +7,8 @@ import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
 
-test('a reviewed workspace must match the grant at execution time', async () => {
+test('a reviewed workspace must match the grant at execution time', async (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
   const plan = samplePlan({ provider: 'railway' });
   const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'verified-workspace' }),
@@ -16,7 +17,24 @@ test('a reviewed workspace must match the grant at execution time', async () => 
     provider: 'railway', workspaceId: 'changed-workspace' });
   assert.ok(instance);
   await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(warning.mock.calls.map(({ arguments: args }) => args), [
+    ['Private hosting Railway apply failed. Stage: workspace-grant.'],
+  ]);
   assert.deepEqual(mock.operations, []);
+});
+
+test('failed app applies record the Railway operation without provider inputs or error text', async (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  const plan = samplePlan({ provider: 'railway' });
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture-secret', workspaceId: 'ws-1' }),
+    { retained: async () => undefined, published: async () => assert.fail('No artifacts requested') },
+    { async graphql() { throw new Error('Railway response contained fixture-secret'); } });
+  const instance = execution.bindInstance?.({ id: plan.instanceId, name: 'fixture-app', teamId: plan.teamId, provider: 'railway' });
+  assert.ok(instance);
+  await assert.rejects(instance.applyPlan(plan), { message: 'Railway could not apply the plan.' });
+  assert.deepEqual(warning.mock.calls.map(({ arguments: args }) => args), [
+    ['Private hosting Railway apply failed. Stage: provider-apply. Last request: projects (rejected).'],
+  ]);
 });
 
 test('source deployment sends scoped credentials only for the exact verified images', async () => {

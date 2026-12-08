@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Locate unconfirmed Railway applies in worker logs (#288)
+
+The spoke worker records the step and last Railway operation when apply fails.
+The log omits provider error bodies and request values.
+
 ### Fixed — Resume interrupted app deployments after secret setup (#288)
 
 Platfolio recognizes a prepared Railway service before its first deployment.

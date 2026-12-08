@@ -9,6 +9,7 @@ import { authorizeReviewedImages } from './reviewed-image-access.ts';
 import { privateAppBackups } from './private-app-backups.ts';
 import { privateAppRestore } from './private-app-restore.ts';
 import { privateRetainedLifecycle } from './private-retained-lifecycle.ts';
+import { privateRailwayApplyEvidence } from './private-railway-apply-evidence.ts';
 import type { IdentityHostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -82,7 +83,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   });
   const refuse = async (): Promise<never> => { throw new Error('The hosting plugin requires an authorized instance'); };
 
-  async function provider(target: HostingTarget, credentials?: Map<string, RegistryCredential>): Promise<RailwayInfraProvider> {
+  async function provider(target: HostingTarget, credentials?: Map<string, RegistryCredential>, requestTransport = transport): Promise<RailwayInfraProvider> {
     const grant = await readGrant().catch(() => { throw new Error('The connected workspace grant is unavailable.'); });
     if (grant.projectId) throw new Error('Connect a workspace grant to manage this instance');
     if (target.workspaceId && target.workspaceId !== grant.workspaceId) throw new Error('The approved workspace changed.');
@@ -91,7 +92,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     if (delivery && !workerKey) throw new Error('Worker report delivery is unavailable.');
     const reports = delivery && workerKey ? workerReportGrants(delivery.installationId, team, workerKey) : undefined;
     return new RailwayInfraProvider({
-      transport, workspaceId: grant.workspaceId,
+      transport: requestTransport, workspaceId: grant.workspaceId,
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project: { instanceId: target.id, name: target.name },
       deployAfterResources: Boolean(target.artifact || target.build),
@@ -104,11 +105,12 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   }
 
   async function perform<T>(target: HostingTarget, operation: (driver: RailwayInfraProvider, credentials: Map<string, RegistryCredential>) => Promise<T>,
-    credentials = new Map<string, RegistryCredential>(), upstreamRedeploy = false): Promise<T> {
+    credentials = new Map<string, RegistryCredential>(), upstreamRedeploy = false, requestTransport = transport): Promise<T> {
     if (operations.has(target.id)) throw new Error('A hosting operation is already in progress');
     operations.add(target.id);
     try {
-      return await operation(await provider(target, target.artifact || target.build || credentials.size || upstreamRedeploy ? credentials : undefined), credentials);
+      return await operation(await provider(target, target.artifact || target.build || credentials.size || upstreamRedeploy ? credentials : undefined,
+        requestTransport), credentials);
     }
     finally { operations.delete(target.id); }
   }
@@ -394,10 +396,13 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           }
           const directImages = !target.artifact && plan.environments.flatMap(({ services }) => services.map(({ image, digest }) => `${image}@${digest}`));
           const upstream = directImages ? await sources.upstream?.forImages(directImages) : undefined;
+          const evidence = privateRailwayApplyEvidence(transport);
           return perform(target, async (driver, credentials) => {
             async function applyDirect() {
+              evidence.enter('provider-apply');
               const applied = await driver.applyPlan(plan);
               if (applied.verified && upstream?.size) {
+                evidence.enter('provider-verification');
                 const actual = await observed(driver, target);
                 const verified = new Map(Array.from(upstream).filter(([image]) => actual.some((service) =>
                   service.status === 'live' && service.image === image && image.endsWith('@' + service.deployedDigest))));
@@ -406,13 +411,16 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
               return applied;
             }
             if (build) {
+              evidence.enter('registry-grant');
               const credential = await sources.built!(target);
               for (const image of build.images) credentials.set(buildImageName(image) + '@' + image.digest, credential);
               return applyDirect();
             }
             const artifact = target.artifact;
             if (!artifact) return applyDirect();
+            evidence.enter('retained-release');
             const retained = await sources.retained(artifact);
+            evidence.enter('provider-read');
             const services = await observed(driver, target);
             const environments = plan.environments.map((environment) => ({
               ...environment,
@@ -429,9 +437,12 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
                   ? { ...service, image: alias.slice(0, alias.lastIndexOf('@')) } : service;
               }),
             }));
+            evidence.enter('registry-grant');
             await authorize(artifact, retained, environments.flatMap(({ services }) => services.map(({ image, digest }) => image + '@' + digest)), credentials);
+            evidence.enter('provider-apply');
             const applied = await driver.applyPlan({ ...plan, environments });
             if (!applied.verified || !retained) return applied;
+            evidence.enter('provider-verification');
             const actual = await observed(driver, target);
             const retainedPins = new Set(retained.images.values());
             for (const environment of environments) {
@@ -448,8 +459,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
               }
             }
             return applied;
-          }, upstream).catch(() => {
-            console.warn('Private hosting Railway apply failed.');
+          }, upstream, false, evidence.transport).catch(() => {
+            evidence.report();
             throw new Error('Railway could not apply the plan.');
           });
         },
