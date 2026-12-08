@@ -805,7 +805,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
               serviceId: key.split(':')[1],
               numReplicas: instance.numReplicas,
               source: { image: instance.image },
-              latestDeployment: { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } },
+              latestDeployment: instance.deploymentId
+                ? { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } } : null,
               // What is actually RUNNING. The real API returns this (measured 2026-11-12 on our own
               // deployment: a service whose process had exited still showed an older SUCCESS deployment as
               // active), and a mock that always invented an active deployment would let the provider keep

@@ -22,6 +22,12 @@ test('app secret placement checks the approved Railway destination and reads onl
   assert.ok(incomplete.failures.some(({ code }) => code === 'secret-unavailable'));
   assert.equal(railway.deploys, 0);
   assert.ok([...railway.instances.values()].every(({ image }) => !image));
+  const awaitingSecret = await adapter.readDeploymentState(plan.instanceId);
+  assert.equal(awaitingSecret.services.length, production.services.length);
+  for (const service of awaitingSecret.services) {
+    assert.equal(service.status, 'stopped', 'a service with no source or deployment must be eligible for a saved retry');
+    assert.equal(service.deploymentId, undefined);
+  }
   assert.equal(await adapter.appSecretConfiguration({ ...request, planHash: '0'.repeat(64) }), undefined);
   assert.equal(await adapter.appSecretConfiguration({ ...request, projectId: 'foreign', value: 'fixture' }), undefined);
   assert.deepEqual(await adapter.appSecretConfiguration(request), [{ name: 'SESSION_KEY', status: 'missing' }]);

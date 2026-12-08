@@ -2381,6 +2381,9 @@ export class RailwayInfraProvider implements InfraProvider {
         // healthy, and then the controller tells a tenant their platform is up. Nothing running is `stopped`,
         // whatever the last deployment's outcome was.
         status: (() => {
+          // A staged service can exist before required secrets are saved and its source is attached.
+          // An explicitly empty deployment list on that service means a reviewed apply can continue.
+          if (deployment === null && active?.length === 0 && !source?.image && !source?.repo) return 'stopped';
           const mapped = STATUS_MAP[deployment?.status ?? ''] ?? 'pending';
           // Absence of the field is not evidence of absence of the process: a query that does not select
           // `activeDeployments` must not turn every healthy service into `stopped`. That is the mistake this

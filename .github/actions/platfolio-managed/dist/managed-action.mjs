@@ -29009,6 +29009,7 @@ var RailwayInfraProvider = class {
         // healthy, and then the controller tells a tenant their platform is up. Nothing running is `stopped`,
         // whatever the last deployment's outcome was.
         status: (() => {
+          if (deployment === null && active?.length === 0 && !source2?.image && !source2?.repo) return "stopped";
           const mapped = STATUS_MAP[deployment?.status ?? ""] ?? "pending";
           const running = active === void 0 ? true : active.some((a) => a.status === "SUCCESS");
           return mapped === "live" && !running ? "stopped" : mapped;
