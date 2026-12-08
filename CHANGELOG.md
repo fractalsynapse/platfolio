@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show what Railway verified for an app domain (#288)
+
+App domain progress distinguishes a completed attachment or removal from
+the separate DNS, certificate, and endpoint checks on the Domains page.
+
 ### Fixed — Deliver managed hub sign-in configuration (#288)
 
 Private workspace launches and updates provision the scoped hub registration
