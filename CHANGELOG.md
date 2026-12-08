@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resume acquired images after secret placement (#288)
+
+The spoke can attach the reviewed image to the empty Railway service it
+prepared for secret placement. Existing repository and image sources stay protected.
+An owner can cancel an uncertain initial acquired deployment after Railway
+confirms all its app services are still empty, then review the corrected configuration.
+
 ### Fixed — Locate unconfirmed Railway applies in worker logs (#288)
 
 The spoke worker records the step and last Railway operation when apply fails.

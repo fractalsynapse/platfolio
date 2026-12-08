@@ -804,7 +804,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
               id: instance.instanceId,
               serviceId: key.split(':')[1],
               numReplicas: instance.numReplicas,
-              source: { image: instance.image },
+              source: instance.image ? { image: instance.image } : null,
               latestDeployment: instance.deploymentId
                 ? { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } } : null,
               // What is actually RUNNING. The real API returns this (measured 2026-11-12 on our own

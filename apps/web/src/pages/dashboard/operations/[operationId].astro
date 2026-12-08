@@ -69,6 +69,7 @@ const revokingBinding = operation.action === 'revoke_service_binding';
 const backupPolicy = operation.action === 'set_backup_policy';
 const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
+const deploymentCancelled = operation.action === 'deploy' && operation.state === 'cancelled';
 const build = operation.action === 'build_source';
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
@@ -127,11 +128,13 @@ const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared
   : attachedAppDomain ? 'Domain attached to Railway'
   : detachedAppDomain ? 'Domain removed from Railway'
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
-    : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
+    : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
+    : deploymentCancelled ? 'Deployment cancelled' : title;
 const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
   : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected commit.')
   : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
+  : deploymentCancelled ? 'The prepared services and storage are still available. Open Configuration to review a new deployment.'
   : backupPolicy ? workspaceBackup ? 'Review the schedule and latest evidence in Backup and recovery.'
       : ready ? 'Review the latest coverage and any gaps on the team’s Backups page.' : 'The spoke is checking which app storage Railway can protect.'
   : checkpoint ? ready ? 'The spoke confirmed the exact images and the backups for the selected storage.'
@@ -423,7 +426,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
       {configuring && environmentPage && <a href={environmentPage + '/configuration?view=app-settings'}>Back to configuration</a>}
       {checkpoint && lifecyclePage && ready && <a class="button primary" href={lifecyclePage + '?point=' + encodeURIComponent(operation.id)}>View restore point</a>}
       {deployment && !configuring && !restore && !removing && !ready && !working && environmentPage &&
-        <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
+        <a class="button secondary" href={environmentPage + (deploymentCancelled ? '/configuration#environment-variables' : '/configuration#environment-secrets')}>Open configuration</a>}
       {buildRun && <a href={buildRun}>Open GitHub run</a>}
       {deployment && !restore && operation.planId && !removing && <a href={withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(operation.planId), returnTo?.href)}>View deployment review</a>}
       {removingSpoke && ready && <a class="button primary" href={base}>Back to team overview</a>}
@@ -447,7 +450,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
       {lifecyclePage && (!(restore || retained || removing) || !ready) && <a href={lifecyclePage}>Back to Lifecycle</a>}
       {operation.cancellable && (!cutover || team?.role === 'owner') && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" name="action" value="cancel" class="button secondary">{cutover ? 'Restore previous sign-in' : restore ? 'Cancel restore' : 'Cancel promotion'}</button>
+        <button type="submit" name="action" value="cancel" class="button secondary">{cutover ? 'Restore previous sign-in' : restore ? 'Cancel restore' : promotion ? 'Cancel promotion' : 'Cancel deployment'}</button>
       </form>}
       {!successor && !appHealth && !rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
     </div>

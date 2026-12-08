@@ -14,6 +14,7 @@ import type { IdentityHostingTarget } from '../../../packages/contracts/src/cust
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { workerReportGrants, workerReportVariables } from '../../../packages/contracts/src/worker-report-grant.ts';
+import { isPreparedRailwayService } from '../../../packages/contracts/src/railway-prepared-service.ts';
 import type { IdentityActivationInputs, SuccessorIdentityInputs } from '../../../packages/contracts/src/service-binding-peer.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
@@ -430,10 +431,11 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
                 const name = physicalServiceName(service.name, environment.name);
                 const existing = services.find((entry) => entry.environment === environment.name && entry.name === name)
                   ?? services.find((entry) => entry.environment === environment.name && entry.name === service.name);
-                if (existing?.image && existing.image !== published && existing.image !== alias) {
+                const source = isPreparedRailwayService(existing) ? undefined : existing?.image;
+                if (source && source !== published && source !== alias) {
                   throw new Error('The existing service source did not match this acquired release');
                 }
-                return alias && (!existing?.image || existing.image === alias)
+                return alias && (!source || source === alias)
                   ? { ...service, image: alias.slice(0, alias.lastIndexOf('@')) } : service;
               }),
             }));
