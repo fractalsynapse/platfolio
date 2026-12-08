@@ -75,7 +75,7 @@ export const TEMPLATE_CATALOG: readonly TemplateCatalogEntry[] = [
     composePath: 'compose.yaml',
     inventoryPath: 'environment.yaml',
     devOverlayPath: 'compose.dev.yaml',
-    sourcePaths: ['Dockerfile', 'src/server.mjs', 'src/identity.mjs', 'src/app-invitations.mjs'],
+    sourcePaths: ['Dockerfile', 'src/server.mjs'],
   },
   {
     name: 'starter-worker',

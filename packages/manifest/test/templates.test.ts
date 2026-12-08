@@ -42,7 +42,7 @@ import {
   renderProdOverlay, validateInventory, type Manifest, type RegistryRow,
 } from '../src/index.ts';
 import {
-  composeDocuments, readTemplate, TEMPLATE_CATALOG, templateTexts, type RepositorySource,
+  composeDocuments, FREE_STARTER_RELEASE, readTemplate, TEMPLATE_CATALOG, templateCatalogEntry, templateTexts, type RepositorySource,
 } from '../src/template-catalog.ts';
 
 // A real digest captured from a real build (of the service this one replaced), standing in for what the
@@ -66,7 +66,11 @@ const catalogRead: Promise<CatalogResult> = (async (): Promise<CatalogResult> =>
   const sources = new Map<string, RepositorySource>();
   try {
     for (const entry of TEMPLATE_CATALOG) {
-      sources.set(entry.name, await readTemplate(readFile, entry));
+      // Audit the published app's current enrollment inputs without requiring its newer source files in older releases.
+      const audit = entry.name === FREE_STARTER_RELEASE.template
+        ? { ...entry, sourcePaths: [...entry.sourcePaths, 'src/app-invitations.mjs'] }
+        : entry;
+      sources.set(entry.name, await readTemplate(readFile, audit));
     }
     return { sources };
   } catch (error) {
@@ -144,6 +148,14 @@ test('starter-web: pinned overlay yields a public service plus provider-resolved
   assert.deepEqual([manifest!.metadata.kind, manifest!.metadata.mode], ['web', 'development'], 'the web template is a developed web platform (D51)');
   // D51: starter-web is a starting point for CHANGE, so staging is enabled in the template itself.
   assert.deepEqual(enabledEnvironments(manifest!), ['production', 'staging']);
+});
+
+test('the original Starter Web release still provides the source needed for deployment', async () => {
+  const { template: name, version, revision } = FREE_STARTER_RELEASE;
+  assert.equal(version, '0.1.0');
+  const source = await readTemplate(readFile, templateCatalogEntry(name), revision);
+  assert.equal(source.ref, revision);
+  assert.deepEqual(Object.keys(source.sources).sort(), ['Dockerfile', 'src/server.mjs']);
 });
 
 test('starter-worker: no inbound host, and a volume declared to survive its service', async () => {
