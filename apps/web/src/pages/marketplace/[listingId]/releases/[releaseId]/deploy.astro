@@ -44,21 +44,24 @@ const launch = '/run-private?' + new URLSearchParams({ ...selection });
     <p class="workspace-kicker"><strong>Source</strong> <span aria-hidden="true">›</span> Configure <span aria-hidden="true">›</span> Review <span aria-hidden="true">›</span> Deploy</p>
     <div class="workspace-launch-layout">
       <div>
-        <section class="panel workspace-highlight">
+        <section class="panel handoff-panel">
           <h2>Deployment destination</h2>
           {workspace && <p class="workspace-error" role="alert">That workspace isn’t available. Choose a workspace you can access.</p>}
           {installed.some(({ spokes }) => !spokes) && <p class="workspace-error" role="status">Some workspaces could not load. <a href={Astro.url.pathname}>Refresh the list</a>.</p>}
           {destinations.length ? <form method="get" class="workspace-form" action={Astro.url.pathname}>
-            <label>Private workspace<select name="workspace" required>
-              {destinations.map((entry) => <option value={entry.id}>{entry.name} · {entry.team}</option>)}
-            </select></label>
+            <div class="destination-field">
+              <label for="deployment-workspace">Private workspace</label>
+              <select name="workspace" id="deployment-workspace" required>
+                {destinations.map((entry) => <option value={entry.id}>{entry.name} · {entry.team}</option>)}
+              </select>
+            </div>
             <p>Choose the owning team on the next screen.</p>
             <div class="workspace-actions"><button class="button primary" type="submit">Continue to workspace <span aria-hidden="true">↗</span></button><a href={back}>Back to release</a></div>
           </form> : <><p>No private workspace is ready for deployment.</p><a href={back}>Back to release</a></>}
         </section>
         <p>Need a workspace? <a href={launch}>Run private Platfolio</a> and return to this release.</p>
       </div>
-      <aside class="panel workspace-highlight">
+      <aside class="panel handoff-panel">
         <h2>Selected release</h2>
         <div class="selected-release"><CatalogCover kind={platform.kind} banner={platform.presentation?.bannerUrl} />
           <div><strong>{platform.title} {selectedRelease.version}</strong><p>{platform.publisher.displayName} · {kindLabel[platform.kind]}</p></div>
@@ -69,16 +72,18 @@ const launch = '/run-private?' + new URLSearchParams({ ...selection });
 </Workspace>
 <style>
   .marketplace-handoff { max-width: 60rem; margin-inline: auto; }
-  .workspace-heading { margin-block: .8rem 1rem; }
-  .workspace-kicker { border-top: 1px solid var(--line); padding-block: .9rem; }
+  .workspace-heading { margin-block: .8rem 0; }
+  .workspace-kicker { font-weight: 400; padding-block: .9rem; margin: 0; word-spacing: .2em; }
   .workspace-kicker strong { color: var(--link); }
   .workspace-launch-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-  .workspace-highlight { padding: 1rem; }
-  .workspace-highlight h2 { font-size: 1.15rem; margin: 0 0 .65rem; }
-  .workspace-highlight p { margin: 0; }
-  .workspace-highlight .workspace-error { margin-block-end: .65rem; }
+  .handoff-panel { padding: 1rem; }
+  .handoff-panel h2 { font-size: 1.15rem; margin: 0 0 .65rem; }
+  .handoff-panel p { margin: 0; }
+  .handoff-panel .workspace-error { margin-block-end: .65rem; }
+  .destination-field { display: grid; gap: .3rem; }
+  .destination-field select { min-inline-size: 0; }
   .selected-release { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: .7rem; align-items: center; }
-  .selected-release :global(.catalog-cover) { min-height: 3rem; height: 3rem; border-radius: var(--radius); }
+  .selected-release :global(.catalog-cover) { inline-size: 100%; height: 3rem; border-radius: var(--radius); }
   .selected-release p { color: var(--muted); }
   @container (width < 42rem) { .workspace-launch-layout { grid-template-columns: minmax(0, 1fr); } }
 </style>
