@@ -194,11 +194,13 @@ checks the running image through Docker. The worker reads the credential from
 OpenBao and the app persists grants in PostgreSQL.
 
 Pass `--hub-federation` to run the Sign-in administration and linked account
-checks with two local Keycloak instances. The packaged hub identity provider
-must register the same managed client on retry, reject a different origin,
-and issue correctly scoped tokens for the exact callback. The browser fulfils
-that callback locally. The spoke browser flow uses its own loopback client and
-stops the hub issuer to test the spoke password.
+checks with two local Keycloak instances. The owner enables sign-in through the
+spoke HTTP API. A fixture routes HTTPS origins to the local hub registration
+endpoint and Keycloak. The spoke verifies the same client on retry, and the
+hub refuses an unverified environment or a different origin. Chromium uses
+that managed client and fulfils its exact callback locally. The linked account
+browser flow uses its own loopback client and stops the hub issuer to test the
+spoke password.
 Development CI runs this rehearsal first in **Product acceptance (Compose)**.
 The host-side Astro process writes its generated files before the catalog
 container mounts the same checkout. Both Keycloak instances and the other test

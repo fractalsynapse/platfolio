@@ -181,15 +181,15 @@ async function rehearse() {
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
   const issuer = origin(identityPort) + '/realms/platfolio';
+  const database = 'postgresql://postgres:' + dbPassword + '@127.0.0.1:' + dbPort + '/platfolio';
   const federationHub = hubFederationOnly ? await (async () => {
     const address = origin(hubIdentityPort);
     await waitFor(address, '/realms/master');
-    return seedFederationHub(address, origin(sitePort), identityAdmin, identityPassword, registrationKey);
+    return seedFederationHub(address, origin(sitePort), identityAdmin, identityPassword, registrationKey, database);
   })() : undefined;
   await Promise.all([waitFor(origin(identityPort), '/realms/platfolio'), waitFor(origin(vaultPort), '/v1/sys/init')]);
   const workerSecret = randomSecret();
   const stateDirectory = join(directory, 'worker');
-  const database = 'postgresql://postgres:' + dbPassword + '@127.0.0.1:' + dbPort + '/platfolio';
   const hubOrigin = origin(hubPort);
   const hubIdentity = createIdentityFixture();
   const hubSecret = randomBytes(32).toString('base64url');

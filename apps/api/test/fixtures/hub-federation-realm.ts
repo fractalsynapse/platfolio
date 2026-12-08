@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { browserClientShape } from '../../../../scripts/keycloak-browser-client.ts';
-import { managedSignInRegistration } from '../../../control-plane/src/hub-sign-in-registration.ts';
 import { hubSignInScope } from '../../../control-plane/src/hub-sign-in-service.ts';
+import { verifyManagedRegistration } from './hub-federation-registration.ts';
+import { fixtureSpokeOrigin } from './marketplace-launch.ts';
 
-export async function seedFederationHub(origin: string, site: string, username: string, password: string, registrationKey: string) {
+export async function seedFederationHub(origin: string, site: string, username: string, password: string, registrationKey: string, database: string) {
   const clientId = 'private-workspace-fixture';
   const name = 'hub-operator';
   const operatorPassword = randomBytes(24).toString('base64url');
@@ -27,40 +28,34 @@ export async function seedFederationHub(origin: string, site: string, username: 
 
   const issuer = origin + '/realms/' + realm;
   const logicalIssuer = 'https://identity.fixture.test/realms/' + realm;
-  const placement = { id: randomUUID(), teamId: 'fixture-team', personId: 'fixture-operator', environment: 'production' as const };
-  const managedClientId = 'platfolio-spoke-' + placement.id + '-' + placement.environment;
-  const managedOrigin = 'https://' + ['fixture-' + placement.id, 'up', 'railway', 'app'].join('.');
   const resourcePath = '/platfolio-hub-sign-in';
   const endpoint = issuer + resourcePath;
   const realmClients = origin + '/admin/realms/' + realm + '/clients';
-  const managedClient = async () => {
+  const managedClient = async (managedClientId: string) => {
     const response = await fetch(realmClients + '?' + new URLSearchParams({ clientId: managedClientId }), { headers: adminHeaders });
     assert.equal(response.status, 200);
     const clients = await response.json() as { id: string; clientId: string; redirectUris: string[] }[];
     assert.equal(clients.length, 1, 'The managed registration must leave exactly one client');
     assert.equal(clients[0]?.clientId, managedClientId);
-    assert.deepEqual(clients[0]?.redirectUris, [managedOrigin + '/callback']);
+    assert.deepEqual(clients[0]?.redirectUris, [fixtureSpokeOrigin + '/callback']);
     return clients[0]!.id;
   };
   let responseStatus: number | undefined;
-  // Keep the production registrar's HTTPS checks and send only the test transport to loopback.
-  const registrar = managedSignInRegistration(registrationKey, logicalIssuer, 'https://hub.fixture.test', async (input, options) => {
+  const registrarTransport: typeof fetch = async (input, options) => {
     assert.equal(input, logicalIssuer + resourcePath);
     const response = await fetch(endpoint, options);
     responseStatus = response.status;
     return response;
-  });
+  };
   assert.equal((await fetch(endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ clientId: managedClientId, origin: managedOrigin }),
+    body: JSON.stringify({ clientId: 'platfolio-spoke-' + '00000000-0000-4000-8000-000000000001-production', origin: fixtureSpokeOrigin }),
   })).status, 404, 'Callers without the hub grant cannot create clients');
-  assert.equal(await registrar.ensure(placement, managedOrigin), true, 'Managed registration returned HTTP ' + responseStatus);
-  const clientRecord = await managedClient();
-  assert.equal(await registrar.ensure(placement, managedOrigin), true, 'Managed registration retry returned HTTP ' + responseStatus);
-  assert.equal(await registrar.ensure(placement, 'https://' + ['different-fixture', 'up', 'railway', 'app'].join('.')), false,
+  const managed = await verifyManagedRegistration(database, logicalIssuer, registrationKey, registrarTransport, managedClient);
+  assert.equal(await managed.registrar.ensure(managed.scope, 'https://' + ['different-fixture', 'up', 'railway', 'app'].join('.')), false,
     'A different origin cannot take over the installed client');
   assert.equal(responseStatus, 409);
-  assert.equal(await managedClient(), clientRecord, 'Retries and conflicts preserve the original client record');
+  assert.equal(await managedClient(managed.clientId), managed.registeredId, 'Retries and conflicts preserve the original client record');
 
   const loopback = await fetch(realmClients, {
     method: 'POST', headers: adminHeaders,
@@ -73,5 +68,5 @@ export async function seedFederationHub(origin: string, site: string, username: 
     }),
   });
   assert.equal(loopback.status, 201);
-  return { issuer, clientId, name, password: operatorPassword, managed: { id: managedClientId, callback: managedOrigin + '/callback' } };
+  return { issuer, clientId, name, password: operatorPassword, managed: { id: managed.clientId, callback: fixtureSpokeOrigin + '/callback' } };
 }

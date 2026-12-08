@@ -4,6 +4,8 @@ import type { KernelContext } from '@platfolio/kernel';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
 import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
 
+export const fixtureSpokeOrigin = 'https://fixture-spoke.up.railway.app';
+
 export async function seedMarketplaceLaunch(store: KernelContext['store'], issuer: string, origin: string, secret: string) {
   const owner = await store.resolvePerson({ issuer, subject: 'launch-owner' });
   assert.ok(owner.ok);
@@ -28,7 +30,7 @@ export async function seedMarketplaceLaunch(store: KernelContext['store'], issue
   assert.ok(await store.saveInstallationJournal({ id: intentId, teamId: hubTeamId, personId: actorId, provider: 'railway',
     workspaceId: 'fixture-workspace', projectId: spokeId, name: 'fixture-spoke', state: 'ready', revision: commit,
     packageReleaseId: release.id, requested: ['production'], submitted: ['production'],
-    environments: [{ name: 'production', origin: 'https://fixture-spoke.up.railway.app', revision: commit }],
+    environments: [{ name: 'production', origin: fixtureSpokeOrigin, revision: commit }],
     events: [], version: 0, leaseUntil: review.expiresAt }));
   const placement = { intentId, spokeId, hubTeamId, actorId, hub: origin };
   return { placement, workerConfig: marketplaceEnrollmentPlacement(secret, { ...placement, teamLabel: 'Fixture team' }) };
