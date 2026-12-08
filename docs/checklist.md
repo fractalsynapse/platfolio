@@ -837,7 +837,7 @@ Profile sharing candidate `65b404d8` passed live HTTP against memory and Postgre
   - [x] Verify scoped invitation issuance and acceptance by an existing, verified app identity locally. [Invitation evidence](#p62-app-invitation-evidence)
   - [x] Apply reviewed app grant revocation locally and verify the removed role is denied while another app role survives. [Revocation evidence](#p62-app-revocation-evidence)
   - [x] Verify first-time app account registration and independently verified, opt-in public registration locally. [Enrollment evidence](#p62-app-enrollment-evidence)
-  - [ ] Verify hub federation, shared services, and offline recovery together in the Development Compose job. [Rehearsal command](MAINTAINING.md#rehearse-private-owner-setup)
+  - [x] Verify hub federation, shared services, and offline recovery together in the Development Compose job. [CI evidence](#p62-hub-federation-evidence) · [Rehearsal command](MAINTAINING.md#rehearse-private-owner-setup)
 - [ ] **P6.3 · Staging** Verify P5/P6 against approved workloads. Capture network, identity, OpenBao, notification, scoped configuration/domain and recovery evidence. Record hub/service restoration and target inventory after destructive or offline rehearsal.
 
 ### P6.3 staging checkpoint
@@ -998,6 +998,7 @@ Candidate `4fdbb1c7` passed Development on the branch and Image CI. That Develop
 - Project, generated contract, managed action, TypeScript, and Astro checks passed. The aggregate app test run was interrupted. The same tests completed by app and package with 811 passed and 28 environment-dependent skips. The PostgreSQL federation and browser session tests passed in a separate run.
 
 - The combined local `--with-hub-federation` journey passed in 6.7 minutes of Chromium execution. It verified managed sign-in and unlinking, local sign-in while the hub issuer was offline, the scoped service approval and retirement screens, and the offline restore. Docker cold-pulled the retained receipt digest after the marketplace hub and its registry stopped. The first combined run exposed a viewport leak from the sign-in rehearsal. Restoring the original viewport preserved the subsequent 360 px registry recovery check. The final run cleaned up its Compose project. The Development workflow now invokes the same command. [Rehearsal instructions](MAINTAINING.md#rehearse-private-owner-setup) · [Workflow](../.github/workflows/development.yml)
+- Candidate `f316622c` passed the combined private-spoke rehearsal, PostgreSQL conformance, and the catalog browser, HTTP, and MCP checks in Development. Image CI passed the packaged spoke checks. The hosted deployment step skipped for the draft. [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48002683169) · [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48002691652)
 
 ### P6.2 app access policy evidence
 
