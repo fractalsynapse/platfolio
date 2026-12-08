@@ -3452,6 +3452,14 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ## Contract review
 
+### Proposed hosted variable declaration
+
+Starter Web declares `UI_BRAND` for its `web` service in its repository inventory. Its pinned Compose file declares only `NODE_ENV`. The hosted source importer therefore hides App settings, and the plan compiler rejects a mapping for the public label. A local replay used the exact hosted Compose digest and accepted the verified image with the saved mapping. It rejected the same mapping after adding `UI_BRAND`. The acquired-release workflow gets its declared inputs from a separate release inventory and passed its local browser test. [Pinned Compose](https://github.com/fractalsynapse/platfolio-starter-web/blob/9416f8b940e83ae6d4da5e6275bc07f073e89578/compose.yaml) · [App inventory](https://github.com/fractalsynapse/platfolio-starter-web/blob/9416f8b940e83ae6d4da5e6275bc07f073e89578/environment.yaml#L21) · [Staging rehearsal](checklist.md#p63-staging-checkpoint)
+
+Proposed for approval. In source app hosting settings, let an owner declare an additional nonsecret environment variable for a selected container service. Use a same-name variable entry in the existing `HostingInputMapping` shape and record the value through `setConfiguration`. Show the service and environment before saving the mapping. Reject duplicates, aliases, secret-like names, and conflicts with inputs owned by Compose or a managed integration. Acquired releases continue to use the pinned inventory. The inspected Compose bytes and digest stay intact. [Edit hosting settings](#configuration) · [Hosting mappings](openapi.yaml#L3360) · [MCP mapping tool](mcp.yaml#L964)
+
+The owner uses the existing configuration-only review to apply the saved value on the verified image. Before deploying, validate the mapping revision, the selected service, and the current deployment pin. Verify the public label on the running Starter Web successor in staging, read back the same Compose digest and image, and verify that another environment retains its prior configuration. Reject a variable assignment that collides with Shared Identity, a managed database output, or a placed secret. Until approval, the published contracts describe the current behavior. [App settings workflow](#44-change-application-specific-settings) · [Configuration review](openapi.yaml#L3802)
+
 ### Shared service publication and access review
 
 P6.1 starts with spoke-local drafts. `draftService` and `listProvidedServices` use the selected app and environment. A draft stays out of discovery until a matching owner-approved publication is applied. Verify that siblings and teams outside the scope cannot read or change the record and that identical retries preserve its identity. [Provider workflow](#51-expose-and-share-a-service-contract) · [Provider mockups](#dependencies)

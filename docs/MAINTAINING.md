@@ -509,13 +509,14 @@ Railway can report a reference as configured while resolving it to an empty
 value if it was first written before the source existed.
 [Railway service references](https://docs.railway.com/variables#referencing-another-services-variable)
 
-To enable notification emails, create a confidential Keycloak service client in that
-installation's operator realm. Add the built-in optional client scope `kc-admin-api`
-and grant the realm-management `view-users` role. Disable full scope and user sign-in
-flows. Give the service account no administrative write roles.
-Set `PLATFOLIO_NOTIFICATION_DIRECTORY_CLIENT` and `PLATFOLIO_NOTIFICATION_DIRECTORY_SECRET`
-on the API service alongside the relay configuration. The directory client is local to
-that realm. It confirms the active account's primary address before each send.
+In a hosted hub or spoke, the installation mail bridge uses the same Keycloak relay
+for both kinds of mail. The API and its own Keycloak realm use an installation-local
+bridge key. Keycloak checks the recipient's verified address before Platfolio sends
+a notification. The owner configures SMTP once in **Administration → Mail**.
+Operators choose events and recipients in **Account → Notification preferences**.
+For acceptance, confirm that the expected notification arrives at the selected
+address. Relay status only confirms that the bridge accepts the key and the realm
+has an SMTP host configured. [Notification rules](workflows.md#follow-health-notifications-and-activity)
 
 ## Official hub and private spoke release
 
