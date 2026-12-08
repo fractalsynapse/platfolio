@@ -1,5 +1,6 @@
+.site-workspace { --content-wrap: 75rem; }
 .workspace-content { padding-block: 1.5rem 3rem; }
-.workspace-with-rail { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); align-items: start; gap: 2rem; }
+.workspace-with-rail { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 2rem; }
 .workspace-page { min-inline-size: 0; container-type: inline-size; }
 .workspace-page .muted { color: var(--muted); }
 .workspace-kicker { color: var(--muted); font-size: .93rem; font-weight: 650; }

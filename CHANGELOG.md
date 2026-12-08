@@ -9,6 +9,8 @@ change; entries describe merged intent, not aspirations.
 
 The update page shows the pinned package, four verification milestones, and the
 next owner action. An open progress page follows an update resumed in another tab.
+The page includes a short operation reference and follows the reviewed wide and
+compact layouts for status, navigation, and actions.
 
 ### Fixed — Resume acquired images after secret placement (#288)
 

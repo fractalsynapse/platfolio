@@ -213,9 +213,27 @@ test('a private workspace update reviews both pins and keeps the original worksp
     await expect(progress.getByRole('listitem').filter({ hasText: 'Verify site, API, and private role' })).toContainText('Verifying');
     await expect(observer.getByRole('heading', { name: 'Verify the updated workspace' })).toBeVisible();
     await expect(progress.getByRole('listitem')).toHaveCount(4);
-    await expect(observer.getByRole('link', { name: /^Verify in fixture-workspace-/ })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+    await expect(progress.getByRole('listitem').last()).toContainText('Needs owner check');
+    const reference = new URL(operation).pathname.split('/').at(-1)!.slice(0, 8);
+    await expect(observer.getByText('Operation ' + reference, { exact: true })).toBeVisible();
+    const next = observer.getByRole('link', { name: /^Verify in fixture-workspace-/ });
+    const back = observer.getByRole('link', { name: 'Back to workspace record' });
+    await expect(next).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+    const action = (await next.boundingBox())!;
+    const returnLink = (await back.boundingBox())!;
+    if (info.project.name.startsWith('compact')) {
+      expect(returnLink.y).toBeGreaterThanOrEqual(action.y + action.height);
+      expect(returnLink.x).toBe(action.x);
+    } else {
+      expect(returnLink.x).toBeGreaterThanOrEqual(action.x + action.width);
+      await expect(observer.getByRole('link', { name: 'Overview', exact: true }).locator('svg')).toBeVisible();
+    }
     await expect.poll(() => observer.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
     await observer.screenshot({ path: info.outputPath('workspace-update-verified.png'), fullPage: true });
+    const serviceDetails = observer.locator('details').filter({ has: observer.getByText('Service deployment details', { exact: true }) });
+    await expect(serviceDetails).not.toHaveAttribute('open');
+    await serviceDetails.locator('summary').click();
+    await expect(serviceDetails.getByRole('list')).toBeVisible();
   } finally { await observer.close(); }
   await page.bringToFront();
   await page.getByRole('link', { name: 'Back to workspace record' }).click();

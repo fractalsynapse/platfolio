@@ -9,7 +9,7 @@ img { display: block; max-width: 100%; }
 button, input, select { font: inherit; }
 button, summary { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.wrap { width: min(100% - clamp(1.5rem, 5vw, 4rem), 73.5rem); margin-inline: auto; }
+.wrap { width: min(100% - clamp(1.5rem, 5vw, 4rem), var(--content-wrap, 73.5rem)); margin-inline: auto; }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); }
 .site-header-inner { width: min(100% - clamp(1.5rem, 5vw, 4rem), 82.5rem); min-height: 3.5rem; display: flex; align-items: center; gap: .75rem; container: header / inline-size; }
 .brand { display: inline-flex; flex: none; align-items: center; min-height: 2.75rem; }
