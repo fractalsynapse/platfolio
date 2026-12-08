@@ -373,8 +373,11 @@ async function main() {
   const bootstrapKey = randomBytes(32).toString('base64url');
   const webSessionKey = randomBytes(32).toString('hex');
   const artifactKey = artifacts ? randomBytes(32).toString('base64url') : undefined;
-  const identitySecret = (service: string, name: string, value: string) =>
-    service === 'identity' ? value : '${{' + physicalServiceName('identity', environment) + '.' + name + '}}';
+  const secretReferences = [
+    { sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_MAIL_RELAY_KEY' },
+    ...(installer ? [{ sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_HUB_SIGN_IN_KEY' }] : []),
+    ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
+  ];
   const workspace = await listRailwayProjects({ transport, credential }, workspaceId);
   const existing = workspace.filter(({ name }) => name === project);
   if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
@@ -385,11 +388,10 @@ async function main() {
   if (target === 'staging' && !existingId) throw new Error('The staging checkpoint requires the existing platfolio-hub project.');
   const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
     project: { instanceId: plan.instanceId, name: project, ...(existingId ? { existingId } : {}) },
-    deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true,
-    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' ? identitySecret(service, name, relayKey)
-      : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' ? identitySecret(service, name, signInKey)
-      : name === 'PLATFOLIO_ARTIFACT_KEY' && artifactKey ? (service === 'artifact-gateway' ? artifactKey
-        : '${{' + physicalServiceName('artifact-gateway', environment) + '.' + name + '}}')
+    deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true, secretReferences,
+    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
+      : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
+      : name === 'PLATFOLIO_ARTIFACT_KEY' && service === 'artifact-gateway' ? artifactKey
       : name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY' && service === 'api' ? bootstrapKey
       : name === 'PLATFOLIO_WEB_SESSION_KEY' && service === 'site' ? webSessionKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? r2AccessKey

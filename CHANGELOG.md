@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Wire the hub's service credentials after their sources exist (#288)
+
+Hub CI refreshes the Railway references used for sign-in, mail, and registry
+access after the source services have their preserved credentials.
+
 ### Fixed — Show what Railway verified for an app domain (#288)
 
 App domain progress distinguishes a completed attachment or removal from

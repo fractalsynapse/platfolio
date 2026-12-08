@@ -200,3 +200,46 @@ test('CI supplies a declared missing variable once, before deployment', async ()
   assert.equal(provided.length, 2);
   assert.equal(writesFor(mock, 'SESSION_KEY').length, 2);
 });
+
+test('CI wires each service reference after its source and repairs it without rotating the source', async () => {
+  const mock = new RailwayMock();
+  const plan = planWith();
+  for (const environment of plan.environments) {
+    const api = environment.services.find(({ name }) => name === 'api')!;
+    environment.services.push({ ...api, name: 'identity', env: [], references: [] });
+  }
+  const provider = new RailwayInfraProvider({
+    credentials: mock, transport: mock, workspaceId: 'ws-1',
+    deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {},
+    initialSecret: ({ service }) => service === 'identity' ? 'fixture-source-value' : undefined,
+    secretReferences: [{ sourceService: 'identity', targetService: 'api', name: 'SESSION_KEY' }],
+  });
+  const result = await provider.applyPlan(plan);
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.verified, true);
+  assert.ok(!JSON.stringify(result).includes('fixture-source-value'));
+  const writes = writesFor(mock, 'SESSION_KEY');
+  assert.deepEqual(writes.map(({ value }) => value), [
+    'fixture-source-value', '${{identity-production.SESSION_KEY}}',
+    'fixture-source-value', '${{identity-staging.SESSION_KEY}}',
+  ]);
+  assert.ok(writes.every(({ skipDeploys }) => skipDeploys));
+  const pairs = [[writes[0]!, writes[1]!], [writes[2]!, writes[3]!]] as const;
+  for (const [source, target] of pairs) {
+    assert.equal(source.environmentId, target.environmentId);
+    assert.notEqual(source.serviceId, target.serviceId);
+    assert.ok(source.at < target.at);
+  }
+  const deploys = mock.operations.flatMap((operation, index) => operation.startsWith('serviceInstanceDeploy:') ? [index] : []);
+  assert.equal(deploys.length, 4);
+  assert.ok(deploys[0]! >= writes[1]!.at);
+  assert.ok(deploys[2]! >= writes[3]!.at);
+  const reapplied = await provider.applyPlan({ ...plan, planHash: 'a'.repeat(64) });
+  assert.deepEqual(reapplied.failures, []);
+  assert.deepEqual(writesFor(mock, 'SESSION_KEY').slice(writes.length).map(({ value }) => value), [
+    '${{identity-production.SESSION_KEY}}', '${{identity-staging.SESSION_KEY}}',
+  ]);
+  const bad = planWith();
+  assert.ok(provider.validatePlan(bad).every(({ code }) => code === 'invalid-secret-reference'));
+  await assert.rejects(provider.applyPlan(bad), /needs one declared source secret/);
+});

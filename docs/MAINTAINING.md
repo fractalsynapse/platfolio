@@ -503,6 +503,12 @@ notifications. Port 465 uses implicit TLS. Other ports require STARTTLS.
 Keep relay credentials in the installation and verify actual delivery before
 accepting the mail workflow. [Mail setup design](workflows.md#complete-first-sign-in-mail-and-vault-readiness)
 
+Hub CI creates the source secret before writing its Railway service reference.
+It refreshes the reference on a new deployment without rotating the source key.
+Railway can report a reference as configured while resolving it to an empty
+value if it was first written before the source existed.
+[Railway service references](https://docs.railway.com/variables#referencing-another-services-variable)
+
 To enable notification emails, create a confidential Keycloak service client in that
 installation's operator realm. Add the built-in optional client scope `kc-admin-api`
 and grant the realm-management `view-users` role. Disable full scope and user sign-in
