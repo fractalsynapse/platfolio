@@ -23,6 +23,11 @@ const hubTargets = {
 } as const;
 type HubTarget = keyof typeof hubTargets;
 type HubDispatchInputs = { deploy_staging?: unknown; deploy_preview?: unknown };
+interface StagingOptions {
+  recoverySpoke?: string | undefined;
+  stageSharedIdentity?: boolean;
+  crossSpokeServices?: 'on' | 'off' | undefined;
+}
 const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
@@ -50,7 +55,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string,
-spokeTags?: Record<string, string>, recoverySpoke?: string, stageSharedIdentity = false) {
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices }: StagingOptions = {}) {
   const { project, environment, instance } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
@@ -69,6 +74,7 @@ spokeTags?: Record<string, string>, recoverySpoke?: string, stageSharedIdentity 
     throw new Error('Recover this publication only on the staging hub with its private registry.');
   }
   if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
+  if (crossSpokeServices && target !== 'staging') throw new Error('Enable shared services only on the staging pilot.');
   if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
   const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
   if (new Set(publicHosts).size !== publicHosts.length) throw new Error('Use distinct hostnames for the public hub services.');
@@ -166,6 +172,7 @@ spokeTags?: Record<string, string>, recoverySpoke?: string, stageSharedIdentity 
       ...(publisherTeam ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam } : {}),
       ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '',
         PLATFOLIO_STAGING_SHARED_IDENTITY: stageSharedIdentity ? 'on' : 'off' } : {}),
+      ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
       PLATFOLIO_STRIPE_CONNECT_PILOT: environment === 'staging' && stripe?.connect ? JSON.stringify({
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
@@ -325,7 +332,8 @@ async function main() {
   if (Boolean(oauth) !== Boolean(template)) throw new Error('Configure both the spoke installer template and its Railway OAuth client.');
   if (target === 'preview' && oauth) throw new Error('Preview does not provision customer spokes.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
-  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api)) : undefined;
+  const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
+  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api), 'staging', crossSpokeServices) : undefined;
   const r2 = artifactR2Config(process.env);
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
@@ -342,7 +350,7 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
   process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
-  process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity);
+  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -422,6 +430,13 @@ async function main() {
     console.log('Verified the existing staging project and found no new Railway projects.');
   }
   await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
+  if (crossSpokeServices === 'on') {
+    const response = await fetch(`https://${hosts.api}/api/v2/system`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+    const system = await response.json() as { capabilities?: string[] };
+    if (!response.ok || !system.capabilities?.includes('cross_spoke_services')) {
+      throw new Error('The staging hub did not enable cross-workspace shared services.');
+    }
+  }
   if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) {
     await checkRecoveredPublication(hosts.api, starterWebStagingRecovery, 'published');
     if (stageSharedIdentity) {

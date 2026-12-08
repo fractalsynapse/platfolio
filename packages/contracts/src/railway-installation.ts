@@ -348,7 +348,13 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const plan = forEnvironment(serializedConfig, action.environment);
   const desired = Object.values(plan.services);
   const names = customerInstallationNames(action.environment);
-  const apiImage = desired.find(({ name }) => name === names.api)?.source?.image;
+  const api = desired.find(({ name }) => name === names.api);
+  const apiImage = api?.source?.image;
+  const sharedServices = api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES as { defaultValue?: unknown } | undefined;
+  const sharedServicesSetting = sharedServices?.defaultValue;
+  if (sharedServices !== undefined && sharedServicesSetting !== 'on' && sharedServicesSetting !== 'off') {
+    throw new Error('The reviewed installer has an invalid shared-services setting');
+  }
   const existing = await readServices(access, verified.id, placement.id);
   const core = existing.filter((entry) => !isSpokeSupportWorker(entry, action.environment, apiImage));
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
@@ -376,6 +382,11 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
       await beforeWrite();
       await writeRailwayVariable(access, { projectId: verified.id, ...scope,
         name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: target.hubSignInRegistration });
+    }
+    if (name === names.api && (sharedServicesSetting === 'on' || sharedServicesSetting === 'off')) {
+      await beforeWrite();
+      await writeRailwayVariable(access, { projectId: verified.id, ...scope,
+        name: 'PLATFOLIO_CROSS_SPOKE_SERVICES', value: sharedServicesSetting });
     }
     await beforeWrite();
     if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });

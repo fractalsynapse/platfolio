@@ -79,7 +79,8 @@ async function customerControlPlanePlan(candidateFile: string) {
     identity: { ...identity, port: identity.port }, storage: { ...storage, mount } };
 }
 
-export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging') {
+export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging',
+  crossSpokeServices?: 'on' | 'off') {
   const registry = new URL(registryOrigin);
   if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
   const plan = await customerControlPlanePlan(candidateFile);
@@ -117,6 +118,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_PRIVATE_SETUP_KEY: reference(identity, 'PLATFOLIO_PRIVATE_SETUP_KEY'),
         PLATFOLIO_MAIL_RELAY_KEY: reference(identity, 'PLATFOLIO_MAIL_RELAY_KEY'),
         PLATFOLIO_LAUNCH_WORKER_URL: 'http://' + privateHost(worker) + ':8080',
+        ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
       }), { port: plan.api.port, health: '/readyz' }),
       [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, ...fromManifest(plan.site), PORT: String(plan.site.port),
         PLATFOLIO_WEB_SESSION_KEY: hex(64),

@@ -104,6 +104,11 @@ test('the shared composition renders the pinned private installer with its own r
   assert.deepEqual(worker?.networking?.serviceDomains, { '<hasDomain>': { port: 8081 } });
   assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
   assert.equal(api?.source.image, image + '@' + digestA);
+  assert.equal(api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES, undefined);
+  const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'staging', 'on');
+  const optedIn = Object.values(rehearsal.serializedConfig.services).filter(({ variables }) =>
+    variables.PLATFOLIO_CROSS_SPOKE_SERVICES?.defaultValue === 'on');
+  assert.deepEqual(optedIn.map(({ name }) => name), ['private-api-staging']);
   assert.equal(api?.deploy?.healthcheckPath, '/readyz');
   assert.equal(site?.deploy?.healthcheckPath, '/status');
   assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
@@ -239,7 +244,7 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-releases' };
   const recoverySpoke = '22222222-2222-4222-8222-222222222222';
   const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
-    undefined, undefined, undefined, recoverySpoke, true).environments[0]!;
+    undefined, undefined, undefined, { recoverySpoke, stageSharedIdentity: true, crossSpokeServices: 'on' }).environments[0]!;
   const storage = r2Plan.services.find(({ name }) => name === 'artifact-backend')!;
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE')?.literal, 's3');
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE_S3_REGIONENDPOINT')?.literal, r2.origin);
@@ -256,8 +261,11 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   assert.deepEqual(artifactConfigFromEnv(gatewayRuntime)?.r2, r2);
   assert.equal(stagingCatalogRecovery('hub', artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
   assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_STAGING_SHARED_IDENTITY')?.literal, 'on');
+  assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_CROSS_SPOKE_SERVICES')?.literal, 'on');
   assert.throws(() => hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
-    undefined, undefined, undefined, undefined, true), /approved staging spoke/);
+    undefined, undefined, undefined, { stageSharedIdentity: true }), /approved staging spoke/);
+  assert.throws(() => hubPlan('preview', pin, { ...hosts, artifacts: '' }, 'owner@example.com', undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined, { crossSpokeServices: 'on' }), /only on the staging pilot/);
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
   assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
   assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);
