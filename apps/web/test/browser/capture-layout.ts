@@ -4,7 +4,8 @@ export async function captureLayout(page: Page, info: TestInfo, name: string,
   options: { widths?: number[]; prepare?: () => Promise<void> } = {}) {
   const viewport = page.viewportSize();
   const previous = await page.evaluate(() => localStorage.getItem('platfolio.theme'));
-  const themeMenu = page.getByLabel('Theme', { exact: true });
+  const header = page.getByRole('banner');
+  const themeMenu = header.getByLabel('Theme', { exact: true });
   try {
     for (const width of options.widths ?? [1440, 360]) {
       await page.setViewportSize({ width, height: 920 });
@@ -15,7 +16,7 @@ export async function captureLayout(page: Page, info: TestInfo, name: string,
       for (const theme of ['light', 'dark']) {
         if (useThemeMenu) {
           await themeMenu.click();
-          await page.getByLabel('Appearance', { exact: true }).getByRole('button', {
+          await header.getByLabel('Appearance', { exact: true }).getByRole('button', {
             name: theme === 'light' ? 'Light' : 'Dark', exact: true,
           }).click();
         } else {
