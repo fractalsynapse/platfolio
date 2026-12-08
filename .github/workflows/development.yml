@@ -94,6 +94,10 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
 
+      # The host-side Astro process needs to write its generated files before the catalog container uses the checkout.
+      - name: Verify managed hub sign-in and offline spoke access
+        run: pnpm exec tsx apps/api/test/fixtures/private-setup.ts --hub-federation
+
       - name: Start the product and prepare the local catalog
         run: |
           docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml up --build --wait --wait-timeout 240
@@ -110,6 +114,3 @@ jobs:
       - name: Remove the catalog rehearsal stack
         if: always()
         run: docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml down --volumes
-
-      - name: Verify managed hub sign-in and offline spoke access
-        run: pnpm exec tsx apps/api/test/fixtures/private-setup.ts --hub-federation
