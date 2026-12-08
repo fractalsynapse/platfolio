@@ -5,6 +5,7 @@ import { saveAppCheckpoint, verifyCheckpointRestore } from './app-restore.ts';
 import { verifyRetainedLifecycle } from './retained-lifecycle.ts';
 import { verifyPermanentRemoval } from './app-removal.ts';
 import { openDeploymentOptions } from './deployment-evidence.ts';
+import { verifyServiceDiscoveryScope } from './service-drafts.ts';
 
 export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   const production = page.url();
@@ -30,6 +31,7 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+  await verifyServiceDiscoveryScope(page, production);
   if (process.env.PLAYWRIGHT_APP_REMOVAL === '1') {
     await verifyPermanentRemoval(page, info, page.url().split('/deployments/')[0] + '/lifecycle');
     await page.goto(production);

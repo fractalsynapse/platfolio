@@ -91,6 +91,19 @@ const serviceCursor = Astro.url.searchParams.get('serviceCursor');
 const found = discovering ? await client.GET('/shared-services', { params: { query: { teamId: team.id,
   ...(capability ? { capability } : {}), ...(serviceCursor ? { cursor: serviceCursor } : {}) } } }).catch(() => null) : null;
 if (found?.response.status === 400 && serviceCursor) return redirect(page + '?discover=1');
+let discoveryBindings = bindings?.data;
+if (found?.data?.items.some((entry) => entry.availability === 'connect_running' && entry.audience !== 'workspace') && discoveryBindings?.nextCursor) {
+  // A later page can hold the existing approval for a service shown here.
+  const collected = [...discoveryBindings.items];
+  let next: string | undefined = discoveryBindings.nextCursor;
+  while (next) {
+    const more: components['schemas']['BindingPage'] | undefined = (await readBindings(next))?.data;
+    if (!more) break;
+    collected.push(...more.items);
+    next = more.nextCursor;
+  }
+  discoveryBindings = { items: collected, ...(next ? { nextCursor: next } : {}) };
+}
 let editing = owner && Astro.url.searchParams.has('provide');
 let key = randomUUID().toString();
 let error: string | undefined;
@@ -190,19 +203,20 @@ const published = headerState === 'published';
 const title = setupIdentity ? 'Shared Identity setup' : discovering ? 'Find a shared service' : requestId || selected ? 'Review access request'
   : provider ? 'Service access requests' : binding ? 'Dependencies' : 'Provided services';
 const reviewDestination = (next: string) => routes.environment(next) + '/dependencies' +
-  (requestId ? '?' + new URLSearchParams({ request: requestId }) : '');
+  (discovering ? '?' + new URLSearchParams({ discover: '1', ...(capability ? { capability } : {}) })
+    : requestId ? '?' + new URLSearchParams({ request: requestId }) : '');
 ---
 <Workspace {title} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={environment}>{label}</a>{provider && <> / {selected ? 'Access request' : 'Requests'}</>}</nav>
-  <WorkspaceHeading {title} description={[app.displayName, label, (requestId || binding) && system?.data?.name].filter(Boolean).join(' · ')}>
+  <WorkspaceHeading {title} description={[app.displayName, label, (discovering || requestId || binding) && system?.data?.name].filter(Boolean).join(' · ')}>
     {title === 'Provided services' && headerState && <StatusChip slot="status" tone={headerState === 'published' ? 'success' : 'neutral'}>{publicationState[headerState]}</StatusChip>}
     {selected?.state === 'requested' && <StatusChip slot="status" tone="attention">Awaiting review</StatusChip>}
-    {(requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
+    {(discovering || requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
   </WorkspaceHeading>
   <EnvironmentNavigation path={environment} lifecycle={owner} />
   {setupIdentity ? <IdentityProviderSetup setup={identitySetup?.data} {page} {...path} requestKey={key} saved={query.has('saved')} {error} />
-  : discovering ? <SharedServiceDiscovery {page} {capability} {owner} items={found?.data?.items} nextCursor={found?.data?.nextCursor} />
+  : discovering ? <SharedServiceDiscovery {page} {capability} {owner} items={found?.data?.items} nextCursor={found?.data?.nextCursor} bindings={discoveryBindings} />
   : provider && requests?.data ? <>
     <ServiceAccessQueue {page} service={provider} items={requests.data.items} {selected}
       cursor={requestCursor} serviceCursor={cursor} nextCursor={requests.data.nextCursor} requestKey={key} {error} />

@@ -120,6 +120,13 @@ async function verifyServiceAccess(page: Page, info: TestInfo) {
   await page.getByRole('button', { name: 'Send access request', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Access request sent' })).toBeVisible();
   await captureLayout(page, info, 'consumer-access-requested');
+  const request = new URL(page.url());
+  const discover = new URL(request.pathname + '?discover=1&capability=identity', request.origin);
+  const result = page.getByRole('listitem').filter({ hasText: 'Northline Identity' });
+  await page.goto(discover.href);
+  await expect(result.getByText('Awaiting approval', { exact: true })).toBeVisible();
+  await result.getByRole('link', { name: 'View access request', exact: true }).press('Enter');
+  await expect(page).toHaveURL(request.href);
   expect((await page.request.post(hub + '/fixture/service-request/approve')).status()).toBe(204);
   await expect(async () => {
     await page.getByRole('link', { name: 'Refresh status', exact: true }).click();
@@ -129,8 +136,27 @@ async function verifyServiceAccess(page: Page, info: TestInfo) {
   await expect(page.getByRole('heading', { name: 'What this connection provides', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'View app overview', exact: true })).toBeVisible();
   await captureLayout(page, info, 'consumer-access-approved');
+  await page.goto(discover.href);
+  await expect(result.getByText('Access approved', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'shared-service-discovery-approved');
+  await result.getByRole('link', { name: 'Review connection', exact: true }).click();
+  await expect(page).toHaveURL(request.href);
   await page.getByRole('button', { name: 'Review and connect', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Verify the pinned web deployment');
   await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open app', exact: true })).toHaveCount(0);
+}
+
+export async function verifyServiceDiscoveryScope(page: Page, production: string) {
+  const evidence = page.url();
+  const appEnvironment = production.split('/deployments/')[0];
+  await page.goto(appEnvironment + '/dependencies?discover=1&capability=identity');
+  const result = page.getByRole('listitem').filter({ hasText: 'Northline Identity' });
+  await expect(result.getByText('Access approved', { exact: true })).toBeVisible();
+  await page.getByLabel('Environment: Production', { exact: true }).press('Enter');
+  await page.locator('.environment-picker').getByRole('link', { name: 'Staging', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/\/environments\/staging\/dependencies\?discover=1&capability=identity$/);
+  await expect(result.getByText('Approval required', { exact: true })).toBeVisible();
+  await expect(result.getByRole('link', { name: 'Review connection', exact: true })).toHaveCount(0);
+  await page.goto(evidence);
 }

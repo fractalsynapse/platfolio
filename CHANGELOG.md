@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resume shared-service access from discovery (#288)
+
+Discovery shows the saved access status for the selected app environment.
+Operators can open the matching request or connection directly and switch
+environments without losing their capability search.
+
 ### Fixed — Match the reviewed Account navigation (#288)
 
 Account pages share the same five section links across desktop and mobile.

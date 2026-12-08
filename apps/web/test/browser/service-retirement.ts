@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
-import type { ServiceEnvironment } from '../../../../packages/contracts/src/service-drafts.ts';
+import { sameServiceEnvironment, type ServiceEnvironment } from '../../../../packages/contracts/src/service-drafts.ts';
 import { captureLayout } from './capture-layout.ts';
 
 export async function verifyServiceRetirement(page: Page, info: TestInfo, store: PostgresStore, scope: ServiceEnvironment, deploymentId: string) {
@@ -16,7 +16,8 @@ export async function verifyServiceRetirement(page: Page, info: TestInfo, store:
   await page.getByRole('button', { name: 'Publish service contract', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Service contract published', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Open provided service', exact: true }).click();
-  const published = (await store.serviceDrafts.discover(scope.installationId)).find(({ input }) => input.name === 'Workspace Identity');
+  const published = (await store.serviceDrafts.discover(scope.installationId))
+    .find((draft) => sameServiceEnvironment(draft, scope) && draft.input.name === 'Workspace Identity');
   assert.ok(published);
   const id = randomUUID();
   assert.ok(await store.serviceRequests.reserve({ id, requestId: id, key: id, direction: 'incoming', scope,

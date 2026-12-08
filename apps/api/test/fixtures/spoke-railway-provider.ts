@@ -25,7 +25,7 @@ async function applyRecoveryEvent() {
   const path = process.env.PLAYWRIGHT_RAILWAY_RECOVERY_FILE;
   if (!path) return;
   const event = await readFile(path, 'utf8').then((value) => JSON.parse(value) as {
-    action: 'change-data' | 'swap' | 'stop' | 'confirm-volume-deletion'; environmentId: string; id: string;
+    action: 'change-data' | 'swap' | 'stop' | 'confirm-volume-deletion'; environmentId: string; id: string; backupId?: string;
   }, (error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
   if (!event || event.id === lastEvent) return;
   const { environmentId } = event;
@@ -49,7 +49,7 @@ async function applyRecoveryEvent() {
     const [source] = volumes;
     assert.ok(source);
     const backups = provider.volumeBackups.get('attachment-' + source.id);
-    const backup = backups?.find(({ id }) => snapshotRecords.has(id));
+    const backup = backups?.find(({ id }) => id === event.backupId);
     assert.ok(backup);
     const id = 'restored-' + source.id;
     provider.volumes.push({ ...source, id });
