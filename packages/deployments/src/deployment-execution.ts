@@ -8,6 +8,7 @@ import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition
 import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
+import { compileAcquiredPlan } from './hosting-plan.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
@@ -100,7 +101,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     return { status: 202, body, location: href } as const;
   }
 
-  async function resolve(review: DeploymentReview, actorId: string): Promise<
+  async function resolve(review: DeploymentReview, actorId: string, retrying = false): Promise<
     { target: HostingTarget; prior: Record | undefined; change: ImageChange | undefined } | PriorError> {
     const { action, scope, targetConnection, blockers } = review.plan;
     const plan = review.providerPlan;
@@ -112,7 +113,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const app = await store.findAppDraft(teamId, { id: scope.appId });
     const environments = await store.listAppEnvironments(teamId, scope.appId);
     const settings = environments.find(({ name }) => name === scope.environment);
-    if (!app || settings?.revision !== review.mappingRevision) return 'settings_changed';
+    if (!app || !settings) return 'settings_changed';
+    const settingsChanged = settings.revision !== review.mappingRevision;
+    if (settingsChanged && !(retrying && action === 'deploy' && !review.previousDeploymentId && app.acquisition)) return 'settings_changed';
     const updating = action !== 'deploy' || Boolean(review.previousDeploymentId);
     const active = await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment });
     if (active?.action === 'remove' || action !== 'remove' &&
@@ -148,6 +151,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!acquired || receipt?.source.digest !== review.plan.proposed?.digest ||
         receipt?.source.recipeDigest !== review.plan.proposed?.recipeDigest ||
         receipt?.source.releaseId !== review.plan.proposed?.releaseId) return 'settings_changed';
+      // A new draft revision can describe the same deployment. An already started acquisition may
+      // resume only after rebuilding the exact approved provider plan for the same connection.
+      if (settingsChanged && (settings.mappings.connectionId !== targetConnection ||
+        !isDeepStrictEqual(compileAcquiredPlan(app, settings, receipt).plan, plan))) return 'settings_changed';
       const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
       candidate = acquired;
       target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };
@@ -284,7 +291,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       await write(current, { state: current.attempts ? 'uncertain' : 'cancelled', attempts: current.attempts, reason: 'settings_changed' });
       return;
     }
-    const resolved = await resolve(review, current.actorId);
+    const resolved = await resolve(review, current.actorId, current.attempts > 0);
     if (typeof resolved === 'string') {
       await write(current, { state: current.attempts && (current.action !== 'deploy' || current.previous) ? 'uncertain'
         : resolved === 'settings_changed' && !current.attempts ? 'cancelled' : 'failed',
@@ -491,7 +498,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!record || record.teamId !== teamId) return { status: 404 } as const;
       if (record.state !== 'failed' && record.state !== 'uncertain') return operation(record, review);
       if (record.reason && needsReview(record.reason)) return { status: 409, reason: deploymentProblems[record.reason].message } as const;
-      const target = await resolve(review, saved.actorId);
+      const target = await resolve(review, saved.actorId, record.attempts > 0);
       if (typeof target === 'string') return { status: 409, reason: deploymentProblems[target].message } as const;
       const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined });
       if (!queued) return { status: 409, reason: 'Reload the deployment to confirm its current state' } as const;

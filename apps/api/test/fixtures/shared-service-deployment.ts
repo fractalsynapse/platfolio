@@ -9,6 +9,7 @@ import { privateRailwayExecution } from '../../../control-plane/src/private-rail
 import type { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 type Acquired = ReturnType<typeof fixtureOciAcquisition>;
+const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
 
 export function sharedServiceWorker(teamId: string, release: Acquired, workerKey: string) {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
@@ -20,6 +21,7 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
     },
   }, mock, workerKey);
   let target: HostingTarget | undefined;
+  let loseFirstApplyResponse = true;
   return {
     provider: mock,
     async reply(command: CustomerHostingCommand): Promise<Response | undefined> {
@@ -32,7 +34,12 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
         assert.ok(queue);
         assert.equal(queue.port, undefined);
         assert.equal(queue.healthPath, undefined);
-        return Response.json(await execution.bindInstance!(target)!.applyPlan(command.body.plan));
+        const result = await execution.bindInstance!(target)!.applyPlan(command.body.plan);
+        if (loseFirstApplyResponse) {
+          loseFirstApplyResponse = false;
+          return new Response(null, { status: 503 });
+        }
+        return Response.json(result);
       }
       if (command.action === 'hosting-volume-check' && target?.id === command.body.target.id) {
         return Response.json(await execution.verifyVolumes(command.body));
@@ -75,7 +82,7 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   assert.deepEqual(app.data?.source, pin);
   const scope = { ...path, environment: 'production' };
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
-    headers: owner, params: { path, header: key() }, body: { name: 'production' },
+    headers: owner, params: { path, header: key() }, body: { name: 'production', hostingConnectionId: 'railway' },
   })).response.status, 201);
   const header = key();
   const input = { action: 'deploy' as const, hostingConnectionId: 'railway' };
@@ -107,10 +114,38 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   const read = (headers = owner) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
     headers, params: { path: deployment },
   });
+  async function retryAfterResave() {
+    const original = await client().GET(mappingsPath, { headers: owner, params: { path: scope } });
+    assert.ok(original.data);
+    const originalMappings = original.data.mappings;
+    const save = (revision: string, mappings: components['schemas']['HostingMappings']) =>
+      client().PUT(mappingsPath, { headers: owner,
+        params: { path: scope, header: { ...key(), 'If-Match': revision } }, body: mappings });
+    const changed = await save(original.data.revision, { ...originalMappings,
+      services: [{ service: 'web', runtime: 'container', exposure: 'private', inputs: [], volumes: [] }] });
+    assert.ok(changed.data, JSON.stringify(changed.error));
+    const retry = () => client().POST('/operations/{operationId}/retries', {
+      headers: owner, params: { path: { operationId: deployment.deploymentId }, header: key() },
+    });
+    assert.equal((await retry()).response.status, 409);
+    const same = await save(changed.data.revision, originalMappings);
+    assert.ok(same.data, JSON.stringify(same.error));
+    assert.notEqual(same.data.revision, original.data.revision);
+    const resumed = await retry();
+    assert.equal(resumed.response.status, 202, JSON.stringify(resumed.error));
+    assert.equal(resumed.data?.id, deployment.deploymentId);
+  }
+  let retried = false;
   const deadline = Date.now() + 9000;
   do {
     const { data } = await read();
+    if (data?.state === 'uncertain' && !retried) {
+      await retryAfterResave();
+      retried = true;
+      continue;
+    }
     if (data?.state === 'succeeded') {
+      assert.equal(retried, true);
       assert.deepEqual(data.applied, pin);
       assert.equal((await read(outside)).response.status, 404);
       assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deployment })).structuredContent,
@@ -132,7 +167,7 @@ async function verifyVolumeMapping(client: () => ReturnType<typeof createProduct
   scope: { teamId: string; appId: string; environment: string }, provider: RailwayMock) {
   const disk = provider.volumes[0];
   assert.ok(disk);
-  const path = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+  const path = mappingsPath;
   const initial = await client().GET(path, { headers: owner, params: { path: scope } });
   assert.ok(initial.data);
   assert.deepEqual(initial.data.eligibleVolumes?.map(({ service, volume, resourceId, mountPath }) =>
