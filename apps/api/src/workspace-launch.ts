@@ -1,6 +1,6 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { installationBootstrap, type BootConfig } from '@platfolio/control-plane';
+import { configuredHubSignInRegistration, installationBootstrap, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { presentSpoke, spokePackage } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
@@ -26,6 +26,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
+  const registration = configuredHubSignInRegistration(config);
   const release = spokePackage(config.installation?.configuration, config.build);
   const active = new Set<() => void>();
   const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active);
@@ -71,7 +72,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const run = grant.maintain.bind(grant);
-    runInstallation(store, next, active, (observer, beforeWrite) => run(target, maintenance, observer, beforeWrite));
+    const placement = registration ? { ...target, hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : target;
+    runInstallation(store, next, active, (observer, beforeWrite) => run(placement, maintenance, observer, beforeWrite));
     return reply(review, next);
   }
 
@@ -122,6 +124,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
       firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>
+        registration.enrollment(row, environment) } : {}),
       ...(config.marketplaceEnabled ? { marketplaceEnrollment: (projectId: string) => marketplaceEnrollmentPlacement(secret,
         { intentId: row.id, spokeId: projectId, hubTeamId: row.teamId, actorId: row.personId, hub: apiOrigin, ...(teamLabel ? { teamLabel } : {}) }) } : {}),
       observeApiOrigin: (environment, origin) => { if (environment === 'production') apiOrigins.set(environment, origin); },

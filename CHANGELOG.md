@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Deliver managed hub sign-in configuration (#288)
+
+Private workspace launches and updates provision the scoped hub registration
+grant. Local owners can review and enable hub sign-in from Administration.
+
 ### Fixed — Start at the app's Dependencies overview (#288)
 
 Apps without a provided service open to their own requirements and environment

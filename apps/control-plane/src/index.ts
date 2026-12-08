@@ -13,7 +13,7 @@ import { keycloakNotificationDirectory } from './notification-directory.ts';
 import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
 import { stagingCatalogRecovery } from './catalog-recovery.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
-import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
+import { configuredHubSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { configuredIdentityMail } from './identity-mail.ts';
 export { configuredIdentityMail } from './identity-mail.ts';
 import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
@@ -25,6 +25,7 @@ import { stripeConnect } from './stripe-connect.ts';
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 export { installationAuthorizationCallback };
 export { installationBootstrap } from './installation-bootstrap.ts';
+export { configuredHubSignInRegistration } from './hub-sign-in-registration.ts';
 export { privateSetupIdentity } from './private-setup.ts';
 export { customerLaunch } from './customer-launch.ts';
 
@@ -335,8 +336,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   if (config.hubSignInKey && (!marketplaceEnabled || !config.installation)) {
     throw new Error('The hub sign-in registration key requires the managed hub installer');
   }
-  const hubRegistrar = config.hubSignInKey && config.installation && managedSignInRegistration(
-    config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
+  const hubRegistrar = configuredHubSignInRegistration(config, fetchImpl);
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
   const connectedSeller = marketplaceEnabled && config.stripeCheckout ? stripeConnect(config.stripeCheckout, fetchImpl) : undefined;
   let running: KernelContext | undefined;
