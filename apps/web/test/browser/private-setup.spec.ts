@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
@@ -74,7 +74,16 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   const ownerKey = info.outputPath('owner-key.json');
   const [keyFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download owner key' }).click()]);
   await keyFile.saveAs(ownerKey);
+  const [repeatDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download owner key again' }).click()]);
+  expect((await readFile(await repeatDownload.path())).equals(await readFile(ownerKey))).toBe(true);
   await page.getByLabel('I saved the owner key').check();
+  const existingOwnerKey = page.getByLabel(/Use an existing owner key/);
+  await existingOwnerKey.setInputFiles({ name: 'other-workspace.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ installationId: 'other-workspace', publicKey: 'fixture', privateKey: 'fixture' })) });
+  await page.getByRole('button', { name: 'Initialize vault' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/This owner key belongs to a different workspace/);
+  await expect(page).toHaveURL(site + '/dashboard/setup');
+  await existingOwnerKey.setInputFiles([]);
   await page.getByRole('button', { name: 'Initialize vault' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   await expect(page.getByRole('heading', { name: 'Save the vault recovery file' })).toBeVisible({ timeout: 45_000 });
@@ -152,6 +161,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: /Railway access/ }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
+  await page.goto(connection + '?railway=expired');
+  await expect(page.getByRole('status')).toContainText('Railway authorization expired. Connect Railway again to continue.');
   let code = 'fixture-other-workspace';
   await page.route((url) => url.origin + url.pathname === connection, async (route) => {
     const request = route.request();

@@ -74,4 +74,16 @@ test('a verified Railway grant returns to the initiating action and exposes only
   flows.begin(first, { ...start, key: 'fixture-on-refusal' });
   assert.equal(await flows.complete({ ...waiting, state: 'fixture-state-5', error: 'access_denied' }, async () => true), path);
   assert.equal(flows.list(first).filter(({ status }) => status === 'verified').length, 0);
+
+  const expired = flows.begin(first, { ...start, key: 'fixture-expired-callback' });
+  assert.ok('body' in expired);
+  time = Date.parse(expired.body.expiresAt) + 1;
+  const fresh = flows.begin(first, { ...start, key: 'fixture-fresh-callback' });
+  assert.equal(fresh.status, 200);
+  const late = { ...waiting, state: 'fixture-state-6' };
+  assert.equal(await flows.complete(late, async () => true), path + '?railway=expired');
+  assert.equal(await flows.complete(late, async () => true), undefined);
+  assert.equal(exchanges, 4, 'the expired callback never exchanges its code');
+  assert.equal(await flows.complete({ ...waiting, state: 'fixture-state-7' }, async () => true), path);
+  assert.equal(exchanges, 5, 'the fresh consent can still be exchanged');
 });

@@ -35,6 +35,7 @@ const backups = Boolean(system?.data?.capabilities.includes('continuous_backups'
 const installation = role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio';
 const searchableTeams = teams.map(({ id, slug, displayName }) => ({ id, slug, displayName }));
 const searchTeam = searchableTeams.find(({ id }) => id === team?.id);
+const railwayExpired = team?.role === 'owner' && Astro.url.searchParams.get('railway') === 'expired';
 const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
 const teamHref = (item: components['schemas']['Team']) => {
   const path = '/dashboard/teams/' + encodeURIComponent(item.slug);
@@ -72,6 +73,9 @@ const teamHref = (item: components['schemas']['Team']) => {
   <div class:list={['wrap workspace-content', (team && !setup || Astro.slots.has('section-navigation')) && 'workspace-with-rail',
     Astro.props.accountLayout && 'account-layout']}>
     {team && !setup ? <TeamNavigation slug={team.slug} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} /> : <slot name="section-navigation" />}
-    <div class="workspace-page"><slot /></div>
+    <div class="workspace-page">
+      {railwayExpired && <p class="workspace-error" role="status">Railway authorization expired. Connect Railway again to continue.</p>}
+      <slot />
+    </div>
   </div>
 </Public>

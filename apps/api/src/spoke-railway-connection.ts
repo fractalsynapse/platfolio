@@ -10,6 +10,7 @@ import type { OperatorInput } from './protected-operation.ts';
 type Flow = components['schemas']['BrowserFlow'];
 type Attempt = { state: string; actorId: string; requestKey: string; path: string; flow: Flow; until: number; claimed: boolean };
 const statePattern = /^[A-Za-z0-9_-]{43}$/;
+const consentLifetime = 5 * 60_000;
 
 /** Only the installation worker sees PKCE verifiers and Railway tokens. */
 export function bindSpokeRailwayConnection(contract: ProductContract, context: KernelContext, config: BootConfig,
@@ -67,7 +68,7 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
       if (target?.origin !== railwayIssuer || target.pathname !== '/oauth/auth' || target.username || target.password || !state || !statePattern.test(state)) {
         return { status: 503, reason: 'Check that secret storage is ready, then retry Railway authorization.' } as const;
       }
-      const until = Date.now() + 5 * 60_000;
+      const until = Date.now() + consentLifetime;
       const flow = { id: randomUUID(), href: target.href, expiresAt: new Date(until).toISOString() };
       attempt = { state, actorId, requestKey, path: destination, flow, until, claimed: false };
       return { status: 200, body: flow } as const;
@@ -78,16 +79,18 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
 
   const callback = integrationCallback(contract, siteOrigin, 'railway', async (input) => {
     const pending = attempt;
-    if (!pending || pending.claimed || pending.state !== input.state || pending.until <= Date.now()) return;
+    if (!pending || pending.claimed || pending.state !== input.state || pending.until + consentLifetime <= Date.now()) return;
     pending.claimed = true;
-    changing = true;
+    const exchange = pending.until > Date.now();
+    if (exchange) changing = true;
     try {
       const member = await store.getTeamMember(teamId, pending.actorId);
       if (!member.ok || member.value.role !== 'owner') return;
+      if (!exchange || pending.until <= Date.now()) return pending.path + '?railway=expired';
       const result = await worker.call('callback', input);
       return pending.path + (result.ok && result.body === true ? '?railway=connected' : '?railway=retry');
     } finally {
-      changing = false;
+      if (exchange) changing = false;
     }
   });
 
