@@ -350,7 +350,7 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const names = customerInstallationNames(action.environment);
   const api = desired.find(({ name }) => name === names.api);
   const apiImage = api?.source?.image;
-  const sharedServices = api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES as { defaultValue?: unknown } | undefined;
+  const sharedServices = api?.variables?.PLATFOLIO_CROSS_SPOKE_SERVICES as { defaultValue?: unknown } | undefined;
   const sharedServicesSetting = sharedServices?.defaultValue;
   if (sharedServices !== undefined && sharedServicesSetting !== 'on' && sharedServicesSetting !== 'off') {
     throw new Error('The reviewed installer has an invalid shared-services setting');
