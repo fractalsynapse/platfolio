@@ -5,8 +5,8 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { customerLaunchRun } from './customer-launch-run.ts';
 import { customerOpenBao } from './customer-openbao.ts';
-import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-shared-identity.ts';
-import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
+import { customerIdentityCommands } from './customer-service-binding-provider.ts';
+import { SharedIdentityWorkerError } from './customer-shared-identity.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
@@ -14,6 +14,7 @@ import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
 import { customerBuildDeployments, verifyBuildImages } from './customer-build-images.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
+import { customerDeploymentCommands } from './customer-deployment-commands.ts';
 import { customerRegistryStatus, customerRegistryUpstream } from './customer-registry-upstream.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
@@ -24,7 +25,6 @@ import { railwaySharedIdentityHosting } from './launch-shared-identity.ts';
 import { railwayStarterHosting } from './launch-starter-app.ts';
 import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
 import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
-import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
 import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked } from '../packages/contracts/src/marketplace-recovery.ts';
 import { privateRailwayExecution, runPrivateImageChange } from '../apps/control-plane/src/private-railway-execution.ts';
@@ -131,13 +131,13 @@ const hosting = privateRailwayExecution(team, async () => {
     }
     return { username: ticket.username, password: ticket.password };
   },
-});
-const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
+}, undefined, workerKey);
+const identityCommands = customerIdentityCommands(team, bao, marketplace, hosting);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
+const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);
 const expected = Buffer.from('Bearer ' + workerKey);
 const replyError = { error: 'launcher-setup-unavailable', message: 'Check OpenBao and Railway connection, then try again.' };
 let changingDomain = false;
-
 async function selectedRelease(runner: ReturnType<typeof customerLaunchRun>, selection: MarketplaceReleaseSelection | undefined) {
   if (!runner.needsRelease()) return;
   if (!selection) return registryOrigin ? null : undefined;
@@ -168,13 +168,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       if (text.length > 512 * 1024) { reply(400, null); return; }
     }
     const input: unknown = JSON.parse(text);
-    if (request.url === '/identity') {
-      const parsed = IdentityClientRequestSchema.safeParse(input);
-      if (!parsed.success || parsed.data.target.teamId !== team) { reply(404, null); return; }
-      const result = await sharedIdentity(parsed.data);
-      reply(result ? 200 : 409, result ?? null);
-      return;
-    }
+    if (request.url === '/identity') return identityCommands.direct(input, reply);
     const parsed = CustomerHostingCommandSchema.safeParse(input);
     if (!parsed.success) { reply(400, null); return; }
     const command = parsed.data;
@@ -201,29 +195,6 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'github-disconnect': reply(200, await github.disconnect(command.body)); return;
-      case 'marketplace-status': reply(200, await marketplace.connection()); return;
-      case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
-      case 'marketplace-managed-status': reply(200, await marketplace.managedStatus()); return;
-      case 'marketplace-disconnect-target': {
-        const target = await marketplace.disconnectTarget();
-        reply(target ? 200 : 409, target ?? null);
-        return;
-      }
-      case 'marketplace-disconnect':
-        reply(200, await marketplace.disconnectManaged(command.body.revision, command.body.planId));
-        return;
-      case 'marketplace-connect-managed':
-        reply(200, await marketplace.connectManaged(command.body.hubTeamId, command.body.enrollmentIntentId, command.body.requestKey));
-        return;
-      case 'marketplace-catalog': reply(200, await marketplace.catalog()); return;
-      case 'marketplace-public-catalog': reply(200, await marketplace.publicCatalog()); return;
-      case 'marketplace-platforms':
-      case 'marketplace-platform-releases':
-      case 'marketplace-purchase-options': {
-        const result = await marketplace.platformCatalog(command.body?.platformId, command.action === 'marketplace-purchase-options');
-        reply(result.status, result.ok ? await result.json() : null);
-        return;
-      }
       case 'marketplace-copy-status':
         reply(200, await marketplaceCopy.status(command.body));
         return;
@@ -268,7 +239,24 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'registry-managed-key-issue':
       case 'registry-managed-key-revoke':
         return await registryCommands(command, reply);
+      case 'marketplace-status':
+      case 'marketplace-enroll':
+      case 'marketplace-managed-status':
+      case 'marketplace-disconnect-target':
+      case 'marketplace-disconnect':
+      case 'marketplace-connect-managed':
+      case 'marketplace-catalog':
+      case 'marketplace-public-catalog':
+      case 'marketplace-platforms':
+      case 'marketplace-platform-releases':
+      case 'marketplace-purchase-options':
       case 'marketplace-product-browse':
+      case 'marketplace-shared-services':
+      case 'marketplace-publish-service':
+      case 'marketplace-prepare-service-message':
+      case 'marketplace-send-service-message':
+      case 'marketplace-read-service-messages':
+      case 'marketplace-acknowledge-service-message':
       case 'marketplace-product-acquire':
       case 'marketplace-verify-receipt':
       case 'marketplace-verify-install': {
@@ -276,6 +264,12 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         reply(result.status, result.body ?? null);
         return;
       }
+      case 'service-binding-provider': return identityCommands.peer(command.body, reply);
+      case 'service-binding-consumer': return identityCommands.consume(command.body, reply);
+      case 'service-binding-successor': return identityCommands.successor(command.body, reply);
+      case 'read-app-access-authority': return identityCommands.appAccess(command.body, reply);
+      case 'app-access-grants': return identityCommands.appAccessGrants(command.body, reply);
+      case 'service-identity-provider': return identityCommands.setup(command.body, reply);
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
       case 'redeploy':
       case 'template-redeploy': {
@@ -417,6 +411,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         }
         return;
       }
+      case 'hosting-rollback-images':
       case 'hosting-stage-build':
       case 'hosting-promote-build':
       case 'hosting-promote-release': {
@@ -427,6 +422,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         }
         return;
       }
+      case 'hosting-app-backups':
+        try { reply(200, await hosting.backups(command.body)); }
+        catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
       case 'hosting-recovery-inventory': {
         const { target, plan, pin, verifyImages, probe } = command.body;
         try {
@@ -446,12 +448,21 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         try {
           reply(200, await hosting.restoreRecovery(command.body, async (artifact) => Boolean(await registryRetention?.recoveryCopy(artifact))));
         } catch (error) {
-          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          if (!(error instanceof MarketplaceRecoveryBlocked || error instanceof ReleaseSwitchBlocked)) throw error;
           reply(409, { code: error.code });
         }
         return;
       case 'hosting-redeploy-reviewed':
         reply(200, await hosting.redeployReviewed(command.body));
+        return;
+      case 'hosting-retained-lifecycle':
+      case 'hosting-environment-removal':
+        try {
+          reply(200, await hosting.retainedLifecycle(command.body));
+        } catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
         return;
       case 'hosting-volume-check':
         reply(200, await hosting.verifyVolumes(command.body)); return;
@@ -462,24 +473,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'hosting-apply':
       case 'hosting-observe':
+      case 'hosting-app-domains':
       case 'hosting-remove':
-      case 'hosting-redeploy': {
-        const target = command.action === 'hosting-observe' ? command.body : command.body.target;
-        const plugin = execution.infra.forInstance(target);
-        if (!plugin) { reply(404, null); return; }
-        if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
-        else if (command.action === 'hosting-observe') {
-          try { reply(200, await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id))); }
-          catch (error) {
-            if (!(error instanceof HostingProjectNotFound)) throw error;
-            reply(204, undefined);
-          }
-        }
-        else if (command.action === 'hosting-remove') reply(200, await plugin.deleteInstance(target.id, command.body.options));
-        else {
-          const { environment, service } = command.body;
-          reply(200, await plugin.redeploy?.({ instanceId: target.id, environment, ...(service === undefined ? {} : { service }) }));
-        }
+      case 'hosting-redeploy':
+      case 'hosting-secret-presence':
+      case 'hosting-secret-place': {
+        const outcome = await deploy(command);
+        reply(outcome.status, outcome.body);
         return;
       }
       default: reply(404, null);

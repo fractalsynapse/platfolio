@@ -36,6 +36,13 @@ together. Use the same references to define acceptance and check the implementat
 | [Route-based mockups](docs/design/mockups/README.md) | Reviewed screen images and example states in light and dark, with wide and compact variants where available | Open the exact screens linked from the design index before building or reviewing the affected pages. Include the first blocker and verified outcome where applicable. |
 | [UI architecture](docs/ui-architecture.md) | Reusable shells, layouts, components, state patterns, and runtime rules | Use before selecting or adding a UI pattern. Review the relevant mockup family and reuse its existing composition across pages. |
 
+Save every new or revised mockup under `docs/design/mockups` in its route's folder.
+Update the [mockup inventory](docs/design/mockups/README.md) and
+[design index](docs/design-index.md) in the same change. Link each asset from
+the affected workflow and route, with its state, theme, and viewport.
+Identify drafts and superseded designs. UI implementation and acceptance use
+the reviewed assets, including any applicable blocker and verified outcome.
+
 Treat retained backend schemas and callbacks as implementation evidence. The sitemap,
 OpenAPI, and MCP specifications are locked together. Follow their [human approval rule](docs/sitemap.yaml#L4)
 for any contract edit. If a mockup or existing behavior disagrees with a contract,

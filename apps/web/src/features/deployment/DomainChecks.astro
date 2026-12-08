@@ -1,0 +1,29 @@
+---
+import StatusChip from '../account/StatusChip.astro';
+
+const labels = { pending: 'Pending', verified: 'Verified', ready: 'Ready', failed: 'Check failed' } as const;
+const tones = { pending: 'neutral', verified: 'success', ready: 'success', failed: 'danger' } as const;
+interface Props {
+  checks: { label: string; state: keyof typeof labels; value?: string | undefined }[];
+}
+const { checks } = Astro.props;
+---
+<ul class="panel domain-checks" aria-label="Domain checks">
+  {checks.map(({ label, state, value }) => <li>
+    <strong>{label}</strong>
+    <StatusChip tone={value === 'Action needed' || value === 'Waiting for DNS' ? 'attention' : tones[state]}>
+      {value ?? labels[state]}
+    </StatusChip>
+  </li>)}
+</ul>
+
+<style>
+  .domain-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; margin: 1rem 0 0; padding: 0; }
+  .domain-checks li { display: grid; justify-items: start; gap: .25rem; padding: .65rem .8rem; font-size: .9rem; }
+  .domain-checks li + li { border-inline-start: 1px solid var(--line); }
+  @container (width < 36rem) {
+    .domain-checks { grid-template-columns: minmax(0, 1fr); }
+    .domain-checks li { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
+    .domain-checks li + li { border-inline-start: 0; border-top: 1px solid var(--line); }
+  }
+</style>

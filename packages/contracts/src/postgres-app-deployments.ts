@@ -1,10 +1,17 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { AppDeploymentRecordSchema, queuedAppDeployment, type AppDeployments } from './app-deployment.ts';
+import { deploymentTeamActivity } from './team-activity.ts';
+import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
+import { deploymentInboxSignal, type InboxSignal } from './notification-inbox.ts';
+import type { AppDraft } from './app-draft.ts';
 
 export function postgresAppDeployments(pool: Pool, tables: {
   deployments: string; reviews: string; environments: string; apps: string; membership: string;
-}): Omit<AppDeployments, 'withAppDeploymentExecution'> {
+}, recordActivity: WriteTeamActivity, publish: (client: PoolClient, signal: InboxSignal) => Promise<void>):
+  Omit<AppDeployments, 'withAppDeploymentExecution' | 'hasAppRemovalDependants' | 'hasAppRemovalFence'> & {
+    hasAppRemovalFence(appId: string, environment?: string, transaction?: PoolClient): Promise<boolean>;
+  } {
   const select = async (where: string, values: unknown[], suffix = '') => {
     const { rows } = await pool.query<{ document: unknown }>(
       `SELECT document FROM ${tables.deployments} WHERE ${where} ${suffix}`, values);
@@ -38,6 +45,7 @@ export function postgresAppDeployments(pool: Pool, tables: {
                )
                ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, appId, environment, createdAt, queuedAppDeployment(intent), action, previous ?? null]);
           recorded = rows[0] && AppDeploymentRecordSchema.parse(rows[0].document);
+          if (recorded) await recordActivity(client, deploymentTeamActivity(recorded));
         }
         await client.query('COMMIT');
         return recorded ?? (await select('id = $1 AND team_id = $2', [id, teamId]))[0];
@@ -54,6 +62,15 @@ export function postgresAppDeployments(pool: Pool, tables: {
       return (await select("team_id = $1 AND app_id = $2 AND environment = $3 AND state = 'succeeded'", [teamId, appId, environment],
         'ORDER BY created_at DESC, id DESC LIMIT 1'))[0];
     },
+    async hasAppRemovalFence(appId, environment, transaction) {
+      if (!z.uuid().safeParse(appId).success) return false;
+      const { rows } = await (transaction ?? pool).query<{ fenced: boolean }>(`SELECT EXISTS (
+        SELECT 1 FROM ${tables.deployments} WHERE app_id = $1 AND action = 'remove'
+          AND ($2::text IS NULL OR environment = $2)
+          AND (state IN ('queued', 'applying', 'uncertain', 'succeeded') OR (document ->> 'attempts')::int > 0)
+      ) AS fenced`, [appId, environment ?? null]);
+      return rows[0]?.fenced === true;
+    },
     async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }) {
       if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(appId).success) return;
       const { rows } = await pool.query<{ document: unknown; review: object }>(
@@ -69,15 +86,30 @@ export function postgresAppDeployments(pool: Pool, tables: {
     },
     async writeAppDeployment(next) {
       const record = AppDeploymentRecordSchema.parse(next);
-      const updated = await pool.query<{ document: unknown }>(
-        `UPDATE ${tables.deployments} SET state = $5, revision = $6, document = $7
-           WHERE id = $1 AND team_id = $2 AND app_id = $3 AND environment = $4 AND revision = $6::int - 1 AND action = $8
-           RETURNING document`, [record.id, record.teamId, record.appId, record.environment, record.state, record.revision, record, record.action])
-        .catch((error: unknown) => {
-          if ((error as { code?: string }).code !== '23505') throw error;
+      try {
+        return await activityTransaction(pool, async (client) => {
+          const prior = await client.query<{ state: typeof record.state }>(`SELECT state FROM ${tables.deployments}
+            WHERE id = $1 AND revision = $2 FOR UPDATE`, [record.id, record.revision - 1]);
+          if (!prior.rows[0]) return;
+          const updated = await client.query<{ document: unknown }>(
+            `UPDATE ${tables.deployments} SET state = $5, revision = $6, document = $7
+              WHERE id = $1 AND team_id = $2 AND app_id = $3 AND environment = $4 AND revision = $6::int - 1 AND action = $8
+              RETURNING document`, [record.id, record.teamId, record.appId, record.environment, record.state, record.revision, record, record.action]);
+          const row = updated.rows[0];
+          if (!row) return;
+          const result = AppDeploymentRecordSchema.parse(row.document);
+          await recordActivity(client, deploymentTeamActivity(result, prior.rows[0].state));
+          if (result.state !== prior.rows[0].state && (result.state === 'failed' || result.state === 'succeeded')) {
+            const { rows } = await client.query<{ kind: AppDraft['kind'] }>(`SELECT document ->> 'kind' AS kind FROM ${tables.apps}
+              WHERE id = $1 AND team_id = $2`, [result.appId, result.teamId]);
+            const signal = rows[0] && deploymentInboxSignal(result, prior.rows[0].state, rows[0].kind);
+            if (signal) await publish(client, signal);
+          }
+          return result;
         });
-      const row = updated?.rows[0];
-      return row && AppDeploymentRecordSchema.parse(row.document);
+      } catch (error) {
+        if ((error as { code?: string }).code !== '23505') throw error;
+      }
     },
   };
 }

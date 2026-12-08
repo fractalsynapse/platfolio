@@ -1,0 +1,95 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+import { environmentName } from './app-overview.ts';
+
+type Request = components['schemas']['ServiceRequest'];
+interface Props {
+  page: string;
+  service: components['schemas']['ServiceContract'];
+  items: Request[];
+  selected?: Request | undefined;
+  cursor?: string | null | undefined;
+  serviceCursor?: string | null | undefined;
+  nextCursor?: string | undefined;
+  requestKey: string;
+  error?: string | undefined;
+}
+const { page, service, items, selected, cursor, serviceCursor, nextCursor, requestKey, error } = Astro.props;
+const servicePage = page + (serviceCursor ? '?' + new URLSearchParams({ cursor: serviceCursor }) : '');
+const queuePage = (requestCursor?: string | null) => page + '?' + new URLSearchParams({ requests: service.id,
+  ...(requestCursor ? { requestCursor } : {}), ...(serviceCursor ? { cursor: serviceCursor } : {}) });
+const queue = queuePage(cursor);
+const review = (row: Request) => queue + '&review=' + encodeURIComponent(row.id);
+function environment(row: Request) { return row.consumer.environment ? environmentName(row.consumer.environment) : 'Environment unavailable'; }
+function target(row: Request) { return (row.consumerDisplay?.appName ?? 'Consumer app') + ' · ' + environment(row); }
+const states = {
+  requested: { label: 'Requested', tone: 'attention' },
+  approved: { label: 'Approved', tone: 'success' },
+  denied: { label: 'Declined', tone: 'danger' },
+  revoked: { label: 'Revoked', tone: 'neutral' },
+} as const;
+---
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{selected ? <>
+  <p class:list={['workspace-notice', selected.state === 'approved' && 'success']} role="status">
+    <strong>{selected.state === 'requested' ? 'Review this consumer environment' : 'Access ' + states[selected.state].label.toLowerCase()}</strong><br />
+    {target(selected)}{selected.evidence?.result === 'pending' && ' · Delivery pending'}
+  </p>
+  <div class="workspace-launch-layout access-review">
+    <section aria-labelledby="requested-scope">
+      <h2 id="requested-scope">Requested scope</h2>
+      <WorkspaceFacts stacked>
+        {selected.consumerDisplay?.workspaceName && <div><dt>Consumer workspace</dt><dd>{selected.consumerDisplay.workspaceName}</dd></div>}
+        {selected.consumerDisplay?.teamName && <div><dt>Consumer team</dt><dd>{selected.consumerDisplay.teamName}</dd></div>}
+        <div><dt>App and environment</dt><dd>{target(selected)}</dd></div>
+        <div><dt>Requested contract</dt><dd>{service.capability} · {selected.contractVersion}</dd></div>
+        {selected.callback && <div><dt>Application callback</dt><dd>{selected.callback}</dd></div>}
+      </WorkspaceFacts>
+    </section>
+    <section aria-labelledby="access-review">
+      <h2 id="access-review">Access review</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Service</dt><dd>{service.name}</dd></div>
+        <div><dt>Access scope</dt><dd>This app and environment only</dd></div>
+        <div><dt>Client credential delivery</dt><dd>Through the consumer’s private workspace</dd></div>
+      </WorkspaceFacts>
+    </section>
+  </div>
+  <form method="post" class="workspace-actions">
+    {selected.state === 'requested' && <>
+      <input type="hidden" name="key" value={requestKey} />
+      <input type="hidden" name="action" value="decide-access-request" />
+      <button class="button primary" name="decision" value="approve">Approve {target(selected)}</button>
+      <button class="button secondary" name="decision" value="deny">Decline access</button>
+    </>}
+    <a href={queue}>Back to access requests</a>
+  </form>
+</> : <>
+  <section aria-labelledby="queued-requests">
+    <h2 id="queued-requests">Access requests</h2>
+    {items.length > 0 ? <ul class="panel workspace-list">
+      {items.map((row) => <li>
+        <div><a href={review(row)}>{target(row)}</a>
+          <span>{[row.consumerDisplay?.workspaceName, row.consumerDisplay?.teamName, service.capability + ' ' + row.contractVersion].filter(Boolean).join(' · ')}</span>
+        </div>
+        <StatusChip tone={states[row.state].tone}>{states[row.state].label}</StatusChip>
+      </li>)}
+    </ul> : <p>No access requests for this service.</p>}
+    {nextCursor && <p><a href={queuePage(nextCursor)}>Next requests</a></p>}
+  </section>
+  <div class="workspace-actions"><a href={servicePage}>Back to provided service</a></div>
+</>}
+
+<style>
+  h2 { font-size: 1.1rem; margin-block: 0 .55rem; }
+  .workspace-notice { margin-block-end: 1rem; }
+  .access-review { margin-block-end: 1rem; }
+  .access-review :global(dt) { color: var(--muted); font-size: .8125rem; }
+  .access-review :global(dd) { font-size: .875rem; }
+  .workspace-list li { align-items: flex-start; justify-content: space-between; gap: .75rem; }
+  .workspace-list li div { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+  .workspace-list li div span { color: var(--muted); font-size: .875rem; }
+  .success { color: var(--success); background: var(--success-bg); }
+</style>

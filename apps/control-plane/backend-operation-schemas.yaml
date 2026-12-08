@@ -131,6 +131,7 @@ paths:
     get:
       operationId: getHubSignIn
       x-platfolio-role: private
+      x-platfolio-ingress: true
       summary: Discover enabled hub sign-in for this private installation
       security: []
       responses:
@@ -8993,6 +8994,14 @@ components:
       properties:
         instanceId: { type: string, minLength: 1 }
         projectExternalId: { type: string, minLength: 1 }
+        placement:
+          type: object
+          required: [workspaceId, workspaceName, projectName]
+          properties:
+            workspaceId: { type: string, minLength: 1, maxLength: 160 }
+            workspaceName: { type: string, minLength: 1, maxLength: 120 }
+            projectName: { type: string, minLength: 1, maxLength: 120 }
+          additionalProperties: false
         capturedAt: { type: string, minLength: 1 }
         services:
           type: array
@@ -9037,6 +9046,7 @@ components:
                     purpose: { type: string, enum: [traffic, ownership, challenge, unspecified] }
                   additionalProperties: false
               targetService: { type: string, minLength: 1 }
+              environment: { type: string, minLength: 1 }
             additionalProperties: false
         ceilings:
           type: array

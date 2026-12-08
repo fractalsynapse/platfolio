@@ -1,8 +1,8 @@
 ---
-interface Props { working: boolean; next?: string; }
-const { working, next } = Astro.props;
+interface Props { working: boolean; next?: string; revision?: string; }
+const { working, next, revision } = Astro.props;
 ---
-{(working || next) && <p class="workspace-notice" role="status" data-operation-progress data-next={next}>
+{(working || next) && <p class:list={[revision ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress data-next={next} data-revision={revision}>
   {next ? 'Verified. Continuing to setup…' : 'Checking progress automatically…'}
 </p>}
 
@@ -30,12 +30,12 @@ const { working, next } = Astro.props;
             return;
           }
           if (!response.ok) throw new Error('Status unavailable');
-          const status = await response.json() as { working: boolean; next?: string; verified: number; checks: number };
+          const status = await response.json() as { working: boolean; next?: string; verified: number; checks: number; revision?: string };
           if (status.next === '/dashboard/setup') {
             location.replace(status.next);
             return;
           }
-          if (!status.working) {
+          if (!status.working || notice.dataset.revision !== status.revision) {
             location.reload();
             return;
           }
@@ -53,3 +53,6 @@ const { working, next } = Astro.props;
     window.addEventListener('pagehide', () => window.clearTimeout(timer), { once: true });
   }
 </script>
+<style>
+  .progress-background { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

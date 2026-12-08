@@ -1,0 +1,79 @@
+---
+import Workspace from '../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../features/account/WorkspaceHeading.astro';
+import NotificationRows from '../../features/notifications/NotificationRows.astro';
+import { eventLabels, settingsHref } from '../../features/notifications/options.ts';
+import { productClient } from '../../server/product.ts';
+import { installationRole } from '../../server/installation.ts';
+import { filteredInbox, inboxFilters, readCriticalNotifications, submitInboxAction } from '../../server/notification-inbox.ts';
+import { siteOrigin } from '../../server/oidc.ts';
+import { sessionUnavailable } from '../../server/session.ts';
+import { readWorkspaceTeams } from '../../server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let failure: string | undefined;
+let filters = inboxFilters(Astro.url.searchParams);
+const read = () => client.GET('/account/notifications', { params: { query: { limit: 30, ...filters } } }).catch(() => null);
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const result = form && await submitInboxAction(client, form, filteredInbox(filters), siteOrigin());
+  if (result) return result;
+  failure = 'Platfolio couldn’t update that notification. Check the inbox and try again.';
+}
+const [teams, critical, first] = await Promise.all([readWorkspaceTeams(client), readCriticalNotifications(client), read()]);
+let page = first;
+if (filters.cursor && first?.response.status === 400) {
+  filters = inboxFilters(new URLSearchParams({ ...(filters.event ? { event: filters.event } : {}), view: filters.view }));
+  page = await read();
+}
+const filter = (view: 'all' | 'unread') => filteredInbox({ view, ...(filters.event ? { event: filters.event } : {}) });
+const active = (critical ?? []).filter(({ event, read }) => (!filters.event || event.type === filters.event) && (filters.view === 'all' || !read));
+const updates = page?.data?.items.filter(({ alertState }) => alertState !== 'open') ?? [];
+const next = page?.data?.nextCursor;
+if (!page?.data || !critical) Astro.response.status = 503;
+const privateWorkspace = installationRole() !== 'hub';
+---
+<Workspace title="Notifications" teams={teams ?? []}>
+  <div class="inbox-page">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">{privateWorkspace ? 'Private workspace' : 'Platfolio Hub'}</a> / <span aria-current="page">Notifications</span></nav>
+    <WorkspaceHeading title="Notifications" description={privateWorkspace ? 'Alerts from your workspace and updates from platforms you follow.' : 'Alerts about workspace launches and updates from platforms you follow.'}>
+      <a href={settingsHref + '#notification-rules'} class="button secondary inbox-heading-button">Notification rules</a>
+    </WorkspaceHeading>
+    <div class="inbox-toolbar">
+      <nav class="inbox-views" aria-label="Read status">
+        <a href={filter('all')} aria-current={filters.view === 'all' ? 'page' : undefined}>All</a>
+        <a href={filter('unread')} aria-current={filters.view === 'unread' ? 'page' : undefined}>Unread</a>
+      </nav>
+      <form method="get" data-activity-filter>
+        {filters.view === 'unread' && <input type="hidden" name="view" value="unread" />}
+        <label for="notification-activity">Activity</label>
+        <select id="notification-activity" name="event">
+          <option value="">All activity</option>
+          {Object.entries(eventLabels).map(([event, label]) => <option value={event} selected={filters.event === event}>{label}</option>)}
+        </select>
+        <noscript><button class="button secondary" type="submit">Apply</button></noscript>
+      </form>
+    </div>
+    {failure && <p class="workspace-error" role="alert">{failure}</p>}
+    {(!page?.data || !critical) && <p class="workspace-error" role="alert">Platfolio couldn’t load your notifications. <a href={filter(filters.view)}>Try again</a></p>}
+    {active.length > 0 && <section class="inbox-section" aria-labelledby="inbox-attention"><h2 id="inbox-attention">Needs attention</h2>
+      <NotificationRows items={active} teams={teams ?? []} critical />
+    </section>}
+    {updates.length > 0 && <section class="inbox-section" aria-labelledby="inbox-updates"><h2 id="inbox-updates">Recent updates</h2>
+      <NotificationRows items={updates} teams={teams ?? []} />
+    </section>}
+    {page?.data && critical && !active.length && !updates.length && !next && <div class="panel inbox-empty inbox-section" role="status">
+      <h2>{filters.view === 'unread' ? 'You’re caught up' : 'No notifications yet'}</h2>
+      <p class="muted">{filters.event ? 'There are no notifications for that activity filter.' : 'Matching updates appear here as they happen.'}</p>
+      {(filters.event || filters.view === 'unread') && <a href="/dashboard/notifications">View all notifications</a>}
+    </div>}
+    {next && <a class="button secondary" href={filteredInbox({ ...filters, cursor: next })}>More notifications</a>}
+  </div>
+</Workspace>
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-activity-filter]')) {
+    form.querySelector('select')?.addEventListener('change', () => form.requestSubmit());
+  }
+</script>

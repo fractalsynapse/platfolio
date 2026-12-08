@@ -6,6 +6,8 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -124,7 +126,40 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             if (!installationMail().authorized(credential)) return status(401);
             var user = session.users().getUserById(realm, subject);
             if (user == null || !operatorAccount(user) || !user.isEmailVerified() || user.getEmail() == null) return status(404);
-            return Response.ok(new InstallationMail.VerifiedPrimary(user.getEmail())).header("Cache-Control", "no-store").build();
+            return notificationAddress(user.getEmail());
+        }
+
+        @GET
+        @Path("delivery/verified-address/{subject}/{person}/{addressId}")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response verifiedAddress(@HeaderParam("Authorization") String credential, @PathParam("subject") String subject,
+                @PathParam("person") String person, @PathParam("addressId") String addressId) {
+            if (!installationMail().authorized(credential)) return status(401);
+            if (!person.matches("[a-zA-Z0-9_-]{1,128}") || !addressId.matches("email-[0-9a-f]{64}")) return status(404);
+            var user = session.users().getUserById(realm, subject);
+            if (user == null || !operatorAccount(user)) return status(404);
+            var primary = user.getEmail();
+            if (user.isEmailVerified() && primary != null && addressId.equals(notificationAddressId(person, primary))) {
+                return notificationAddress(primary);
+            }
+            if (!realm.getAttribute(PUBLIC_POLICY, false)) return status(404);
+            try (var secondaries = user.getAttributeStream(OperatorEmailUniqueness.SECONDARY)) {
+                return secondaries.filter(email -> addressId.equals(notificationAddressId(person, email))).findFirst()
+                    .map(this::notificationAddress).orElseGet(() -> status(404));
+            }
+        }
+
+        private Response notificationAddress(String address) {
+            return Response.ok(new InstallationMail.VerifiedPrimary(address)).header("Cache-Control", "no-store").build();
+        }
+
+        private static String notificationAddressId(String person, String address) {
+            try {
+                var value = person + "\0" + address.strip().toLowerCase(Locale.ROOT);
+                return "email-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+            } catch (NoSuchAlgorithmException error) {
+                throw new IllegalStateException(error);
+            }
         }
 
         private InstallationMail installationMail() {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, physicalServiceName, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -11,11 +11,21 @@ import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './f
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
+import { prepareInboxRules, verifyManagedDatabaseHealth, verifyNotificationInbox } from './fixtures/notification-inbox-acceptance.ts';
+import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyConfigurationDeployment, verifyPlacedSecret } from './fixtures/configuration-acceptance.ts';
+import { verifyAppDomains, verifyAppHealth } from './fixtures/app-domain-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
+import { verifyRetainedLifecycle } from './fixtures/retained-lifecycle-acceptance.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
+import { verifyServiceDrafts } from './fixtures/service-draft-acceptance.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
+import { checkpointWorker, verifyCheckpoint } from './fixtures/checkpoint-acceptance.ts';
+import { verifyAppRemoval } from './fixtures/app-removal-acceptance.ts';
+import { withRemovalBindingFixture } from '../../../packages/contracts/test/removal-binding-fixture.ts';
+import { workerProcessing } from '@platfolio/deployments/worker-processing';
+import { redeployReportingWorker, verifyWorkerProcessing } from './fixtures/worker-processing-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -28,6 +38,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const workerUrl = 'http://127.0.0.1:6001';
   const workerKey = 'local-test-worker-key-at-least-thirty-two-characters';
   const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_INSTALLATION_ROLE: 'private',
+    PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
     PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
     PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
@@ -43,9 +54,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
     pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + createHash('sha256').update(draftCompose).digest('hex'),
       sourceCommit: descriptor.source.revision } };
-  const oci = fixtureOciAcquisition({ staging: true });
+  const oci = fixtureOciAcquisition({ staging: true, requireSecret: true, recovery: true });
   const shared = fixtureOciAcquisition({ shared: true });
   const retention = retentionWorker(oci);
+  const checkpoint = checkpointWorker();
   let imageChecks = 0;
   let imagesVerified = false;
   let marketplaceCalls = 0;
@@ -57,14 +69,17 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const sourceProvider = sourcePromotionProvider();
   let productionBuild = false;
   let confirmPush = false;
-  const sharedWorker = sharedServiceWorker(teamId, shared);
+  const sharedWorker = sharedServiceWorker(teamId, shared, workerKey);
   const cold = coldDeploymentFixture();
-  const delivery = stagedReleaseWorker(oci, cold);
+  const delivery = stagedReleaseWorker(oci, cold, true);
+  const secretPlacement = secretWorker(teamId);
   let workspace = 'fixture-hosting-target';
   const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
   const starterCommit = 'a1'.repeat(20);
   const starterTree = 'b1'.repeat(20);
   let marketplaceOnline = true;
+  let sharedServiceCatalog: components['schemas']['ServiceContractPage'] | undefined;
+  const publicationRequests: unknown[] = [];
   const keys: typeof fetch = async (input, init) => {
     if (String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     if (String(input) === 'https://token.actions.githubusercontent.com/.well-known/jwks') return Response.json({ keys: [buildIdentity.jwk] });
@@ -88,7 +103,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
-    const delivered = sourceProvider.reply(command) ?? await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
+    const delivered = checkpoint.reply(command) ?? secretPlacement.reply(command) ?? sourceProvider.reply(command) ??
+      await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
     if (delivered) return delivered;
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
@@ -118,11 +134,32 @@ test('Compose drafts and independent hosting settings survive restart and share 
       assert.deepEqual(command.body, oci.acquisition);
       return retention.respond(command.action === 'registry-release-sync' ? 'sync' : 'status');
     }
+    if (command.action === 'marketplace-shared-services') {
+      if (!sharedServiceCatalog) return new Response(null, { status: 404 });
+      const { serviceId } = command.body;
+      return Response.json({ items: sharedServiceCatalog.items.filter(({ id }) => !serviceId || id === serviceId) });
+    }
+    if (command.action === 'marketplace-managed-status') {
+      return Response.json(sharedServiceCatalog ? { state: 'connected', hubTeamId: 'fixture-hub-team' } : { state: 'unconnected' });
+    }
+    if (command.action === 'marketplace-publish-service') {
+      publicationRequests.push(command.body);
+      const { serviceId: id, name, version, capability, audience, availability } = command.body.advertisement;
+      return Response.json({ id, name: publicationRequests.length === 1 ? 'Mismatched name' : name,
+        version, capability, audience, availability, publicationState: 'published' });
+    }
     if (command.action === 'marketplace-product-browse') {
-      if (!marketplaceOnline || command.body.path !== '/platforms/' + descriptor.platformId) return new Response(null, { status: 404 });
-      return Response.json({ id: descriptor.platformId, slug: 'fixture-starter', title: 'Fixture Starter', kind: 'starter_template',
+      if (!marketplaceOnline) return new Response(null, { status: 503 });
+      if (command.body.path === '/system') {
+        return Response.json({ id: 'fixture-hub', role: 'hub', name: 'Platfolio', origin: 'https://hub.example.test', capabilities: ['marketplace'] });
+      }
+      const item = { id: descriptor.platformId, slug: 'fixture-starter', title: 'Fixture Starter', kind: 'starter_template',
         publisher: { displayName: 'Fixture Publisher', handle: 'fixture-publisher', public: true },
-        status: 'published', summary: 'A source starter for the release receipt test.', latestReleaseId: releaseId });
+        status: 'published', summary: 'A source starter for the release receipt test.', latestReleaseId: releaseId };
+      if (command.body.path === '/platforms') {
+        return Response.json({ items: [item, { ...item, id: 'private-listing', title: 'Hidden Fixture Starter', status: 'unlisted' }] });
+      }
+      return command.body.path === '/platforms/' + descriptor.platformId ? Response.json(item) : new Response(null, { status: 404 });
     }
     if (command.action === 'marketplace-product-acquire' && command.body.releaseId === oci.receipt.releaseId) {
       return Response.json(oci);
@@ -151,6 +188,13 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const team = await running.ctx.store.seedInstallationTeam({ id: teamId, personId: owner.value.person.id,
     name: 'draft-workspace', displayName: 'Draft workspace' });
   assert.ok(team.ok);
+  const catalogSearch = (subject: string) => client().GET('/search', { headers: auth(subject),
+    params: { query: { q: 'fixture starter', scope: 'marketplace' } } });
+  const catalogHit = await catalogSearch('draft-owner');
+  assert.equal(catalogHit.response.status, 200);
+  assert.deepEqual(catalogHit.data?.items.map(({ id }) => id), [descriptor.platformId]);
+  assert.equal(catalogHit.data?.items[0]?.link.href, 'https://hub.example.test/marketplace/' + descriptor.platformId);
+  assert.equal((await catalogSearch('outside-team')).response.status, 404);
   const text = draftCompose;
   const input = { slug: 'starter-web', displayName: 'Starter Web',
     source: { kind: 'compose_document' as const, filename: 'compose.yaml', text } };
@@ -181,6 +225,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await acquire('draft-owner', 'different-release')).response.status, 409);
   assert.equal(marketplaceCalls, 1);
   marketplaceOnline = false;
+  assert.equal((await catalogSearch('draft-owner')).response.status, 503);
   await running.stop();
   running = undefined;
   running = await start();
@@ -217,6 +262,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await raw(auth('draft-owner'))).data, { source: { filename: 'compose.yaml', digest }, text });
 
   const environment = { ...path, environment: 'production' };
+  const configurationPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration' as const;
+  const readConfiguration = (subject = 'draft-owner') => client().GET(configurationPath, {
+    headers: auth(subject), params: { path: environment },
+  });
   const readMappings = (target = environment, subject = 'draft-owner') =>
     client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings',
       { headers: auth(subject), params: { path: target } });
@@ -227,6 +276,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const environmentKey = randomUUID();
   const created = await createEnvironment(environmentKey);
   assert.equal(created.response.status, 201);
+  assert.deepEqual((await readConfiguration()).data, { nonsecretValues: [], secrets: [] });
+  assert.equal((await readConfiguration('outside-team')).response.status, 404);
   assert.equal(created.data?.state, 'unconfigured');
   assert.deepEqual((await createEnvironment(environmentKey)).data, created.data);
   assert.equal((await createEnvironment(randomUUID())).response.status, 409);
@@ -307,7 +358,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -355,40 +406,54 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: auth('draft-owner'), params: { path: ociPath, header: { 'Idempotency-Key': randomUUID() } }, body: { name: 'production' },
   })).response.status, 201);
+  await verifyConfiguration(client(), mcp, { ...ociPath, environment: 'production' }, auth);
   const ociPreview = await preview({ ...ociPath, environment: 'production' }, 'draft-owner', randomUUID());
   assert.equal(ociPreview.response.status, 201);
   assert.deepEqual(ociPreview.data?.blockers, []);
   assert.deepEqual(ociPreview.data?.proposed, oci.receipt.pin);
+  await checkReviewedVariable(running!.ctx.store, ociPreview.data!.id, owner.value.person.id);
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
-    imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
-  const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
+    imageDigest: oci.receipt.pin.images?.[0]?.digest }, { service: 'app-db', kind: 'storage', change: 'create' }]);
+  const inboxScope = { ...ociPath, environment: 'production' };
+  await prepareInboxRules(client(), auth('draft-owner'), inboxScope);
+  const reviewer = await running!.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'deployment-reviewer' });
+  assert.ok(reviewer.ok);
+  assert.ok((await running!.ctx.store.putTeamMember({ teamId, personId: reviewer.value.person.id, role: 'member' })).ok);
+  retention.complete();
+  const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, receiptId: oci.receipt.id, client, auth, mcp,
     setWorkspace: (target) => { workspace = target; }, deploymentAttempts: delivery.deploymentAttempts, cold, delivery,
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });
+  await verifyNotificationInbox(running!.ctx.store, client(), auth('draft-owner'), auth('outside-team'), inboxScope);
+  await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
+  await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.domainWrites);
+  await verifyAppHealth(client(), mcp, inboxScope, auth, delivery.health);
+  await verifyManagedDatabaseHealth(running!.ctx.store, client(), mcp, auth('draft-owner'), auth('outside-team'), inboxScope);
+  await verifyRetainedLifecycle({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
+    outside: auth('outside-team'), worker: delivery.lifecycle, store: running!.ctx.store, personId: owner.value.person.id });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: ociPath })).structuredContent,
     { ok: true, result: ociDefinition.data });
   assert.doesNotMatch(JSON.stringify(ociDefinition.data), /ghcr\.io|x-platfolio/);
-  const sharedReceipt = await client().POST('/teams/{teamId}/receipts', {
-    headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': randomUUID() } },
-    body: { releaseId: shared.receipt.releaseId },
-  });
-  assert.equal(sharedReceipt.data?.id, shared.receipt.id);
-  const service = await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: { teamId, requestKey: randomUUID(), input: {
-    slug: 'shared-identity', displayName: 'Shared Identity',
-    source: { kind: 'acquisition', receiptId: shared.receipt.id, releaseId: shared.receipt.releaseId },
-  } } });
-  assert.equal(service.isError, false, JSON.stringify(service.structuredContent));
-  const sharedOperation = (service.structuredContent as { result: components['schemas']['Operation'] }).result;
-  assert.equal(sharedOperation.state, 'succeeded');
-  const sharedApp = await client().GET('/teams/{teamId}/apps/{appId}', {
-    headers: auth('draft-owner'), params: { path: { teamId, appId: sharedOperation.scope.appId! } },
-  });
-  assert.equal(sharedApp.data?.kind, 'shared_service');
-  assert.deepEqual(sharedApp.data?.source, shared.receipt.pin);
-  await verifySharedServiceDeployment({ client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
-    path: { teamId, appId: sharedOperation.scope.appId! }, pin: shared.receipt.pin, provider: sharedWorker.provider });
+  const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
+    client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
+    teamId, release: shared.receipt, provider: sharedWorker.provider });
+  await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; }, publicationRequests);
+  const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
+  const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
+  const reportWrites = sharedWorker.provider.writtenVariables.filter(({ name }) =>
+    name === 'WORKER_REPORT_URL' || name === 'WORKER_REPORT_TOKEN');
+  assert.deepEqual(reportWrites.map(({ name }) => name), ['WORKER_REPORT_URL', 'WORKER_REPORT_TOKEN']);
+  const [deliveryUrl, deliveryToken] = reportWrites;
+  assert.equal(deliveryUrl?.value, env.PLATFOLIO_API_ORIGIN + '/api/v2/worker/processing-report');
+  assert.equal(deliveryToken?.serviceId, [...sharedWorker.provider.services.values()]
+    .find(({ name }) => name === physicalServiceName('queue', processingScope.environment))?.id);
+  assert.ok(reportWrites.every(({ skipDeploys }) => skipDeploys));
+  assert.ok(deliveryToken?.value);
+  const processingEvidence = await verifyWorkerProcessing({ client: client(), mcp, scope: processingScope,
+    owner: auth('draft-owner'), outside: auth('outside-team'), credential: deliveryToken.value,
+    wrongSpoke: otherSpokeReports.issue(reportedDeployment, 'queue'), missingService: reports.issue(reportedDeployment, 'unassigned') });
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
     input: { ...mapping, services: [] },
@@ -452,6 +517,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   productionBuild = true;
   await verifySourcePromotion({ client, mcp, stage: replayReport.stage, headers: auth('draft-owner'), commit: starterCommit,
     repo: starterTarget.repository, api: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, provider: sourceProvider });
+  await verifyCheckpoint({ client, mcp, auth, teamId, appId: published.data.scope.appId, worker: checkpoint });
   assert.equal(buildDispatches, 4);
   const changedReview = await client().POST('/teams/{teamId}/apps', {
     headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },
@@ -460,13 +526,41 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(changedReview.response.status, 409);
   assert.equal(starterInspections, 1);
 
+  retention.offer();
   const recoverRetention = await verifyRetention({ client, auth, mcp, teamId, acquired: oci, worker: retention });
+  const verifyRemoved = await withRemovalBindingFixture(database!, schema, ociPath.appId, teamId, (markStale) =>
+    verifyAppRemoval({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
+      outside: auth('outside-team'), store: () => running!.ctx.store, worker: delivery.removal, markStale }));
+  await verifyConfigurationDeployment(client(), mcp, inboxScope, auth, running!.ctx.store, delivery);
   await mcp.close();
   await running.stop();
   running = await start();
+  const reportRead = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    headers: auth('draft-owner'), params: { path: processingScope },
+  });
+  assert.deepEqual(reportRead.data?.workerProcessing, processingEvidence);
+  const replacement = await redeployReportingWorker(client(), processingScope, auth('draft-owner'), reportRead.data!.applied!);
+  const replacementTokens = sharedWorker.provider.writtenVariables.filter(({ name }) => name === 'WORKER_REPORT_TOKEN');
+  assert.equal(replacementTokens.length, 2);
+  const replacementToken = replacementTokens[1]!;
+  assert.equal(replacementToken.serviceId, deliveryToken.serviceId);
+  assert.deepEqual(reports.authenticate(replacementToken.value), [replacement, 'queue']);
+  assert.equal(sharedWorker.provider.deploys, 3, 'Only the queue receives a replacement deployment');
+  const sample = { ready: true, completedJobs: 5, observedAt: new Date().toISOString() };
+  const send = (credential: string) => client().PUT('/worker/processing-report', {
+    headers: { Authorization: 'Bearer ' + credential }, body: sample,
+  });
+  assert.equal((await send(deliveryToken.value)).response.status, 404);
+  assert.equal((await send(replacementToken.value)).response.status, 200);
+  const rotated = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    headers: auth('draft-owner'), params: { path: processingScope },
+  });
+  assert.deepEqual(rotated.data?.workerProcessing, [{ service: 'queue', freshness: 'current', report: sample }]);
+  assert.deepEqual(rotated.data?.applied, reportRead.data?.applied);
   await replayReport.replay();
   assert.deepEqual((await readBuild()).data, recordedBuild);
   assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
     params: { path: { operationId: deployed.id } } })).data, deployed);
   await recoverRetention();
+  await verifyRemoved();
 });

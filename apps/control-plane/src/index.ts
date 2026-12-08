@@ -14,7 +14,8 @@ import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifa
 import { stagingCatalogRecovery } from './catalog-recovery.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
-import { identityMail, privateSetupMailKey } from './identity-mail.ts';
+import { configuredIdentityMail } from './identity-mail.ts';
+export { configuredIdentityMail } from './identity-mail.ts';
 import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
 import { supportWorkerClient, supportWorkerFromEnv, type SupportWorkerConnection } from './support-worker-client.ts';
 import { stripeDevelopment } from './stripe-development.ts';
@@ -352,8 +353,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     const { platformId, version, descriptorDigest, images } = release;
     return { selection: { platformId, version, descriptorDigest }, images, receiptId: receipt.id };
   })] : []);
-  const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
-  const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);
+  const relay = configuredIdentityMail(config, fetchImpl);
   const ctx = await createKernel({
     ...(config.role !== 'hub' && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
       ? { provider: 'fake' }

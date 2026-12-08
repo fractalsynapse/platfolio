@@ -10,9 +10,12 @@ import type {
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
-import type { AppDeployments } from './app-deployment.ts';
+import type { TeamActivityQuery } from './team-activity.ts';
+import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import type { SetupOperations } from './setup-operation.ts';
+import type { HubLinkRecords } from './hub-link.ts';
+import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
@@ -553,9 +556,19 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
+  readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
+  readonly serviceDrafts: import('./service-drafts.ts').ServiceDrafts;
+  readonly serviceAdvertisements: import('./service-advertisements.ts').ServiceAdvertisements;
+  readonly serviceRelay: import('./service-relay.ts').ServiceRelay;
+  readonly serviceRequests: import('./spoke-service-requests.ts').SpokeServiceRequests;
+  readonly teamBackupPolicy: import('./team-backup-policy.ts').TeamBackupPolicyJournal;
+  readonly personalNotifications: PersonalNotifications;
+  readonly notificationInbox: import('./notification-inbox.ts').NotificationInbox;
+  readonly workerProcessingReports: import('./worker-processing.ts').WorkerProcessingReports;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
   /** Product workspace reads share a team scope. Undefined hides an absent membership. */
-  readTeamSpokeJournals(teamId: string, personId: string): Promise<InstallationJournal[] | undefined>;
+  readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string): Promise<InstallationJournal[] | undefined>;
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
@@ -563,9 +576,12 @@ export interface Store {
   readAppDeployment: AppDeployments['readAppDeployment'];
   latestAppDeployment: AppDeployments['latestAppDeployment'];
   readAppDeploymentEvidence: AppDeployments['readAppDeploymentEvidence'];
+  listAppWork(window: AppWorkWindow): Promise<AppWorkEntry[]>;
   pendingAppDeployments: AppDeployments['pendingAppDeployments'];
   writeAppDeployment: AppDeployments['writeAppDeployment'];
   withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];
+  hasAppRemovalFence: AppDeployments['hasAppRemovalFence'];
+  hasAppRemovalDependants: AppDeployments['hasAppRemovalDependants'];
   reserveAppBuild: AppBuilds['reserveAppBuild'];
   readAppBuild: AppBuilds['readAppBuild'];
   findVerifiedAppBuild: AppBuilds['findVerifiedAppBuild'];
@@ -577,6 +593,10 @@ export interface Store {
   readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
   approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
   completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
+  recordAppDomainExecution: WorkspaceReviews['recordAppDomainExecution'];
+  recordAppHealthExecution: WorkspaceReviews['recordAppHealthExecution'];
+  recordAppAccessExecution: WorkspaceReviews['recordAppAccessExecution'];
+  latestAppHealthExecution: WorkspaceReviews['latestAppHealthExecution'];
   reserveSetupOperation: SetupOperations['reserveSetupOperation'];
   readSetupOperation: SetupOperations['readSetupOperation'];
   latestSetupOperation: SetupOperations['latestSetupOperation'];
@@ -808,6 +828,8 @@ export interface Store {
   listIdentities(personId: string): Promise<Identity[]>;
   getPersonByIdentity(issuer: string, subject: string): Promise<StoreResult<Person>>;
   getHubSignIn(teamId: string): Promise<HubSignInTrust | undefined>;
+  hubLinkRecords: HubLinkRecords;
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined>;
   setHubSignIn(teamId: string, trust: HubSignInTrust | undefined): Promise<void>;
 
   // ---------- membership ----------
@@ -853,6 +875,7 @@ export interface Store {
   recentAudit(limit?: number): Promise<AuditEntry[]>;
   /** Filter by authorized targets before limiting the result. */
   recentAuditForTargets(targets: readonly string[], limit: number): Promise<AuditEntry[]>;
+  listTeamActivity(query: TeamActivityQuery): Promise<AuditEntry[]>;
   saveNotificationRule(personId: string, input: NewNotificationRule): Promise<StoreResult<NotificationRule>>;
   listNotificationRules(personId: string): Promise<NotificationRule[]>;
   removeNotificationRule(personId: string, instanceId: string, id: string): Promise<boolean>;

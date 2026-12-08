@@ -1,0 +1,40 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props { operation: components['schemas']['Operation']; ready: boolean; working: boolean }
+const { operation, ready, working } = Astro.props;
+const checkState = ready ? 'Verified' : working ? 'Checking' : 'Needs attention';
+const matched = operation.evidence.filter(({ result, source }) => result === 'verified' && source === 'provider');
+---
+{ready && <div class="workspace-notice">
+  <strong>Railway verified the restored images</strong>
+  <p>The previous release is active in {operation.scope.environment}.</p>
+</div>}
+<h2 class="rollback-progress-heading">Rollback progress</h2>
+<ol class="panel workspace-list rollback-steps">
+  <li><div><strong>Approval recorded</strong><span>The owner approved the exact images and environment.</span></div>
+    <StatusChip tone="success">Recorded</StatusChip></li>
+  <li><div><strong>Restore the retained images</strong>
+    {matched.length ? <ul class="rollback-images">{matched.map(({ reference }) =>
+      <li><code class="workspace-wrap-code">{reference}</code></li>)}</ul>
+      : <span>Waiting for Railway to confirm the retained digests.</span>}</div>
+    <StatusChip tone={matched.length ? 'success' : working ? 'neutral' : 'attention'}>{matched.length ? 'Matched' : checkState}</StatusChip></li>
+  <li><div><strong>Verify application health</strong><span>
+    {ready ? 'The restored release passed the health and recovery checks.' : 'The restored pin becomes active after verification.'}
+    {operation.updatedAt && <> Last checked <ObservationTime value={operation.updatedAt} />.</>}
+  </span></div><StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{checkState}</StatusChip></li>
+</ol>
+<style>
+  .workspace-notice p { margin: .2rem 0 0; }
+  .rollback-progress-heading { font-size: 1.125rem; margin: 1rem 0 .4rem; }
+  .rollback-steps { margin: 0 0 1rem; }
+  .rollback-steps > li { justify-content: space-between; align-items: start; }
+  .rollback-steps > li > div { min-width: 0; }
+  .rollback-steps > li > div > span { color: var(--muted); }
+  .rollback-steps > li > :global(.status-chip) { flex-shrink: 0; }
+  .rollback-images { list-style: none; padding: 0; margin: 0; }
+  .rollback-images > li { display: block; padding: 0; }
+  .rollback-images > li + li { border: 0; }
+</style>

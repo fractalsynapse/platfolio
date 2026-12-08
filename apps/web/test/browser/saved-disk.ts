@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
+import { openDeploymentOptions } from './deployment-evidence.ts';
 
 export async function verifySavedDisk(page: Page) {
   const { database, teamId, volumesFile } = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE!);
@@ -20,6 +21,7 @@ export async function verifySavedDisk(page: Page) {
       name === 'web-production-volume' && mountPath === '/srv/assets');
     assert.ok(disk);
     const selected = { volume: 'assets', storage: 'existing' as const, resourceId: disk.id };
+    await openDeploymentOptions(page);
     await page.getByRole('link', { name: 'Open configuration' }).click();
     const storage = page.getByLabel('Storage for assets');
     await expect(storage.getByRole('option', { name: 'Use web-production-volume · /srv/assets' })).toHaveAttribute('value', 'disk:' + disk.id);

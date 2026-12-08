@@ -1,0 +1,47 @@
+contract: platfolio.service-drafts
+scope: [ installation, team, app, environment ]
+draft:
+  input: ../../../docs/openapi.yaml#/components/schemas/ServiceWrite
+  projection: ../../../docs/openapi.yaml#/components/schemas/ServiceContract
+  storage: provider_spoke
+  audience: proposed
+  exposure: provider_team_only
+authorization:
+  read: current_team_member
+  write: current_team_owner
+idempotency:
+  keyScope: [ installation, team, actor ]
+  sameIntent: original_draft
+  changedIntent: conflict
+publication:
+  input: ../../../docs/openapi.yaml#/components/schemas/ServicePublish
+  plan: ../../../docs/openapi.yaml#/components/schemas/Plan
+  operation: ../../../docs/openapi.yaml#/components/schemas/Operation
+  approval: existing_owner_review
+  binds: [ service_id, contract_version, reviewed_draft, deployment_id, deployment_revision ]
+  readBack: [ durable_service_record, exact_hub_directory_entry_for_external_audiences ]
+  retry: original_publication_plan
+  external:
+    authorization: verified_marketplace_team
+    dispatch: only_after_durable_approval_attempt
+    privateRuntimeData: provider_spoke_only
+retirement:
+  input: ../../../docs/openapi.yaml#/components/schemas/BindingPlan
+  action: retire_service
+  authority: interactive_provider_team_owner
+  binds: [ service_id, publication_plan, provider_environment ]
+  recheck: active_and_unresolved_consumers_under_app_deployment_execution_lock
+  journal: close_admission_before_finishing_the_approved_retirement
+  result: retired_contract_with_previous_publication_and_access_records
+  deployment: separate_lifecycle_operation
+  workspaceAudience: finish_without_hub
+discovery:
+  state: published
+  workspaceAudience: current_workspace_member
+  runningService: confirmed_applied_deployment
+  hubDirectory:
+    result: ../../../docs/openapi.yaml#/components/schemas/ServiceContractPage
+    workerAuthority: active_marketplace_enrollment
+    operatorAuthority: current_connected_workspace_team_member
+    visibleAudiences: [ public, eligible_hub_team ]
+    filterBeforePagination: true

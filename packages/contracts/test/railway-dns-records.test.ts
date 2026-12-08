@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RailwayInfraProvider, samplePlan, type InfraPlan } from '../src/index.ts';
-import { RailwayMock } from './railway-mock.ts';
-import { readRailwayCustomDomain } from '../src/railway-domains.ts';
+import { RailwayMock, type MockOptions } from './railway-mock.ts';
+import { presentDnsRecords, readRailwayCustomDomain } from '../src/railway-domains.ts';
 
 const CUSTOM = 'probe.example.com';
 
@@ -13,6 +13,17 @@ test('a stale routing target needs updating even when Railway reports propagatio
     status: { dnsRecords: [{ ...routing, currentValue }] } }).records[0];
   assert.equal(read('old.edge.example.test')?.status, 'requires-update');
   assert.equal(read('NEW.edge.example.test.')?.status, 'propagated');
+});
+
+test('a verified routing record leaves ownership and the certificate pending', async () => {
+  const { provider } = harness({ verifiedRoutingFor: [CUSTOM] });
+  const result = await provider.applyPlan(plan());
+  const domain = result.domains.find(({ host }) => host === CUSTOM);
+  assert.ok(domain?.records);
+  assert.equal(domain.dnsStatus, 'pending');
+  assert.equal(domain.certificateStatus, 'pending');
+  assert.deepEqual(presentDnsRecords(domain.records).map(({ type, status }) => [type, status]),
+    [['CNAME', 'verified'], ['TXT', 'action_needed']]);
 });
 
 function plan(): InfraPlan {
@@ -30,8 +41,8 @@ function plan(): InfraPlan {
   return p;
 }
 
-function harness(): { mock: RailwayMock; provider: RailwayInfraProvider } {
-  const mock = new RailwayMock();
+function harness(options?: MockOptions): { mock: RailwayMock; provider: RailwayInfraProvider } {
+  const mock = new RailwayMock(options);
   return { mock, provider: new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {} }) };
 }
 

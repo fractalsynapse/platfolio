@@ -1,0 +1,16 @@
+---
+interface Props { host?: string; reference?: string; open?: boolean }
+const { host = 'registry.example.com', reference, open } = Astro.props;
+const image = reference ?? host + '/path/to/image@sha256:RECORDED_DIGEST';
+---
+<details id="pull-instructions" {open} class="registry-instructions">
+  <summary>Docker and Podman instructions</summary>
+  <p>Use a pull-only key for the image repository. Enter the token at the password prompt.</p>
+  {!reference && <p>Copy the registry host and full image reference from the destination workspace’s acquisition.</p>}
+  <div class="panel workspace-list">
+    <div><strong>Docker</strong><br /><code class="workspace-wrap-code">docker login --username YOUR_REGISTRY_USERNAME {host}</code>
+      <br /><code class="workspace-wrap-code">docker pull {image}</code></div>
+    <div><strong>Podman</strong><br /><code class="workspace-wrap-code">podman login --username YOUR_REGISTRY_USERNAME {host}</code>
+      <br /><code class="workspace-wrap-code">podman pull {image}</code></div>
+  </div>
+</details>

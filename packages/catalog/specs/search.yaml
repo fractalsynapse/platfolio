@@ -1,0 +1,14 @@
+package: "@platfolio/catalog"
+version: 0.1.0
+interfaces:
+  hit: ../../../docs/openapi.yaml#/components/schemas/SearchHit
+  page: ../../../docs/openapi.yaml#/components/schemas/SearchHitPage
+operations: [ search ]
+policy:
+  authorization: Resolve current membership before reading team apps or deployment evidence.
+    A team-scoped request requires the selected team. Installation scope includes only the caller's teams on this installation.
+  marketplace: Search published catalog metadata. On a spoke, require membership of the enrolled team, then use
+    its configured hub connection to read the canonical public site address. Build links there using published listing IDs.
+  projection: Return titles and canonical links to teams, apps, stored deployment evidence, documentation, integrations, and discoverable listings.
+    Keep Compose content, private source addresses, secrets and internal evidence out of results.
+  pagination: Bind the continuation to the operator, installation, scope, query, and selected team.

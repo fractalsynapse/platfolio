@@ -6,3 +6,10 @@ export async function openSection(page: Page, scope: 'Team' | 'Account', name: s
   await page.getByRole('navigation', { name: scope === 'Team' ? 'Team navigation' : 'Account settings' })
     .getByRole('link', { name, exact: true }).click();
 }
+
+export async function openEnvironmentSection(page: Page, name: string) {
+  const nav = page.getByRole('navigation', { name: 'Environment navigation' });
+  const link = nav.getByRole('link', { name, exact: true });
+  if (!await link.isVisible()) await nav.getByLabel(/^More environment sections/).click();
+  await link.click();
+}

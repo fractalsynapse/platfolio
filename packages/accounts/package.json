@@ -2,7 +2,13 @@
   "name": "@platfolio/accounts",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./email": "./src/email.ts", "./image": "./src/image.ts", "./mail": "./src/mail.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./email": "./src/email.ts",
+    "./image": "./src/image.ts",
+    "./mail": "./src/mail.ts",
+    "./notification-delivery": "./src/notification-delivery.ts"
+  },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",

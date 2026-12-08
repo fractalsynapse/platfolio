@@ -1,0 +1,28 @@
+---
+import LinkDisclosure from './LinkDisclosure.astro';
+
+type Section = { name: string; href: string };
+interface Props { label: string; sections: Section[]; secondary?: Section[]; moreLabel?: string; active?: string | undefined }
+const { label, sections, secondary = [], moreLabel, active = Astro.url.pathname } = Astro.props;
+const overflow = secondary.filter(({ href }) => href !== active);
+---
+<nav class="scope-tabs" aria-label={label}>
+  {sections.map(({ name, href }) => <a {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
+  {secondary.map(({ name, href }) => <a class="secondary-section" {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
+  {overflow.length > 0 && moreLabel && <div class="compact-sections">
+    <LinkDisclosure label="More" accessibleLabel={moreLabel} destinations={overflow} variant="tab" />
+  </div>}
+</nav>
+
+<style>
+  .scope-tabs { display: flex; flex-wrap: wrap; column-gap: 1.1rem; border-block-end: 1px solid var(--line); margin-block: -.65rem 1rem; }
+  .compact-sections { display: none; }
+  a { color: var(--muted); text-decoration: none; border-block-end: 2px solid transparent; padding-block: .6rem; font-weight: 650; }
+  a:hover, a[aria-current='page'] { color: var(--link); }
+  a[aria-current='page'] { border-color: var(--primary); }
+  @container (width < 40rem) {
+    .secondary-section:not([aria-current='page']) { display: none; }
+    .compact-sections { display: block; }
+    .scope-tabs { column-gap: .7rem; font-size: .875rem; }
+  }
+</style>

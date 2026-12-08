@@ -18,6 +18,23 @@ function harness(options: ConstructorParameters<typeof RailwayMock>[0]) {
   return { mock, provider };
 }
 
+test('deployment placement names come from the same Railway project and workspace', async () => {
+  const { mock, provider } = harness({});
+  const plan = samplePlan();
+  assert.equal((await provider.applyPlan(plan)).verified, true);
+  const original = await provider.readState(plan.instanceId);
+  const project = mock.projects.get(original.projectExternalId)!;
+  assert.ok(project);
+  mock.placementWorkspaces.set('ws-1', { id: 'ws-1', name: 'Observed Workspace' });
+  const state = await provider.readDeploymentState(plan.instanceId);
+  assert.deepEqual(state.placement, { workspaceId: 'ws-1', workspaceName: 'Observed Workspace', projectName: project.name });
+  mock.placementWorkspaces.set('ws-1', { id: 'outside-workspace', name: 'Outside Workspace' });
+  const mismatch = await provider.readDeploymentState(plan.instanceId);
+  assert.equal(mismatch.placement, undefined);
+  assert.deepEqual(mismatch.services, state.services);
+  assert.equal(original.placement, undefined);
+});
+
 test('a deployment that finished with nothing running is `stopped`, never `live`', async () => {
   const { provider } = harness({ completedOnly: true });
   const plan = samplePlan();

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { notificationEmailId } from '@platfolio/contracts';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 
@@ -11,7 +11,7 @@ type Outcome = Failure | { status: 200; body: EmailEntry | components['schemas']
 const normalize = (address: string) => address.trim().toLowerCase();
 
 function project(personId: string, entry: ProviderAddress): EmailEntry {
-  return { id: 'email-' + createHash('sha256').update(personId + '\0' + normalize(entry.email)).digest('hex'),
+  return { id: notificationEmailId(personId, entry.email),
     address: entry.email, primary: entry.primary, verified: entry.verified };
 }
 
@@ -23,6 +23,12 @@ async function readAddresses(response: Response): Promise<ProviderAddress[] | un
 }
 
 export type KeycloakEmailSource = { issuer: string; backchannel?: string; fetcher?: typeof fetch };
+
+export function operatorEmailSource({ issuer, jwksUri }: { issuer: string; jwksUri?: string }, fetcher?: typeof fetch): KeycloakEmailSource {
+  const backchannel = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(issuer).hostname) && jwksUri
+    ? new URL(jwksUri).origin : undefined;
+  return { issuer, ...(backchannel ? { backchannel } : {}), ...(fetcher ? { fetcher } : {}) };
+}
 
 export function keycloakEmailRequest({ issuer, backchannel, fetcher = fetch }: KeycloakEmailSource) {
   const configured = new URL(issuer);
@@ -66,6 +72,7 @@ export function keycloakEmails(source: KeycloakEmailSource) {
     return { updated: changed ? project(personId, changed) : undefined };
   }
   return {
+    addresses,
     async list(personId: string, credential: string, limit: number, cursor?: string): Promise<Outcome> {
       const result = await addresses(personId, credential);
       return 'list' in result ? { status: 200, body: paginateById(result.list, limit, cursor, ['emails', personId]) } : result;

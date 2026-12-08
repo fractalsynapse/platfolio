@@ -3,18 +3,29 @@ import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
+import { verifyDailyOperations } from './app-overview-history.ts';
+import { verifyRegistryHandoverInBrowser } from './registry-handover.ts';
+import { verifyServiceDraftInBrowser } from './service-drafts.ts';
+import { verifyWorkerProcessingCheck } from './worker-processing.ts';
+import { verifyIdentityProviderSetup } from './identity-provider-setup.ts';
+import { expectServiceImageDigest } from './deployment-evidence.ts';
+import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environment-configuration.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
-import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
+import { verifyComposeFileReview } from './compose-file-review.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy, verifyUpstreamRegistryRefusal } from './private-registry.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
-
+import { verifyAppSecretPlacement } from './app-secret-placement.ts';
+import { verifyAppDomains } from './app-domains.ts';
+import { verifyWorkspaceDomainSignIn } from './workspace-domain-sign-in.ts';
+import { verifyMarketplaceReleaseNotification, verifyNotificationInbox } from './notification-inbox.ts';
+import { verifyNotificationSettings } from './notification-settings.ts';
+import { verifyHubFederation } from './hub-federation.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
-
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(540_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
@@ -25,7 +36,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.locator('form input[type="submit"], form button[type="submit"]').first().click();
   await expect(page).toHaveURL(site + '/dashboard/setup');
   await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
-
+  await verifyWorkspaceDomainSignIn(page.context().browser()!);
   const relayPort = page.getByRole('spinbutton', { name: 'Port', exact: true });
   await expect(relayPort).toHaveValue('465');
   await expect(page.getByText('Port 465 uses TLS automatically.')).toBeVisible();
@@ -108,6 +119,10 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(relayPort).toHaveValue('1025');
   await expect(page.getByLabel('Username')).toHaveValue('fixture-mail');
   await expect(page.locator('input[name="password"]')).toHaveValue('');
+  if (process.env.PLAYWRIGHT_HUB_FEDERATION) {
+    await verifyHubFederation(page, info, process.env.PLAYWRIGHT_HUB_FEDERATION);
+    if (process.env.PLAYWRIGHT_HUB_FEDERATION_ONLY === '1') return;
+  }
 
   const owner = 'owner@fixture.test';
   await page.goto(site + '/dashboard/account/emails');
@@ -122,6 +137,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Send reset link' }).click();
   await expect(page.getByRole('status')).toHaveText('Check your email for a password reset link.');
   expect(new URL(await mailLink(owner, /reset|update your account/i)).origin).toBe(identity);
+  await verifyNotificationSettings(page, info);
+  if (process.env.PLAYWRIGHT_SHARED_IDENTITY_ONLY === '1') {
+    await verifyIdentityProviderSetup(page, info);
+    return;
+  }
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
@@ -238,7 +258,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Selected GitHub file');
   const importedDraft = page.url();
-  await verifySourceDeploymentAndPromotion(page, importedDraft);
+  await verifySourceDeploymentAndPromotion(page, importedDraft, info);
   await page.goto(connections);
   await page.getByRole('link', { name: 'Open registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
@@ -293,9 +313,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await page.goto(marketplace);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
-
   await openSection(page, 'Team', 'Marketplace');
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
+  await verifyMarketplaceReleaseNotification(page, info);
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Acquire release' })).toBeVisible();
   await page.getByRole('button', { name: 'Acquire release' }).click();
@@ -328,8 +348,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Verify release images' }).click();
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
-  await expect(page.getByText('Pinned release image')).toBeVisible();
-  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await openAcquiredConfiguration(page, info);
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
@@ -346,20 +365,23 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Approve and deploy' }).click();
-  await expect(page).toHaveURL(/\/dashboard\/operations\//);
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return await page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Deployment verified');
-  await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(/web · sha256:[a-f0-9]{64}/);
-  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await verifyAppSecretPlacement(page, info);
+  await verifyAppDomains(page, info);
+  await verifyNotificationInbox(page, info);
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
-  await page.getByText('Show exact pins').click();
+  await expectServiceImageDigest(page, /web · sha256:[a-f0-9]{64}/);
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
-  await verifyColdRedeployFromEvidence(page);
-  await verifyAcquiredStaging(page);
+  await verifyDailyOperations(page, info, ociReceipt);
+  await verifyWorkerProcessingCheck(page, info);
+  await verifyColdRedeployFromEvidence(page, info);
+  await verifyRegistryHandoverInBrowser(page, info);
+  await verifyServiceDraftInBrowser(page, info);
+  await verifyIdentityProviderSetup(page, info);
+  const acquiredPin = await verifyAcquiredStaging(page, info);
+  await verifyHeaderLabelReview(page, info);
+  if (process.env.PLAYWRIGHT_RECOVERY_PIN_FILE) {
+    await writeFile(process.env.PLAYWRIGHT_RECOVERY_PIN_FILE, acquiredPin, { mode: 0o600, flag: 'wx' });
+  }
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
   await page.reload();
@@ -419,81 +441,19 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(ociReceipt);
   await saveDisposableRetainedPullKey(page);
 
-  await page.goto(connections);
-  await openSection(page, 'Team', 'Apps');
-  await page.getByRole('link', { name: 'Add app' }).click();
-  await page.getByRole('link', { name: 'Import Docker Compose', exact: true }).click();
-  await page.getByRole('link', { name: 'Upload a file', exact: true }).click();
-  await captureLayout(page, info, 'import-from-file');
-  const addApp = page.url();
-  await page.getByLabel('App name', { exact: true }).fill('Compose with an included service');
-  await page.getByLabel('App URL name').fill('compose-include');
-  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml',
-    buffer: Buffer.from(composeInclude + draftCompose) });
-  await page.getByRole('button', { name: 'Inspect Compose' }).click();
-  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('include');
-  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('all required services');
-  await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('./worker.yaml');
-  await page.goto(addApp);
-  await page.getByLabel('App name', { exact: true }).fill('Starter Web');
-  await page.getByLabel('App URL name').fill('starter-web');
-  const withWorker = draftCompose.replace('\r\nvolumes:', [
-    '', '  queue:', '    build: .', '    volumes:',
-    '      - { type: volume, source: jobs, target: /var/lib/jobs }', 'volumes:', '  jobs:',
-  ].join('\r\n'));
-  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(withWorker) });
-  await page.getByRole('button', { name: 'Inspect Compose' }).click();
-  await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('3 services found.');
-  await expect(page.getByText('Container ports 8080')).toBeVisible();
-  await expect(page.getByText('Inputs DATABASE_URL')).toBeVisible();
-  const draft = page.url();
-  await page.reload();
-  await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
-  await page.getByRole('link', { name: 'View preparation' }).click();
-  await expect(page.getByRole('heading', { name: 'App source prepared' })).toBeVisible();
-  await page.getByRole('link', { name: 'Inspect Compose' }).click();
-  await expect(page).toHaveURL(draft);
-  await page.getByRole('button', { name: 'Configure environment' }).click();
-  await expect(page.getByRole('heading', { name: 'Deployment configuration' })).toBeVisible();
-  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
-  await expect(page.getByLabel('Original Compose source')).toContainText('5353:53/udp');
-  const settings = page.url();
-  const otherTab = await page.context().newPage();
-  await otherTab.goto(settings);
-  const web = page.getByRole('group', { name: 'web', exact: true });
-  const db = page.getByRole('group', { name: 'db', exact: true });
-  const queue = page.getByRole('group', { name: 'queue', exact: true });
-  await expect(web.getByLabel('Container port').getByRole('option')).toHaveText(['Choose a port', '8080']);
-  await expect(queue.getByLabel('Public access')).toHaveValue('private');
-  await expect(queue.getByRole('option', { name: 'Public HTTPS' })).toHaveCount(0);
-  await expect(queue.getByLabel('Container port')).toHaveCount(0);
-  await queue.getByLabel('Storage for jobs').selectOption('new');
-  await web.getByLabel('Public access').selectOption('https');
-  await web.getByLabel('Container port').selectOption('8080');
-  await web.getByLabel('Source for DATABASE_URL').selectOption('db:connection_url');
-  await db.getByLabel('Runtime').selectOption('managed_postgres');
-  await db.getByLabel('Storage for data').selectOption('new');
-  await page.getByRole('button', { name: 'Save hosting settings' }).click();
-  await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
-  await page.goto(settings);
-  await expect(web.getByLabel('Public access')).toHaveValue('https');
-  await expect(web.getByLabel('Source for DATABASE_URL')).toHaveValue('db:connection_url');
-  await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
-  await expect(queue.getByLabel('Public access')).toHaveValue('private');
-  await expect(queue.getByLabel('Storage for jobs')).toHaveValue('new');
-  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
-  await otherTab.getByRole('button', { name: 'Save hosting settings' }).click();
-  await expect(otherTab.getByRole('alert')).toContainText('Reload before saving again.');
-  await otherTab.close();
-  await page.getByRole('button', { name: 'Save and review deployment' }).click();
-  await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
-  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
-  await page.getByRole('link', { name: 'Back to configuration' }).click();
-  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
+  await verifyComposeFileReview(page, info, connections);
+  if (process.env.PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP === '1') {
+    await page.goto(site + '/dashboard/administration/recovery');
+    await page.getByRole('link', { name: 'Edit backup policy' }).click();
+    await captureLayout(page, info, 'workspace-backup-policy');
+    await page.getByLabel('Run scheduled backups').check();
+    await page.getByLabel('Time between backups (minutes)').fill('30');
+    await page.getByLabel('Retention (days)').fill('7');
+    await page.getByRole('button', { name: 'Verify and save policy' }).click();
+    await expect(page.getByRole('heading', { name: 'Backup policy saved' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to backups' }).click();
+    await expect(page.getByText('Every 30 minutes', { exact: true })).toBeVisible();
+    await expect(page.getByText('7 days', { exact: true })).toBeVisible();
+    await expect(page.getByText('There are no verified restore points.')).toBeVisible();
+  }
 });

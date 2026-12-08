@@ -33,6 +33,10 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   let interrupted = false;
   const revisions = new Map<string, number>();
   let customDomain: RailwayCustomDomain | undefined;
+  const domainUpdates: string[] = [];
+  const removalVolumes = [{ id: 'volume-owned', name: 'private-db-production-volume' }];
+  let incompleteRemovalInventory = false;
+  const unrelatedProjects: object[] = [];
   const request: typeof fetch = async (url, options) => {
     if (url === railwayIssuer + '/oauth/token') {
       const body = new URLSearchParams(String(options?.body));
@@ -66,7 +70,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(variables?.workspaceId, workspaceId);
           const placement = { ...(change === 'conflict' ? { id: 'foreign-project', name: input.name } : created),
             workspaceId, environments: { edges: environments.map((node) => ({ node })) } };
-          return { projects: { edges: created || change === 'conflict' ? [{ node: placement }] : [], pageInfo: { hasNextPage: false } } } as T;
+          const nodes = created || change === 'conflict' ? [placement, ...unrelatedProjects] : unrelatedProjects;
+          return { projects: { edges: nodes.map((node) => ({ node })), pageInfo: { hasNextPage: false } } } as T;
         }
         case 'projectCreate': {
           const body = variables?.input as { defaultEnvironmentName: string; name: string; workspaceId: string; description: string };
@@ -105,7 +110,16 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           return { serviceInstanceUpdate: true } as T;
         }
         case 'variableUpsert': {
-          const change = variables?.input as { name: string; value: string };
+          const change = variables?.input as { name: string; value: string; projectId: string; serviceId: string; environmentId: string; skipDeploys: boolean };
+          if (change.name.startsWith('PLATFOLIO_ADDITIONAL_SITE_')) {
+            assert.equal(change.projectId, projectId);
+            assert.equal(change.environmentId, 'env-production');
+            assert.equal(change.skipDeploys, true);
+            assert.ok(['private-identity-production', 'private-site-production'].includes(change.serviceId));
+            if (change.name === 'PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID') assert.equal(change.serviceId, 'private-site-production');
+            domainUpdates.push([change.serviceId, change.name, change.value].join(' '));
+            return { variableUpsert: true } as T;
+          }
           if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION') {
             assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-api-staging',
               name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: 'fixture-upgrade-registration', skipDeploys: true });
@@ -125,6 +139,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
         }
         case 'serviceInstanceDeploy': {
           const name = String(variables?.serviceId);
+          if (name.endsWith('-production') && domainUpdates.length) domainUpdates.push('deploy ' + name);
           revisions.set(name, (revisions.get(name) ?? 0) + 1);
           return { serviceInstanceDeploy: true } as T;
         }
@@ -132,6 +147,15 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(variables?.id, projectId);
           created = undefined;
           return { projectDelete: true } as T;
+        }
+        case 'installation removal inventory': {
+          assert.deepEqual(variables, { projectId });
+          const page = (values: object[]) => ({ edges: values.map((node) => ({ node })), pageInfo: { hasNextPage: false } });
+          const services = [...deployments.values()].flatMap((environment) => Object.values(environment.services ?? {})
+            .map(({ name }) => ({ id: name, name })));
+          return { project: created && { ...created, workspaceId, environments: page(environments), services: page(services),
+            buckets: page([]), volumes: { ...page(removalVolumes), pageInfo: { hasNextPage: incompleteRemovalInventory } },
+          } } as T;
         }
         case 'installationServices': {
           assert.equal(variables?.projectId, projectId);
@@ -165,6 +189,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
         }
         case 'detach workspace custom domain': {
           assert.deepEqual(variables, { id: 'domain-owned' });
+          domainUpdates.push('detach');
           customDomain = undefined;
           return { customDomainDelete: true } as T;
         }
@@ -184,7 +209,9 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, calls, deployments, environments, observer, completed };
+  return { grant, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+    setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
+    issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
 }
 
 for (const environments of [['staging'], ['production'], ['staging', 'production']] satisfies InstallationEnvironment[][]) {
@@ -230,6 +257,37 @@ test('browser install refuses unapproved workspaces, changed templates and pre-e
   }
 });
 
+test('a reviewed installation removal rejects incomplete inventory and a changed volume, then reconciles exact absence', async () => {
+  const run = fixture();
+  const grant = await run.grant;
+  assert.ok(grant.recover && grant.maintain && grant.inspectRemoval);
+  run.unrelatedProjects.push({ id: 'other-project', name: 'retained-app', workspaceId: null });
+  const steps: string[] = [];
+  const observe = { async step(label: string) { steps.push(label); }, async project() {}, async environment() {} };
+  const target = { id: 'reviewed-launch', projectId, workspaceId, name: input.name, requested: ['production'] as const };
+  await grant.recover({ ...input, environments: ['production'] }, observe,
+    { id: target.id, verified: [], submitted: [], async beforeWrite() {} });
+  run.setIncompleteRemovalInventory(true);
+  await assert.rejects(grant.inspectRemoval(target), /full installation removal inventory/);
+  run.setIncompleteRemovalInventory(false);
+  await assert.rejects(grant.inspectRemoval({ ...target, id: 'other-installation' }), /original project/);
+  const reviewed = await grant.inspectRemoval(target);
+  assert.equal(reviewed.services.length, names.length);
+  assert.deepEqual(reviewed.volumes, ['private-db-production-volume']);
+  assert.ok(!run.calls.includes('projectDelete'));
+  const action = { action: 'wipe', inventoryDigest: reviewed.digest } as const;
+  run.removalVolumes.push({ id: 'another-disk', name: 'Unreviewed volume' });
+  await assert.rejects(grant.maintain(target, action, observe, async () => assert.fail('Scope drift reached the write fence')), /inventory changed/);
+  assert.ok(!run.calls.includes('projectDelete'));
+  run.removalVolumes.pop();
+  let admissions = 0;
+  await grant.maintain(target, action, observe, async () => { admissions++; });
+  await grant.maintain(target, action, observe, async () => assert.fail('Absence reconciliation must not write'));
+  assert.equal(admissions, 1);
+  assert.equal(run.calls.filter((name) => name === 'projectDelete').length, 1);
+  assert.equal(steps.at(-1), 'Verify the hosting project is gone');
+});
+
 test('domain writes are fenced to the owned production web service and settle by readback', async () => {
   const run = fixture();
   const grant = await run.grant;
@@ -261,9 +319,31 @@ test('domain writes are fenced to the owned production web service and settle by
   assert.equal(domain?.records[0]?.value, 'target.up.railway.app');
   await grant.domains(target, command, fence);
   assert.equal(writes, 1);
+  const activate = { ...command, action: 'activate', domainId: domain!.id } as const;
+  await assert.rejects(grant.domains(target, activate, fence), /not verified ownership and HTTPS/);
+  assert.equal(writes, 1);
+  run.issueDomainCertificate();
+  await grant.domains(target, activate, fence);
+  assert.equal(writes, 6);
+  assert.deepEqual(run.domainUpdates, [
+    'private-identity-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN https://workspace.example.com',
+    'deploy private-identity-production',
+    'private-site-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN https://workspace.example.com',
+    'private-site-production PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID domain-owned',
+    'deploy private-site-production',
+  ]);
   await assert.rejects(grant.domains(target, { ...command, action: 'detach', domainId: 'moved' }, fence), /changed after review/);
-  assert.deepEqual(await grant.domains(target, { ...command, action: 'detach', domainId: domain!.id }, fence), []);
-  assert.equal(writes, 2);
+  assert.deepEqual(await grant.domains(target, { ...command, action: 'detach', domainId: domain!.id, revokeIdentity: true }, fence), []);
+  assert.equal(writes, 12);
+  assert.deepEqual(run.domainUpdates.slice(5), [
+    'private-identity-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN ',
+    'deploy private-identity-production',
+    'private-site-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN ',
+    'private-site-production PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID ',
+    'deploy private-site-production',
+    'detach',
+  ]);
+  assert.ok(!run.calls.includes('serviceInstanceUpdate'));
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
 });
 

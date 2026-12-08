@@ -1,0 +1,40 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+interface Props { plan: components['schemas']['Plan']; environment: string }
+const { plan, environment } = Astro.props;
+const change = plan.configurationChange;
+const service = plan.services?.[0];
+const label = change?.name === 'UI_BRAND' ? 'Public header label' : 'Variable';
+---
+{change && service && <>
+  <div class="workspace-notice">
+    <strong>Apply this setting in {environment.toLowerCase()}</strong>
+    <p>Railway redeploys {service.service} using the same retained image. Storage, domains, and other settings stay in place.</p>
+  </div>
+  <div class="workspace-launch-layout configuration-review-grid">
+    <section aria-labelledby="proposed-setting">
+      <h2 id="proposed-setting">Proposed setting</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>{label} in the applied plan</dt><dd>{change.previousValue ?? 'No recorded value'}</dd></div>
+        <div><dt>New {label.toLowerCase()}</dt><dd><strong>{change.value}</strong></dd></div>
+        <div><dt>Target</dt><dd>{environment} · {service.service}</dd></div>
+      </WorkspaceFacts>
+    </section>
+    <section aria-labelledby="setting-deployment">
+      <h2 id="setting-deployment">Deployment scope</h2>
+      <WorkspaceFacts stacked>
+        {plan.expected?.sourceCommit && <div><dt>Repository commit</dt><dd><code>{plan.expected.sourceCommit}</code></dd></div>}
+        {plan.expected?.releaseId && <div><dt>Release</dt><dd>{plan.expected.releaseId}</dd></div>}
+        <div><dt>{service.service} image digest</dt><dd><code>{service.imageDigest}</code></dd></div>
+        <div><dt>Configuration key</dt><dd><code>{change.name}</code></dd></div>
+      </WorkspaceFacts>
+    </section>
+  </div>
+</>}
+
+<style>
+  .workspace-notice p { margin: .3rem 0 0; }
+  .configuration-review-grid { margin-top: 1.25rem; }
+  .configuration-review-grid h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+</style>

@@ -1,6 +1,8 @@
 ---
 import { randomUUID } from 'node:crypto';
-import CopyText from '@platfolio/ui/components/CopyText.astro';
+import DomainChecks from '../../../../../../features/deployment/DomainChecks.astro';
+import DomainRecords from '../../../../../../features/deployment/DomainRecords.astro';
+import ObservationTime from '../../../../../../features/deployment/ObservationTime.astro';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../../server/provider-flow.ts';
@@ -44,55 +46,60 @@ if (Astro.request.method === 'POST') {
     if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t check the domain.';
     reconnect = result?.response.status === 422;
-  } else if (enabled && (action === 'attach' || action === 'detach')) {
+  } else if (enabled && (action === 'attach' || action === 'activate' || action === 'detach')) {
     const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/domain-plans', { params: { path, header },
-      body: { action, hostname, service: 'site', ...(action === 'detach' ? { currentDomainId: domainId } : {}) } }).catch(() => null);
+      body: { action: action === 'detach' ? 'detach' : 'attach', hostname, service: 'site', ...(action === 'attach' ? {} : { currentDomainId: domainId }) } }).catch(() => null);
     if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the domain review.';
     reconnect = result?.response.status === 422;
   }
 }
-const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', failed: 'Check failed' };
+const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][number]) =>
+  domain.evidence?.some(({ reference, result }) => reference === 'Workspace sign-in configuration' && result === 'verified');
 ---
-<Workspace title="Domains" team={team} teams={teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>{spoke.data.name}</a> / <span aria-current="page">Domains</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>Manage the web address for this private workspace.</p></header>
-  <section class="workspace-block">
-    <h2>Railway address</h2>
-    {spoke.data.site ? <a class="workspace-wrap-code" href={spoke.data.site}>{spoke.data.site}</a> : <p>Finish launching the workspace to see its address.</p>}
-    {progress && <p><a href={progress.href}>Domain progress</a></p>}
-  </section>
+<Workspace title="Workspace domains" team={team} teams={teams}>
+  <header class="workspace-heading"><h1 class="workspace-title">Workspace domains</h1>
+    <p><a href={back}>{spoke.data.name}</a>{domains.data.items[0] && <> · <span class="workspace-wrap-code">{domains.data.items[0].hostname}</span></>}</p>
+  </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {reconnect && <form class="workspace-form" method="post">
     <input type="hidden" name="key" value={randomUUID()} />
     <button class="button secondary" type="submit" name="action" value="reconnect">Reconnect Railway</button>
   </form>}
-  {domains.data.items.map((domain) => <section class="workspace-block">
-    <h2>{domain.hostname}</h2>
-    <ul class="panel workspace-list" aria-label="Domain checks">
-      <li><div><strong>DNS</strong><span>{stateLabel[domain.dns]}</span></div></li>
-      <li><div><strong>HTTPS</strong><span>{stateLabel[domain.https]}</span></div></li>
-      <li><div><strong>Workspace endpoint</strong><span>{stateLabel[domain.endpoint]}</span></div></li>
-      <li><div><strong>Sign-in</strong><span>{domain.identityVerified ? 'Verified' : 'Use the Railway address to sign in'}</span></div></li>
-    </ul>
-    <h3>Required DNS records</h3>
-    {domain.records.length ? <>
-      <p>Create these records in your DNS provider. Use its CNAME flattening option for an apex hostname.</p>
-      <ul class="panel workspace-list" aria-label="Required DNS records">{domain.records.map(({ type, name, value }, index) => <li>
-        <div><strong>{type} · {name}</strong><code id={`dns-${domain.id}-${index}`} class="workspace-wrap-code">{value}</code></div>
-        <CopyText target={`dns-${domain.id}-${index}`} label={'Copy ' + type + ' value for ' + name} text="Copy value" />
-      </li>)}</ul>
-    </> : <p>Railway has not returned the required records yet. Check again shortly.</p>}
-    <form class="workspace-form" method="post">
+  {domains.data.items.map((domain) => {
+    const configured = signInConfigured(domain);
+    const at = domain.evidence?.[0]?.observedAt;
+    const failed = [domain.dns, domain.https, domain.endpoint].includes('failed');
+    const message = domain.identityVerified ? 'DNS, HTTPS, and local sign-in are verified for this address.'
+      : domain.endpoint === 'verified' ? (configured ? 'Sign in on the custom address, then verify the result.' : 'The workspace responds over HTTPS. Review sign-in setup to continue.')
+      : domain.https === 'failed' ? 'Railway reported a certificate issue. Check the DNS records and try again.'
+      : domain.https === 'pending' && domain.dns === 'verified' ? 'DNS is verified. Railway is issuing the HTTPS certificate.'
+      : domain.dns === 'verified' ? 'Check that the workspace responds on the new address.' : 'Copy the DNS records to your DNS provider, then check again.';
+    return <section class="workspace-block workspace-full">
+    <p class:list={['workspace-domain-notice', { ready: domain.identityVerified, failed }]}>{message}</p>
+    <DomainChecks checks={[
+      { label: 'DNS records', state: domain.dns },
+      { label: 'HTTPS certificate', state: domain.https, value: domain.dns === 'verified' && domain.https === 'pending' ? 'Issuing' : undefined },
+      { label: 'Site and sign-in', state: domain.identityVerified ? 'verified' : domain.endpoint === 'failed' ? 'failed' : 'pending',
+        value: domain.identityVerified ? undefined : configured ? 'Waiting for sign-in' : 'Use the Railway address to sign in' },
+    ]} />
+    <h2 class="workspace-domain-record-title">DNS records</h2>
+    <DomainRecords records={domain.records} prefix={domain.id} hostname={domain.hostname} />
+    <form class="workspace-domain-actions" method="post">
       <input type="hidden" name="key" value={randomUUID()} />
       <input type="hidden" name="domainId" value={domain.id} />
       <input type="hidden" name="hostname" value={domain.hostname} />
+      {at && <small class="muted">Checked by Railway · <ObservationTime value={at} /></small>}
       <div class="workspace-actions">
-        <button type="submit" class="button primary" name="action" value="probe">Verify DNS and HTTPS</button>
+        <button type="submit" class="button primary" name="action" value="probe">{domain.identityVerified ? 'Check again' : configured ? 'Verify sign-in' : 'Verify DNS and HTTPS'}</button>
+        {enabled && domain.endpoint === 'verified' && !configured
+          && <button type="submit" class="button secondary" name="action" value="activate">Review sign-in setup</button>}
+        {configured && <a class="button secondary" href={`https://${domain.hostname}/sign-in`} target="_blank" rel="noopener">
+          {domain.identityVerified ? 'Open workspace' : 'Sign in on custom address'}</a>}
         {enabled && <button type="submit" class="button secondary" name="action" value="detach">Review removal</button>}
       </div>
     </form>
-  </section>)}
+  </section>})}
   {enabled && spoke.data.site && !domains.data.items.length && <section class="workspace-block">
     <h2>Add a custom domain</h2>
     <form class="workspace-form" method="post">
@@ -102,4 +109,17 @@ const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', f
       <button class="button primary" type="submit" name="action" value="attach">Review domain</button>
     </form>
   </section>}
+  <section class="workspace-block">
+    <h2>Railway address</h2>
+    {spoke.data.site ? <a class="workspace-wrap-code" href={spoke.data.site}>{spoke.data.site}</a> : <p>Finish launching the workspace to see its address.</p>}
+    {progress && <p><a href={progress.href}>Domain progress</a></p>}
+  </section>
 </Workspace>
+
+<style>
+  .workspace-domain-notice { padding: .65rem .8rem; border-radius: var(--radius); background: var(--attention-bg); color: var(--attention); }
+  .workspace-domain-notice.ready { background: var(--success-bg); color: var(--success); }
+  .workspace-domain-notice.failed { background: var(--danger-bg); color: var(--danger); }
+  .workspace-domain-record-title { margin-top: 1rem; }
+  .workspace-domain-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
+</style>

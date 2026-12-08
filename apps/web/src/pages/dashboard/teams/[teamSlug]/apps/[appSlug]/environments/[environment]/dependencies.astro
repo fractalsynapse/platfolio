@@ -1,0 +1,322 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
+import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import ConsumerDependencies from '../../../../../../../../features/deployment/ConsumerDependencies.astro';
+import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
+import IdentityProviderSetup from '../../../../../../../../features/deployment/IdentityProviderSetup.astro';
+import ServiceAccessQueue from '../../../../../../../../features/deployment/ServiceAccessQueue.astro';
+import ServiceDraftForm from '../../../../../../../../features/deployment/ServiceDraftForm.astro';
+import SharedServiceDiscovery from '../../../../../../../../features/deployment/SharedServiceDiscovery.astro';
+import SharedServiceRequest from '../../../../../../../../features/deployment/SharedServiceRequest.astro';
+import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
+import { readAppWithEnvironments } from '../../../../../../../../server/app.ts';
+import { productClient } from '../../../../../../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
+
+const scope = await readAppWithEnvironments(Astro);
+const name = Astro.params.environment;
+if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client, environments } = scope;
+const path = { teamId: team.id, appId: app.id, environment: name };
+const routes = appRoutes(team.slug, app.slug);
+const environment = routes.environment(name);
+const label = environmentName(name);
+const page = environment + '/dependencies';
+const owner = team.role === 'owner';
+const cursor = Astro.url.searchParams.get('cursor');
+const [result, system] = await Promise.all([
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services', {
+    params: { path, query: { ...(cursor ? { cursor } : {}) } },
+  }).catch(() => null),
+  client.GET('/system').catch(() => null),
+]);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (result?.response.status === 400 && cursor) return redirect(page);
+if (!result?.data) return sessionUnavailable();
+const { items, nextCursor } = result.data;
+const canDiscover = Boolean(system?.data?.capabilities.includes('cross_spoke_services'));
+const canReview = owner && canDiscover;
+const query = Astro.url.searchParams;
+const canSetUpIdentity = canReview && app.kind === 'shared_service';
+const setupIdentity = canSetUpIdentity && query.has('identity');
+const identity = Astro.locals.identity;
+const identityClient = setupIdentity && identity.state === 'authenticated' ? productClient(Astro.request, identity.access, 30_000) : undefined;
+const requestId = canReview ? query.get('request') : null;
+const providerId = canReview ? query.get('requests') : null;
+const selectedId = providerId ? query.get('review') : null;
+const bindingId = canDiscover ? query.get('binding') : null;
+const discovering = canDiscover && !requestId && !providerId && !bindingId && Astro.request.method === 'GET' && query.has('discover');
+const requestCursor = query.get('requestCursor');
+const providerOverview = app.kind === 'shared_service' || Boolean(items.length || cursor || query.has('provide'));
+const consumerOverview = !providerOverview && !discovering && !bindingId && !requestId && !providerId && Astro.request.method === 'GET';
+const bindingsCursor = consumerOverview ? query.get('bindingsCursor') : null;
+const readBindings = (continuation?: string, limit = 100) => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings',
+  { params: { path, query: { limit, ...(continuation ? { cursor: continuation } : {}) } } }).catch(() => null);
+const [bindings, requests] = await Promise.all([
+  canDiscover ? readBindings(bindingsCursor ?? undefined, consumerOverview ? 15 : 100) : null,
+  providerId ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests',
+    { params: { path: { ...path, serviceId: providerId }, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null) : null,
+]);
+if (bindingsCursor && bindings?.response.status === 400) return redirect(page);
+let bindingPage = bindings;
+let binding = bindingId ? bindingPage?.data?.items.find(({ id }) => id === bindingId) : undefined;
+while (bindingId && !binding && bindingPage?.data?.nextCursor) {
+  bindingPage = await readBindings(bindingPage.data.nextCursor);
+  binding = bindingPage?.data?.items.find(({ id }) => id === bindingId);
+}
+const provider = providerId ? items.find(({ id }) => id === providerId) : undefined;
+const selected = selectedId ? requests?.data?.items.find(({ id }) => id === selectedId) : undefined;
+if (bindingId && bindingPage?.data && !binding || providerId && (!provider || requests?.response.status === 404) ||
+    selectedId && requests?.data && !selected) return Astro.rewrite('/404');
+if (bindingId && !bindingPage?.data || providerId && !requests?.data) return sessionUnavailable();
+const serviceId = requestId ?? binding?.serviceId;
+const readService = (serviceId: string) => client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null);
+const serviceLookup = serviceId ? await readService(serviceId) : null;
+if (requestId && serviceLookup?.response.status === 404) return Astro.rewrite('/404');
+if (requestId && !serviceLookup?.data) return sessionUnavailable();
+const service = serviceLookup?.data;
+const choosingSuccessor = Boolean(owner && binding?.state === 'ready' && query.has('replace'));
+const candidateCursor = choosingSuccessor ? query.get('candidateCursor') : null;
+const candidatePage = candidateCursor ? await readBindings(candidateCursor) : bindings;
+const candidates = choosingSuccessor ? await Promise.all((candidatePage?.data?.items ?? []).filter((row) =>
+  row.state === 'approved' && row.serviceId !== binding?.serviceId).map(async ({ serviceId }) => {
+  const result = await readService(serviceId);
+    const item = result?.data;
+    if (item && (item.capability === 'identity' || item.capability === 'oidc')) return { id: item.id, name: item.name, version: item.version };
+  })) : [];
+const successors = candidates.filter((item) => item !== undefined);
+if (requestId && (service?.availability !== 'connect_running' || service.audience === 'workspace')) return Astro.rewrite('/404');
+const capability = Astro.url.searchParams.get('capability')?.trim().slice(0, 120) ?? '';
+const serviceCursor = Astro.url.searchParams.get('serviceCursor');
+const found = discovering ? await client.GET('/shared-services', { params: { query: { teamId: team.id,
+  ...(capability ? { capability } : {}), ...(serviceCursor ? { cursor: serviceCursor } : {}) } } }).catch(() => null) : null;
+if (found?.response.status === 400 && serviceCursor) return redirect(page + '?discover=1');
+let discoveryBindings = bindings?.data;
+if (found?.data?.items.some((entry) => entry.availability === 'connect_running' && entry.audience !== 'workspace') && discoveryBindings?.nextCursor) {
+  // A later page can hold the existing approval for a service shown here.
+  const collected = [...discoveryBindings.items];
+  let next: string | undefined = discoveryBindings.nextCursor;
+  while (next) {
+    const more: components['schemas']['BindingPage'] | undefined = (await readBindings(next))?.data;
+    if (!more) break;
+    collected.push(...more.items);
+    next = more.nextCursor;
+  }
+  discoveryBindings = { items: collected, ...(next ? { nextCursor: next } : {}) };
+}
+let editing = owner && Astro.url.searchParams.has('provide');
+let key = randomUUID().toString();
+let error: string | undefined;
+let values: Partial<components['schemas']['ServiceWrite']> = { name: app.displayName, audience: 'workspace', availability: 'connect_running' };
+if (Astro.request.method === 'POST') {
+  if (!owner) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  if (!form) return Astro.rewrite('/404');
+  const value = (field: string) => String(form.get(field) ?? '').trim();
+  const header = { 'Idempotency-Key': value('key') };
+  const action = value('action');
+  if (action === 'configure-identity-provider' && identityClient) {
+    const configured = await identityClient.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider', {
+      params: { path, header }, body: { deploymentId: value('deploymentId'), realm: value('realm'), encryptedHandoff: value('encryptedHandoff') },
+    }).catch(() => null);
+    if (configured?.data) return redirect(page + '?identity=1&saved=1');
+    error = configured?.error?.detail ?? configured?.error?.title ?? 'Platfolio couldn’t verify the application realm.';
+  } else if (action === 'send-access-request' && requestId && service) {
+    const prior = bindings?.data?.items.find((row) => row.serviceId === requestId && ['requested', 'approved', 'verifying', 'ready'].includes(row.state));
+    if (prior) return redirect(page + '?binding=' + encodeURIComponent(prior.id));
+    const version = value('contractVersion');
+    if (service.version !== version) {
+      error = 'The provider changed the contract. Review the new version before you send this request.';
+    } else {
+      const requested = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
+        params: { path, header }, body: { serviceId: requestId, contractVersion: version },
+      }).catch(() => null);
+      if (requested?.data) return redirect(page + '?binding=' + encodeURIComponent(requested.data.id));
+      key = value('key');
+      error = requested?.error?.detail ?? 'Platfolio couldn’t send this request. Try again.';
+    }
+  } else if ((action === 'review-binding-connection' || action === 'review-binding-revocation') && binding) {
+    const intent = action === 'review-binding-revocation' ? 'revoke' : 'bind';
+    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+      params: { path, header }, body: { action: intent, bindingId: binding.id, ...(intent === 'bind' ? { serviceId: binding.serviceId } : {}) },
+    }).catch(() => null);
+    if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    key = value('key');
+    error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare this connection review.';
+  } else if (action === 'review-binding-replacement' && binding && choosingSuccessor) {
+    const replacementServiceId = value('replacementServiceId');
+    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+      params: { path, header }, body: { action: 'replace', bindingId: binding.id, replacementServiceId },
+    }).catch(() => null);
+    if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the identity replacement review.';
+  } else if (action === 'decide-access-request' && providerId && selected) {
+    const decision = value('decision');
+    if (decision !== 'approve' && decision !== 'deny') return Astro.rewrite('/404');
+    const decided = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
+      params: { path: { ...path, serviceId: providerId, requestId: selected.id }, header }, body: { decision },
+    }).catch(() => null);
+    if (decided?.data) return redirect(page + '?' + new URLSearchParams({ requests: providerId, review: selected.id,
+      ...(requestCursor ? { requestCursor } : {}), ...(cursor ? { cursor } : {}) }));
+    key = value('key');
+    error = decided?.error?.detail ?? decided?.error?.title ?? 'Platfolio couldn’t save this decision. Try again.';
+  } else if (action === 'publication-review' && canReview) {
+    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/service-publication-plans', {
+      params: { path, header }, body: { serviceId: value('serviceId'), contractVersion: value('contractVersion') },
+    }).catch(() => null);
+    if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare this publication review.';
+  } else if (action === 'retirement-review' && canReview) {
+    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+      params: { path, header }, body: { action: 'retire_service', serviceId: value('serviceId') },
+    }).catch(() => null);
+    if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t open the retirement review.';
+  } else if (!action || action === 'save-draft') {
+    editing = true;
+    const audience = value('audience');
+    const availability = value('availability');
+    if (audience !== 'workspace' && audience !== 'allowed_teams' && audience !== 'public' ||
+        availability !== 'connect_running' && availability !== 'deploy_release' && availability !== 'independent') return Astro.rewrite('/404');
+    const description = value('publicDescription');
+    const allowedHubTeamIds = value('allowedHubTeamIds').split(/\s+/).filter(Boolean);
+    const body: components['schemas']['ServiceWrite'] = { name: value('name'), version: value('version'), capability: value('capability'), audience, availability,
+      ...(allowedHubTeamIds.length ? { allowedHubTeamIds } : {}), ...(description ? { publicDescription: description } : {}) };
+    values = body;
+    const saved = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services', {
+      params: { path, header }, body,
+    }).catch(() => null);
+    if (saved?.data) return redirect(page + '?saved=1');
+    if (!saved || saved.response.status === 503) key = value('key');
+    error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t save the service draft. Check the details and try again.';
+  } else return Astro.rewrite('/404');
+}
+const availability = { connect_running: 'Connect to a running service', deploy_release: 'Deploy a shared release', independent: 'Run independently' };
+const audience = { workspace: 'This workspace', allowed_teams: 'Selected hub teams', public: 'Public discovery' };
+const publicationState = { draft: 'Draft', published: 'Published', retired: 'Retired' };
+const identitySetup = await identityClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider',
+  { params: { path } }).catch(() => null);
+if (identitySetup?.response.status === 404 || identitySetup?.response.status === 403) return Astro.rewrite('/404');
+const onlyContract = items.length === 1 ? items[0] : undefined;
+const headerState = onlyContract?.publicationState ?? (items.length === 0 ? 'draft' : undefined);
+const published = headerState === 'published';
+const title = setupIdentity ? 'Shared Identity setup' : discovering ? 'Find a shared service' : requestId || selected ? 'Review access request'
+  : provider ? 'Service access requests' : binding || consumerOverview ? 'Dependencies' : 'Provided services';
+const workspace = system?.data?.name ?? 'Private Platfolio';
+const bindingServices = new Map<string, components['schemas']['ServiceContract']>();
+if (consumerOverview) {
+  const ids = new Set(bindings?.data?.items.map((record) => record.serviceId));
+  await Promise.all([...ids].map(async (id) => {
+    const record = (await readService(id))?.data;
+    if (record) bindingServices.set(id, record);
+  }));
+}
+const configuration = consumerOverview && !bindings?.data?.items.length && canDiscover
+  ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/configuration', { params: { path } }).catch(() => null) : null;
+const identityRequirement = configuration?.data?.secrets.some(({ name }) => name === 'OIDC_CLIENT_SECRET') ?? false;
+const reviewDestination = (next: string) => routes.environment(next) + '/dependencies' +
+  (discovering ? '?' + new URLSearchParams({ discover: '1', ...(capability ? { capability } : {}) })
+    : requestId ? '?' + new URLSearchParams({ request: requestId }) : '');
+---
+<Workspace {title} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={environment}>{label}</a>{provider && <> / {selected ? 'Access request' : 'Requests'}</>}</nav>
+  <WorkspaceHeading {title} description={[app.displayName, label, (consumerOverview || discovering || requestId || binding) && workspace].filter(Boolean).join(' · ')}>
+    {title === 'Provided services' && headerState && <StatusChip slot="status" tone={headerState === 'published' ? 'success' : 'neutral'}>{publicationState[headerState]}</StatusChip>}
+    {selected?.state === 'requested' && <StatusChip slot="status" tone="attention">Awaiting review</StatusChip>}
+    {(consumerOverview || discovering || requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
+  </WorkspaceHeading>
+  <EnvironmentNavigation path={environment} lifecycle={owner} />
+  {setupIdentity ? <IdentityProviderSetup setup={identitySetup?.data} {page} {...path} requestKey={key} saved={query.has('saved')} {error} />
+  : discovering ? <SharedServiceDiscovery {page} {capability} {owner} items={found?.data?.items} nextCursor={found?.data?.nextCursor} bindings={discoveryBindings} />
+  : provider && requests?.data ? <>
+    <ServiceAccessQueue {page} service={provider} items={requests.data.items} {selected}
+      cursor={requestCursor} serviceCursor={cursor} nextCursor={requests.data.nextCursor} requestKey={key} {error} />
+    {canSetUpIdentity && error && <p><a href={page + '?identity=1'}>Open Shared Identity setup</a></p>}
+  </>
+  : requestId || binding ? <SharedServiceRequest {page} {owner} app={app.displayName} appHref={routes.app} team={team.displayName}
+    {workspace} environment={label} {service} {binding} requestKey={key} {error}
+    {...(choosingSuccessor ? { successors, candidateCursor: candidatePage?.data?.nextCursor } : {})} />
+  : consumerOverview ? <ConsumerDependencies {page} {workspace} app={app.displayName} team={team.displayName} environment={label}
+      bindings={bindings?.data} services={bindingServices} {canDiscover} {owner} {identityRequirement} cursor={bindingsCursor} />
+  : <>
+  <p class:list={['workspace-notice', published && 'publication-published']} role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
+    <strong>{headerState === 'retired' ? 'Service contract retired' : published ? 'Service contract published' : Astro.url.searchParams.has('saved') ? 'Service draft saved' : 'Prepare a service contract for this environment'}</strong><br />
+    {headerState === 'retired' ? 'Discovery and new access are closed.' : published ? 'The reviewed contract is available to its approved audience.' : Astro.url.searchParams.has('saved') ? 'It is private to your team until publication is approved.' : 'Define what the service provides and who can request a connection.'}
+  </p>
+  {editing ? <ServiceDraftForm {values} {key} {page} {error} /> : <>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <div class="workspace-launch-layout provided-services">
+      <section aria-labelledby="service-contracts">
+        <h2 id="service-contracts">{items.length > 1 ? 'Service contracts' : 'Service contract'}</h2>
+        {items.length ? items.map((service) => <div class="service-record"><WorkspaceFacts stacked>
+          <div><dt>Service</dt><dd>{service.name}</dd></div>
+          {!onlyContract && <div><dt>Publication</dt><dd>{publicationState[service.publicationState]}</dd></div>}
+          <div><dt>Environment</dt><dd>{label}</dd></div>
+          {service.availability && <div><dt>Type</dt><dd>{availability[service.availability]}</dd></div>}
+          <div><dt>Contract</dt><dd>{service.capability} · {service.version}</dd></div>
+          {!onlyContract && <div><dt>Audience</dt><dd>{audience[service.audience]}</dd></div>}
+        </WorkspaceFacts>
+          {canReview && service.publicationState === 'draft' && <form method="post" class="workspace-actions">
+            <input type="hidden" name="key" value={randomUUID()} />
+            <input type="hidden" name="serviceId" value={service.id} />
+            <input type="hidden" name="contractVersion" value={service.version} />
+            <button type="submit" class="button primary" name="action" value="publication-review">Review publication</button>
+          </form>}
+          {canReview && service.publicationState !== 'draft' && <div class="workspace-actions">
+            {service.audience !== 'workspace' && service.availability === 'connect_running' && <a href={page + '?' + new URLSearchParams({ requests: service.id,
+              ...(cursor ? { cursor } : {}) })}>View access requests</a>}
+            {service.publicationState === 'published' && <form method="post">
+              <input type="hidden" name="key" value={randomUUID()} />
+              <input type="hidden" name="serviceId" value={service.id} />
+              <button type="submit" class="button secondary" name="action" value="retirement-review">Review retirement</button>
+            </form>}
+          </div>}
+        </div>) : <WorkspaceFacts stacked>
+          <div><dt>Environment</dt><dd>{label}</dd></div>
+          <div><dt>Contract</dt><dd>No contract saved</dd></div>
+        </WorkspaceFacts>}
+        {nextCursor && <p><a href={page + '?cursor=' + encodeURIComponent(nextCursor)}>Next service contracts</a></p>}
+      </section>
+      <section aria-labelledby="service-access">
+        <h2 id="service-access">Discovery and access</h2>
+        <WorkspaceFacts stacked>
+          <div><dt>Discovery</dt><dd>{headerState === 'retired' ? 'Withdrawn' : published ? onlyContract?.audience === 'workspace' ? 'Published in this workspace' : 'Published through the hub' : items.some(({ publicationState: state }) => state === 'published') ? 'See each contract for its audience' : 'Private draft'}</dd></div>
+          {onlyContract && <div><dt>{headerState === 'retired' ? 'Previous audience' : published ? 'Approved audience' : 'Proposed audience'}</dt><dd>{audience[onlyContract.audience]}</dd></div>}
+          <div><dt>Connection</dt><dd>Provider approval for each consumer environment</dd></div>
+        </WorkspaceFacts>
+        <div class="panel custody"><h3>Runtime custody</h3><p>Private addresses and credentials stay with the provider and consumer workspaces.</p></div>
+      </section>
+    </div>
+    {!!bindings?.data?.items.length && <section aria-labelledby="consumer-bindings">
+      <h2 id="consumer-bindings">Service requests and bindings</h2>
+      <ul class="panel workspace-list">
+        {bindings.data.items.map((row) => <li><a href={page + '?' + new URLSearchParams({ binding: row.id })}>
+          {row.state === 'requested' ? 'Access requested' : row.state === 'approved' ? 'Access approved' : 'View binding'}
+        </a></li>)}
+      </ul>
+    </section>}
+    {(owner || canDiscover) && <div class="workspace-actions">
+      {owner && <a class="button primary" href={page + '?provide=1'}>Draft a service</a>}
+      {canSetUpIdentity && <a href={page + '?identity=1'}>Set up Shared Identity</a>}
+      {canDiscover && <a href={page + '?discover=1'}>Find a shared service</a>}
+    </div>}
+  </>}
+  </>}
+</Workspace>
+
+<style>
+  .provided-services { margin-block: 1rem; }
+  .provided-services h2 { font-size: 1.1rem; margin-block: 0 .55rem; }
+  .service-record + .service-record, .service-record form, .custody { margin-block-start: .8rem; }
+  .publication-published { color: var(--success); background: var(--success-bg); }
+  .custody { padding: .8rem; }
+  .custody h3 { font-size: 1rem; margin-block: 0 .35rem; }
+  .custody p { color: var(--muted); margin: 0; }
+</style>

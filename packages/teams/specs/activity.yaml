@@ -1,0 +1,17 @@
+name: Team activity
+version: 0.1.0
+owner: installation-local team
+interfaces:
+  event: ../../../docs/openapi.yaml#/components/schemas/Event
+  page: ../../../docs/openapi.yaml#/components/schemas/EventPage
+  http: listActivity
+  mcp: platfolio_list_activity
+sources:
+  appWork: Record accepted requests and changes to terminal outcomes in the transaction that updates the build or deployment journal.
+  approvals: Record the first successful approval using the timestamp and actor checked by the review store.
+  verification: Use the durable worker result. Requests and approvals do not establish runtime availability.
+scope:
+  read: Current team membership is required by the activity query. Filter events before pagination and bind each cursor to the caller, team, and type.
+  browser: Bind the Activity page cursor to the app and environment filters as well as the team and type. If those filters change, reopen the first page in the selected scope.
+  custody: Project only recognized activity types and safe IDs. Keep raw audit details, review bodies, provider credentials, and environment configuration outside the response.
+  streaming: The same event shape is available for the separately flagged event stream. The Activity page uses the list operation.

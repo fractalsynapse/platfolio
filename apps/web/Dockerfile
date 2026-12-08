@@ -5,6 +5,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/api-contract/package.json packages/api-contract/
+COPY packages/catalog/package.json packages/catalog/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/ui/package.json packages/ui/
 COPY packages/web-session/package.json packages/web-session/
@@ -19,6 +20,7 @@ COPY packages/workspaces/src/recovery-crypto.ts packages/workspaces/src/github-c
 COPY packages/contracts/src/github-connection.ts packages/contracts/src/scm-github.ts ./packages/contracts/src/
 COPY packages/contracts/src/generated/contract-version.ts ./packages/contracts/src/generated/
 COPY packages/api-contract/src ./packages/api-contract/src
+COPY packages/catalog/src/help.ts ./packages/catalog/src/
 COPY docs/design/mockups/assets ./docs/design/mockups/assets
 RUN pnpm --filter @platfolio/web build
 

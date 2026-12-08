@@ -3,6 +3,8 @@ import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import { staleTeamProfile, type Store, type TeamDirectoryEntry } from '@platfolio/contracts';
 
+export { teamActivity } from './activity.ts';
+
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 type Team = components['schemas']['Team'];
 type TeamCreate = components['schemas']['TeamCreate'];

@@ -8,8 +8,9 @@
 .workspace-heading p { color: var(--muted); }
 .workspace-heading .workspace-title + p { margin-block: .4rem 0; }
 .workspace-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
-.workspace-switcher { position: relative; min-inline-size: 0; }
+.workspace-switcher { position: relative; min-inline-size: 0; border-inline-start: 1px solid var(--line); }
 .workspace-switcher summary { display: flex; align-items: center; gap: .55rem; cursor: pointer; font-weight: 600; padding: .45rem .65rem; white-space: nowrap; }
+.workspace-switcher summary svg { flex: none; color: var(--muted); }
 .switcher-installation, .switcher-team { overflow: hidden; text-overflow: ellipsis; }
 .switcher-team { border-inline-start: 1px solid var(--line); padding-inline-start: .55rem; max-inline-size: 15rem; }
 .compact-team-links { display: none; max-block-size: min(45dvh, 20rem); overflow-y: auto; border-block: 1px solid var(--line); }

@@ -24,5 +24,35 @@ The [workflow guide](../workflows.md#configure-secrets-and-domains) and
 [route mockups](mockups/README.md) describe the new UI surfaces. The domain
 status, application health, and last observation each have their own evidence.
 
+The spoke's web gateway and Keycloak can serve a second exact site origin
+alongside the Railway address. They share `PLATFOLIO_ADDITIONAL_SITE_ORIGIN`.
+The gateway uses that origin for callback, form, and cookie policy. Keycloak
+sets the browser client's allowed origins and exact callbacks at startup. The
+authorization attempt is bound to the initiating host and browser. Keep the
+Railway address available for sign-in while configuring or verifying the alias.
+The hub's domain review applies this configuration to the verified
+production placement. The spoke reports completed sign-in separately.
+
+Use the existing attachment review to finish an already attached hostname.
+After the DNS, certificate, and endpoint checks pass, the owner reviews the
+Site and Keycloak changes for that exact attachment. Recheck the evidence
+at approval and keep both pinned images. If Railway authorization expires
+while DNS propagates, show the reconnect action on the same domain record.
+An ordinary evidence refresh records observations only. Showing the updated
+review before changing authentication keeps those writes separate from the
+read-only provider check.
+
+The spoke records sign-in when it completes the callback and verifies the local
+session. The evidence binds the provider domain ID, hostname, and workspace
+revision. The hub receives the verification result, with account attributes
+and credentials held on the spoke. On removal, revoke the extra callback and
+invalidate its evidence before releasing the hostname. [Railway DNS and certificate API](https://docs.railway.com/integrations/api/manage-domains) · [Keycloak server administration](https://www.keycloak.org/docs/latest/server_admin/index.html)
+
+For apps, use the public service and container port from the applied deployment
+review. Bind an owner’s domain change to the app, environment, Railway project,
+and verified service deployment. Keep provider records authoritative and verify
+the custom TLS name through the service’s Railway ingress. The web and MCP
+gateways share the same app-scoped listing and review.
+
 Earlier domain proposals remain in
 [Git history](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/12-domains-and-dns.md).

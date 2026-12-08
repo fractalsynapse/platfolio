@@ -20,7 +20,7 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_INSTALLATION_ROLE: 'hub',
     PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub, PLATFOLIO_IDENTITY_ISSUER: issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: identity.audience, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/certs',
-    PLATFOLIO_HUB_BOOTSTRAP_KEY: secret, HOST: '127.0.0.1', PORT: '0' };
+    PLATFOLIO_HUB_BOOTSTRAP_KEY: secret, PLATFOLIO_CROSS_SPOKE_SERVICES: 'on', HOST: '127.0.0.1', PORT: '0' };
   const database = process.env.PLATFOLIO_DB_URL;
   const schema = 'enrollment_' + randomUUID().replaceAll('-', '');
   if (database) {
@@ -137,6 +137,9 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   });
   assert.equal((await revoke(randomUUID(), proof.credential)).status, 404);
   assert.equal((await revoke(spokeId, randomBytes(32).toString('base64url'))).status, 404);
+  const relayKey = await restarted.registerServiceRelay();
+  const signingKey = await restarted.serviceBindingSigningKey(proof.credential);
+  assert.ok(relayKey && signingKey);
   const target = await restarted.disconnectTarget();
   assert.ok(target);
   assert.equal(target.hubTeamId, hubTeamId);
@@ -162,6 +165,10 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
 
   available = false;
   assert.equal((await recovered.managedStatus()).state, 'revoked');
+  assert.equal(await recovered.serviceRelayIdentity(), undefined);
+  assert.equal(await recovered.serviceBindingSigningKey(proof.credential), undefined);
+  assert.equal(await recovered.serviceBindingRevocationKey(randomUUID()), undefined);
+  assert.ok(await recovered.serviceBindingRevocationKey(spokeId) === signingKey.privateKey);
   assert.deepEqual(await restarted.catalog(), []);
   assert.equal(await recovered.canLaunchStarter(), false);
   assert.equal((await recovered.connection()).release?.version, '0.1.0');
@@ -207,6 +214,8 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   assert.equal((await retried.managedStatus()).state, 'connected');
   assert.equal((await retried.connection()).release?.version, '0.1.0');
   assert.notEqual(grant?.credential, proof.credential);
+  assert.deepEqual((await retried.serviceRelayIdentity())?.keys.public, relayKey);
+  assert.equal((await retried.serviceBindingSigningKey(proof.credentialFor(renewedId)))?.publicKey, signingKey.publicKey);
   const afterRotation = await issue(proof.acquisitionProof(selection, renewedId));
   assert.equal(afterRotation.status, 200);
   assert.deepEqual(await afterRotation.json(), acquired);

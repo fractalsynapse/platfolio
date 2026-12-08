@@ -22,6 +22,7 @@ import fs from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import ts from 'typescript';
+import { checkMockupLinks } from './check-mockup-links.ts';
 import { checkDecisionRegister } from './check-decision-register.ts';
 
 const argv = process.argv.slice(2);
@@ -567,6 +568,7 @@ async function registryRows(rel: string): Promise<{ rows: Record<string, unknown
 }
 
 const docProblems = await checkDocuments(files);
+const mockups = await checkMockupLinks(ROOT, trackedFiles(), LINK);
 const { skills, problems: skillProblems } = await checkSkills();
 const workflowProblems = await checkWorkflows();
 const hygieneProblems = await checkCredentialHygiene();
@@ -997,7 +999,8 @@ const coverage = await checkTypecheckCoverage();
 const registerProblems = checkDecisionRegister(ROOT);
 const questionRuleProblems = await checkQuestionRule();
 
-const all = [...questionRuleProblems, ...registerProblems, ...docProblems, ...skillProblems, ...workflowProblems, ...actionProblems, ...hygieneProblems, ...endpointProblems, ...projectProblems, ...overlayProblems, ...registryProblems, ...pythonProblems, ...coverage.problems];
+const all = [...questionRuleProblems, ...registerProblems, ...docProblems, ...mockups.problems, ...skillProblems, ...workflowProblems, ...actionProblems, ...hygieneProblems, ...endpointProblems, ...projectProblems, ...overlayProblems, ...registryProblems, ...pythonProblems, ...coverage.problems];
+say(`mockups checked: ${mockups.problems.length ? mockups.problems.length + " missing links" : mockups.count + " indexed assets"}`);
 say(`skills checked: ${skills.length} (${skills.map((s) => s.name).join(', ')})`);
 say(`workflows linted: ${workflowProblems.length === 0 ? 'clean' : `${workflowProblems.length} problem(s)`}`);
 say(`action manifests checked: ${actionProblems.length === 0 ? 'clean' : `${actionProblems.length} problem(s)`}`);

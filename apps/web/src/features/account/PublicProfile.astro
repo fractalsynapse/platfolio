@@ -1,23 +1,69 @@
 ---
+import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Public from '../../layouts/Public.astro';
+import { ProfileFollowCard } from './ProfileFollowCard.tsx';
 import type { components } from '@platfolio/api-contract/product-types';
-interface Props { profile: components['schemas']['Profile']; person?: boolean }
+import './profile-follows.css';
+
+interface Props { profile: components['schemas']['PublicPersonProfile']; person?: boolean }
 const { profile, person } = Astro.props;
+const url = new URL('/people/' + encodeURIComponent(profile.handle), Astro.url).href;
+const following = profile.following ?? [];
 ---
 <Public title={profile.displayName}>
-  <section class="wrap listed-profile">
+  {person ? <div class="wrap person-profile">
+    <nav aria-label="Breadcrumb"><a href="/">Home</a> <span aria-hidden="true">›</span> {profile.displayName}</nav>
+    <div class="person-profile-body">
+      <section class="person-identity" aria-label="Profile">
+        <div class="person-heading">
+          {profile.avatarUrl && <img src={profile.avatarUrl} width="80" height="80" alt="" referrerpolicy="no-referrer" />}
+          <div><h1>{profile.displayName}</h1><p class="muted">@{profile.handle}</p></div>
+        </div>
+        {profile.bio && <p>{profile.bio}</p>}
+        <span hidden id="public-profile-address">{url}</span>
+        <CopyText target="public-profile-address" label="Copy profile link" text="Copy profile link" />
+        {profile.website && <section class="person-website">
+          <h2>On the web</h2>
+          <a href={profile.website} rel="noopener noreferrer">{new URL(profile.website).hostname} <span aria-hidden="true">↗</span></a>
+        </section>}
+      </section>
+      {following.length > 0 && <section class="person-following" aria-labelledby="person-following-heading">
+        <h2 id="person-following-heading">Following</h2>
+        <ul>{following.map((item) => <li><ProfileFollowCard item={item} href={item.link.href} /></li>)}</ul>
+      </section>}
+    </div>
+  </div> : <section class="wrap listed-profile">
     <div>
-      {profile.avatarUrl && <img class:list={{ person }} src={profile.avatarUrl} width="80" height="80" alt="" referrerpolicy="no-referrer" />}
+      {profile.avatarUrl && <img src={profile.avatarUrl} width="80" height="80" alt="" referrerpolicy="no-referrer" />}
       <div><h1>{profile.displayName}</h1><p>@{profile.handle}</p></div>
     </div>
     {profile.bio && <p>{profile.bio}</p>}
     {profile.website && <a href={profile.website} rel="noopener noreferrer">Visit website <span aria-hidden="true">↗</span></a>}
-  </section>
+  </section>}
 </Public>
 <style>
+  .person-profile { padding-block: 1.15rem 4rem; }
+  .person-profile nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1.25rem; color: var(--muted); font-size: .875rem; }
+  .person-profile-body { display: grid; grid-template-columns: minmax(13rem, 16.5rem) minmax(0, 1fr); gap: 1.5rem; }
+  .person-identity { border-right: 1px solid var(--line); padding-right: 1.7rem; overflow-wrap: anywhere; }
+  .person-identity > p { margin: .75rem 0; color: var(--muted); }
+  .person-heading img { object-fit: cover; border-radius: 100%; margin-bottom: .5rem; }
+  .person-heading p { margin-bottom: .35rem; }
+  .person-heading h1 { font-size: clamp(1.6rem, 3vw, 2.3rem); margin: 0; }
+  .person-website { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .85rem; }
+  .person-website h2 { font-size: 1.1rem; margin-bottom: .25rem; }
+  .person-following h2 { margin: 0 0 .55rem; font-size: clamp(1.25rem, 2.6vw, 1.95rem); }
+  .person-following li:only-child { grid-column: 1 / -1; max-width: 32rem; }
+  .person-following ul { list-style: none; display: grid; padding: 0; margin: 0; gap: .6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .listed-profile { padding-block: 2.5rem 4rem; }
   .listed-profile > div { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; }
   .listed-profile p { margin-bottom: .65rem; max-width: 70ch; color: var(--muted); }
   .listed-profile img { object-fit: cover; border-radius: .65rem; }
-  .listed-profile img.person { border-radius: 50%; }
+  @media (max-width: 44rem) {
+    .person-profile-body { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .person-identity { border-right: 0; padding-right: 0; }
+    .person-heading { display: flex; align-items: center; gap: .65rem; }
+    .person-heading img { width: 4rem; height: 4rem; margin: 0; }
+    .person-following { border-top: 1px solid var(--line); padding-top: .8rem; }
+  }
 </style>

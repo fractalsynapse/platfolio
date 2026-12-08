@@ -1,0 +1,9 @@
+---
+import { filteredInbox, inboxFilters } from '../../server/notification-inbox.ts';
+import { inboxHref } from './options.ts';
+const param = Astro.url.searchParams.get('from');
+const candidate = param && URL.parse(param, 'https://installation.invalid');
+const back = candidate && candidate.origin === 'https://installation.invalid' && candidate.pathname === inboxHref
+  ? filteredInbox(inboxFilters(candidate.searchParams)) : undefined;
+---
+{back && <p class="breadcrumbs"><a href={back}>← Back to notifications</a></p>}

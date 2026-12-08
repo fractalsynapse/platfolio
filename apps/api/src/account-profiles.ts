@@ -1,4 +1,4 @@
-import { accountProfiles } from '@platfolio/accounts';
+import type { accountProfiles } from '@platfolio/accounts';
 import { normalizeAvatar } from '@platfolio/accounts/image';
 import { avatarInputType, avatarLimit, readBoundedBody } from '@platfolio/api-contract/avatars';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -13,8 +13,7 @@ async function readAvatar(request: Request) {
   return bytes ? { media, bytes } : null;
 }
 
-export function accountProfileRoutes(contract: ProductContract, context: KernelContext, siteOrigin: string) {
-  const profiles = accountProfiles(context.store, siteOrigin);
+export function accountProfileRoutes(contract: ProductContract, context: KernelContext, profiles: ReturnType<typeof accountProfiles>) {
   const owner = ({ operator }: OperatorInput) => ({ person: operator.person,
     ...(operator.claims.handleHint ? { handleHint: operator.claims.handleHint } : {}) });
   return [

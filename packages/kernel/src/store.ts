@@ -59,6 +59,26 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     return this.inner.describe();
   }
 
+  get appCheckpoints() { return this.inner.appCheckpoints; }
+  get registryHandovers() { return this.inner.registryHandovers; }
+  get serviceDrafts() { return this.inner.serviceDrafts; }
+  get serviceAdvertisements() { return this.inner.serviceAdvertisements; }
+  get serviceRelay() { return this.inner.serviceRelay; }
+  get serviceRequests() { return this.inner.serviceRequests; }
+  get teamBackupPolicy() { return this.inner.teamBackupPolicy; }
+
+  get personalNotifications() {
+    return this.inner.personalNotifications;
+  }
+
+  get notificationInbox() {
+    return this.inner.notificationInbox;
+  }
+
+  get workerProcessingReports() {
+    return this.inner.workerProcessingReports;
+  }
+
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
   getSupportContact(...args: Parameters<ProposalDeliveryStore['getSupportContact']>) { return this.feedback.getSupportContact(...args); }
@@ -113,9 +133,13 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   pendingAppBuilds(...args: Parameters<Store['pendingAppBuilds']>) { return this.inner.pendingAppBuilds(...args); }
   writeAppBuild(...args: Parameters<Store['writeAppBuild']>) { return this.inner.writeAppBuild(...args); }
   readAppDeploymentEvidence(...args: Parameters<Store['readAppDeploymentEvidence']>) { return this.inner.readAppDeploymentEvidence(...args); }
+  listAppWork(...args: Parameters<Store['listAppWork']>) { return this.inner.listAppWork(...args); }
+  listTeamActivity(...args: Parameters<Store['listTeamActivity']>) { return this.inner.listTeamActivity(...args); }
   pendingAppDeployments(teamId: string) { return this.inner.pendingAppDeployments(teamId); }
   writeAppDeployment(...args: Parameters<Store['writeAppDeployment']>) { return this.inner.writeAppDeployment(...args); }
   withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>) { return this.inner.withAppDeploymentExecution(appId, execute); }
+  hasAppRemovalFence(appId: string, environment?: string) { return this.inner.hasAppRemovalFence(appId, environment); }
+  hasAppRemovalDependants(appId: string, environment: string) { return this.inner.hasAppRemovalDependants(appId, environment); }
   reserveWorkspaceReview(...args: Parameters<Store['reserveWorkspaceReview']>) { return this.inner.reserveWorkspaceReview(...args); }
   findWorkspaceReviewByRequest(...args: Parameters<Store['findWorkspaceReviewByRequest']>) {
     return this.inner.findWorkspaceReviewByRequest(...args);
@@ -126,6 +150,10 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   readWorkspaceReview(...args: Parameters<Store['readWorkspaceReview']>) { return this.inner.readWorkspaceReview(...args); }
   approveWorkspaceReview(...args: Parameters<Store['approveWorkspaceReview']>) { return this.inner.approveWorkspaceReview(...args); }
   completeWorkspaceReview(...args: Parameters<Store['completeWorkspaceReview']>) { return this.inner.completeWorkspaceReview(...args); }
+  recordAppDomainExecution(...args: Parameters<Store['recordAppDomainExecution']>) { return this.inner.recordAppDomainExecution(...args); }
+  recordAppHealthExecution(...args: Parameters<Store['recordAppHealthExecution']>) { return this.inner.recordAppHealthExecution(...args); }
+  recordAppAccessExecution(...args: Parameters<Store['recordAppAccessExecution']>) { return this.inner.recordAppAccessExecution(...args); }
+  latestAppHealthExecution(...args: Parameters<Store['latestAppHealthExecution']>) { return this.inner.latestAppHealthExecution(...args); }
   reserveSetupOperation(...args: Parameters<Store['reserveSetupOperation']>) { return this.inner.reserveSetupOperation(...args); }
   readSetupOperation(...args: Parameters<Store['readSetupOperation']>) { return this.inner.readSetupOperation(...args); }
   latestSetupOperation(...args: Parameters<Store['latestSetupOperation']>) { return this.inner.latestSetupOperation(...args); }
@@ -255,6 +283,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getPersonByIdentity(...args: Parameters<Store['getPersonByIdentity']>) { return this.inner.getPersonByIdentity(...args); }
   getHubSignIn(...args: Parameters<Store['getHubSignIn']>) { return this.inner.getHubSignIn(...args); }
   setHubSignIn(...args: Parameters<Store['setHubSignIn']>) { return this.inner.setHubSignIn(...args); }
+  get hubLinkRecords() { return this.inner.hubLinkRecords; }
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>) { return this.inner.withHubIdentityExecution(teamId, execute); }
   publishCapability(...args: Parameters<Store['publishCapability']>) { return this.inner.publishCapability(...args); }
   ensureCapabilityOffer(...args: Parameters<Store['ensureCapabilityOffer']>) { return this.inner.ensureCapabilityOffer(...args); }
   getCapabilityOffer(...args: Parameters<Store['getCapabilityOffer']>) { return this.inner.getCapabilityOffer(...args); }

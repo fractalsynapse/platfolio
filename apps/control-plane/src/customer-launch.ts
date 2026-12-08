@@ -59,9 +59,13 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       try {
         const recovery = command.data.action === 'hosting-recovery-inventory';
         const verifyRecoveryImages = command.data.action === 'hosting-recovery-inventory' && command.data.body.verifyImages;
+        const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
         const response = await request(config.workerUrl + '/launch', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
-            : verifyRecoveryImages ? privateOperationTimeoutMs
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
+            : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' ? privateOperationTimeoutMs
+            : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
+            : action === 'hosting-app-backups' ? 120_000
+            : action === 'hosting-secret-presence' ? 3500
             : action === 'registry-verify-build' || action === 'registry-upstream-attach' ? 150_000
             : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
             : action.startsWith('github-') ? 35_000
@@ -70,12 +74,12 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
           body: JSON.stringify(command.data),
         });
         if (!response.ok) {
-          const releaseRequest = action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
-          const detail: unknown = (releaseRequest || recovery || action === 'marketplace-verify-install') && response.status === 409
+          const releaseRequest = action === 'hosting-rollback-images' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
+          const detail: unknown = (releaseRequest || recovery || retainedLifecycle || action === 'hosting-app-backups' || action === 'marketplace-verify-install') && response.status === 409
             ? await response.json().catch(() => undefined) : undefined;
           return { ok: false as const, status: response.status, detail };
         }
-        const body = action === 'hosting-observe' && response.status === 204 ? undefined : await response.json() as unknown;
+        const body = response.status === 204 ? undefined : await response.json() as unknown;
         return { ok: true as const, body };
       } catch { return { ok: false as const, status: undefined }; }
     },

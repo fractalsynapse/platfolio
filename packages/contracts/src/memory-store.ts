@@ -1,10 +1,12 @@
+import { memoryNotificationInbox } from './memory-notification-inbox.ts';
+import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
-import { appDeploymentInProgress, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
-  type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope } from './app-deployment.ts';
+import { appDeploymentInProgress, appRemovalFencesBindings, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
+  type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope, type AppWorkEntry, type AppWorkWindow } from './app-deployment.ts';
 import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -13,8 +15,9 @@ import { supportInputId, type SupportCase, type SupportGrant, type SupportPropos
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
+import type { HubLinkContinuation, HubLinkRecords } from './hub-link.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
+import { ineligibleSharedFollows, staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
@@ -31,8 +34,15 @@ import {
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
-import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
+import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
+import { AppDomainExecutionSchema } from './app-domain.ts';
+import { AppHealthExecutionSchema } from './app-health.ts';
+import { AppAccessExecutionSchema } from './app-access-authority.ts';
+import { memoryWorkerProcessingReports } from './worker-processing.ts';
+import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
+  type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
+import { memoryPersonalNotifications, type PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -41,6 +51,13 @@ import { AttestationRecordSchema, AuditEntrySchema, BindingRecordSchema, Capabil
   ArtifactRecordSchema,
   type ArtifactRecord, type AttestationRecord, type AuditEntry, type BindingRecord, type CapabilityOffer, type CapabilityShare, type NewBinding, type NewCapabilityOffer, type NewCapabilityShare, type DispatchRecord, type Instance, type InstanceEnvironmentState, type Invitation, type NewInvitation, type ProviderConnection, type RepoConnection, type Store, type StoreError, type NewInstance, type StoreResult, type Team, type TeamMember, type TeamRole, type Identity, type Person } from './persistence.ts';
 import { reasonOf } from './persistence.ts';
+import { memoryAppCheckpoints } from './app-checkpoint-journal.ts';
+import { memoryRegistryHandovers } from './registry-handover-store.ts';
+import { memoryServiceDrafts } from './service-drafts.ts';
+import { memoryServiceAdvertisements } from './service-advertisements.ts';
+import { memoryServiceRelay } from './memory-service-relay.ts';
+import { memorySpokeServiceRequests } from './memory-spoke-service-requests.ts';
+import { memoryTeamBackupPolicy } from './team-backup-policy.ts';
 import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
 import { nextAppCheck } from './hosted-availability.ts';
@@ -75,6 +92,32 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  readonly appCheckpoints = memoryAppCheckpoints();
+  readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());
+  readonly serviceDrafts = memoryServiceDrafts(this, () => this.clock());
+  readonly serviceAdvertisements = memoryServiceAdvertisements((id) => this.closed ? undefined : this.marketplaceLinks.get(id));
+  readonly serviceRequests = memorySpokeServiceRequests(this);
+  readonly serviceRelay = memoryServiceRelay((id) => this.closed ? undefined : this.marketplaceLinks.get(id),
+    (id) => this.serviceAdvertisements.publication(id), () => Date.parse(this.clock()));
+  readonly teamBackupPolicy = memoryTeamBackupPolicy();
+  private readonly personalSettings = memoryPersonalNotifications();
+  private readonly inbox = memoryNotificationInbox(this, this.personalSettings);
+  readonly personalNotifications: PersonalNotifications = {
+    read: this.personalSettings.read,
+    change: (request) => this.personalSettings.change(request, (personId, now) => {
+      const { change } = request;
+      this.inbox.wake(personId, now);
+      if (change.action === 'unfollow') {
+        const current = this.personProfiles.get(personId);
+        if (current?.profile.sharedFollowIds?.includes(change.listingId)) {
+          this.personProfiles.set(personId, { revision: current.revision + 1,
+            profile: { ...current.profile, sharedFollowIds: current.profile.sharedFollowIds.filter((id) => id !== change.listingId) } });
+        }
+      }
+    }),
+  };
+  readonly notificationInbox: NotificationInbox = this.inbox;
+  readonly workerProcessingReports = memoryWorkerProcessingReports();
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
   private readonly appBuilds = new Map<string, AppBuild>();
 
@@ -89,6 +132,7 @@ export class MemoryStore implements Store {
       this.activeAppBuild(intent)) return;
     const record = queuedBuild(intent);
     this.appBuilds.set(record.id, record);
+    this.recordTeamWork(buildTeamActivity(record));
     return copy(record);
   }
 
@@ -121,6 +165,7 @@ export class MemoryStore implements Store {
     const current = this.appBuilds.get(record.id);
     if (!current || current.revision + 1 !== record.revision || activeBuild(record.state) && this.activeAppBuild(record)) return;
     this.appBuilds.set(record.id, record);
+    this.recordTeamWork(buildTeamActivity(record, current.state));
     return copy(record);
   }
 
@@ -141,9 +186,11 @@ export class MemoryStore implements Store {
     if (existing) return copy(existing);
     if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
     if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment &&
-      (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous && entry.state !== 'cancelled'))) return;
+      (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous &&
+        entry.state !== 'cancelled' && !(entry.state === 'failed' && entry.reason === 'secret_required')))) return;
     const record = queuedAppDeployment(intent);
     this.appDeployments.set(id, record);
+    this.recordTeamWork(deploymentTeamActivity(record));
     return copy(record);
   }
 
@@ -161,6 +208,30 @@ export class MemoryStore implements Store {
   async latestAppDeployment(scope: AppDeploymentScope) {
     const current = this.currentAppDeployment(scope);
     return current && copy(current);
+  }
+
+  async listAppWork({ teamId, personId, appId, environment, states, before, limit, reviews }: AppWorkWindow): Promise<AppWorkEntry[]> {
+    const member = this.members.get(teamId + '\u0000' + personId);
+    if (!member) return [];
+    const inScope = (entry: Pick<AppWorkEntry, 'appId' | 'environment' | 'createdAt' | 'id'>) =>
+      (!appId || entry.appId === appId) && (!environment || entry.environment === environment) &&
+      (!before || entry.createdAt < before.createdAt || (entry.createdAt === before.createdAt && entry.id < before.id));
+    const selected = (entries: Iterable<AppBuild | AppDeploymentRecord>, kind: AppWorkEntry['kind']) =>
+      [...entries].filter((entry) => entry.teamId === teamId && inScope(entry) && (!states || states.includes(entry.state)))
+        .map(({ id, appId, environment, createdAt }) => ({ id, appId, environment, createdAt, kind }));
+    const pending = reviews && member.role === 'owner' ? [...this.workspaceReviews.values()].flatMap((row): AppWorkEntry[] => {
+      if (row.teamId !== teamId || row.actorId !== personId || row.completedAt ||
+          Date.parse(row.expiresAt) <= Date.parse(reviews.now) || this.appDeployments.has(row.id)) return [];
+      const document = row.document as { kind?: string; plan?: { scope?: { teamId?: string; installationId?: string; appId?: string; environment?: string } } };
+      const scope = document.plan?.scope;
+      if (document.kind !== 'deployment' || scope?.installationId !== reviews.installationId || scope.teamId !== teamId ||
+          !scope.appId || !scope.environment) return [];
+      const createdAt = this.workspaceReviewCreation.get(row.id)!;
+      const entry = { id: row.id, appId: scope.appId, environment: scope.environment, createdAt, kind: 'review' as const };
+      return inScope(entry) ? [entry] : [];
+    }) : [];
+    return [...selected(this.appDeployments.values(), 'deployment'), ...selected(this.appBuilds.values(), 'build'), ...pending]
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id)).slice(0, limit);
   }
 
   async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }: AppDeploymentAddress) {
@@ -185,11 +256,29 @@ export class MemoryStore implements Store {
     if (appDeploymentInProgress(record) && [...this.appDeployments.values()].some((entry) => entry.id !== record.id &&
       entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
     this.appDeployments.set(record.id, record);
+    this.recordTeamWork(deploymentTeamActivity(record, current.state));
+    const app = this.appDrafts.get(record.appId);
+    const signal = app && deploymentInboxSignal(record, current.state, app.kind);
+    if (signal) await this.inbox.publish(signal);
     return copy(record);
   }
 
   withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined> {
     return this.withMarketplaceReleaseExecution('app-deployment/' + appId, execute);
+  }
+
+  async hasAppRemovalFence(appId: string, environment?: string) {
+    return this.appRemovalFence(appId, environment);
+  }
+
+  private appRemovalFence(appId: string, environment?: string) {
+    return [...this.appDeployments.values()].some((entry) => entry.appId === appId &&
+      (environment === undefined || entry.environment === environment) && appRemovalFencesBindings(entry));
+  }
+
+  async hasAppRemovalDependants(appId: string, environment: string) {
+    return [...this.bindings.values()].some(({ providerInstanceId }) => providerInstanceId === appId) ||
+      this.identityClients.has(appId + '\u0000' + environment) || await this.serviceRequests.hasPlacement(appId, environment);
   }
   readonly driver = 'memory';
   private readonly appDrafts = new Map<string, AppDraft>();
@@ -197,6 +286,7 @@ export class MemoryStore implements Store {
   private readonly appEnvironmentEdits = new Map<string, AppEnvironmentCreate>();
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
+  private readonly workspaceReviewCreation = new Map<string, string>();
   private readonly setupOperations = new Map<string, SetupOperation>();
   private readonly setupPreferences = new Map<string, Map<string, SetupPreference>>();
   private readonly marketplaceLinks = new Map<string, {
@@ -240,6 +330,35 @@ export class MemoryStore implements Store {
   private readonly persons = new Map<string, Person>();
   private readonly identities = new Map<string, Identity>();
   private readonly hubSignIn = new Map<string, HubSignInTrust>();
+  private readonly hubLinks = new Map<string, HubLinkContinuation>();
+  readonly hubLinkRecords: HubLinkRecords = {
+    reserveHubLink: async (input, now) => {
+      for (const [id, row] of this.hubLinks) if (row.expiresAt <= now) this.hubLinks.delete(id);
+      const active = [...this.hubLinks.values()].filter(({ personId }) => personId === input.personId);
+      const previous = active.find(({ key }) => key === input.key);
+      if (previous) return copy(previous);
+      if (active.length >= 8) return;
+      this.hubLinks.set(input.id, copy(input));
+      return copy(input);
+    },
+    prepareHubLink: async (id, personId, attempt, now) => {
+      const row = this.hubLinks.get(id);
+      if (!row || row.personId !== personId || row.expiresAt <= now || row.attempt && row.attempt.key !== attempt.key) return;
+      row.attempt ??= copy(attempt);
+      return copy(row);
+    },
+    takeHubLink: async (state, personId, issuer, now) => {
+      const row = [...this.hubLinks.values()].find((entry) => entry.personId === personId && entry.expiresAt > now &&
+        entry.attempt?.state === state && entry.attempt.issuer === issuer);
+      if (!row) return;
+      this.hubLinks.delete(row.id);
+      return copy(row);
+    },
+  };
+
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceReleaseExecution('hub-identity/' + teamId, execute);
+  }
   private readonly members = new Map<string, TeamMember>();
   private readonly offers = new Map<string, CapabilityOffer>();
   private readonly shares = new Map<string, CapabilityShare>();
@@ -619,10 +738,10 @@ export class MemoryStore implements Store {
     return [...this.installationJournals.values()].filter((row) => row.teamId === teamId && row.personId === personId).map(copy);
   }
 
-  async readTeamSpokeJournals(teamId: string, personId: string) {
+  async readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string) {
     if (!this.members.has(`${teamId}\u0000${personId}`)) return;
     return [...this.installationJournals.values()]
-      .filter((row) => row.teamId === teamId && row.packageReleaseId && !row.removedAt).map(copy);
+      .filter((row) => row.teamId === teamId && row.packageReleaseId && (!row.removedAt || row.id === retiredId)).map(copy);
   }
 
   async reserveWorkspaceReview(input: WorkspaceReviewRef) {
@@ -632,6 +751,7 @@ export class MemoryStore implements Store {
     if (previous) return previous.intentDigest === input.intentDigest ? copy(previous) : undefined;
     if (this.workspaceReviews.has(input.id)) return;
     this.workspaceReviews.set(input.id, copy(input));
+    this.workspaceReviewCreation.set(input.id, new Date().toISOString());
     return copy(input);
   }
 
@@ -656,7 +776,10 @@ export class MemoryStore implements Store {
     const row = this.workspaceReviews.get(id);
     if (!row || row.actorId !== actorId || row.digest !== digest || Date.parse(row.expiresAt) <= Date.parse(now) ||
         this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
-    row.approvalId ??= approvalId;
+    if (!row.approvalId) {
+      row.approvalId = approvalId;
+      this.recordTeamWork(reviewTeamActivity(row, 'plan_approved', now));
+    }
     return copy(row);
   }
 
@@ -664,8 +787,50 @@ export class MemoryStore implements Store {
     const row = this.workspaceReviews.get(id);
     if (!row || row.actorId !== actorId || row.approvalId !== approvalId || row.operation ||
         this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
-    row.completedAt ??= now;
+    if (!row.completedAt) {
+      row.completedAt = now;
+      this.recordTeamWork(reviewTeamActivity(row, 'connection_completed', now));
+    }
     return copy(row);
+  }
+
+  async recordAppDomainExecution(...[id, actorId, approvalId, execution]: Parameters<WorkspaceReviews['recordAppDomainExecution']>) {
+    const row = this.workspaceReviews.get(id);
+    const document = row?.document as { kind?: string; command?: { action?: string } } | undefined;
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId ||
+      document?.kind !== 'app-domain' || !approvalId && document.command?.action !== 'list' ||
+      this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.appDomainExecution ??= AppDomainExecutionSchema.parse(execution);
+    return copy(row);
+  }
+
+  async recordAppHealthExecution(...[id, actorId, execution]: Parameters<WorkspaceReviews['recordAppHealthExecution']>) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || (row.document as { kind?: string }).kind !== 'app-health' ||
+      this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.appHealthExecution ??= AppHealthExecutionSchema.parse(execution);
+    return copy(row);
+  }
+
+  async recordAppAccessExecution(...[id, actorId, approvalId, execution]: Parameters<WorkspaceReviews['recordAppAccessExecution']>) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || !['app-access-revocation', 'app-access-enrollment'].includes(String((row.document as { kind?: string }).kind)) ||
+      this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const parsed = AppAccessExecutionSchema.parse(execution);
+    if (parsed.state === 'started' ? row.appAccessExecution || Date.parse(parsed.startedAt) >= Date.parse(row.expiresAt)
+      : row.appAccessExecution?.state !== 'started' || row.appAccessExecution.startedAt !== parsed.startedAt) return;
+    row.appAccessExecution = parsed;
+    if (parsed.state === 'verified') row.completedAt = parsed.observedAt;
+    return copy(row);
+  }
+
+  async latestAppHealthExecution({ teamId, appId, environment }: AppDeploymentScope, deploymentId: string) {
+    const matches = [...this.workspaceReviews.values()].flatMap((row) => {
+      const doc = row.document as { kind?: string; probe?: string; appId?: string; environment?: string; deploymentId?: string };
+      return row.teamId === teamId && row.appHealthExecution && doc.kind === 'app-health' && doc.probe !== 'worker_processing' && doc.appId === appId &&
+        doc.environment === environment && doc.deploymentId === deploymentId ? [row.appHealthExecution] : [];
+    });
+    return copy(matches.sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]);
   }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {
@@ -740,12 +905,18 @@ export class MemoryStore implements Store {
         [...this.installationJournals.values()].some((row) => !row.removedAt && row.provider === next.provider && row.workspaceId === next.workspaceId && row.name === next.name)) {
       return false;
     }
+    if (next.packageReleaseId && next.removedAt && next.projectId && next.updateOperationId) {
+      const link = this.marketplaceLinks.get(next.projectId);
+      if (link && link.teamId !== next.teamId) return false;
+      this.marketplaceLinks.set(next.projectId, { teamId: next.teamId, disconnected: true });
+    }
     this.installationJournals.set(next.id, result.data);
     const review = next.packageReleaseId && this.workspaceReviews.get(next.updateOperationId ?? next.id);
     if (review && review.teamId === next.teamId) {
       const document = review.document as { kind?: string; command?: { action?: string } };
       if (review.approvalId || (document.kind === 'domain' && document.command?.action === 'probe')) review.operation = copy(result.data);
     }
+    if (next.packageReleaseId && next.state !== 'running') await this.inbox.workspace(result.data, this.clock());
     return true;
   }
 
@@ -1357,9 +1528,14 @@ export class MemoryStore implements Store {
       err({ code: 'conflict', reason: 'The profile request is already in use' });
     const previous = this.personProfiles.get(input.personId);
     if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
+    const sharedFollowIds = input.profile.sharedFollowIds ?? previous?.profile.sharedFollowIds;
+    if (input.profile.sharedFollowIds?.length) {
+      const follows = new Set(this.personalSettings.follows(input.personId));
+      if (input.profile.sharedFollowIds.some((id) => !follows.has(id))) return err({ code: 'conflict', reason: ineligibleSharedFollows });
+    }
     const same = [...this.personProfiles].some(([personId, { profile }]) => personId !== input.personId && profile.handle === input.profile.handle);
     if (same) return err({ code: 'conflict', reason: 'This username is already in use' });
-    const result = { profile: copy(input.profile), revision: input.revision + 1 };
+    const result = { profile: copy({ ...input.profile, ...(sharedFollowIds ? { sharedFollowIds } : {}) }), revision: input.revision + 1 };
     this.personProfiles.set(input.personId, result);
     if (input.avatar) this.profileAvatars.set(input.personId, { ...input.avatar, image: input.avatar.image.slice() });
     else if (previous?.profile.avatarUrl !== result.profile.avatarUrl) this.profileAvatars.delete(input.personId);
@@ -1782,6 +1958,7 @@ export class MemoryStore implements Store {
 
     if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
     if (appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if (this.appRemovalFence(draft.appId, draft.name)) return { status: 'conflict' };
     if (updating && !existing) return { status: 'missing' };
     if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
     if (!updating) {
@@ -2056,6 +2233,15 @@ export class MemoryStore implements Store {
   ensureCapabilityBinding(binding: NewBinding) { return this.saveCapabilityBinding(binding, true); }
 
   private async saveCapabilityBinding(binding: NewBinding, preserve: boolean) {
+    if (!z.uuid().safeParse(binding.providerInstanceId).success) return this.writeCapabilityBinding(binding, preserve);
+    const result = await this.withAppDeploymentExecution(binding.providerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(binding.providerInstanceId)) return;
+      return this.writeCapabilityBinding(binding, preserve);
+    });
+    return result ?? err({ code: 'conflict' as const, reason: 'The provider app is changing or has a removal record.' });
+  }
+
+  private async writeCapabilityBinding(binding: NewBinding, preserve: boolean) {
     if (this.closed) return this.refuse('bindCapability');
     const admitted = admit(BindingRecordSchema, { ...binding, boundAt: binding.boundAt ?? this.clock() }, 'binding');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
@@ -2097,6 +2283,14 @@ export class MemoryStore implements Store {
 
   async reserveIdentityClient(input: IdentityClientTarget) {
     const target = IdentityClientTargetSchema.parse(input);
+    if (!z.uuid().safeParse(target.consumerInstanceId).success) return this.writeIdentityClientReservation(target);
+    return this.withAppDeploymentExecution(target.consumerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(target.consumerInstanceId, target.environment)) return;
+      return this.writeIdentityClientReservation(target);
+    });
+  }
+
+  private writeIdentityClientReservation(target: IdentityClientTarget) {
     const { consumerInstanceId, providerInstanceId, teamId, environment, boundAt } = target;
     const consumer = this.instances.get(consumerInstanceId);
     const provider = this.instances.get(providerInstanceId);
@@ -2398,6 +2592,19 @@ export class MemoryStore implements Store {
     return limit > 0 ? this.auditLog.filter(({ target }) => scoped.has(target)).slice(-limit).reverse().map(copy) : [];
   }
 
+  private recordTeamWork(activity: TeamActivityWrite | undefined) {
+    if (activity) this.recordAudit(activity);
+  }
+
+  async listTeamActivity({ teamId, personId, types, limit, before }: TeamActivityQuery) {
+    if (!this.members.has(`${teamId}\u0000${personId}`)) return [];
+    const actions = new Set(types.map(teamActivityAction));
+    const rows = this.auditLog.filter(({ action, target }) => target === teamId && actions.has(action)).reverse();
+    const start = before ? rows.findIndex(({ id }) => id === before) : -1;
+    if (before && start < 0) return [];
+    return rows.slice(start + 1, start + 1 + limit).map(copy);
+  }
+
   async saveNotificationRule(personId: string, input: NewNotificationRule): Promise<StoreResult<NotificationRule>> {
     if (this.closed) return this.refuse('saveNotificationRule');
     const app = this.instances.get(input.instanceId);
@@ -2494,6 +2701,7 @@ export class MemoryStore implements Store {
     this.hostedStarters.clear();
     this.hostedChecks.clear();
     this.notificationRules.clear();
+    this.inbox.clear();
     this.notificationEmail.clear();
     this.notificationDeliveries.clear();
     this.invitations.clear();

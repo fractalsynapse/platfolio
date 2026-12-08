@@ -9,8 +9,10 @@ import { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 export function fixtureMarketplaceOci(origin: string, backend: string) {
   const config = { origin, backend, key: randomBytes(32).toString('hex') };
+  let online = true;
   const content = new Map<string, { body: Buffer; type: string }>();
   const registry = createServer((request, response) => {
+    if (!online) { response.writeHead(503).end(); return; }
     const found = content.get(request.url ?? '');
     if (!found || !['GET', 'HEAD'].includes(request.method ?? '')) { response.writeHead(404).end(); return; }
     response.writeHead(200, { 'content-type': found.type, 'content-length': found.body.byteLength });
@@ -27,6 +29,7 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
   });
   return {
     config,
+    online(value: boolean) { online = value; },
     async start() { await Promise.all([start(registry, backend), start(gateway, origin)]); },
     async stop() { await Promise.all([stop(registry), stop(gateway)]); },
     async publish(store: KernelContext['store'], publisherTeamId: string) {
@@ -48,7 +51,9 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
         content.set('/v2/' + repository + '/blobs/' + digest(blob), { body: blob, type: configType });
         content.set('/v2/' + repository + '/manifests/' + digest(manifest), { body: manifest, type: imageType });
         const image = new URL(origin).host + '/' + repository + ':release@' + digest(manifest);
-        const { receipt, acquisition } = fixtureOciAcquisition({ image, platformId: platform.id, staging: true, ...(version === '0.1.0' ? {} : { version }) });
+        const { receipt, acquisition } = fixtureOciAcquisition({
+          image, platformId: platform.id, staging: true, requireSecret: true, recovery: true, ...(version === '0.1.0' ? {} : { version }),
+        });
         const { descriptorDigest: _, ...descriptor } = acquisition.release;
         assert.equal(await store.publishMarketplacePlatformRelease(publisherTeamId, descriptor), 'created');
         const now = new Date().toISOString();
@@ -60,7 +65,8 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
       const original = await publishVersion('0.1.0', platform.value);
       const candidate = await publishVersion('0.1.1', platform.value);
       store.readMarketplaceCatalogPublications = async () => records;
-      return { ...original, candidate };
+      let notification: ReturnType<typeof publishVersion> | undefined;
+      return { ...original, candidate, publishNotificationRelease: () => notification ??= publishVersion('0.1.2', platform.value) };
     },
   };
 }

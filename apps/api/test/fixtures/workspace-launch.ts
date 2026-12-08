@@ -32,7 +32,11 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
-const domains = new Map<string, { hostname: string; checked: boolean }>();
+const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number }>();
+const domainSignIn = candidate === 'domain-sign-in';
+const removed = new Set<string>();
+const removalDigest = 'sha256:' + 'f'.repeat(64);
+const fixtureProjectId = (id: string) => candidate === 'removal' ? id : 'fixture-' + id;
 config.installation = { returnTo: site, configuration: { installer, revision, templateDigest: railwayTemplateDigest(installer),
   clientId: 'browser-fixture', templateCode: 'browser-fixture', callback } };
 config.hubBootstrapKey = 'h'.repeat(43);
@@ -48,12 +52,12 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         if (input.environments.join(',') !== 'production' || !recovery.firstSignIn) throw new Error('Unreviewed fixture input');
         await recovery.beforeWrite();
         if (!recovery.projectId) {
-          await observe.project('fixture-' + recovery.id);
+          await observe.project(fixtureProjectId(recovery.id));
           await recovery.beforeWrite('production');
           await observe.step('Verify the accepted launch', 'WORKING');
           throw new Error('The provider interrupted the first launch');
         }
-        if (recovery.projectId !== 'fixture-' + recovery.id || !recovery.submitted.includes('production')) {
+        if (recovery.projectId !== fixtureProjectId(recovery.id) || !recovery.submitted.includes('production')) {
           throw new Error('Wrong launch checkpoint');
         }
         await observe.step('Verify the accepted launch', 'READY');
@@ -61,11 +65,28 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
       },
       async maintain(target, action, observe, beforeWrite) {
+        if (candidate === 'removal' && action.action === 'wipe') {
+          if (action.inventoryDigest !== removalDigest || target.projectId !== fixtureProjectId(target.id) || target.workspaceId !== 'local-workspace' ||
+              target.requested.join(',') !== 'production') throw new Error('Wrong removal placement');
+          if (!removed.has(target.projectId)) {
+            await observe.step('Remove the hosting project and its storage', 'WORKING');
+            await beforeWrite();
+            removed.add(target.projectId);
+            throw new Error('Lost the removal response');
+          }
+          await observe.step('Verify the hosting project is gone', 'READY');
+          return;
+        }
         if (candidate !== 'next' || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
             target.workspaceId !== 'local-workspace' || target.requested.join(',') !== 'production') throw new Error('Wrong update placement');
         await beforeWrite();
         await observe.step('Verify the pinned update', 'READY');
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+      },
+      async inspectRemoval(target) {
+        if (candidate !== 'removal' || target.projectId !== fixtureProjectId(target.id) || target.workspaceId !== 'local-workspace' ||
+            target.requested.join(',') !== 'production' || removed.has(target.projectId)) throw new Error('Wrong removal review');
+        return { digest: removalDigest, services: ['private-site-production'], volumes: ['workspace-database'], domains: [] };
       },
       async domains(target, command, beforeWrite) {
         if (target.projectId !== 'fixture-' + target.id || target.workspaceId !== 'local-workspace' ||
@@ -75,9 +96,10 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         if (command.action === 'detach') domains.delete(target.id);
         const current = domains.get(target.id);
         if (!current) return [];
+        if (command.action === 'activate' && domainSignIn && current.checked) current.activationChecks = 0;
         if (command.action === 'list') current.checked = true;
-        return [{ id: 'fixture-domain', host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
-          certificateStatus: current.checked ? 'failed' : 'pending', records: [
+        return [{ id: target.id, host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
+          certificateStatus: current.checked ? domainSignIn ? 'issued' : 'failed' : 'pending', records: [
             { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
               status: current.checked ? 'propagated' : 'requires-update', purpose: 'traffic' },
           ] }];
@@ -98,7 +120,14 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
 const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
   ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
   : fetch(url, options);
-const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest)]);
+const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? async (_host, _origin, _pin, id) => {
+  const domain = domains.get(id);
+  if (!domain?.checked) return { reachable: false };
+  const checks = domain.activationChecks;
+  if (checks === undefined) return { reachable: true };
+  domain.activationChecks = checks + 1;
+  return { reachable: true, signIn: checks ? 'verified' : 'pending' };
+} : undefined)]);
 consent.listen(37883, '127.0.0.1');
 async function stop() {
   consent.close();

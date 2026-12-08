@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.6
+  version: 0.1.18
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -3656,6 +3656,10 @@ paths:
           name: environment
           required: false
           schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: state
+          description: Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action.
+          schema: { $ref: "#/components/schemas/DeploymentHistoryState" }
       responses:
         "200":
           description: Result
@@ -3692,6 +3696,10 @@ paths:
           schema: { $ref: "#/components/schemas/Slug" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - in: query
+          name: state
+          description: Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action.
+          schema: { $ref: "#/components/schemas/DeploymentHistoryState" }
       responses:
         "200":
           description: Result
@@ -3792,13 +3800,15 @@ paths:
   /teams/{teamId}/apps/{appId}/environments/{environment}/plans:
     post:
       operationId: planEnvironmentChange
-      summary: Review deploy, promotion, rollback, restore, or app lifecycle change
+      summary: Review deployment, configuration, release, or app lifecycle changes
       tags: [ Deployments ]
       description: Resolve effective provider, original Compose or release pin, public exposure, inputs, and
         dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged
         digests on promotion. Apply restore only with a verified compatible checkpoint and retained
         artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and
-        retained-data disposition in the plan.
+        retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive
+        setting. Keep the applied image, storage, domains, and all other settings. Show the prior
+        recorded literal when known. Applying the reviewed change requires human approval.
       x-installation: spoke
       security:
         - Operator: []
@@ -3832,6 +3842,135 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/handovers:
+    post:
+      operationId: planAppHandover
+      summary: Review registry delivery and verification for the exact applied deployment
+      tags: [ Deployments ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: owner, scope: environment, capability: deployment:plan, effect: preview }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppHandoverInput" }
+      responses:
+        "201":
+          description: Created exact handover review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}:
+    get:
+      operationId: getAppHandover
+      summary: Read the approved registry references and handover checklist
+      description: Require a first-party session for the approving current owner or the named current recipient.
+      tags: [ Deployments ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: session, scope: environment, capability: deployment:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - name: handoverId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Scoped handover result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppHandover" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification:
+    put:
+      operationId: recordAppHandoverVerification
+      summary: Record the named recipient’s checks on the approved destination
+      description: Verify the submitted image digests against the approved handover and keep the initial verification on an identical retry.
+      tags: [ Deployments ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: member, scope: environment, capability: deployment:read, effect: write }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - name: handoverId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppHandoverVerificationInput" }
+      responses:
+        "200":
+          description: Scoped handover result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppHandoverVerification" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -6614,6 +6753,45 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/shared-services:
+    get:
+      operationId: discoverSpokeSharedServices
+      summary: Discover reviewed services for the hub team linked to the requesting spoke
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:read
+        effect: read
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - in: query
+          name: serviceId
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: capability
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - in: query
+          name: contractVersion
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Reviewed service contracts within the requesting enrollment's audience
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceContractPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/shared-services/{serviceId}:
     put:
       operationId: receiveSharedService
@@ -8568,6 +8746,348 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /worker/processing-report:
+    put:
+      operationId: recordWorkerProcessingReport
+      summary: Record the latest processing report for one deployed worker service
+      description: >
+        The grant binds this write to one installation, app environment, applied deployment and
+        service. Resolve that scope from the grant and the current applied deployment. The request
+        carries only readiness, a completed-job count and the time sampled. An identical replay
+        returns the same acknowledgement. An older sample or a changed payload for a sampled
+        instant cannot replace the current report. No worker ingress or diagnostics are exposed.
+      tags: [ Worker ingress ]
+      x-installation: spoke
+      security:
+        - WorkerReportGrant: []
+      x-policy: { actor: worker, scope: worker_assignment, capability: worker:write, effect: record }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkerProcessingReport" }
+      responses:
+        "200":
+          description: Latest sample recorded or identical sample replayed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventAccepted" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/key:
+    put:
+      operationId: registerServiceRelayKey
+      summary: Register the public relay key for the authenticated spoke
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceRelayKey" }
+      responses:
+        "200":
+          description: Current registered public key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayKey" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/shared-services/{serviceId}/relay-target:
+    get:
+      operationId: getServiceRelayTarget
+      summary: Resolve the eligible published service to an enrolled relay recipient
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:read
+        effect: read
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: contractVersion
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: The active publisher and its current public relay key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayTarget" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/messages:
+    get:
+      operationId: listServiceRelayMessages
+      summary: Read unacknowledged encrypted messages for the authenticated spoke
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:read
+        effect: read
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Currently deliverable messages for this enrollment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayMessagePage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/messages/{messageId}:
+    put:
+      operationId: sendServiceRelayMessage
+      summary: Store an encrypted request or decision for the eligible recipient
+      description: Reuse the message ID and ciphertext on retry. The hub derives the sender from the active enrollment.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceRelayEnvelope" }
+      responses:
+        "200":
+          description: Stable acceptance receipt for the original submission
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/messages/{messageId}/acknowledgment:
+    put:
+      operationId: acknowledgeServiceRelayMessage
+      summary: Confirm that the intended spoke durably recorded the message
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "204": { description: Acknowledgment recorded or replayed }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-bindings/{requestId}/reconcile:
+    post:
+      operationId: reconcileServiceBindingPeer
+      summary: Reconcile a provider-owned client for an approved consumer workspace
+      description: A spoke worker proves possession of the key recorded in an approved access request.
+        The provider selects its own exact service environment. A credential is sealed to the
+        registered consumer key and travels directly between spokes.
+      tags: [ Worker ingress ]
+      x-installation: spoke
+      security:
+        - ServiceBindingPeer: []
+      x-policy: { actor: installation, scope: environment, capability: bindings:write, effect: apply }
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceBindingPeerIntent" }
+      responses:
+        "200":
+          description: The provider observed the exact client or reconciled its state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceBindingPeerResult" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - name: appId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - name: environment
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Slug" }
+    get:
+      operationId: getIdentityProviderSetup
+      summary: Read Shared Identity setup for the exact provider environment
+      tags: [ Bindings ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: bindings:read, effect: read }
+      responses:
+        "200":
+          description: Local provider setup and safe readiness evidence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityProviderSetup" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: configureIdentityProvider
+      summary: Verify and save an application realm credential to the provider spoke
+      description: The owner encrypts the credential to the provider worker. Only the worker can read it.
+        Bind the handoff to the named app, environment, realm, current deployment and request key.
+      tags: [ Bindings ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: bindings:plan, effect: handoff }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IdentityProviderSetupWrite" }
+      responses:
+        "200":
+          description: Verified realm in the selected provider workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityProviderSetup" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /account/hub-link/confirmation:
+    post:
+      operationId: confirmHubLink
+      summary: Finish linking a verified hub account from the original local session
+      tags: [ Identity ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy:
+        actor: interactive_operator
+        scope: installation
+        capability: federation:write
+        effect: handoff
+        feature: hub_sign_in
+        availability: feature_flag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ state, issuer, code ]
+              properties:
+                state: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                issuer: { $ref: "#/components/schemas/WebUrl" }
+                code: { type: string, minLength: 1, maxLength: 2048 }
+      responses:
+        "204":
+          description: The hub account was linked to the caller's existing local account
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
 components:
   securitySchemes:
     Operator:
@@ -8597,6 +9117,16 @@ components:
         description: Short-lived assigned worker capability for one private installation and authorized project or
           operation.
       }
+    WorkerReportGrant:
+      type: http
+      scheme: bearer
+      description: Write-only processing-report credential for one applied worker service on one spoke.
+        The credential cannot read reports, operate the service, or authenticate on other endpoints.
+    ServiceBindingPeer:
+      type: http
+      scheme: bearer
+      description: Short-lived Ed25519 signature from the worker key saved in the approved service request.
+        Bound to the exact provider origin, operation, callback, approval, and idempotency key.
     Reporter:
       {
         type: http,
@@ -8728,6 +9258,7 @@ components:
       enum:
         - deploy
         - redeploy
+        - apply_configuration
         - restart_service
         - stage_release
         - promote_release
@@ -8735,7 +9266,6 @@ components:
         - restore
         - stop_keep_data
         - resume
-        - export
         - remove
         - replace_binding
     ProblemCode:
@@ -9296,6 +9826,9 @@ components:
           type: string
           enum: [ disabled, registering, ready, failed ]
         issuer: { $ref: "#/components/schemas/WebUrl" }
+        hubAccountLinked:
+          type: boolean
+          description: Whether the caller has linked a hub account. Available independently of hub reachability.
         evidence: { $ref: "#/components/schemas/Observation" }
     FederationWrite:
       type: object
@@ -9737,6 +10270,31 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/Observation" }
         webUrl: { $ref: "#/components/schemas/WebUrl" }
+        workerProcessing:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/WorkerProcessingObservation" }
+    DeploymentHistoryState:
+      type: string
+      enum: [ needs_attention, waiting, queued, applying, verifying, succeeded, failed, uncertain, cancelled ]
+    DeploymentHistorySummary:
+      type: object
+      additionalProperties: false
+      required: [ change, updatedAt ]
+      properties:
+        change:
+          type: string
+          enum: [ build_source, deploy, redeploy, apply_configuration, stage_release, promote_release, rollback_images, restore, stop_keep_data, resume, remove ]
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        blocker: { type: string, minLength: 1, maxLength: 500 }
+        actorName: { type: string, minLength: 1, maxLength: 120 }
+        origin: { type: string, enum: [ github_actions ] }
+    DeploymentHistoryReview:
+      type: object
+      additionalProperties: false
+      required: [ status ]
+      properties:
+        status: { type: string, enum: [ awaiting_approval, approved, blocked ] }
     Deployment:
       type: object
       additionalProperties: false
@@ -9748,6 +10306,8 @@ components:
         desired: { $ref: "#/components/schemas/Pin" }
         applied: { $ref: "#/components/schemas/Pin" }
         operationId: { $ref: "#/components/schemas/Id" }
+        summary: { $ref: "#/components/schemas/DeploymentHistorySummary" }
+        review: { $ref: "#/components/schemas/DeploymentHistoryReview" }
         buildRun: { $ref: "#/components/schemas/WebUrl" }
         evidence:
           type: array
@@ -9888,6 +10448,9 @@ components:
           enum: [ CNAME, TXT, A, AAAA, CAA ]
         name: { type: string, minLength: 1, maxLength: 253 }
         value: { type: string, minLength: 1, maxLength: 1024 }
+        zone: { type: string, minLength: 1, maxLength: 253, readOnly: true }
+        fullName: { type: string, minLength: 1, maxLength: 253, readOnly: true }
+        status: { type: string, enum: [ pending, verified, action_needed ], readOnly: true }
     Domain:
       type: object
       additionalProperties: false
@@ -9928,12 +10491,16 @@ components:
     ServiceContract:
       type: object
       additionalProperties: false
-      required: [ id, name, version, capability, audience ]
+      required: [ id, name, version, capability, audience, publicationState ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         name: { type: string, minLength: 1, maxLength: 120 }
         version: { type: string, minLength: 1, maxLength: 64 }
         capability: { type: string, minLength: 1, maxLength: 120 }
+        publicationState:
+          type: string
+          enum: [ draft, published, retired ]
+          description: Discovery returns published contracts in the caller's eligible audience.
         audience:
           type: string
           enum: [ workspace, allowed_teams, public ]
@@ -10104,11 +10671,28 @@ components:
         stagingDeploymentId: { $ref: "#/components/schemas/Id" }
         expectedAppliedDigest: { $ref: "#/components/schemas/Digest" }
         restorePointId: { $ref: "#/components/schemas/Id" }
-        destination: { $ref: "#/components/schemas/Id" }
         service: { $ref: "#/components/schemas/Slug" }
         previousDeploymentId: { $ref: "#/components/schemas/Id" }
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
+        configurationName:
+          description: Name of the saved nonsensitive configuration setting to apply.
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
       allOf:
+        - if:
+            properties:
+              action: { const: apply_configuration }
+          then:
+            required: [ configurationName, service, expectedAppliedDigest, previousDeploymentId ]
+            not:
+              anyOf:
+                - { required: [ candidateReleaseId ] }
+                - { required: [ stagingDeploymentId ] }
+                - { required: [ restorePointId ] }
+          else:
+            not: { required: [ configurationName ] }
         - if:
             properties:
               action: { const: restart_service }
@@ -10134,11 +10718,6 @@ components:
               action: { const: restore }
           then:
             required: [ restorePointId ]
-        - if:
-            properties:
-              action: { const: export }
-          then:
-            required: [ destination ]
     SpokeRestorePlan:
       type: object
       additionalProperties: false
@@ -10160,6 +10739,137 @@ components:
           enum: [ create, update, reuse, stop, remove, verify ]
         public: { type: boolean }
         imageDigest: { $ref: "#/components/schemas/Digest" }
+    PlannedConfigurationChange:
+      type: object
+      additionalProperties: false
+      required: [ name, value ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        value: { type: string, minLength: 1, maxLength: 4096 }
+        previousValue:
+          description: Recorded nonsensitive literal from the applied plan, when known. This is not provider variable read-back.
+          type: string
+          minLength: 1
+          maxLength: 4096
+    AppHandoverInput:
+      type: object
+      additionalProperties: false
+      required: [ recipientId, destination, expectedAppliedDigest ]
+      properties:
+        recipientId: { $ref: "#/components/schemas/Id" }
+        destination: { type: string, minLength: 1, maxLength: 160 }
+        expectedAppliedDigest: { $ref: "#/components/schemas/Digest" }
+        restorePointId: { $ref: "#/components/schemas/Id" }
+    AppHandoverImageDigest:
+      type: object
+      additionalProperties: false
+      required: [ service, digest ]
+      properties:
+        service: { type: string, minLength: 1, maxLength: 128 }
+        digest: { $ref: "#/components/schemas/Digest" }
+    AppHandoverImage:
+      type: object
+      additionalProperties: false
+      required: [ service, digest ]
+      properties:
+        service: { type: string, minLength: 1, maxLength: 128 }
+        digest: { $ref: "#/components/schemas/Digest" }
+        sourceReference:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Exact source spoke registry reference for unpublished content accessible through a separate grant.
+    AppHandoverSource:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ kind, commit ]
+          properties:
+            kind: { const: source }
+            commit: { type: string, pattern: "^[a-f0-9]{40,64}$" }
+        - type: object
+          additionalProperties: false
+          required: [ kind, platformId, releaseId, version ]
+          properties:
+            kind: { const: release }
+            platformId: { $ref: "#/components/schemas/Id" }
+            releaseId: { $ref: "#/components/schemas/Id" }
+            version: { type: string, minLength: 1, maxLength: 160 }
+    AppHandoverDetails:
+      type: object
+      additionalProperties: false
+      required: [ recipientId, destination, source, images ]
+      properties:
+        recipientId: { $ref: "#/components/schemas/Id" }
+        destination: { type: string, minLength: 1, maxLength: 160 }
+        source: { $ref: "#/components/schemas/AppHandoverSource" }
+        images:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/AppHandoverImage" }
+        restorePointId: { $ref: "#/components/schemas/Id" }
+        cutoff: { $ref: "#/components/schemas/Timestamp" }
+    AppHandoverCheckStatus:
+      type: string
+      enum: [ confirmed, not_applicable ]
+    AppHandoverChecks:
+      type: object
+      additionalProperties: false
+      required: [ images, health, data, identity, dependencies ]
+      properties:
+        images:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/AppHandoverImageDigest" }
+        health: { const: true }
+        data: { $ref: "#/components/schemas/AppHandoverCheckStatus" }
+        identity: { $ref: "#/components/schemas/AppHandoverCheckStatus" }
+        dependencies: { $ref: "#/components/schemas/AppHandoverCheckStatus" }
+    AppHandoverVerificationInput:
+      type: object
+      additionalProperties: false
+      required: [ digest, destination, checks ]
+      properties:
+        digest: { $ref: "#/components/schemas/Digest" }
+        destination: { type: string, minLength: 1, maxLength: 160 }
+        checks: { $ref: "#/components/schemas/AppHandoverChecks" }
+    AppHandoverVerification:
+      type: object
+      additionalProperties: false
+      required: [ digest, destination, checks, recipientId, recordedAt ]
+      properties:
+        digest: { $ref: "#/components/schemas/Digest" }
+        destination: { type: string, minLength: 1, maxLength: 160 }
+        checks: { $ref: "#/components/schemas/AppHandoverChecks" }
+        recipientId: { $ref: "#/components/schemas/Id" }
+        recordedAt: { $ref: "#/components/schemas/Timestamp" }
+    AppHandoverDocument:
+      type: object
+      additionalProperties: false
+      required: [ name, text ]
+      properties:
+        name:
+          type: string
+          enum: [ compose.yaml, hosting.json, inputs.json, backup.json, dns.json, publisher-hosting.yaml ]
+        text: { type: string, maxLength: 1048576 }
+    AppHandover:
+      type: object
+      additionalProperties: false
+      required: [ id, scope, digest, details, documents, publishedAt, canRecordVerification ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/Scope" }
+        digest: { $ref: "#/components/schemas/Digest" }
+        details: { $ref: "#/components/schemas/AppHandoverDetails" }
+        documents:
+          type: array
+          maxItems: 6
+          items: { $ref: "#/components/schemas/AppHandoverDocument" }
+        publishedAt: { $ref: "#/components/schemas/Timestamp" }
+        canRecordVerification: { type: boolean }
+        verification: { $ref: "#/components/schemas/AppHandoverVerification" }
     Plan:
       type: object
       additionalProperties: false
@@ -10183,6 +10893,8 @@ components:
           items: { type: string, minLength: 1, maxLength: 500 }
         expected: { $ref: "#/components/schemas/Pin" }
         proposed: { $ref: "#/components/schemas/Pin" }
+        configurationChange: { $ref: "#/components/schemas/PlannedConfigurationChange" }
+        handover: { $ref: "#/components/schemas/AppHandoverDetails" }
         targetConnection: { $ref: "#/components/schemas/Id" }
         services:
           type: array
@@ -11222,10 +11934,24 @@ components:
     ServiceRequest:
       type: object
       additionalProperties: false
-      required: [ serviceId, consumer, state ]
+      required: [ id, serviceId, consumer, contractVersion, state ]
       properties:
+        id: { $ref: "#/components/schemas/Id" }
         serviceId: { $ref: "#/components/schemas/Id" }
         consumer: { $ref: "#/components/schemas/Scope" }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        callback:
+          description: Exact consumer app callback available only to the provider owner.
+          $ref: "#/components/schemas/WebUrl"
+        consumerDisplay:
+          type: object
+          description: Labels from the originating workspace shown only to the provider team owner for this request.
+          additionalProperties: false
+          required: [ appName, teamName ]
+          properties:
+            appName: { type: string, minLength: 1, maxLength: 120 }
+            teamName: { type: string, minLength: 1, maxLength: 120 }
+            workspaceName: { type: string, minLength: 1, maxLength: 100 }
         state:
           type: string
           enum: [ requested, approved, denied, revoked ]
@@ -11429,6 +12155,19 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/Domain" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+        providerAddresses:
+          type: array
+          readOnly: true
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ service, url, https, observedAt ]
+            properties:
+              service: { $ref: "#/components/schemas/Slug" }
+              url: { $ref: "#/components/schemas/WebUrl" }
+              https: { type: string, enum: [ pending, ready, failed ] }
+              observedAt: { $ref: "#/components/schemas/Timestamp" }
     IntegrationPage:
       type: object
       additionalProperties: false
@@ -11625,9 +12364,10 @@ components:
     ServiceAdvertisement:
       type: object
       additionalProperties: false
-      required: [ serviceId, version, audience, description, capability, availability ]
+      required: [ serviceId, name, version, audience, description, capability, availability ]
       properties:
         serviceId: { $ref: "#/components/schemas/Id" }
+        name: { type: string, minLength: 1, maxLength: 120, description: The owner-reviewed display name. }
         version: { type: string, minLength: 1, maxLength: 64 }
         audience:
           type: string
@@ -11762,3 +12502,113 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/SupportIntake" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+    WorkerProcessingReport:
+      type: object
+      additionalProperties: false
+      required: [ observedAt, ready, completedJobs ]
+      properties:
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        ready: { type: boolean }
+        completedJobs: { type: integer, minimum: 0, maximum: 9007199254740991 }
+    WorkerProcessingObservation:
+      type: object
+      additionalProperties: false
+      required: [ service, freshness, report ]
+      properties:
+        service: { $ref: "#/components/schemas/ComposeServiceName" }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+        report: { $ref: "#/components/schemas/WorkerProcessingReport" }
+    ServiceBindingPeerIntent:
+      type: object
+      additionalProperties: false
+      required: [ action, approvalId, consumerInstallationId, callback, expiresAt ]
+      properties:
+        action: { type: string, enum: [ check, place, revoke ] }
+        approvalId: { $ref: "#/components/schemas/Id" }
+        consumerInstallationId: { $ref: "#/components/schemas/Id" }
+        callback: { $ref: "#/components/schemas/WebUrl" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    ServiceBindingPeerResult:
+      type: object
+      additionalProperties: false
+      required: [ state ]
+      properties:
+        state: { type: string, enum: [ unconfigured, pending, placed, revoked ] }
+        clientId: { $ref: "#/components/schemas/Id" }
+        credentialEnvelope: { type: string, minLength: 64, maxLength: 16384, pattern: '^[A-Za-z0-9_-]+$' }
+    ServiceRelayKey:
+      type: object
+      additionalProperties: false
+      required: [ id, algorithm, publicKey ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        algorithm: { type: string, const: x25519-sealed-box-v1 }
+        publicKey: { type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "An unpadded base64url public encryption key." }
+    ServiceRelayTarget:
+      type: object
+      additionalProperties: false
+      required: [ serviceId, contractVersion, installationId, key ]
+      properties:
+        serviceId: { $ref: "#/components/schemas/Id" }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        installationId: { $ref: "#/components/schemas/Id" }
+        key: { $ref: "#/components/schemas/ServiceRelayKey" }
+    ServiceRelayEnvelope:
+      type: object
+      additionalProperties: false
+      required: [ purpose, requestId, serviceId, contractVersion, recipientInstallationId, recipientKeyId, expiresAt, ciphertext ]
+      properties:
+        purpose: { type: string, enum: [ request, decision ] }
+        requestId: { $ref: "#/components/schemas/Id" }
+        serviceId: { $ref: "#/components/schemas/Id" }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        recipientInstallationId: { $ref: "#/components/schemas/Id" }
+        recipientKeyId: { $ref: "#/components/schemas/Id" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        ciphertext: { type: string, minLength: 64, maxLength: 32768, pattern: "^[A-Za-z0-9_-]+$" }
+    ServiceRelayMessage:
+      type: object
+      additionalProperties: false
+      required: [ id, senderInstallationId, senderKey, acceptedAt, envelope ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        senderInstallationId: { $ref: "#/components/schemas/Id" }
+        senderKey: { $ref: "#/components/schemas/ServiceRelayKey" }
+        acceptedAt: { $ref: "#/components/schemas/Timestamp" }
+        envelope: { $ref: "#/components/schemas/ServiceRelayEnvelope" }
+    ServiceRelayMessagePage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ServiceRelayMessage" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServiceRelayReceipt:
+      type: object
+      additionalProperties: false
+      required: [ id, acceptedAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        acceptedAt: { $ref: "#/components/schemas/Timestamp" }
+    IdentityProviderSetup:
+      type: object
+      additionalProperties: false
+      required: [ state ]
+      properties:
+        state: { type: string, enum: [ needs_deployment, unconfigured, ready, unavailable ] }
+        deploymentId: { $ref: "#/components/schemas/Id" }
+        origin: { $ref: "#/components/schemas/WebUrl" }
+        issuer: { $ref: "#/components/schemas/WebUrl" }
+        verifiedAt: { $ref: "#/components/schemas/Timestamp" }
+        workerPublicKey: { type: string, minLength: 1, maxLength: 2048, pattern: "^[A-Za-z0-9+/=]+$" }
+    IdentityProviderSetupWrite:
+      type: object
+      additionalProperties: false
+      required: [ deploymentId, realm, encryptedHandoff ]
+      properties:
+        deploymentId: { $ref: "#/components/schemas/Id" }
+        realm: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
+        encryptedHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }

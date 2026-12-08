@@ -1,13 +1,13 @@
 # Platfolio design index
 
-Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. The interface contracts are locked at version `0.1.0`. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup review log](design/mockups/README.md)
+Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for the approved versions. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup inventory](design/mockups/README.md) · [Contract review](#contract-review)
 
 [Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)
 
 - Start with a workflow and its acceptance evidence. Open a page entry for the complete list of operations declared on that route and its mockup states.
 - Each contract link points to the defining line. Operation IDs, tool names, route IDs, and example paths are searchable in this file.
 - Route operations come from the sitemap or shared surface. Related API operations include installation, worker, and provider handoffs. MCP associations come from explicit tool bindings and UI route references. Each invocation uses the authorization policy in the MCP contract.
-- Mockup paths show the concrete example and state. Suffixes in those paths may represent dialog states, fixture IDs, or a provider flow. Use the sitemap pattern for routing. A dash indicates an unlisted binding or an unavailable mockup variant.
+- Mockup paths show the concrete example and state. Suffixes in those paths may represent dialog states, fixture IDs, or a provider flow. Use the sitemap pattern for routing. Use the approved images for the corresponding state, theme, and viewport when implementing or testing the route. A dash indicates an unlisted binding or an unavailable mockup variant.
 
 ## Workflows
 
@@ -21,7 +21,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Home](#home) · [Explore platforms](#marketplace) · [Platform](#marketplace-listing) · [Run private Platfolio](#run-spoke) · [Help and documentation](#help) · [Documentation](#help-article)
 
-**Relevant OpenAPI operations** [`getInstallation`](openapi.yaml#L122) · [`listPlatforms`](openapi.yaml#L4981) · [`getPlatform`](openapi.yaml#L5029)
+**Relevant OpenAPI operations** [`getInstallation`](openapi.yaml#L122) · [`listPlatforms`](openapi.yaml#L5118) · [`getPlatform`](openapi.yaml#L5166)
 
 **Product MCP** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_list_platforms`](mcp.yaml#L230) · [`platfolio_get_platform`](mcp.yaml#L268)
 
@@ -33,7 +33,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Explore platforms](#marketplace) · [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Public team profile](#team-profile) · [Public person profile](#person-profile) · [Spoke marketplace](#team-marketplace) · [Sign in](#sign-in) · [Complete sign-in](#auth-callback)
 
-**Relevant OpenAPI operations** [`listPlatforms`](openapi.yaml#L4981) · [`getPlatform`](openapi.yaml#L5029) · [`listPlatformReleases`](openapi.yaml#L5052) · [`getPlatformRelease`](openapi.yaml#L5079) · [`getPublicTeam`](openapi.yaml#L217) · [`createContinuation`](openapi.yaml#L161)
+**Relevant OpenAPI operations** [`listPlatforms`](openapi.yaml#L5118) · [`getPlatform`](openapi.yaml#L5166) · [`listPlatformReleases`](openapi.yaml#L5189) · [`getPlatformRelease`](openapi.yaml#L5216) · [`getPublicTeam`](openapi.yaml#L217) · [`createContinuation`](openapi.yaml#L161)
 
 **Product MCP** [`platfolio_list_platforms`](mcp.yaml#L230) · [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_list_platform_releases`](mcp.yaml#L297) · [`platfolio_get_platform_release`](mcp.yaml#L328)
 
@@ -71,9 +71,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Run private Platfolio](#run-spoke) · [Your workspaces](#workspace) · [Team overview](#team) · [Launch private Platfolio](#new-spoke) · [Connections](#connections) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [Private Platfolio](#spoke) · [Workspace domains](#spoke-domains) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in)
 
-**Relevant OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1732) · [`beginConnection`](openapi.yaml#L2547) · [`completeIntegration`](openapi.yaml#L2657) · [`planSpokeChange`](openapi.yaml#L1816) · [`applyPlan`](openapi.yaml#L4838) · [`getOperation`](openapi.yaml#L4881) · [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976)
+**Relevant OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1732) · [`beginConnection`](openapi.yaml#L2547) · [`completeIntegration`](openapi.yaml#L2657) · [`planSpokeChange`](openapi.yaml#L1816) · [`applyPlan`](openapi.yaml#L4975) · [`getOperation`](openapi.yaml#L5018) · [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976)
 
-**Product MCP** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_spoke_change`](mcp.yaml#L1739) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1870) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** One pinned production-only workspace is verified on the authorized Railway target. A blocked launch resumes the same record.
 
@@ -83,9 +83,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Private Platfolio](#spoke) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in) · [Keycloak Choose a new password](#keycloak-update-password) · [Keycloak Forgot password](#keycloak-forgot-password) · [Keycloak Sign-in or email action could not finish](#keycloak-auth-error) · [Complete sign-in](#auth-callback) · [Finish private workspace setup](#owner-setup) · [Administration](#installation-admin) · [Private workspace recovery](#installation-recovery) · [Emails](#account-emails) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`getSetup`](openapi.yaml#L2018) · [`verifyMail`](openapi.yaml#L2096) · [`getMail`](openapi.yaml#L2071) · [`getVault`](openapi.yaml#L2132) · [`runVaultRecovery`](openapi.yaml#L2153) · [`downloadVaultRecovery`](openapi.yaml#L2189) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`getSetup`](openapi.yaml#L2018) · [`verifyMail`](openapi.yaml#L2096) · [`getMail`](openapi.yaml#L2071) · [`getVault`](openapi.yaml#L2132) · [`runVaultRecovery`](openapi.yaml#L2153) · [`downloadVaultRecovery`](openapi.yaml#L2189) · [`getOperation`](openapi.yaml#L5018)
 
-**Product MCP** [`platfolio_get_operation`](mcp.yaml#L1710)
+**Product MCP** [`platfolio_get_operation`](mcp.yaml#L1712)
 
 **Accept when** The temporary password has been replaced. The workspace relay and local vault readiness each have evidence.
 
@@ -95,7 +95,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Team overview](#team) · [Private Platfolio](#spoke) · [Finish private workspace setup](#owner-setup) · [Connections](#connections) · [Connection](#connection) · [Spoke marketplace](#team-marketplace) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getSetup`](openapi.yaml#L2018) · [`setSetupChoice`](openapi.yaml#L2038) · [`getMarketplaceConnection`](openapi.yaml#L2219) · [`enrollMarketplace`](openapi.yaml#L2244) · [`redeemEnrollment`](openapi.yaml#L5638)
+**Relevant OpenAPI operations** [`getSetup`](openapi.yaml#L2018) · [`setSetupChoice`](openapi.yaml#L2038) · [`getMarketplaceConnection`](openapi.yaml#L2219) · [`enrollMarketplace`](openapi.yaml#L2244) · [`redeemEnrollment`](openapi.yaml#L5775)
 
 **Product MCP** [`platfolio_get_marketplace_connection`](mcp.yaml#L482)
 
@@ -119,9 +119,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Connections](#connections) · [Connection](#connection) · [Container registry](#registry) · [Spoke marketplace](#team-marketplace) · [Acquired release](#receipt) · [Review change](#review-plan) · [Operation](#operation) · [Add app](#app-new) · [Deployment evidence](#deployment)
 
-**Relevant OpenAPI operations** [`getConnection`](openapi.yaml#L2586) · [`reauthorizeConnection`](openapi.yaml#L2616) · [`completeIntegration`](openapi.yaml#L2657) · [`planConnectionChange`](openapi.yaml#L2701) · [`planMarketplaceDisconnection`](openapi.yaml#L2292) · [`revokeRegistryKey`](openapi.yaml#L2902) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`getConnection`](openapi.yaml#L2586) · [`reauthorizeConnection`](openapi.yaml#L2616) · [`completeIntegration`](openapi.yaml#L2657) · [`planConnectionChange`](openapi.yaml#L2701) · [`planMarketplaceDisconnection`](openapi.yaml#L2292) · [`revokeRegistryKey`](openapi.yaml#L2902) · [`getOperation`](openapi.yaml#L5018)
 
-**Product MCP** [`platfolio_get_connection`](mcp.yaml#L452) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_connection_change`](mcp.yaml#L2121) · [`platfolio_plan_marketplace_disconnection`](mcp.yaml#L2159)
+**Product MCP** [`platfolio_get_connection`](mcp.yaml#L452) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_connection_change`](mcp.yaml#L2123) · [`platfolio_plan_marketplace_disconnection`](mcp.yaml#L2161)
 
 **Accept when** Reauthorization resumes the original task, or disconnect verifies revocation and shows affected work and retained artifacts.
 
@@ -131,9 +131,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Team overview](#team) · [Private Platfolio](#spoke) · [Connections](#connections) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [Sign in](#sign-in) · [Finish private workspace setup](#owner-setup) · [Administration](#installation-admin)
 
-**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`getSpokePackage`](openapi.yaml#L1732) · [`reauthorizeConnection`](openapi.yaml#L2616) · [`planSpokeChange`](openapi.yaml#L1816) · [`applyPlan`](openapi.yaml#L4838) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`getSpokePackage`](openapi.yaml#L1732) · [`reauthorizeConnection`](openapi.yaml#L2616) · [`planSpokeChange`](openapi.yaml#L1816) · [`applyPlan`](openapi.yaml#L4975) · [`getOperation`](openapi.yaml#L5018)
 
-**Product MCP** [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_spoke_change`](mcp.yaml#L1739) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** The same workspace runs the intended pinned update. Local access, data, and existing app pins remain usable.
 
@@ -145,9 +145,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Spoke marketplace](#team-marketplace) · [Add app](#app-new) · [Connections](#connections) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [App overview](#app) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Environment overview](#environment)
 
-**Relevant OpenAPI operations** [`getPlatformRelease`](openapi.yaml#L5079) · [`beginConnection`](openapi.yaml#L2547) · [`prepareApp`](openapi.yaml#L2966) · [`requestBuild`](openapi.yaml#L3747) · [`recordBuildArtifacts`](openapi.yaml#L5792) · [`getDeployment`](openapi.yaml#L3709)
+**Relevant OpenAPI operations** [`getPlatformRelease`](openapi.yaml#L5216) · [`beginConnection`](openapi.yaml#L2547) · [`prepareApp`](openapi.yaml#L2966) · [`requestBuild`](openapi.yaml#L3755) · [`recordBuildArtifacts`](openapi.yaml#L5929) · [`getDeployment`](openapi.yaml#L3717)
 
-**Product MCP** [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_prepare_app_draft`](mcp.yaml#L2196)
+**Product MCP** [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_prepare_app_draft`](mcp.yaml#L2198)
 
 **Accept when** The selected starter's immutable source and CI arrive in the buyer-controlled repository, with a tracked first-build handoff.
 
@@ -157,9 +157,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Apps](#apps) · [Add app](#app-new) · [Connections](#connections) · [Connection](#connection) · [Configuration](#configuration) · [Review change](#review-plan) · [Operation](#operation) · [Deployment evidence](#deployment) · [Environment overview](#environment)
 
-**Relevant OpenAPI operations** [`prepareApp`](openapi.yaml#L2966) · [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228) · [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`getHostingMappings`](openapi.yaml#L3360) · [`setHostingMappings`](openapi.yaml#L3385)
+**Relevant OpenAPI operations** [`prepareApp`](openapi.yaml#L2966) · [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228) · [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`getHostingMappings`](openapi.yaml#L3360) · [`setHostingMappings`](openapi.yaml#L3385)
 
-**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1007) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_prepare_app_draft`](mcp.yaml#L2196) · [`platfolio_apply_approved_change`](mcp.yaml#L2271) · [`platfolio_get_app_deployment_definition`](mcp.yaml#L901) · [`platfolio_get_hosting_mappings`](mcp.yaml#L931) · [`platfolio_set_hosting_mappings`](mcp.yaml#L962)
+**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1009) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_prepare_app_draft`](mcp.yaml#L2198) · [`platfolio_apply_approved_change`](mcp.yaml#L2273) · [`platfolio_get_app_deployment_definition`](mcp.yaml#L903) · [`platfolio_get_hosting_mappings`](mcp.yaml#L933) · [`platfolio_set_hosting_mappings`](mcp.yaml#L964)
 
 **Accept when** The review ties the original Compose and separate hosting settings to one target, with incompatibilities surfaced before provisioning.
 
@@ -169,9 +169,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Spoke marketplace](#team-marketplace) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [Add app](#app-new) · [Connections](#connections) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getPlatformRelease`](openapi.yaml#L5079) · [`getCoverage`](openapi.yaml#L5281) · [`acquireRelease`](openapi.yaml#L5133) · [`issueSpokeReceipt`](openapi.yaml#L5668) · [`getReceipt`](openapi.yaml#L5180) · [`retainRelease`](openapi.yaml#L5239) · [`getRetainedRelease`](openapi.yaml#L5210) · [`prepareApp`](openapi.yaml#L2966)
+**Relevant OpenAPI operations** [`getPlatformRelease`](openapi.yaml#L5216) · [`getCoverage`](openapi.yaml#L5418) · [`acquireRelease`](openapi.yaml#L5270) · [`issueSpokeReceipt`](openapi.yaml#L5805) · [`getReceipt`](openapi.yaml#L5317) · [`retainRelease`](openapi.yaml#L5376) · [`getRetainedRelease`](openapi.yaml#L5347) · [`prepareApp`](openapi.yaml#L2966)
 
-**Product MCP** [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_get_receipt`](mcp.yaml#L1338) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_get_coverage`](mcp.yaml#L1398) · [`platfolio_prepare_app_draft`](mcp.yaml#L2196) · [`platfolio_retain_acquired_release`](mcp.yaml#L2233)
+**Product MCP** [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_get_receipt`](mcp.yaml#L1340) · [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_get_coverage`](mcp.yaml#L1400) · [`platfolio_prepare_app_draft`](mcp.yaml#L2198) · [`platfolio_retain_acquired_release`](mcp.yaml#L2235)
 
 **Accept when** The selected release, valid receipt, and retained artifacts can be read back in the intended spoke.
 
@@ -181,9 +181,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Add app](#app-new) · [App overview](#app) · [Environment overview](#environment) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Configuration](#configuration) · [Connections](#connections) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`prepareApp`](openapi.yaml#L2966) · [`createEnvironment`](openapi.yaml#L3152) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`getDeployment`](openapi.yaml#L3709) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`prepareApp`](openapi.yaml#L2966) · [`createEnvironment`](openapi.yaml#L3152) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`getDeployment`](openapi.yaml#L3717) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_prepare_app_draft`](mcp.yaml#L2196) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_prepare_app_draft`](mcp.yaml#L2198) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** The correct environment and digest are observed healthy. A pending provider read-back remains visible.
 
@@ -195,9 +195,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Your workspaces](#workspace) · [Search or go to](#global-search) · [Team overview](#team) · [Apps](#apps) · [App overview](#app) · [Environment overview](#environment) · [Team deployments](#team-deployments) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Notifications](#notifications) · [Activity](#team-activity) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`search`](openapi.yaml#L1238) · [`listApps`](openapi.yaml#L2931) · [`getEnvironment`](openapi.yaml#L3194) · [`listDeployments`](openapi.yaml#L3637) · [`getDeployment`](openapi.yaml#L3709) · [`listNotifications`](openapi.yaml#L1308) · [`listActivity`](openapi.yaml#L1276)
+**Relevant OpenAPI operations** [`search`](openapi.yaml#L1238) · [`listApps`](openapi.yaml#L2931) · [`getEnvironment`](openapi.yaml#L3194) · [`listDeployments`](openapi.yaml#L3637) · [`getDeployment`](openapi.yaml#L3717) · [`listNotifications`](openapi.yaml#L1308) · [`listActivity`](openapi.yaml#L1276)
 
-**Product MCP** [`platfolio_search`](mcp.yaml#L195) · [`platfolio_list_apps`](mcp.yaml#L697) · [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_list_activity`](mcp.yaml#L1649)
+**Product MCP** [`platfolio_search`](mcp.yaml#L195) · [`platfolio_list_apps`](mcp.yaml#L697) · [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_list_activity`](mcp.yaml#L1651)
 
 **Accept when** A returning operator finds the affected environment and next action without reselecting its scope.
 
@@ -207,9 +207,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Team deployments](#team-deployments) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment)
 
-**Relevant OpenAPI operations** [`listDeployments`](openapi.yaml#L3637) · [`getDeployment`](openapi.yaml#L3709) · [`getOperation`](openapi.yaml#L4881) · [`requestBuild`](openapi.yaml#L3747) · [`recordBuildArtifacts`](openapi.yaml#L5792) · [`retryOperation`](openapi.yaml#L4913) · [`cancelOperation`](openapi.yaml#L4948) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`listDeployments`](openapi.yaml#L3637) · [`getDeployment`](openapi.yaml#L3717) · [`getOperation`](openapi.yaml#L5018) · [`requestBuild`](openapi.yaml#L3755) · [`recordBuildArtifacts`](openapi.yaml#L5929) · [`retryOperation`](openapi.yaml#L5050) · [`cancelOperation`](openapi.yaml#L5085) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_retry_operation`](mcp.yaml#L2308) · [`platfolio_cancel_operation`](mcp.yaml#L2345)
+**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_retry_operation`](mcp.yaml#L2310) · [`platfolio_cancel_operation`](mcp.yaml#L2347)
 
 **Accept when** The failed step, actual build and prior applied pin are visible. A retry reconciles the original action and verifies its outcome.
 
@@ -219,9 +219,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Configuration](#configuration) · [Domains](#app-domains) · [Workspace domains](#spoke-domains) · [Environment overview](#environment) · [Connections](#connections) · [Connection](#connection) · [Administration](#installation-admin) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getConfiguration`](openapi.yaml#L3274) · [`placeSecret`](openapi.yaml#L3589) · [`listDomains`](openapi.yaml#L3845) · [`planDomain`](openapi.yaml#L3887) · [`probeDomain`](openapi.yaml#L3939) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`getConfiguration`](openapi.yaml#L3274) · [`placeSecret`](openapi.yaml#L3589) · [`listDomains`](openapi.yaml#L3982) · [`planDomain`](openapi.yaml#L4024) · [`probeDomain`](openapi.yaml#L4076) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1007) · [`platfolio_list_required_dns_records`](mcp.yaml#L1038) · [`platfolio_plan_domain`](mcp.yaml#L1824) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1870)
+**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1009) · [`platfolio_list_required_dns_records`](mcp.yaml#L1040) · [`platfolio_plan_domain`](mcp.yaml#L1826) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872)
 
 **Accept when** Required secrets show verified presence. Provider DNS instructions, DNS recognition, HTTPS and app health are observable separately.
 
@@ -231,9 +231,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [Environment overview](#environment) · [Configuration](#configuration) · [Deployment evidence](#deployment) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`getOperation`](openapi.yaml#L4881) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`getOperation`](openapi.yaml#L5018) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1007) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_deployment`](mcp.yaml#L1777)
+**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1009) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_deployment`](mcp.yaml#L1779)
 
 **Accept when** The app shows the updated setting in the intended environment, with its application and verification recorded.
 
@@ -245,7 +245,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Relevant OpenAPI operations** [`checkEnvironment`](openapi.yaml#L3228) · [`listActivity`](openapi.yaml#L1276) · [`streamEvents`](openapi.yaml#L1668) · [`listNotifications`](openapi.yaml#L1308) · [`markNotification`](openapi.yaml#L1341) · [`listNotificationRules`](openapi.yaml#L1513) · [`setNotificationPreferences`](openapi.yaml#L1481) · [`listEmails`](openapi.yaml#L524) · [`listPlatformFollows`](openapi.yaml#L1375) · [`followPlatform`](openapi.yaml#L1401) · [`unfollowPlatform`](openapi.yaml#L1428)
 
-**Product MCP** [`platfolio_list_activity`](mcp.yaml#L1649)
+**Product MCP** [`platfolio_list_activity`](mcp.yaml#L1651)
 
 **Accept when** Urgent outages and routine updates remain distinguishable, with verified recipients, frequencies, and unread inbox state.
 
@@ -269,9 +269,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [App dependencies](#app-dependencies) · [Environment dependencies](#dependencies) · [Platform](#marketplace-listing) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`listProvidedServices`](openapi.yaml#L4066) · [`getService`](openapi.yaml#L4034) · [`draftService`](openapi.yaml#L4101) · [`planServicePublication`](openapi.yaml#L4149) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838)
+**Relevant OpenAPI operations** [`listProvidedServices`](openapi.yaml#L4203) · [`getService`](openapi.yaml#L4171) · [`getIdentityProviderSetup`](openapi.yaml#L8999) · [`configureIdentityProvider`](openapi.yaml#L9019) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975)
 
-**Product MCP** [`platfolio_get_shared_service`](mcp.yaml#L1164) · [`platfolio_plan_service_publication`](mcp.yaml#L1961) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_shared_service`](mcp.yaml#L1166) · [`platfolio_plan_service_publication`](mcp.yaml#L1963) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** Intended consumers can discover the verified offer. The provider can see the eligible audience and consumers.
 
@@ -281,9 +281,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [App dependencies](#app-dependencies) · [Environment dependencies](#dependencies) · [Spoke marketplace](#team-marketplace) · [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`discoverServices`](openapi.yaml#L3991) · [`getService`](openapi.yaml#L4034) · [`requestBinding`](openapi.yaml#L4277) · [`receiveSharedService`](openapi.yaml#L6619)
+**Relevant OpenAPI operations** [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`requestBinding`](openapi.yaml#L4414) · [`discoverSpokeSharedServices`](openapi.yaml#L6756) · [`receiveSharedService`](openapi.yaml#L6795)
 
-**Product MCP** [`platfolio_discover_shared_services`](mcp.yaml#L1118) · [`platfolio_get_shared_service`](mcp.yaml#L1164)
+**Product MCP** [`platfolio_discover_shared_services`](mcp.yaml#L1120) · [`platfolio_get_shared_service`](mcp.yaml#L1166)
 
 **Accept when** The consumer finds an eligible local, cross-spoke or marketplace service without exchanging secret values.
 
@@ -293,9 +293,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App dependencies](#app-dependencies) · [Environment dependencies](#dependencies) · [Configuration](#configuration) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment)
 
-**Relevant OpenAPI operations** [`requestBinding`](openapi.yaml#L4277) · [`listServiceRequests`](openapi.yaml#L4237) · [`decideBindingRequest`](openapi.yaml#L4323) · [`planBindingChange`](openapi.yaml#L4373) · [`applyPlan`](openapi.yaml#L4838) · [`listBindings`](openapi.yaml#L4201) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`requestBinding`](openapi.yaml#L4414) · [`listServiceRequests`](openapi.yaml#L4374) · [`decideBindingRequest`](openapi.yaml#L4460) · [`planBindingChange`](openapi.yaml#L4510) · [`applyPlan`](openapi.yaml#L4975) · [`listBindings`](openapi.yaml#L4338) · [`checkEnvironment`](openapi.yaml#L3228) · [Cross-spoke relay](#approved-relay-contract) · [Direct worker placement](#approved-direct-worker-placement-contract)
 
-**Product MCP** [`platfolio_list_service_bindings`](mcp.yaml#L1078) · [`platfolio_plan_binding`](mcp.yaml#L1914) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_plan_binding`](mcp.yaml#L1916) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** The selected consumer can use the service and the binding and credential placement are verifiable.
 
@@ -305,9 +305,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App dependencies](#app-dependencies) · [Environment dependencies](#dependencies) · [Configuration](#configuration) · [Lifecycle](#lifecycle) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment)
 
-**Relevant OpenAPI operations** [`listBindings`](openapi.yaml#L4201) · [`listProvidedServices`](openapi.yaml#L4066) · [`planBindingChange`](openapi.yaml#L4373) · [`planServicePublication`](openapi.yaml#L4149) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`listBindings`](openapi.yaml#L4338) · [`listProvidedServices`](openapi.yaml#L4203) · [`planBindingChange`](openapi.yaml#L4510) · [`planServicePublication`](openapi.yaml#L4286) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_list_service_bindings`](mcp.yaml#L1078) · [`platfolio_plan_binding`](mcp.yaml#L1914) · [`platfolio_plan_service_publication`](mcp.yaml#L1961) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_plan_binding`](mcp.yaml#L1916) · [`platfolio_plan_service_publication`](mcp.yaml#L1963) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** The successor is verified before revocation, and the old client cannot connect. Dependants block unsafe retirement.
 
@@ -317,11 +317,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Administration](#installation-admin) · [Sign-in methods](#account-sign-in) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in) · [Complete sign-in](#auth-callback) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getFederation`](openapi.yaml#L2325) · [`setFederation`](openapi.yaml#L2351) · [`beginHubLink`](openapi.yaml#L2393) · [`unlinkHubAccount`](openapi.yaml#L2431) · [`createContinuation`](openapi.yaml#L161) · [`getSession`](openapi.yaml#L140)
+**Relevant OpenAPI operations** [`getFederation`](openapi.yaml#L2325) · [`setFederation`](openapi.yaml#L2351) · [`beginHubLink`](openapi.yaml#L2393) · [`confirmHubLink`](openapi.yaml#L9051) · [`unlinkHubAccount`](openapi.yaml#L2431) · [`createContinuation`](openapi.yaml#L161) · [`getSession`](openapi.yaml#L140)
 
 **Product MCP** —
 
 **Accept when** An authorized linked user can sign in. Hub identity alone grants no spoke access, and local sign-in remains independent.
+
+**Approved federation contract completion.** OpenAPI `0.1.18` adds a caller-scoped `hubAccountLinked` boolean so Sign-in methods can show the correct action even during a hub outage. The spoke-only interactive `confirmHubLink` operation finishes the approved `beginHubLink` flow. The existing `/callback` completes the exchange through the spoke API using the same local session. The spoke verifies one-time state, issuer, PKCE, the dedicated client, and current local membership before adding a link. The hub subject and credentials stay in the spoke's server-side processing. [Account mockups](#account-sign-in) · [Link start](openapi.yaml#L2393) · [Keycloak OIDC guidance](https://www.keycloak.org/securing-apps/oidc-layers) · [OAuth issuer binding and PKCE](https://www.rfc-editor.org/rfc/rfc9700.html#name-redirection-based-flows)
 
 #### 5.6 Offer sign-in or registration to an app's own users
 
@@ -329,11 +331,19 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [Environment overview](#environment) · [Environment dependencies](#dependencies) · [Configuration](#configuration) · [Review change](#review-plan) · [Operation](#operation) · [A deployed app’s own sign-in and registration](#app-user-identity)
 
-**Relevant OpenAPI operations** [`listBindings`](openapi.yaml#L4201) · [`planBindingChange`](openapi.yaml#L4373) · [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`checkEnvironment`](openapi.yaml#L3228) · [`getAppAccess`](openapi.yaml#L3424) · [`listAppAccessGrants`](openapi.yaml#L3460) · [`inviteAppUser`](openapi.yaml#L3497) · [`planAppAccessChange`](openapi.yaml#L3542)
+**Relevant OpenAPI operations** [`listBindings`](openapi.yaml#L4338) · [`planBindingChange`](openapi.yaml#L4510) · [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`checkEnvironment`](openapi.yaml#L3228) · [`getAppAccess`](openapi.yaml#L3424) · [`listAppAccessGrants`](openapi.yaml#L3460) · [`inviteAppUser`](openapi.yaml#L3497) · [`planAppAccessChange`](openapi.yaml#L3542)
 
-**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1007) · [`platfolio_list_service_bindings`](mcp.yaml#L1078) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_plan_binding`](mcp.yaml#L1914)
+**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1009) · [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_plan_binding`](mcp.yaml#L1916)
 
 **Accept when** The app's own eligible user can complete enrollment. Ineligible access is denied without relying on Platfolio team membership.
+
+**Implementation boundary.** Configuration resolves the current deployed web service and one active Shared Identity binding for the selected app environment. The installation worker checks the pinned service and uses the bound client credential in its Vault to authenticate a request to the app's own enrollment authority. The worker sends a proof derived for this protocol. The spoke API receives only the resulting policy, role names, and safe evidence. An app that lacks an authority or cannot prove enrollment controls stays blocked. Public enrollment also requires proof of verified-email signup and an app-only default role. The app owns its access decisions and its sign-in, registration, and invitation acceptance screens. [Private app access protocol](../packages/workspaces/specs/app-access-authority.yaml) · [Binding workflow](#53-bind-a-consumer-and-verify-connectivity) · [App access screen](#configuration) · [Keycloak role scoping](https://www.keycloak.org/docs/latest/server_admin/#_role_scope_mappings)
+
+**Invitation flow.** Configuration lists grants for the selected environment and opens the invite form when the app reports verified invitation support. The spoke relay sends the app's link after the app reserves one delivery attempt. The link names a pending grant. The app verifies the invitee's email through its bound OIDC client and asks the person to accept the app role before opening the app. App grants stay in the app database and are keyed to the issuer, client and callback. [App invitation mockups](#configuration) · [Invitee mockups](#app-user-identity) · [OpenID Connect claims](https://www.openid.net/specs/openid-connect-core-1_0.html#StandardClaims)
+
+**App role revocation.** The owner reviews the selected grant, role and environment. The approval binds the current deployment and grant revision. The app applies the revision check to the locked grant row and the spoke verifies a fresh observation for the same operation. An already accepted invitation must be reviewed again if the owner reviewed it while it was pending. Existing app sessions check the exact grant, while other app grants and operator identities retain their own access. [Review and verification mockups](design/mockups/README.md#set-app-access-and-registration-policy) · [Private protocol](../packages/workspaces/specs/app-access-authority.yaml) · [PostgreSQL row locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+
+**Reviewed app enrollment.** The spoke verifies that the bound app issuer advertises account creation and the app enforces verified email and a scoped default role. The owner approves the exact policy revision and deployment. Platfolio leaves account creation at the existing issuer, and the app assigns the reviewed role in its own environment after verifying the OIDC callback. An invitee starts from an existing invitation and proves the invited address. [Registration mockups](design/mockups/README.md#set-app-access-and-registration-policy) · [Private protocol](../packages/workspaces/specs/app-access-authority.yaml) · [OpenID Connect account creation](https://openid.net/specs/openid-connect-prompt-create-1_0.html)
 
 ### 6. Build, retain artifacts, and ship changes
 
@@ -343,9 +353,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [Add app](#app-new) · [Connections](#connections) · [Connection](#connection) · [Configuration](#configuration) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Team deployments](#team-deployments) · [Container registry](#registry) · [Listing and releases](#listing-editor) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`prepareApp`](openapi.yaml#L2966) · [`requestBuild`](openapi.yaml#L3747) · [`recordBuildArtifacts`](openapi.yaml#L5792) · [`getDeployment`](openapi.yaml#L3709) · [`draftRelease`](openapi.yaml#L5484) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`prepareApp`](openapi.yaml#L2966) · [`requestBuild`](openapi.yaml#L3755) · [`recordBuildArtifacts`](openapi.yaml#L5929) · [`getDeployment`](openapi.yaml#L3717) · [`draftRelease`](openapi.yaml#L5621) · [`getOperation`](openapi.yaml#L5018)
 
-**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_prepare_app_draft`](mcp.yaml#L2196)
+**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_prepare_app_draft`](mcp.yaml#L2198)
 
 **Accept when** The artifact can be traced to an exact source revision and reviewed for the intended environment.
 
@@ -355,9 +365,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Finish private workspace setup](#owner-setup) · [Connections](#connections) · [Container registry](#registry) · [Connection](#connection) · [Acquired release](#receipt) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getRegistry`](openapi.yaml#L2739) · [`provisionIncludedRegistry`](openapi.yaml#L2765) · [`attachExistingRegistry`](openapi.yaml#L2798) · [`issueRegistryKey`](openapi.yaml#L2865) · [`revokeRegistryKey`](openapi.yaml#L2902) · [`getRetainedRelease`](openapi.yaml#L5210)
+**Relevant OpenAPI operations** [`getRegistry`](openapi.yaml#L2739) · [`provisionIncludedRegistry`](openapi.yaml#L2765) · [`attachExistingRegistry`](openapi.yaml#L2798) · [`issueRegistryKey`](openapi.yaml#L2865) · [`revokeRegistryKey`](openapi.yaml#L2902) · [`getRetainedRelease`](openapi.yaml#L5347)
 
-**Product MCP** [`platfolio_get_registry`](mcp.yaml#L511) · [`platfolio_get_retained_release`](mcp.yaml#L1368)
+**Product MCP** [`platfolio_get_registry`](mcp.yaml#L511) · [`platfolio_get_retained_release`](mcp.yaml#L1370)
 
 **Accept when** A clean client or hosting provider pulls the intended digest with its own scoped access. Revoked access fails.
 
@@ -367,9 +377,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Spoke marketplace](#team-marketplace) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [Container registry](#registry) · [Deployment evidence](#deployment) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getReceipt`](openapi.yaml#L5180) · [`retainRelease`](openapi.yaml#L5239) · [`getRetainedRelease`](openapi.yaml#L5210) · [`getRegistry`](openapi.yaml#L2739)
+**Relevant OpenAPI operations** [`getReceipt`](openapi.yaml#L5317) · [`retainRelease`](openapi.yaml#L5376) · [`getRetainedRelease`](openapi.yaml#L5347) · [`getRegistry`](openapi.yaml#L2739)
 
-**Product MCP** [`platfolio_get_registry`](mcp.yaml#L511) · [`platfolio_get_receipt`](mcp.yaml#L1338) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_retain_acquired_release`](mcp.yaml#L2233)
+**Product MCP** [`platfolio_get_registry`](mcp.yaml#L511) · [`platfolio_get_receipt`](mcp.yaml#L1340) · [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_retain_acquired_release`](mcp.yaml#L2235)
 
 **Accept when** A fresh pull from the retained copy resolves the acquired digest and does not depend on hub availability.
 
@@ -379,9 +389,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Spoke marketplace](#team-marketplace) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [App overview](#app) · [Environment overview](#environment) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getCoverage`](openapi.yaml#L5281) · [`acquireRelease`](openapi.yaml#L5133) · [`getRetainedRelease`](openapi.yaml#L5210) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`getCoverage`](openapi.yaml#L5418) · [`acquireRelease`](openapi.yaml#L5270) · [`getRetainedRelease`](openapi.yaml#L5347) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_get_coverage`](mcp.yaml#L1398) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_get_coverage`](mcp.yaml#L1400) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** Staging verifies the exact newer release while production keeps its existing pin.
 
@@ -391,9 +401,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [Environment overview](#environment) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getDeployment`](openapi.yaml#L3709) · [`getEnvironment`](openapi.yaml#L3194) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`getDeployment`](openapi.yaml#L3717) · [`getEnvironment`](openapi.yaml#L3194) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** Production runs the same verified images from staging. The previous production pin remains available.
 
@@ -405,9 +415,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [Environment overview](#environment) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Lifecycle](#lifecycle) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getDeployment`](openapi.yaml#L3709) · [`listRestorePoints`](openapi.yaml#L4651) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`getDeployment`](openapi.yaml#L3717) · [`listRestorePoints`](openapi.yaml#L4788) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L863) · [`platfolio_list_restore_points`](mcp.yaml#L1229) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_deployment`](mcp.yaml#L865) · [`platfolio_list_restore_points`](mcp.yaml#L1231) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** Read-back confirms the previous images and the intended data state.
 
@@ -415,13 +425,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Workflow** [Protect a spoke and its apps with continuous backups](workflows.md#protect-a-spoke-and-its-apps-with-continuous-backups)
 
-**Pages and handoffs** [Private workspace recovery](#installation-recovery) · [Backups and restore points](#team-backups) · [Lifecycle](#lifecycle) · [Environment overview](#environment) · [Review change](#review-plan) · [Operation](#operation)
+**Pages and handoffs** [Your workspaces](#workspace) · [Private workspace recovery](#installation-recovery) · [Backups and restore points](#team-backups) · [Lifecycle](#lifecycle) · [Environment overview](#environment) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getSpokeBackupStatus`](openapi.yaml#L4504) · [`setSpokeBackupPolicy`](openapi.yaml#L4536) · [`listSpokeRestorePoints`](openapi.yaml#L4580) · [`getBackupStatus`](openapi.yaml#L4421) · [`setBackupPolicy`](openapi.yaml#L4458) · [`listRestorePoints`](openapi.yaml#L4651) · [`requestCheckpoint`](openapi.yaml#L4686)
+**Relevant OpenAPI operations** [`getSpokeBackupStatus`](openapi.yaml#L4641) · [`setSpokeBackupPolicy`](openapi.yaml#L4673) · [`listSpokeRestorePoints`](openapi.yaml#L4717) · [`getBackupStatus`](openapi.yaml#L4558) · [`setBackupPolicy`](openapi.yaml#L4595) · [`listRestorePoints`](openapi.yaml#L4788) · [`requestCheckpoint`](openapi.yaml#L4823)
 
-**Product MCP** [`platfolio_get_backup_status`](mcp.yaml#L1200) · [`platfolio_list_restore_points`](mcp.yaml#L1229)
+**Product MCP** [`platfolio_get_backup_status`](mcp.yaml#L1202) · [`platfolio_list_restore_points`](mcp.yaml#L1231)
 
-**Accept when** The owner can find a verified restore point and see any uncovered data.
+**Accept when** The owner can find a verified restore point and see any uncovered data. An overdue or unverified workspace backup links the local owner from the dashboard to Backup and recovery.
 
 #### 7.3 Restore a checkpoint with the hub offline
 
@@ -429,9 +439,11 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in) · [Finish private workspace setup](#owner-setup) · [Private workspace recovery](#installation-recovery) · [Lifecycle](#lifecycle) · [Container registry](#registry) · [Acquired release](#receipt) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment) · [Deployment evidence](#deployment)
 
-**Relevant OpenAPI operations** [`listSpokeRestorePoints`](openapi.yaml#L4580) · [`planSpokeRestore`](openapi.yaml#L4610) · [`getRestorePoint`](openapi.yaml#L4732) · [`getRetainedRelease`](openapi.yaml#L5210) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`listSpokeRestorePoints`](openapi.yaml#L4717) · [`planSpokeRestore`](openapi.yaml#L4747) · [`getRestorePoint`](openapi.yaml#L4869) · [`getRetainedRelease`](openapi.yaml#L5347) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_restore_point`](mcp.yaml#L1269) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_restore_point`](mcp.yaml#L1271) · [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
+
+**Whole-workspace handoff** The running spoke uses the local-owner `planSpokeRestore` operation for a signed Compose preflight. The owner opens the independent recovery runner for approval and restore. [Owner recovery instructions](MAINTAINING.md#open-the-independent-browser-recovery-runner)
 
 **Accept when** The expected data and exact release are verified using the spoke's local recovery resources with the hub offline.
 
@@ -441,9 +453,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Environment overview](#environment) · [Lifecycle](#lifecycle) · [Deployment evidence](#deployment) · [Environment dependencies](#dependencies) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`listBindings`](openapi.yaml#L4201) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`applyPlan`](openapi.yaml#L4838) · [`checkEnvironment`](openapi.yaml#L3228)
+**Relevant OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`listBindings`](openapi.yaml#L4338) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`applyPlan`](openapi.yaml#L4975) · [`checkEnvironment`](openapi.yaml#L3228)
 
-**Product MCP** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_list_service_bindings`](mcp.yaml#L1078) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** The provider confirms retained data after stopping, and a later resume verifies the same release and storage.
 
@@ -453,11 +465,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Configuration](#configuration) · [Lifecycle](#lifecycle) · [Acquired release](#receipt) · [Domains](#app-domains) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment)
 
-**Relevant OpenAPI operations** [`getConfiguration`](openapi.yaml#L3274) · [`getReceipt`](openapi.yaml#L5180) · [`listRestorePoints`](openapi.yaml#L4651) · [`listDomains`](openapi.yaml#L3845) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`planAppHandover`](openapi.yaml#L3855) · [`getPlan`](openapi.yaml#L4909) · [`approvePlan`](openapi.yaml#L4937) · [`applyPlan`](openapi.yaml#L4977) · [`getOperation`](openapi.yaml#L5020) · [`getAppHandover`](openapi.yaml#L3897) · [`recordAppHandoverVerification`](openapi.yaml#L3938) · [`listRestorePoints`](openapi.yaml#L4790) · [`getRetainedRelease`](openapi.yaml#L5349)
 
-**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1007) · [`platfolio_list_required_dns_records`](mcp.yaml#L1038) · [`platfolio_list_restore_points`](mcp.yaml#L1229) · [`platfolio_get_receipt`](mcp.yaml#L1338) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_deployment`](mcp.yaml#L1777)
+**Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1009) · [`platfolio_list_required_dns_records`](mcp.yaml#L1040) · [`platfolio_list_restore_points`](mcp.yaml#L1231) · [`platfolio_get_receipt`](mcp.yaml#L1340) · [`platfolio_get_operation`](mcp.yaml#L1712)
 
-**Accept when** The reviewed handover includes the Compose recipe, pins, DNS, secret names, and backup references needed by the recipient.
+**Approved recipient mockups** [Light](design/mockups/dashboard/operations/export-workbench-staging/registry-handover/light.png) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/registry-handover/dark.png) · [Docker and Podman instructions](workflows.md#pull-a-retained-image-with-docker-or-podman)
+
+**Accept when** The named operator pulls the exact images through the destination registry, reopens the reviewed inputs, and records checks before the source is cut over.
 
 #### 7.6 Permanently remove an app or private installation
 
@@ -465,9 +479,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Private Platfolio](#spoke) · [Team overview](#team) · [Environment overview](#environment) · [Lifecycle](#lifecycle) · [Environment dependencies](#dependencies) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`listBindings`](openapi.yaml#L4201) · [`planSpokeChange`](openapi.yaml#L1816) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`listBindings`](openapi.yaml#L4338) · [`planSpokeChange`](openapi.yaml#L1816) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`getOperation`](openapi.yaml#L5018)
 
-**Product MCP** [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_list_service_bindings`](mcp.yaml#L1078) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_spoke_change`](mcp.yaml#L1739) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**Product MCP** [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 **Accept when** Provider inventory confirms targeted removal. Dependants, retained data, and interrupted work remain explicit.
 
@@ -479,9 +493,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Home](#home) · [Run private Platfolio](#run-spoke) · [Team overview](#team) · [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) · [Finish private workspace setup](#owner-setup) · [Explore platforms](#marketplace) · [Spoke marketplace](#team-marketplace) · [Add app](#app-new) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment) · [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Hub publishing](#hub-publishing) · [Platform](#marketplace-listing)
 
-**Relevant OpenAPI operations** [`getSpokePackage`](openapi.yaml#L1732) · [`planSpokeChange`](openapi.yaml#L1816) · [`prepareApp`](openapi.yaml#L2966) · [`planPublication`](openapi.yaml#L5522) · [`acceptPublication`](openapi.yaml#L5698) · [`getPlatform`](openapi.yaml#L5029)
+**Relevant OpenAPI operations** [`getSpokePackage`](openapi.yaml#L1732) · [`planSpokeChange`](openapi.yaml#L1816) · [`prepareApp`](openapi.yaml#L2966) · [`planPublication`](openapi.yaml#L5659) · [`acceptPublication`](openapi.yaml#L5835) · [`getPlatform`](openapi.yaml#L5166)
 
-**Product MCP** [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_plan_spoke_change`](mcp.yaml#L1739) · [`platfolio_plan_release_publication`](mcp.yaml#L2007) · [`platfolio_prepare_app_draft`](mcp.yaml#L2196)
+**Product MCP** [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_release_publication`](mcp.yaml#L2009) · [`platfolio_prepare_app_draft`](mcp.yaml#L2198)
 
 **Accept when** The supported hub-to-spoke path is exercised before onboarding an external Compose project through the same release and verification process.
 
@@ -491,9 +505,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Hub publishing](#hub-publishing) · [Platform](#marketplace-listing) · [Releases](#marketplace-releases) · [Release](#marketplace-release) · [App overview](#app) · [Deployment evidence](#deployment) · [Container registry](#registry) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`createListing`](openapi.yaml#L5338) · [`updateListing`](openapi.yaml#L5410) · [`draftRelease`](openapi.yaml#L5484) · [`planPublication`](openapi.yaml#L5522) · [`acceptPublication`](openapi.yaml#L5698) · [`getPlatformRelease`](openapi.yaml#L5079)
+**Relevant OpenAPI operations** [`createListing`](openapi.yaml#L5475) · [`updateListing`](openapi.yaml#L5547) · [`draftRelease`](openapi.yaml#L5621) · [`planPublication`](openapi.yaml#L5659) · [`acceptPublication`](openapi.yaml#L5835) · [`getPlatformRelease`](openapi.yaml#L5216)
 
-**Product MCP** [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_plan_release_publication`](mcp.yaml#L2007)
+**Product MCP** [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_plan_release_publication`](mcp.yaml#L2009)
 
 **Accept when** The hub listing resolves the approved immutable source release or recipe and images. Private source and unpublished images remain local.
 
@@ -503,9 +517,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Hub publishing](#hub-publishing) · [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Spoke marketplace](#team-marketplace) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [Seller and offers](#seller) · [Container registry](#registry) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`planListingVisibility`](openapi.yaml#L5562) · [`planCoverage`](openapi.yaml#L5600) · [`getCoverage`](openapi.yaml#L5281) · [`getReceipt`](openapi.yaml#L5180) · [`getRetainedRelease`](openapi.yaml#L5210) · [`planPublication`](openapi.yaml#L5522)
+**Relevant OpenAPI operations** [`planListingVisibility`](openapi.yaml#L5699) · [`planCoverage`](openapi.yaml#L5737) · [`getCoverage`](openapi.yaml#L5418) · [`getReceipt`](openapi.yaml#L5317) · [`getRetainedRelease`](openapi.yaml#L5347) · [`planPublication`](openapi.yaml#L5659)
 
-**Product MCP** [`platfolio_get_receipt`](mcp.yaml#L1338) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_get_coverage`](mcp.yaml#L1398) · [`platfolio_plan_release_publication`](mcp.yaml#L2007) · [`platfolio_plan_listing_visibility`](mcp.yaml#L2045) · [`platfolio_plan_coverage`](mcp.yaml#L2083)
+**Product MCP** [`platfolio_get_receipt`](mcp.yaml#L1340) · [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_get_coverage`](mcp.yaml#L1400) · [`platfolio_plan_release_publication`](mcp.yaml#L2009) · [`platfolio_plan_listing_visibility`](mcp.yaml#L2047) · [`platfolio_plan_coverage`](mcp.yaml#L2085)
 
 **Accept when** Availability to new buyers and retained use by existing buyers are visible separately. Delivery origin and offline availability are explicit.
 
@@ -515,9 +529,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Platform](#marketplace-listing) · [Release](#marketplace-release) · [Orders](#orders) · [Order and access](#order) · [Seller and offers](#seller) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [Add app](#app-new) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`quoteOffer`](openapi.yaml#L5853) · [`startCheckout`](openapi.yaml#L6048) · [`receiveStripeEvent`](openapi.yaml#L6527) · [`receiveConnectEvent`](openapi.yaml#L6559) · [`reconcileOrder`](openapi.yaml#L6210) · [`getReceipt`](openapi.yaml#L5180)
+**Relevant OpenAPI operations** [`quoteOffer`](openapi.yaml#L5990) · [`startCheckout`](openapi.yaml#L6185) · [`receiveStripeEvent`](openapi.yaml#L6664) · [`receiveConnectEvent`](openapi.yaml#L6696) · [`reconcileOrder`](openapi.yaml#L6347) · [`getReceipt`](openapi.yaml#L5317)
 
-**Product MCP** [`platfolio_get_receipt`](mcp.yaml#L1338)
+**Product MCP** [`platfolio_get_receipt`](mcp.yaml#L1340)
 
 **Accept when** One confirmed payment fulfills one scoped order. Service entitlement and release receipt have distinct outcomes.
 
@@ -527,9 +541,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Orders](#orders) · [Order and access](#order) · [Acquisitions](#receipts) · [Acquired release](#receipt) · [Release](#marketplace-release) · [Lifecycle](#lifecycle) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getOrder`](openapi.yaml#L6096) · [`reconcileOrder`](openapi.yaml#L6210) · [`quoteOffer`](openapi.yaml#L5853) · [`startCheckout`](openapi.yaml#L6048) · [`receiveStripeEvent`](openapi.yaml#L6527) · [`getCoverage`](openapi.yaml#L5281) · [`acquireRelease`](openapi.yaml#L5133) · [`getRetainedRelease`](openapi.yaml#L5210) · [`listOrderInvoices`](openapi.yaml#L6135) · [`planCoverageRenewal`](openapi.yaml#L6169)
+**Relevant OpenAPI operations** [`getOrder`](openapi.yaml#L6233) · [`reconcileOrder`](openapi.yaml#L6347) · [`quoteOffer`](openapi.yaml#L5990) · [`startCheckout`](openapi.yaml#L6185) · [`receiveStripeEvent`](openapi.yaml#L6664) · [`getCoverage`](openapi.yaml#L5418) · [`acquireRelease`](openapi.yaml#L5270) · [`getRetainedRelease`](openapi.yaml#L5347) · [`listOrderInvoices`](openapi.yaml#L6272) · [`planCoverageRenewal`](openapi.yaml#L6306)
 
-**Product MCP** [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_get_coverage`](mcp.yaml#L1398) · [`platfolio_get_order`](mcp.yaml#L1491)
+**Product MCP** [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_get_coverage`](mcp.yaml#L1400) · [`platfolio_get_order`](mcp.yaml#L1493)
 
 **Accept when** Coverage or payment reconciliation identifies remaining access and confirmed fulfillment without duplicating the prior order.
 
@@ -539,9 +553,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Seller and offers](#seller) · [Orders](#orders) · [Order and access](#order) · [Platform](#marketplace-listing) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getSeller`](openapi.yaml#L6331) · [`beginSellerOnboarding`](openapi.yaml#L6363) · [`listSellerSettlements`](openapi.yaml#L6406) · [`planRefund`](openapi.yaml#L6444) · [`planSellerDisconnect`](openapi.yaml#L6488) · [`receiveConnectEvent`](openapi.yaml#L6559) · [`getOrder`](openapi.yaml#L6096)
+**Relevant OpenAPI operations** [`getSeller`](openapi.yaml#L6468) · [`beginSellerOnboarding`](openapi.yaml#L6500) · [`listSellerSettlements`](openapi.yaml#L6543) · [`planRefund`](openapi.yaml#L6581) · [`planSellerDisconnect`](openapi.yaml#L6625) · [`receiveConnectEvent`](openapi.yaml#L6696) · [`getOrder`](openapi.yaml#L6233)
 
-**Product MCP** [`platfolio_get_order`](mcp.yaml#L1491)
+**Product MCP** [`platfolio_get_order`](mcp.yaml#L1493)
 
 **Accept when** Buyer and seller records agree on payment, marketplace fee, payout, and any reversal. Status reflects Stripe evidence.
 
@@ -553,7 +567,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Team overview](#team) · [Feedback dock](#feedback-dock) · [Submit feedback](#feedback-submit) · [Track my feedback](#feedback-list) · [Feedback status](#feedback-thread) · [Support](#support) · [Feedback and conversation](#support-report)
 
-**Relevant OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7171) · [`exchangeFeedbackHandoff`](openapi.yaml#L7212) · [`uploadFeedbackAttachment`](openapi.yaml#L7246) · [`submitFeedback`](openapi.yaml#L7319) · [`listFeedbackMessages`](openapi.yaml#L7389) · [`replyToFeedback`](openapi.yaml#L7420) · [`sendClarification`](openapi.yaml#L7650)
+**Relevant OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7347) · [`exchangeFeedbackHandoff`](openapi.yaml#L7388) · [`uploadFeedbackAttachment`](openapi.yaml#L7422) · [`submitFeedback`](openapi.yaml#L7495) · [`listFeedbackMessages`](openapi.yaml#L7565) · [`replyToFeedback`](openapi.yaml#L7596) · [`sendClarification`](openapi.yaml#L7826)
 
 **Product MCP** —
 
@@ -565,11 +579,11 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Support](#support) · [Support agent](#support-agent) · [Feedback and conversation](#support-report) · [Proposal draft](#proposal-draft) · [Technical review](#review-queue) · [Proposal](#proposal) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`configureSupportAgent`](openapi.yaml#L7819) · [`authorizeSupportAgent`](openapi.yaml#L7867) · [`readSupportIntake`](openapi.yaml#L8387) · [`getSupportIssueEvidence`](openapi.yaml#L8349) · [`writeSupportDraft`](openapi.yaml#L8425) · [`sendSupportAgentMessage`](openapi.yaml#L8473) · [`writeSupportTemplate`](openapi.yaml#L8525) · [`planProposalDecision`](openapi.yaml#L8107) · [`receiveProposal`](openapi.yaml#L5728)
+**Relevant OpenAPI operations** [`configureSupportAgent`](openapi.yaml#L7995) · [`authorizeSupportAgent`](openapi.yaml#L8043) · [`readSupportIntake`](openapi.yaml#L8563) · [`getSupportIssueEvidence`](openapi.yaml#L8525) · [`writeSupportDraft`](openapi.yaml#L8601) · [`sendSupportAgentMessage`](openapi.yaml#L8649) · [`writeSupportTemplate`](openapi.yaml#L8701) · [`planProposalDecision`](openapi.yaml#L8283) · [`receiveProposal`](openapi.yaml#L5865)
 
 **Product MCP** —
 
-**Spoke support-worker tools** [`platfolio_support_read_issue_evidence`](mcp.yaml#L2382) · [`platfolio_support_read_intake`](mcp.yaml#L2420) · [`platfolio_support_draft_proposal`](mcp.yaml#L2458) · [`platfolio_support_send_clarification`](mcp.yaml#L2496) · [`platfolio_support_draft_repository_template`](mcp.yaml#L2542)
+**Spoke support-worker tools** [`platfolio_support_read_issue_evidence`](mcp.yaml#L2384) · [`platfolio_support_read_intake`](mcp.yaml#L2422) · [`platfolio_support_draft_proposal`](mcp.yaml#L2460) · [`platfolio_support_send_clarification`](mcp.yaml#L2498) · [`platfolio_support_draft_repository_template`](mcp.yaml#L2544)
 
 **Accept when** A maintainer reviews the grouped feedback and linked issue before publishing a proposal or recording local resolution.
 
@@ -579,9 +593,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Development subscriptions](#subscriptions) · [Contributors](#contributors) · [Proposals](#proposals) · [Proposal](#proposal) · [Review change](#review-plan) · [Operation](#operation) · [Notifications](#notifications)
 
-**Relevant OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6249) · [`planSubscription`](openapi.yaml#L6283) · [`getTeamCredits`](openapi.yaml#L6834) · [`receiveStripeEvent`](openapi.yaml#L6527) · [`setContributor`](openapi.yaml#L7060) · [`listContributors`](openapi.yaml#L7023)
+**Relevant OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6386) · [`planSubscription`](openapi.yaml#L6420) · [`getTeamCredits`](openapi.yaml#L7010) · [`receiveStripeEvent`](openapi.yaml#L6664) · [`setContributor`](openapi.yaml#L7236) · [`listContributors`](openapi.yaml#L7199)
 
-**Product MCP** [`platfolio_list_contributors`](mcp.yaml#L1617)
+**Product MCP** [`platfolio_list_contributors`](mcp.yaml#L1619)
 
 **Accept when** Confirmed billing, usable credits and opt-in contributor visibility have separate verified outcomes.
 
@@ -591,7 +605,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Submit feedback](#feedback-submit) · [Track my feedback](#feedback-list) · [Feedback status](#feedback-thread) · [Feedback dock](#feedback-dock) · [Proposal](#proposal) · [Proposals](#proposals) · [Development subscriptions](#subscriptions) · [Proposal draft](#proposal-draft) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`setFeedbackCredits`](openapi.yaml#L7462) · [`reserveCredits`](openapi.yaml#L6659) · [`settleCredits`](openapi.yaml#L6695) · [`getPersonalVote`](openapi.yaml#L6870) · [`setPersonalVote`](openapi.yaml#L6901) · [`getTeamVote`](openapi.yaml#L6941) · [`setTeamVote`](openapi.yaml#L6976)
+**Relevant OpenAPI operations** [`setFeedbackCredits`](openapi.yaml#L7638) · [`reserveCredits`](openapi.yaml#L6835) · [`settleCredits`](openapi.yaml#L6871) · [`getPersonalVote`](openapi.yaml#L7046) · [`setPersonalVote`](openapi.yaml#L7077) · [`getTeamVote`](openapi.yaml#L7117) · [`setTeamVote`](openapi.yaml#L7152)
 
 **Product MCP** —
 
@@ -603,9 +617,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Proposals](#proposals) · [Proposal](#proposal) · [Feedback and conversation](#support-report) · [Proposal draft](#proposal-draft) · [Technical review](#review-queue) · [Review and delivery](#proposal-review) · [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Release](#marketplace-release) · [Review change](#review-plan) · [Operation](#operation) · [Notifications](#notifications) · [Feedback status](#feedback-thread)
 
-**Relevant OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8190) · [`setTechnicalReview`](openapi.yaml#L8260) · [`trackProposalDelivery`](openapi.yaml#L8304) · [`recordBuildArtifacts`](openapi.yaml#L5792) · [`planPublication`](openapi.yaml#L5522) · [`receiveProposal`](openapi.yaml#L5728) · [`listNotifications`](openapi.yaml#L1308)
+**Relevant OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8366) · [`setTechnicalReview`](openapi.yaml#L8436) · [`trackProposalDelivery`](openapi.yaml#L8480) · [`recordBuildArtifacts`](openapi.yaml#L5929) · [`planPublication`](openapi.yaml#L5659) · [`receiveProposal`](openapi.yaml#L5865) · [`listNotifications`](openapi.yaml#L1308)
 
-**Product MCP** [`platfolio_plan_release_publication`](mcp.yaml#L2007)
+**Product MCP** [`platfolio_plan_release_publication`](mcp.yaml#L2009)
 
 **Accept when** The shipped release and linked proposal are visible to participants. Triage and review stay on the spoke.
 
@@ -617,11 +631,11 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Your workspaces](#workspace) · [Search or go to](#global-search) · [Team overview](#team) · [Apps](#apps) · [App overview](#app) · [Environment overview](#environment) · [Team deployments](#team-deployments) · [Environment deployments](#deployments) · [Deployment evidence](#deployment) · [Activity](#team-activity) · [Review change](#review-plan) · [Operation](#operation) · [Page unavailable](#page-unavailable)
 
-**Relevant OpenAPI operations** [`getSession`](openapi.yaml#L140) · [`search`](openapi.yaml#L1238) · [`resolveTeam`](openapi.yaml#L788) · [`resolveApp`](openapi.yaml#L3007) · [`getEnvironment`](openapi.yaml#L3194) · [`getOperation`](openapi.yaml#L4881) · [`createContinuation`](openapi.yaml#L161)
+**Relevant OpenAPI operations** [`getSession`](openapi.yaml#L140) · [`search`](openapi.yaml#L1238) · [`resolveTeam`](openapi.yaml#L788) · [`resolveApp`](openapi.yaml#L3007) · [`getEnvironment`](openapi.yaml#L3194) · [`getOperation`](openapi.yaml#L5018) · [`createContinuation`](openapi.yaml#L161)
 
-**Product MCP** [`platfolio_search`](mcp.yaml#L195) · [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_operation`](mcp.yaml#L1710)
+**Product MCP** [`platfolio_search`](mcp.yaml#L195) · [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_operation`](mcp.yaml#L1712)
 
-**Accept when** The operator resumes the scoped action from a bookmark or filtered list. A revoked link yields the shared unavailable state.
+**Accept when** The operator resumes the scoped action from a bookmark or filtered list. Review, approval, and retry preserve the original authorized deployment list, including its filters and page. Promotion from staging retains a return to the staging list after verifying the production deployment. A revoked link yields the shared unavailable state.
 
 #### 10.2 Let an authorized agent carry out a reviewed workflow
 
@@ -629,9 +643,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Agent access](#agent-grants) · [Team overview](#team) · [App overview](#app) · [Environment overview](#environment) · [Team deployments](#team-deployments) · [Deployment evidence](#deployment) · [Activity](#team-activity) · [Review change](#review-plan) · [Operation](#operation) · [Search or go to](#global-search)
 
-**Relevant OpenAPI operations** [`planAgentGrant`](openapi.yaml#L298) · [`issueAgentApiKey`](openapi.yaml#L365) · [`revokeAgentApiKey`](openapi.yaml#L408) · [`planEnvironmentChange`](openapi.yaml#L3794) · [`getPlan`](openapi.yaml#L4770) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838) · [`getOperation`](openapi.yaml#L4881) · [`retryOperation`](openapi.yaml#L4913)
+**Relevant OpenAPI operations** [`planAgentGrant`](openapi.yaml#L298) · [`issueAgentApiKey`](openapi.yaml#L365) · [`revokeAgentApiKey`](openapi.yaml#L408) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`getPlan`](openapi.yaml#L4907) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975) · [`getOperation`](openapi.yaml#L5018) · [`retryOperation`](openapi.yaml#L5050)
 
-**Product MCP** [`platfolio_get_plan`](mcp.yaml#L1681) · [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271) · [`platfolio_retry_operation`](mcp.yaml#L2308)
+**Product MCP** [`platfolio_get_plan`](mcp.yaml#L1683) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_deployment`](mcp.yaml#L1779) · [`platfolio_apply_approved_change`](mcp.yaml#L2273) · [`platfolio_retry_operation`](mcp.yaml#L2310)
 
 **Accept when** The review records the initiating grant and exact environment. Human approval and provider verification are traceable.
 
@@ -641,9 +655,9 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [Home](#home) · [Explore platforms](#marketplace) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in) · [Team overview](#team) · [Private Platfolio](#spoke) · [Launch private Platfolio](#new-spoke) · [Finish private workspace setup](#owner-setup) · [Administration](#installation-admin) · [Private workspace recovery](#installation-recovery) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getInstallation`](openapi.yaml#L122) · [`getSession`](openapi.yaml#L140) · [`getSpoke`](openapi.yaml#L1786) · [`getSpokeBackupStatus`](openapi.yaml#L4504) · [`getPlatformRelease`](openapi.yaml#L5079) · [`getOperation`](openapi.yaml#L4881)
+**Relevant OpenAPI operations** [`getInstallation`](openapi.yaml#L122) · [`getSession`](openapi.yaml#L140) · [`getSpoke`](openapi.yaml#L1786) · [`getSpokeBackupStatus`](openapi.yaml#L4641) · [`getPlatformRelease`](openapi.yaml#L5216) · [`getOperation`](openapi.yaml#L5018)
 
-**Product MCP** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_get_operation`](mcp.yaml#L1710)
+**Product MCP** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_get_platform_release`](mcp.yaml#L328) · [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_get_operation`](mcp.yaml#L1712)
 
 The official hub release uses the [CI runbook](MAINTAINING.md#official-hub-and-private-spoke-release). The linked UI and operations are rehearsal and read-back surfaces.
 
@@ -719,7 +733,7 @@ Anonymous product home. An authenticated visit resolves to the dashboard before 
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`listPlatforms`](openapi.yaml#L4981)
+**OpenAPI operations** [`listPlatforms`](openapi.yaml#L5118)
 
 **MCP tools pointing to this surface** [`platfolio_list_platforms`](mcp.yaml#L230)
 
@@ -741,9 +755,9 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Explore platforms](#marketplace)
 
-**OpenAPI operations** [`getPlatform`](openapi.yaml#L5029) · [`listPlatformReleases`](openapi.yaml#L5052) · [`listOffers`](openapi.yaml#L5822) · [`listPlatformFollows`](openapi.yaml#L1375) · [`followPlatform`](openapi.yaml#L1401) · [`unfollowPlatform`](openapi.yaml#L1428)
+**OpenAPI operations** [`getPlatform`](openapi.yaml#L5166) · [`listPlatformReleases`](openapi.yaml#L5189) · [`listOffers`](openapi.yaml#L5959) · [`listPlatformFollows`](openapi.yaml#L1375) · [`followPlatform`](openapi.yaml#L1401) · [`unfollowPlatform`](openapi.yaml#L1428)
 
-**MCP tools pointing to this surface** [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_list_public_offers`](mcp.yaml#L1521)
+**MCP tools pointing to this surface** [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_list_public_offers`](mcp.yaml#L1523)
 
 **Related surfaces** [Releases](#marketplace-releases) · [Release](#marketplace-release)
 
@@ -767,7 +781,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Platform](#marketplace-listing)
 
-**OpenAPI operations** [`getPlatform`](openapi.yaml#L5029) · [`listPlatformReleases`](openapi.yaml#L5052)
+**OpenAPI operations** [`getPlatform`](openapi.yaml#L5166) · [`listPlatformReleases`](openapi.yaml#L5189)
 
 **MCP tools pointing to this surface** [`platfolio_list_platform_releases`](mcp.yaml#L297)
 
@@ -785,7 +799,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Releases](#marketplace-releases)
 
-**OpenAPI operations** [`getPlatformRelease`](openapi.yaml#L5079)
+**OpenAPI operations** [`getPlatformRelease`](openapi.yaml#L5216)
 
 **MCP tools pointing to this surface** [`platfolio_get_platform_release`](mcp.yaml#L328)
 
@@ -942,9 +956,9 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`listProposals`](openapi.yaml#L6737)
+**OpenAPI operations** [`listProposals`](openapi.yaml#L6913)
 
-**MCP tools pointing to this surface** [`platfolio_list_proposals`](mcp.yaml#L1552)
+**MCP tools pointing to this surface** [`platfolio_list_proposals`](mcp.yaml#L1554)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -960,11 +974,11 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Proposals](#proposals)
 
-**OpenAPI operations** [`getProposal`](openapi.yaml#L6777) · [`getPersonalCredits`](openapi.yaml#L6802) · [`getPersonalVote`](openapi.yaml#L6870) · [`setPersonalVote`](openapi.yaml#L6901) · [`getTeamCredits`](openapi.yaml#L6834) · [`getTeamVote`](openapi.yaml#L6941) · [`setTeamVote`](openapi.yaml#L6976)
+**OpenAPI operations** [`getProposal`](openapi.yaml#L6953) · [`getPersonalCredits`](openapi.yaml#L6978) · [`getPersonalVote`](openapi.yaml#L7046) · [`setPersonalVote`](openapi.yaml#L7077) · [`getTeamCredits`](openapi.yaml#L7010) · [`getTeamVote`](openapi.yaml#L7117) · [`setTeamVote`](openapi.yaml#L7152)
 
-**Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5728) · [`reserveCredits`](openapi.yaml#L6659) · [`settleCredits`](openapi.yaml#L6695)
+**Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5865) · [`reserveCredits`](openapi.yaml#L6835) · [`settleCredits`](openapi.yaml#L6871)
 
-**MCP tools pointing to this surface** [`platfolio_get_proposal`](mcp.yaml#L1588)
+**MCP tools pointing to this surface** [`platfolio_get_proposal`](mcp.yaml#L1590)
 
 **Proposal content** [Markdown proposal template](design/mockups/proposals/proposal-template.md)
 
@@ -996,9 +1010,9 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`listContributors`](openapi.yaml#L7023)
+**OpenAPI operations** [`listContributors`](openapi.yaml#L7199)
 
-**MCP tools pointing to this surface** [`platfolio_list_contributors`](mcp.yaml#L1617)
+**MCP tools pointing to this surface** [`platfolio_list_contributors`](mcp.yaml#L1619)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1224,11 +1238,11 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 **Parent** [Home](#home)
 
-**OpenAPI operations** [`getSession`](openapi.yaml#L140) · [`listTeams`](openapi.yaml#L731) · [`listInvitations`](openapi.yaml#L1185) · [`listNotifications`](openapi.yaml#L1308)
+**OpenAPI operations** [`getSession`](openapi.yaml#L140) · [`listTeams`](openapi.yaml#L731) · [`listInvitations`](openapi.yaml#L1185) · [`listNotifications`](openapi.yaml#L1308) · [`getApp`](openapi.yaml#L3035) · [`getEnvironment`](openapi.yaml#L3192)
 
 **MCP tools pointing to this surface** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_list_teams`](mcp.yaml#L137) · [`platfolio_search`](mcp.yaml#L195)
 
-**Related surfaces** [Search or go to](#global-search)
+**Related surfaces** [Search or go to](#global-search) · [App environment](#environment). Recently opened uses the browser session and rechecks access before displaying a shortcut.
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1373,7 +1387,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 **OpenAPI operations** —
 
-**spoke operations** [`getFederation`](openapi.yaml#L2325) · [`beginHubLink`](openapi.yaml#L2393) · [`unlinkHubAccount`](openapi.yaml#L2431)
+**spoke operations** [`getFederation`](openapi.yaml#L2325) · [`beginHubLink`](openapi.yaml#L2393) · [`confirmHubLink`](openapi.yaml#L9051) · [`unlinkHubAccount`](openapi.yaml#L2431)
 
 **MCP tools pointing to this surface** —
 
@@ -1425,7 +1439,7 @@ This page edits preferences. The draft also lists rule-level operations from the
 
 **OpenAPI operations** [`getSetup`](openapi.yaml#L2018) · [`setSetupChoice`](openapi.yaml#L2038) · [`verifyMail`](openapi.yaml#L2096) · [`getMail`](openapi.yaml#L2071) · [`getVault`](openapi.yaml#L2132) · [`runVaultRecovery`](openapi.yaml#L2153) · [`downloadVaultRecovery`](openapi.yaml#L2189) · [`enrollMarketplace`](openapi.yaml#L2244) · [`provisionIncludedRegistry`](openapi.yaml#L2765) · [`attachExistingRegistry`](openapi.yaml#L2798)
 
-**Related OpenAPI operations** [`redeemEnrollment`](openapi.yaml#L5638)
+**Related OpenAPI operations** [`redeemEnrollment`](openapi.yaml#L5775)
 
 **MCP tools pointing to this surface** —
 
@@ -1490,7 +1504,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **Parent** [Administration](#installation-admin)
 
-**OpenAPI operations** [`getSpokeBackupStatus`](openapi.yaml#L4504) · [`setSpokeBackupPolicy`](openapi.yaml#L4536) · [`listSpokeRestorePoints`](openapi.yaml#L4580) · [`planSpokeRestore`](openapi.yaml#L4610)
+**OpenAPI operations** [`getSpokeBackupStatus`](openapi.yaml#L4641) · [`setSpokeBackupPolicy`](openapi.yaml#L4673) · [`listSpokeRestorePoints`](openapi.yaml#L4717) · [`planSpokeRestore`](openapi.yaml#L4747)
 
 **MCP tools pointing to this surface** —
 
@@ -1533,7 +1547,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **MCP tools pointing to this surface** [`platfolio_get_team`](mcp.yaml#L166)
 
-**MCP tools bound to the same operation** [`platfolio_list_spokes`](mcp.yaml#L598) · [`platfolio_list_apps`](mcp.yaml#L697) · [`platfolio_list_activity`](mcp.yaml#L1649)
+**MCP tools bound to the same operation** [`platfolio_list_spokes`](mcp.yaml#L598) · [`platfolio_list_apps`](mcp.yaml#L697) · [`platfolio_list_activity`](mcp.yaml#L1651)
 
 **Related surfaces** [Feedback dock](#feedback-dock)
 
@@ -1596,7 +1610,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **OpenAPI operations** [`listActivity`](openapi.yaml#L1276) · [`streamEvents`](openapi.yaml#L1668)
 
-**MCP tools pointing to this surface** [`platfolio_list_activity`](mcp.yaml#L1649)
+**MCP tools pointing to this surface** [`platfolio_list_activity`](mcp.yaml#L1651)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1663,7 +1677,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **spoke operations** [`getMarketplaceConnection`](openapi.yaml#L2219) · [`enrollMarketplace`](openapi.yaml#L2244) · [`planMarketplaceDisconnection`](openapi.yaml#L2292)
 
-**MCP tools pointing to this surface** [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_marketplace_connection`](mcp.yaml#L482) · [`platfolio_plan_connection_change`](mcp.yaml#L2121) · [`platfolio_plan_marketplace_disconnection`](mcp.yaml#L2159)
+**MCP tools pointing to this surface** [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_marketplace_connection`](mcp.yaml#L482) · [`platfolio_plan_connection_change`](mcp.yaml#L2123) · [`platfolio_plan_marketplace_disconnection`](mcp.yaml#L2161)
 
 **MCP tools bound to the same operation** [`platfolio_list_integrations`](mcp.yaml#L358)
 
@@ -1688,7 +1702,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **MCP tools pointing to this surface** [`platfolio_get_connection`](mcp.yaml#L452)
 
-**MCP tools bound to the same operation** [`platfolio_plan_connection_change`](mcp.yaml#L2121)
+**MCP tools bound to the same operation** [`platfolio_plan_connection_change`](mcp.yaml#L2123)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1741,9 +1755,9 @@ Use the immutable preview bound to the actor, target, and inputs. Approval is a 
 
 **Parent** [Your workspaces](#workspace)
 
-**OpenAPI operations** [`getPlan`](openapi.yaml#L4770) · [`approvePlan`](openapi.yaml#L4798) · [`applyPlan`](openapi.yaml#L4838)
+**OpenAPI operations** [`getPlan`](openapi.yaml#L4907) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975)
 
-**MCP tools pointing to this surface** [`platfolio_get_plan`](mcp.yaml#L1681) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
+**MCP tools pointing to this surface** [`platfolio_get_plan`](mcp.yaml#L1683) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1857,11 +1871,11 @@ Reconcile before retry. Distinguish requested, applied, verified, blocked, and u
 
 **Parent** [Your workspaces](#workspace)
 
-**OpenAPI operations** [`getOperation`](openapi.yaml#L4881) · [`retryOperation`](openapi.yaml#L4913) · [`cancelOperation`](openapi.yaml#L4948)
+**OpenAPI operations** [`getOperation`](openapi.yaml#L5018) · [`retryOperation`](openapi.yaml#L5050) · [`cancelOperation`](openapi.yaml#L5085)
 
-**Related OpenAPI operations** [`recordWorkerEvent`](openapi.yaml#L5762) · [`recordBuildArtifacts`](openapi.yaml#L5792)
+**Related OpenAPI operations** [`getAppHandover`](openapi.yaml#L3897) · [`recordAppHandoverVerification`](openapi.yaml#L3938) · [`recordWorkerEvent`](openapi.yaml#L5899) · [`recordBuildArtifacts`](openapi.yaml#L5929)
 
-**MCP tools pointing to this surface** [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_retry_operation`](mcp.yaml#L2308) · [`platfolio_cancel_operation`](mcp.yaml#L2345)
+**MCP tools pointing to this surface** [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_retry_operation`](mcp.yaml#L2310) · [`platfolio_cancel_operation`](mcp.yaml#L2347)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1888,13 +1902,14 @@ Reconcile before retry. Distinguish requested, applied, verified, blocked, and u
 | Existing registry disconnection verified | `/dashboard/operations/disconnect-studio-oci-studio/verified` | [Light](design/mockups/dashboard/operations/disconnect-studio-oci-studio/verified/light.webp) · [Dark](design/mockups/dashboard/operations/disconnect-studio-oci-studio/verified/dark.webp) | [Light](design/mockups/dashboard/operations/disconnect-studio-oci-studio/verified/compact-light.webp) · [Dark](design/mockups/dashboard/operations/disconnect-studio-oci-studio/verified/compact-dark.webp) |
 | Verify the enabled app-scoped registration policy | `/dashboard/operations/enable-workbench-app-registration/verified` | [Light](design/mockups/dashboard/operations/enable-workbench-app-registration/verified/light.webp) · [Dark](design/mockups/dashboard/operations/enable-workbench-app-registration/verified/dark.webp) | [Light](design/mockups/dashboard/operations/enable-workbench-app-registration/verified/compact-light.webp) · [Dark](design/mockups/dashboard/operations/enable-workbench-app-registration/verified/compact-dark.webp) |
 | Marketplace enrollment verified | `/dashboard/operations/enroll-studio-marketplace/verified` | [Light](design/mockups/dashboard/operations/enroll-studio-marketplace/verified/light.webp) · [Dark](design/mockups/dashboard/operations/enroll-studio-marketplace/verified/dark.webp) | [Light](design/mockups/dashboard/operations/enroll-studio-marketplace/verified/compact-light.webp) · [Dark](design/mockups/dashboard/operations/enroll-studio-marketplace/verified/compact-dark.webp) |
-| Verify and assemble the handover package | `/dashboard/operations/export-workbench-staging` | [Light](design/mockups/dashboard/operations/export-workbench-staging/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/compact-dark.webp) |
+| **Registry-first handover and destination verification** | `/dashboard/operations/export-workbench-staging` | [Light](design/mockups/dashboard/operations/export-workbench-staging/registry-handover/light.png) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/registry-handover/dark.png) | Use the same order in a single column. |
+| Superseded handover package study | `/dashboard/operations/export-workbench-staging` | [Light](design/mockups/dashboard/operations/export-workbench-staging/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/compact-dark.webp) |
 | Review DNS cutover and grant retirement separately | `/dashboard/operations/export-workbench-staging/cutover-checklist` | [Light](design/mockups/dashboard/operations/export-workbench-staging/cutover-checklist/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/cutover-checklist/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/cutover-checklist/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/cutover-checklist/compact-dark.webp) |
 | Destination checklist before verification | `/dashboard/operations/export-workbench-staging/destination-checklist` | [Light](design/mockups/dashboard/operations/export-workbench-staging/destination-checklist/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/destination-checklist/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/destination-checklist/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/destination-checklist/compact-dark.webp) |
 | Destination checks reviewed for recording | `/dashboard/operations/export-workbench-staging/destination-checks-complete` | [Light](design/mockups/dashboard/operations/export-workbench-staging/destination-checks-complete/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/destination-checks-complete/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/destination-checks-complete/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/destination-checks-complete/compact-dark.webp) |
 | Record the independent handover rehearsal | `/dashboard/operations/export-workbench-staging/handover-verified` | [Light](design/mockups/dashboard/operations/export-workbench-staging/handover-verified/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/handover-verified/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/handover-verified/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/handover-verified/compact-dark.webp) |
 | Export ready with checksum and authorized access | `/dashboard/operations/export-workbench-staging/package-ready` | [Light](design/mockups/dashboard/operations/export-workbench-staging/package-ready/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/package-ready/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/package-ready/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/package-ready/compact-dark.webp) |
-| Next operator opens the handover record | `/dashboard/operations/export-workbench-staging/recipient-view` | [Light](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/compact-dark.webp) |
+| Superseded recipient view study | `/dashboard/operations/export-workbench-staging/recipient-view` | [Light](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/dark.webp) | [Light](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/compact-light.webp) · [Dark](design/mockups/dashboard/operations/export-workbench-staging/recipient-view/compact-dark.webp) |
 | Retirement verified with prior receipts preserved | `/dashboard/operations/field-notes-listing-visibility/retired` | [Light](design/mockups/dashboard/operations/field-notes-listing-visibility/retired/light.webp) · [Dark](design/mockups/dashboard/operations/field-notes-listing-visibility/retired/dark.webp) | [Light](design/mockups/dashboard/operations/field-notes-listing-visibility/retired/compact-light.webp) · [Dark](design/mockups/dashboard/operations/field-notes-listing-visibility/retired/compact-dark.webp) |
 | Unlisted state verified by the hub | `/dashboard/operations/field-notes-listing-visibility/unlisted` | [Light](design/mockups/dashboard/operations/field-notes-listing-visibility/unlisted/light.webp) · [Dark](design/mockups/dashboard/operations/field-notes-listing-visibility/unlisted/dark.webp) | [Light](design/mockups/dashboard/operations/field-notes-listing-visibility/unlisted/compact-light.webp) · [Dark](design/mockups/dashboard/operations/field-notes-listing-visibility/unlisted/compact-dark.webp) |
 | Publisher grant verified by the hub | `/dashboard/operations/grant-field-notes-harbor-coverage` | [Light](design/mockups/dashboard/operations/grant-field-notes-harbor-coverage/light.webp) · [Dark](design/mockups/dashboard/operations/grant-field-notes-harbor-coverage/dark.webp) | [Light](design/mockups/dashboard/operations/grant-field-notes-harbor-coverage/compact-light.webp) · [Dark](design/mockups/dashboard/operations/grant-field-notes-harbor-coverage/compact-dark.webp) |
@@ -1999,7 +2014,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 **OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1732) · [`listConnections`](openapi.yaml#L2516) · [`beginConnection`](openapi.yaml#L2547) · [`planSpokeChange`](openapi.yaml#L1816)
 
-**MCP tools pointing to this surface** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_plan_spoke_change`](mcp.yaml#L1739)
+**MCP tools pointing to this surface** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741)
 
 **MCP tools bound to the same operation** [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_spoke_package`](mcp.yaml#L569)
 
@@ -2022,7 +2037,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 **MCP tools pointing to this surface** [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_spoke`](mcp.yaml#L629)
 
-**MCP tools bound to the same operation** [`platfolio_plan_spoke_change`](mcp.yaml#L1739)
+**MCP tools bound to the same operation** [`platfolio_plan_spoke_change`](mcp.yaml#L1741)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2048,7 +2063,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 **OpenAPI operations** [`listSpokeDomains`](openapi.yaml#L1896) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976)
 
-**MCP tools pointing to this surface** [`platfolio_list_spoke_domains`](mcp.yaml#L659) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1870)
+**MCP tools pointing to this surface** [`platfolio_list_spoke_domains`](mcp.yaml#L659) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2069,9 +2084,9 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listHubPublishing`](openapi.yaml#L6591)
+**OpenAPI operations** [`listHubPublishing`](openapi.yaml#L6728)
 
-**Related OpenAPI operations** [`acceptPublication`](openapi.yaml#L5698)
+**Related OpenAPI operations** [`acceptPublication`](openapi.yaml#L5835)
 
 **MCP tools pointing to this surface** —
 
@@ -2090,7 +2105,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listOrders`](openapi.yaml#L6015) · [`quoteOffer`](openapi.yaml#L5853) · [`startCheckout`](openapi.yaml#L6048)
+**OpenAPI operations** [`listOrders`](openapi.yaml#L6152) · [`quoteOffer`](openapi.yaml#L5990) · [`startCheckout`](openapi.yaml#L6185)
 
 **MCP tools pointing to this surface** —
 
@@ -2109,11 +2124,11 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Orders](#orders)
 
-**OpenAPI operations** [`getOrder`](openapi.yaml#L6096) · [`reconcileOrder`](openapi.yaml#L6210) · [`startCheckout`](openapi.yaml#L6048) · [`listOrderInvoices`](openapi.yaml#L6135) · [`quoteOffer`](openapi.yaml#L5853) · [`planCoverageRenewal`](openapi.yaml#L6169)
+**OpenAPI operations** [`getOrder`](openapi.yaml#L6233) · [`reconcileOrder`](openapi.yaml#L6347) · [`startCheckout`](openapi.yaml#L6185) · [`listOrderInvoices`](openapi.yaml#L6272) · [`quoteOffer`](openapi.yaml#L5990) · [`planCoverageRenewal`](openapi.yaml#L6306)
 
-**Related OpenAPI operations** [`receiveStripeEvent`](openapi.yaml#L6527) · [`receiveConnectEvent`](openapi.yaml#L6559)
+**Related OpenAPI operations** [`receiveStripeEvent`](openapi.yaml#L6664) · [`receiveConnectEvent`](openapi.yaml#L6696)
 
-**MCP tools pointing to this surface** [`platfolio_get_order`](mcp.yaml#L1491)
+**MCP tools pointing to this surface** [`platfolio_get_order`](mcp.yaml#L1493)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2148,9 +2163,9 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6249) · [`planSubscription`](openapi.yaml#L6283) · [`getTeamCredits`](openapi.yaml#L6834) · [`setContributor`](openapi.yaml#L7060)
+**OpenAPI operations** [`listSubscriptions`](openapi.yaml#L6386) · [`planSubscription`](openapi.yaml#L6420) · [`getTeamCredits`](openapi.yaml#L7010) · [`setContributor`](openapi.yaml#L7236)
 
-**Related OpenAPI operations** [`receiveStripeEvent`](openapi.yaml#L6527)
+**Related OpenAPI operations** [`receiveStripeEvent`](openapi.yaml#L6664)
 
 **MCP tools pointing to this surface** —
 
@@ -2181,9 +2196,9 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Hub publishing](#hub-publishing)
 
-**OpenAPI operations** [`getSeller`](openapi.yaml#L6331) · [`beginSellerOnboarding`](openapi.yaml#L6363) · [`listSellerOffers`](openapi.yaml#L5891) · [`draftOffer`](openapi.yaml#L5924) · [`planOfferChange`](openapi.yaml#L5971) · [`listSellerSettlements`](openapi.yaml#L6406) · [`planRefund`](openapi.yaml#L6444) · [`planSellerDisconnect`](openapi.yaml#L6488)
+**OpenAPI operations** [`getSeller`](openapi.yaml#L6468) · [`beginSellerOnboarding`](openapi.yaml#L6500) · [`listSellerOffers`](openapi.yaml#L6028) · [`draftOffer`](openapi.yaml#L6061) · [`planOfferChange`](openapi.yaml#L6108) · [`listSellerSettlements`](openapi.yaml#L6543) · [`planRefund`](openapi.yaml#L6581) · [`planSellerDisconnect`](openapi.yaml#L6625)
 
-**Related OpenAPI operations** [`receiveConnectEvent`](openapi.yaml#L6559)
+**Related OpenAPI operations** [`receiveConnectEvent`](openapi.yaml#L6696)
 
 **MCP tools pointing to this surface** —
 
@@ -2246,13 +2261,13 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 **Parent** [Apps](#apps)
 
-**OpenAPI operations** [`listPlatforms`](openapi.yaml#L4981) · [`resolveApp`](openapi.yaml#L3007) · [`listConnections`](openapi.yaml#L2516) · [`prepareApp`](openapi.yaml#L2966) · [`getReceipt`](openapi.yaml#L5180) · [`acquireRelease`](openapi.yaml#L5133) · [`retainRelease`](openapi.yaml#L5239) · [`getRetainedRelease`](openapi.yaml#L5210) · [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`getHostingMappings`](openapi.yaml#L3360) · [`setHostingMappings`](openapi.yaml#L3385)
+**OpenAPI operations** [`listPlatforms`](openapi.yaml#L5118) · [`resolveApp`](openapi.yaml#L3007) · [`listConnections`](openapi.yaml#L2516) · [`prepareApp`](openapi.yaml#L2966) · [`getReceipt`](openapi.yaml#L5317) · [`acquireRelease`](openapi.yaml#L5270) · [`retainRelease`](openapi.yaml#L5376) · [`getRetainedRelease`](openapi.yaml#L5347) · [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`getHostingMappings`](openapi.yaml#L3360) · [`setHostingMappings`](openapi.yaml#L3385)
 
-**Related OpenAPI operations** [`issueSpokeReceipt`](openapi.yaml#L5668) · [`completeIntegration`](openapi.yaml#L2657)
+**Related OpenAPI operations** [`issueSpokeReceipt`](openapi.yaml#L5805) · [`completeIntegration`](openapi.yaml#L2657)
 
-**MCP tools pointing to this surface** [`platfolio_prepare_app_draft`](mcp.yaml#L2196) · [`platfolio_get_app_deployment_definition`](mcp.yaml#L901)
+**MCP tools pointing to this surface** [`platfolio_prepare_app_draft`](mcp.yaml#L2198) · [`platfolio_get_app_deployment_definition`](mcp.yaml#L903)
 
-**MCP tools bound to the same operation** [`platfolio_list_platforms`](mcp.yaml#L230) · [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_receipt`](mcp.yaml#L1338) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_retain_acquired_release`](mcp.yaml#L2233)
+**MCP tools bound to the same operation** [`platfolio_list_platforms`](mcp.yaml#L230) · [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_receipt`](mcp.yaml#L1340) · [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_retain_acquired_release`](mcp.yaml#L2235)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2347,9 +2362,9 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [App overview](#app)
 
-**OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`createEnvironment`](openapi.yaml#L3152) · [`checkEnvironment`](openapi.yaml#L3228) · [`planEnvironmentChange`](openapi.yaml#L3794)
+**OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`createEnvironment`](openapi.yaml#L3152) · [`checkEnvironment`](openapi.yaml#L3228) · [`planEnvironmentChange`](openapi.yaml#L3802)
 
-**MCP tools pointing to this surface** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_plan_deployment`](mcp.yaml#L1777)
+**MCP tools pointing to this surface** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_plan_deployment`](mcp.yaml#L1779)
 
 **Related surfaces** [A deployed app’s own sign-in and registration](#app-user-identity)
 
@@ -2375,11 +2390,11 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Environment overview](#environment)
 
-**OpenAPI operations** [`listEnvironmentDeployments`](openapi.yaml#L3673) · [`requestBuild`](openapi.yaml#L3747) · [`planEnvironmentChange`](openapi.yaml#L3794)
+**OpenAPI operations** [`listEnvironmentDeployments`](openapi.yaml#L3677) · [`requestBuild`](openapi.yaml#L3755) · [`planEnvironmentChange`](openapi.yaml#L3802)
 
 **MCP tools pointing to this surface** [`platfolio_list_deployments`](mcp.yaml#L823)
 
-**MCP tools bound to the same operation** [`platfolio_plan_deployment`](mcp.yaml#L1777)
+**MCP tools bound to the same operation** [`platfolio_plan_deployment`](mcp.yaml#L1779)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2397,11 +2412,13 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Environment deployments](#deployments)
 
-**OpenAPI operations** [`getDeployment`](openapi.yaml#L3709) · [`getOperation`](openapi.yaml#L4881) · [`retryOperation`](openapi.yaml#L4913) · [`cancelOperation`](openapi.yaml#L4948)
+**OpenAPI operations** [`getDeployment`](openapi.yaml#L3717) · [`getOperation`](openapi.yaml#L5018) · [`retryOperation`](openapi.yaml#L5050) · [`cancelOperation`](openapi.yaml#L5085)
 
-**MCP tools pointing to this surface** [`platfolio_get_deployment`](mcp.yaml#L863)
+**MCP tools pointing to this surface** [`platfolio_get_deployment`](mcp.yaml#L865)
 
-**MCP tools bound to the same operation** [`platfolio_get_operation`](mcp.yaml#L1710) · [`platfolio_retry_operation`](mcp.yaml#L2308) · [`platfolio_cancel_operation`](mcp.yaml#L2345)
+**MCP tools bound to the same operation** [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_retry_operation`](mcp.yaml#L2310) · [`platfolio_cancel_operation`](mcp.yaml#L2347)
+
+Show the first recorded blocker and its next action when the viewer can read the underlying operation in the same app and environment. The deployment remains readable when action details are unavailable to that viewer.
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2439,7 +2456,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **OpenAPI operations** [`getConfiguration`](openapi.yaml#L3274) · [`setConfiguration`](openapi.yaml#L3312) · [`placeSecret`](openapi.yaml#L3589) · [`getAppAccess`](openapi.yaml#L3424) · [`listAppAccessGrants`](openapi.yaml#L3460) · [`inviteAppUser`](openapi.yaml#L3497) · [`planAppAccessChange`](openapi.yaml#L3542) · [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`getHostingMappings`](openapi.yaml#L3360) · [`setHostingMappings`](openapi.yaml#L3385)
 
-**MCP tools pointing to this surface** [`platfolio_get_configuration_status`](mcp.yaml#L1007) · [`platfolio_get_hosting_mappings`](mcp.yaml#L931) · [`platfolio_set_hosting_mappings`](mcp.yaml#L962)
+**MCP tools pointing to this surface** [`platfolio_get_configuration_status`](mcp.yaml#L1009) · [`platfolio_get_hosting_mappings`](mcp.yaml#L933) · [`platfolio_set_hosting_mappings`](mcp.yaml#L964)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2472,9 +2489,9 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Environment overview](#environment)
 
-**OpenAPI operations** [`listDomains`](openapi.yaml#L3845) · [`planDomain`](openapi.yaml#L3887) · [`probeDomain`](openapi.yaml#L3939)
+**OpenAPI operations** [`listDomains`](openapi.yaml#L3982) · [`planDomain`](openapi.yaml#L4024) · [`probeDomain`](openapi.yaml#L4076)
 
-**MCP tools pointing to this surface** [`platfolio_list_required_dns_records`](mcp.yaml#L1038) · [`platfolio_plan_domain`](mcp.yaml#L1824)
+**MCP tools pointing to this surface** [`platfolio_list_required_dns_records`](mcp.yaml#L1040) · [`platfolio_plan_domain`](mcp.yaml#L1826)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2494,11 +2511,11 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Environment overview](#environment)
 
-**OpenAPI operations** [`listBindings`](openapi.yaml#L4201) · [`listProvidedServices`](openapi.yaml#L4066) · [`discoverServices`](openapi.yaml#L3991) · [`getService`](openapi.yaml#L4034) · [`draftService`](openapi.yaml#L4101) · [`planServicePublication`](openapi.yaml#L4149) · [`listServiceRequests`](openapi.yaml#L4237) · [`requestBinding`](openapi.yaml#L4277) · [`decideBindingRequest`](openapi.yaml#L4323) · [`planBindingChange`](openapi.yaml#L4373)
+**OpenAPI operations** [`listBindings`](openapi.yaml#L4338) · [`listProvidedServices`](openapi.yaml#L4203) · [`getIdentityProviderSetup`](openapi.yaml#L8999) · [`configureIdentityProvider`](openapi.yaml#L9019) · [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`listServiceRequests`](openapi.yaml#L4374) · [`requestBinding`](openapi.yaml#L4414) · [`decideBindingRequest`](openapi.yaml#L4460) · [`planBindingChange`](openapi.yaml#L4510)
 
-**Related OpenAPI operations** [`receiveSharedService`](openapi.yaml#L6619)
+**Related OpenAPI operations** [`discoverSpokeSharedServices`](openapi.yaml#L6756) · [`receiveSharedService`](openapi.yaml#L6795) · [Cross-spoke relay](#approved-relay-contract)
 
-**MCP tools pointing to this surface** [`platfolio_list_service_bindings`](mcp.yaml#L1078) · [`platfolio_discover_shared_services`](mcp.yaml#L1118) · [`platfolio_get_shared_service`](mcp.yaml#L1164) · [`platfolio_plan_binding`](mcp.yaml#L1914) · [`platfolio_plan_service_publication`](mcp.yaml#L1961)
+**MCP tools pointing to this surface** [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_discover_shared_services`](mcp.yaml#L1120) · [`platfolio_get_shared_service`](mcp.yaml#L1166) · [`platfolio_plan_binding`](mcp.yaml#L1916) · [`platfolio_plan_service_publication`](mcp.yaml#L1963)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2532,11 +2549,11 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Environment overview](#environment)
 
-**OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`listRestorePoints`](openapi.yaml#L4651) · [`getRestorePoint`](openapi.yaml#L4732) · [`requestCheckpoint`](openapi.yaml#L4686) · [`planEnvironmentChange`](openapi.yaml#L3794)
+**OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`getBackupStatus`](openapi.yaml#L4558) · [`listRestorePoints`](openapi.yaml#L4788) · [`getRestorePoint`](openapi.yaml#L4869) · [`requestCheckpoint`](openapi.yaml#L4823) · [`planEnvironmentChange`](openapi.yaml#L3802) · [`planAppHandover`](openapi.yaml#L3855)
 
-**MCP tools pointing to this surface** [`platfolio_list_restore_points`](mcp.yaml#L1229) · [`platfolio_get_restore_point`](mcp.yaml#L1269)
+**MCP tools pointing to this surface** [`platfolio_list_restore_points`](mcp.yaml#L1231) · [`platfolio_get_restore_point`](mcp.yaml#L1271)
 
-**MCP tools bound to the same operation** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_plan_deployment`](mcp.yaml#L1777)
+**MCP tools bound to the same operation** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_backup_status`](mcp.yaml#L1202) · [`platfolio_plan_deployment`](mcp.yaml#L1779)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2558,9 +2575,9 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`getBackupStatus`](openapi.yaml#L4421) · [`setBackupPolicy`](openapi.yaml#L4458)
+**OpenAPI operations** [`getBackupStatus`](openapi.yaml#L4558) · [`setBackupPolicy`](openapi.yaml#L4595)
 
-**MCP tools pointing to this surface** [`platfolio_get_backup_status`](mcp.yaml#L1200)
+**MCP tools pointing to this surface** [`platfolio_get_backup_status`](mcp.yaml#L1202)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2578,7 +2595,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listPlatforms`](openapi.yaml#L4981) · [`getPlatform`](openapi.yaml#L5029) · [`listPlatformReleases`](openapi.yaml#L5052) · [`getPlatformRelease`](openapi.yaml#L5079) · [`getMarketplaceConnection`](openapi.yaml#L2219) · [`listPlatformFollows`](openapi.yaml#L1375) · [`followPlatform`](openapi.yaml#L1401) · [`unfollowPlatform`](openapi.yaml#L1428)
+**OpenAPI operations** [`listPlatforms`](openapi.yaml#L5118) · [`getPlatform`](openapi.yaml#L5166) · [`listPlatformReleases`](openapi.yaml#L5189) · [`getPlatformRelease`](openapi.yaml#L5216) · [`getMarketplaceConnection`](openapi.yaml#L2219) · [`listPlatformFollows`](openapi.yaml#L1375) · [`followPlatform`](openapi.yaml#L1401) · [`unfollowPlatform`](openapi.yaml#L1428)
 
 **MCP tools pointing to this surface** —
 
@@ -2599,9 +2616,9 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Spoke marketplace](#team-marketplace)
 
-**OpenAPI operations** [`listReceipts`](openapi.yaml#L5106) · [`getCoverage`](openapi.yaml#L5281)
+**OpenAPI operations** [`listReceipts`](openapi.yaml#L5243) · [`getCoverage`](openapi.yaml#L5418)
 
-**MCP tools pointing to this surface** [`platfolio_list_receipts`](mcp.yaml#L1307) · [`platfolio_get_coverage`](mcp.yaml#L1398)
+**MCP tools pointing to this surface** [`platfolio_list_receipts`](mcp.yaml#L1309) · [`platfolio_get_coverage`](mcp.yaml#L1400)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2617,9 +2634,9 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 **Parent** [Acquisitions](#receipts)
 
-**OpenAPI operations** [`getReceipt`](openapi.yaml#L5180) · [`getRetainedRelease`](openapi.yaml#L5210) · [`retainRelease`](openapi.yaml#L5239)
+**OpenAPI operations** [`getReceipt`](openapi.yaml#L5317) · [`getRetainedRelease`](openapi.yaml#L5347) · [`retainRelease`](openapi.yaml#L5376)
 
-**MCP tools pointing to this surface** [`platfolio_get_receipt`](mcp.yaml#L1338) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_retain_acquired_release`](mcp.yaml#L2233)
+**MCP tools pointing to this surface** [`platfolio_get_receipt`](mcp.yaml#L1340) · [`platfolio_get_retained_release`](mcp.yaml#L1370) · [`platfolio_retain_acquired_release`](mcp.yaml#L2235)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2651,9 +2668,9 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listPublishingListings`](openapi.yaml#L5311) · [`createListing`](openapi.yaml#L5338)
+**OpenAPI operations** [`listPublishingListings`](openapi.yaml#L5448) · [`createListing`](openapi.yaml#L5475)
 
-**MCP tools pointing to this surface** [`platfolio_list_publishing_listings`](mcp.yaml#L1428)
+**MCP tools pointing to this surface** [`platfolio_list_publishing_listings`](mcp.yaml#L1430)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2671,11 +2688,11 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 **Parent** [Spoke publishing](#publishing)
 
-**OpenAPI operations** [`getPublishingListing`](openapi.yaml#L5376) · [`updateListing`](openapi.yaml#L5410) · [`listPublishingReleases`](openapi.yaml#L5452) · [`draftRelease`](openapi.yaml#L5484) · [`planPublication`](openapi.yaml#L5522) · [`planListingVisibility`](openapi.yaml#L5562) · [`planCoverage`](openapi.yaml#L5600)
+**OpenAPI operations** [`getPublishingListing`](openapi.yaml#L5513) · [`updateListing`](openapi.yaml#L5547) · [`listPublishingReleases`](openapi.yaml#L5589) · [`draftRelease`](openapi.yaml#L5621) · [`planPublication`](openapi.yaml#L5659) · [`planListingVisibility`](openapi.yaml#L5699) · [`planCoverage`](openapi.yaml#L5737)
 
-**Related OpenAPI operations** [`acceptPublication`](openapi.yaml#L5698) · [`recordBuildArtifacts`](openapi.yaml#L5792)
+**Related OpenAPI operations** [`acceptPublication`](openapi.yaml#L5835) · [`recordBuildArtifacts`](openapi.yaml#L5929)
 
-**MCP tools pointing to this surface** [`platfolio_list_publishing_releases`](mcp.yaml#L1459) · [`platfolio_plan_release_publication`](mcp.yaml#L2007) · [`platfolio_plan_listing_visibility`](mcp.yaml#L2045) · [`platfolio_plan_coverage`](mcp.yaml#L2083)
+**MCP tools pointing to this surface** [`platfolio_list_publishing_releases`](mcp.yaml#L1461) · [`platfolio_plan_release_publication`](mcp.yaml#L2009) · [`platfolio_plan_listing_visibility`](mcp.yaml#L2047) · [`platfolio_plan_coverage`](mcp.yaml#L2085)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2716,7 +2733,7 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`getEmbed`](openapi.yaml#L7104) · [`configureEmbed`](openapi.yaml#L7133) · [`beginFeedbackHandoff`](openapi.yaml#L7171) · [`listTriageReports`](openapi.yaml#L7543) · [`listProposalDrafts`](openapi.yaml#L7952) · [`listReviewQueue`](openapi.yaml#L8190)
+**OpenAPI operations** [`getEmbed`](openapi.yaml#L7280) · [`configureEmbed`](openapi.yaml#L7309) · [`beginFeedbackHandoff`](openapi.yaml#L7347) · [`listTriageReports`](openapi.yaml#L7719) · [`listProposalDrafts`](openapi.yaml#L8128) · [`listReviewQueue`](openapi.yaml#L8366)
 
 **MCP tools pointing to this surface** —
 
@@ -2736,13 +2753,13 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`getTriageReport`](openapi.yaml#L7581) · [`listTriageMessages`](openapi.yaml#L7615) · [`getTriageAttachment`](openapi.yaml#L7696) · [`sendClarification`](openapi.yaml#L7650) · [`triageFeedback`](openapi.yaml#L7737) · [`draftProposal`](openapi.yaml#L7983)
+**OpenAPI operations** [`getTriageReport`](openapi.yaml#L7757) · [`listTriageMessages`](openapi.yaml#L7791) · [`getTriageAttachment`](openapi.yaml#L7872) · [`sendClarification`](openapi.yaml#L7826) · [`triageFeedback`](openapi.yaml#L7913) · [`draftProposal`](openapi.yaml#L8159)
 
-**Related OpenAPI operations** [`sendSupportAgentMessage`](openapi.yaml#L8473)
+**Related OpenAPI operations** [`sendSupportAgentMessage`](openapi.yaml#L8649)
 
 **MCP tools pointing to this surface** —
 
-**Related tools** [`platfolio_support_send_clarification`](mcp.yaml#L2496) (worker)
+**Related tools** [`platfolio_support_send_clarification`](mcp.yaml#L2498) (worker)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2765,13 +2782,13 @@ The maintainer reviews the proposed public content. The underlying feedback and 
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`getProposalDraft`](openapi.yaml#L8025) · [`reviseProposalDraft`](openapi.yaml#L8063) · [`planProposalDecision`](openapi.yaml#L8107)
+**OpenAPI operations** [`getProposalDraft`](openapi.yaml#L8201) · [`reviseProposalDraft`](openapi.yaml#L8239) · [`planProposalDecision`](openapi.yaml#L8283)
 
-**Related OpenAPI operations** [`writeSupportDraft`](openapi.yaml#L8425) · [`receiveProposal`](openapi.yaml#L5728)
+**Related OpenAPI operations** [`writeSupportDraft`](openapi.yaml#L8601) · [`receiveProposal`](openapi.yaml#L5865)
 
 **MCP tools pointing to this surface** —
 
-**Related tools** [`platfolio_support_draft_proposal`](mcp.yaml#L2458) (worker)
+**Related tools** [`platfolio_support_draft_proposal`](mcp.yaml#L2460) (worker)
 
 **Proposal content** [Markdown proposal template](design/mockups/proposals/proposal-template.md)
 
@@ -2795,13 +2812,13 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`getSupportAgent`](openapi.yaml#L7779) · [`configureSupportAgent`](openapi.yaml#L7819) · [`authorizeSupportAgent`](openapi.yaml#L7867) · [`disconnectSupportAgent`](openapi.yaml#L7913) · [`draftRepositoryTemplate`](openapi.yaml#L8152)
+**OpenAPI operations** [`getSupportAgent`](openapi.yaml#L7955) · [`configureSupportAgent`](openapi.yaml#L7995) · [`authorizeSupportAgent`](openapi.yaml#L8043) · [`disconnectSupportAgent`](openapi.yaml#L8089) · [`draftRepositoryTemplate`](openapi.yaml#L8328)
 
-**Related OpenAPI operations** [`getSupportIssueEvidence`](openapi.yaml#L8349) · [`readSupportIntake`](openapi.yaml#L8387) · [`writeSupportDraft`](openapi.yaml#L8425) · [`sendSupportAgentMessage`](openapi.yaml#L8473) · [`writeSupportTemplate`](openapi.yaml#L8525)
+**Related OpenAPI operations** [`getSupportIssueEvidence`](openapi.yaml#L8525) · [`readSupportIntake`](openapi.yaml#L8563) · [`writeSupportDraft`](openapi.yaml#L8601) · [`sendSupportAgentMessage`](openapi.yaml#L8649) · [`writeSupportTemplate`](openapi.yaml#L8701)
 
 **MCP tools pointing to this surface** —
 
-**Related tools** [`platfolio_support_read_issue_evidence`](mcp.yaml#L2382) (worker) · [`platfolio_support_read_intake`](mcp.yaml#L2420) (worker) · [`platfolio_support_draft_proposal`](mcp.yaml#L2458) (worker) · [`platfolio_support_send_clarification`](mcp.yaml#L2496) (worker) · [`platfolio_support_draft_repository_template`](mcp.yaml#L2542) (worker)
+**Related tools** [`platfolio_support_read_issue_evidence`](mcp.yaml#L2384) (worker) · [`platfolio_support_read_intake`](mcp.yaml#L2422) (worker) · [`platfolio_support_draft_proposal`](mcp.yaml#L2460) (worker) · [`platfolio_support_send_clarification`](mcp.yaml#L2498) (worker) · [`platfolio_support_draft_repository_template`](mcp.yaml#L2544) (worker)
 
 **Related surfaces** [Feedback and conversation](#support-report) · [Proposal draft](#proposal-draft)
 
@@ -2825,7 +2842,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 **Parent** [Support](#support)
 
-**OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8190)
+**OpenAPI operations** [`listReviewQueue`](openapi.yaml#L8366)
 
 **MCP tools pointing to this surface** —
 
@@ -2843,9 +2860,9 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 **Parent** [Technical review](#review-queue)
 
-**OpenAPI operations** [`getReview`](openapi.yaml#L8222) · [`setTechnicalReview`](openapi.yaml#L8260) · [`trackProposalDelivery`](openapi.yaml#L8304)
+**OpenAPI operations** [`getReview`](openapi.yaml#L8398) · [`setTechnicalReview`](openapi.yaml#L8436) · [`trackProposalDelivery`](openapi.yaml#L8480)
 
-**Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5728)
+**Related OpenAPI operations** [`receiveProposal`](openapi.yaml#L5865)
 
 **MCP tools pointing to this surface** —
 
@@ -2873,7 +2890,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 The iframe uses a reporter-bound handoff and can send optional attachments. The host owns the frozen application snapshot shown in the feedback dock.
 
-**OpenAPI operations** [`exchangeFeedbackHandoff`](openapi.yaml#L7212) · [`uploadFeedbackAttachment`](openapi.yaml#L7246) · [`submitFeedback`](openapi.yaml#L7319)
+**OpenAPI operations** [`exchangeFeedbackHandoff`](openapi.yaml#L7388) · [`uploadFeedbackAttachment`](openapi.yaml#L7422) · [`submitFeedback`](openapi.yaml#L7495)
 
 **MCP tools pointing to this surface** —
 
@@ -2891,7 +2908,7 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 **Parent** [Submit feedback](#feedback-submit)
 
-**OpenAPI operations** [`listFeedback`](openapi.yaml#L7292)
+**OpenAPI operations** [`listFeedback`](openapi.yaml#L7468)
 
 **MCP tools pointing to this surface** —
 
@@ -2909,9 +2926,9 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 **Parent** [Track my feedback](#feedback-list)
 
-**OpenAPI operations** [`getFeedback`](openapi.yaml#L7359) · [`listFeedbackMessages`](openapi.yaml#L7389) · [`getReporterAttachment`](openapi.yaml#L7506) · [`replyToFeedback`](openapi.yaml#L7420) · [`setFeedbackCredits`](openapi.yaml#L7462)
+**OpenAPI operations** [`getFeedback`](openapi.yaml#L7535) · [`listFeedbackMessages`](openapi.yaml#L7565) · [`getReporterAttachment`](openapi.yaml#L7682) · [`replyToFeedback`](openapi.yaml#L7596) · [`setFeedbackCredits`](openapi.yaml#L7638)
 
-**Related OpenAPI operations** [`reserveCredits`](openapi.yaml#L6659) · [`settleCredits`](openapi.yaml#L6695)
+**Related OpenAPI operations** [`reserveCredits`](openapi.yaml#L6835) · [`settleCredits`](openapi.yaml#L6871)
 
 **MCP tools pointing to this surface** —
 
@@ -2969,7 +2986,7 @@ The dock is part of the host layout and contains the spoke feedback iframe. Use 
 
 **OpenAPI operations** —
 
-**Related OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7171) · [`exchangeFeedbackHandoff`](openapi.yaml#L7212)
+**Related OpenAPI operations** [`beginFeedbackHandoff`](openapi.yaml#L7347) · [`exchangeFeedbackHandoff`](openapi.yaml#L7388)
 
 **MCP tools pointing to this surface** —
 
@@ -3108,7 +3125,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listActivity`](openapi.yaml#L1276) | `GET /teams/{teamId}/activity` | `both` · `member` · `read` | [Team overview](#team) · [Activity](#team-activity) | [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.5](#45-follow-health-notifications-and-activity) | [`platfolio_list_activity`](mcp.yaml#L1649) |
+| [`listActivity`](openapi.yaml#L1276) | `GET /teams/{teamId}/activity` | `both` · `member` · `read` | [Team overview](#team) · [Activity](#team-activity) | [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.5](#45-follow-health-notifications-and-activity) | [`platfolio_list_activity`](mcp.yaml#L1651) |
 | [`listNotifications`](openapi.yaml#L1308) | `GET /account/notifications` | `both` · `session` · `read` | [Your workspaces](#workspace) · [Notifications](#notifications) | [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.5](#45-follow-health-notifications-and-activity) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
 | [`markNotification`](openapi.yaml#L1341) | `PUT /account/notifications/{notificationId}` | `both` · `session` · `record` | [Notifications](#notifications) | [4.5](#45-follow-health-notifications-and-activity) | — |
 | [`getNotificationPreferences`](openapi.yaml#L1456) | `GET /account/notification-preferences` | `both` · `session` · `read` | [Notification preferences](#account-notifications) | [4.5](#45-follow-health-notifications-and-activity) · [4.6](#46-manage-people-and-account-settings) (via page) | — |
@@ -3128,10 +3145,10 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`getSpokePackage`](openapi.yaml#L1732) | `GET /spoke-packages/{releaseId}` | `hub` · `session` · `read` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_get_spoke_package`](mcp.yaml#L569) |
 | [`listSpokes`](openapi.yaml#L1758) | `GET /teams/{teamId}/spokes` | `hub` · `member` · `read` | [Team overview](#team) | [1.4](#14-create-join-and-switch-teams) | [`platfolio_list_spokes`](mcp.yaml#L598) |
 | [`getSpoke`](openapi.yaml#L1786) | `GET /teams/{teamId}/spokes/{spokeId}` | `hub` · `member` · `read` | [Private Platfolio](#spoke) | [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_spoke`](mcp.yaml#L629) |
-| [`planSpokeChange`](openapi.yaml#L1816) | `POST /teams/{teamId}/spoke-plans` | `hub` · `owner` · `preview` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_plan_spoke_change`](mcp.yaml#L1739) |
+| [`planSpokeChange`](openapi.yaml#L1816) | `POST /teams/{teamId}/spoke-plans` | `hub` · `owner` · `preview` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_plan_spoke_change`](mcp.yaml#L1741) |
 | [`revealSpokeBootstrap`](openapi.yaml#L1857) | `POST /teams/{teamId}/spokes/{spokeId}/first-sign-in` | `hub` · `interactive_team_owner` · `handoff` | [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) | — |
 | [`listSpokeDomains`](openapi.yaml#L1896) | `GET /teams/{teamId}/spokes/{spokeId}/domains` | `hub` · `member` · `read` | [Workspace domains](#spoke-domains) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [4.3](#43-configure-secrets-and-domains) (via page) | [`platfolio_list_spoke_domains`](mcp.yaml#L659) |
-| [`planSpokeDomain`](openapi.yaml#L1928) | `POST /teams/{teamId}/spokes/{spokeId}/domain-plans` | `hub` · `owner` · `preview` | [Workspace domains](#spoke-domains) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [4.3](#43-configure-secrets-and-domains) | [`platfolio_plan_spoke_domain`](mcp.yaml#L1870) |
+| [`planSpokeDomain`](openapi.yaml#L1928) | `POST /teams/{teamId}/spokes/{spokeId}/domain-plans` | `hub` · `owner` · `preview` | [Workspace domains](#spoke-domains) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [4.3](#43-configure-secrets-and-domains) | [`platfolio_plan_spoke_domain`](mcp.yaml#L1872) |
 | [`probeSpokeDomain`](openapi.yaml#L1976) | `POST /teams/{teamId}/spokes/{spokeId}/domain-probes` | `hub` · `owner` · `record` | [Workspace domains](#spoke-domains) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [4.3](#43-configure-secrets-and-domains) | — |
 
 ### Operations for Private setup
@@ -3147,7 +3164,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`downloadVaultRecovery`](openapi.yaml#L2189) | `GET /setup/vault/recovery/{operationId}` | `spoke` · `local_owner` · `read` | [Finish private workspace setup](#owner-setup) | [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) | — |
 | [`getMarketplaceConnection`](openapi.yaml#L2219) | `GET /teams/{teamId}/marketplace-connection` | `spoke` · `member` · `read` | [Connections](#connections) · [Spoke marketplace](#team-marketplace) | [2.3](#23-connect-the-marketplace-during-guided-setup) | [`platfolio_get_marketplace_connection`](mcp.yaml#L482) |
 | [`enrollMarketplace`](openapi.yaml#L2244) | `POST /teams/{teamId}/marketplace-connection` | `spoke` · `interactive_team_owner` · `handoff` | [Finish private workspace setup](#owner-setup) · [Connections](#connections) | [2.3](#23-connect-the-marketplace-during-guided-setup) | — |
-| [`planMarketplaceDisconnection`](openapi.yaml#L2292) | `POST /teams/{teamId}/marketplace-connection/disconnection-plans` | `spoke` · `owner` · `preview` | [Connections](#connections) | [2.5](#25-inspect-repair-or-disconnect-an-integration) | [`platfolio_plan_marketplace_disconnection`](mcp.yaml#L2159) |
+| [`planMarketplaceDisconnection`](openapi.yaml#L2292) | `POST /teams/{teamId}/marketplace-connection/disconnection-plans` | `spoke` · `owner` · `preview` | [Connections](#connections) | [2.5](#25-inspect-repair-or-disconnect-an-integration) | [`platfolio_plan_marketplace_disconnection`](mcp.yaml#L2161) |
 
 ### Operations for Identity
 
@@ -3156,6 +3173,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`getFederation`](openapi.yaml#L2325) | `GET /identity/federation` | `spoke` · `session` · `read` | [Sign-in methods](#account-sign-in) · [Administration](#installation-admin) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 | [`setFederation`](openapi.yaml#L2351) | `PUT /identity/federation` | `spoke` · `local_owner` · `handoff` | [Administration](#installation-admin) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 | [`beginHubLink`](openapi.yaml#L2393) | `POST /account/hub-link` | `spoke` · `interactive_operator` · `handoff` | [Sign-in methods](#account-sign-in) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
+| [`confirmHubLink`](openapi.yaml#L9051) | `POST /account/hub-link/confirmation` | `spoke` · `interactive_operator` · `handoff` | [Complete sign-in](#auth-callback) · [Sign-in methods](#account-sign-in) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 | [`unlinkHubAccount`](openapi.yaml#L2431) | `DELETE /account/hub-link` | `spoke` · `interactive_operator` · `handoff` | [Sign-in methods](#account-sign-in) | [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) | — |
 
 ### Operations for Integrations
@@ -3174,7 +3192,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`getConnection`](openapi.yaml#L2586) | `GET /teams/{teamId}/connections/{connectionId}` | `both` · `member` · `read` | [Connection](#connection) | [2.4](#24-discover-an-integration-and-reuse-its-connection) · [2.5](#25-inspect-repair-or-disconnect-an-integration) | [`platfolio_get_connection`](mcp.yaml#L452) |
 | [`reauthorizeConnection`](openapi.yaml#L2616) | `POST /teams/{teamId}/connections/{connectionId}/reauthorization` | `both` · `interactive_team_owner` · `handoff` | [Connection](#connection) | [2.5](#25-inspect-repair-or-disconnect-an-integration) · [2.6](#26-update-the-spoke-itself) | — |
 | [`completeIntegration`](openapi.yaml#L2657) | `GET /callbacks/integrations/{integrationId}` | `both` · `provider_callback` · `handoff` | [Connection](#connection) (related) · [Add app](#app-new) (related) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.4](#24-discover-an-integration-and-reuse-its-connection) · [2.5](#25-inspect-repair-or-disconnect-an-integration) | — |
-| [`planConnectionChange`](openapi.yaml#L2701) | `POST /teams/{teamId}/connection-plans` | `both` · `owner` · `preview` | [Connection](#connection) · [Connections](#connections) (related) | [2.5](#25-inspect-repair-or-disconnect-an-integration) | [`platfolio_plan_connection_change`](mcp.yaml#L2121) |
+| [`planConnectionChange`](openapi.yaml#L2701) | `POST /teams/{teamId}/connection-plans` | `both` · `owner` · `preview` | [Connection](#connection) · [Connections](#connections) (related) | [2.5](#25-inspect-repair-or-disconnect-an-integration) | [`platfolio_plan_connection_change`](mcp.yaml#L2123) |
 
 ### Operations for Registry
 
@@ -3192,19 +3210,19 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
 | [`listApps`](openapi.yaml#L2931) | `GET /teams/{teamId}/apps` | `spoke` · `member` · `read` | [Team overview](#team) · [Apps](#apps) | [4.1](#41-find-the-app-or-issue-that-needs-attention) | [`platfolio_list_apps`](mcp.yaml#L697) |
-| [`prepareApp`](openapi.yaml#L2966) | `POST /teams/{teamId}/apps` | `spoke` · `owner` · `record` | [Add app](#app-new) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.2](#32-bring-an-existing-compose-project) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_prepare_app_draft`](mcp.yaml#L2196) |
+| [`prepareApp`](openapi.yaml#L2966) | `POST /teams/{teamId}/apps` | `spoke` · `owner` · `record` | [Add app](#app-new) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.2](#32-bring-an-existing-compose-project) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_prepare_app_draft`](mcp.yaml#L2198) |
 | [`resolveApp`](openapi.yaml#L3007) | `GET /teams/{teamId}/app-addresses/{appSlug}` | `spoke` · `member` · `read` | [Add app](#app-new) · [App overview](#app) | [10.1](#101-return-directly-to-familiar-operations) | — |
 | [`getApp`](openapi.yaml#L3037) | `GET /teams/{teamId}/apps/{appId}` | `spoke` · `member` · `read` | [App overview](#app) · [App dependencies](#app-dependencies) | [1.4](#14-create-join-and-switch-teams) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.4](#44-change-application-specific-settings) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [8.2](#82-create-a-listing-and-publish-a-release) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) (via page) | [`platfolio_get_app`](mcp.yaml#L730) |
-| [`getAppDeploymentDefinition`](openapi.yaml#L3067) | `GET /teams/{teamId}/apps/{appId}/deployment-definition` | `spoke` · `member` · `read` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | [`platfolio_get_app_deployment_definition`](mcp.yaml#L901) |
+| [`getAppDeploymentDefinition`](openapi.yaml#L3067) | `GET /teams/{teamId}/apps/{appId}/deployment-definition` | `spoke` · `member` · `read` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | [`platfolio_get_app_deployment_definition`](mcp.yaml#L903) |
 | [`getAppComposeSource`](openapi.yaml#L3093) | `GET /teams/{teamId}/apps/{appId}/deployment-definition/compose` | `spoke` · `interactive_team_owner` · `read` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | — |
 | [`listEnvironments`](openapi.yaml#L3121) | `GET /teams/{teamId}/apps/{appId}/environments` | `spoke` · `member` · `read` | [App overview](#app) · [App dependencies](#app-dependencies) | [1.4](#14-create-join-and-switch-teams) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.4](#44-change-application-specific-settings) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [8.2](#82-create-a-listing-and-publish-a-release) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) (via page) | [`platfolio_list_environments`](mcp.yaml#L760) |
 | [`createEnvironment`](openapi.yaml#L3152) | `POST /teams/{teamId}/apps/{appId}/environments` | `spoke` · `owner` · `record` | [App overview](#app) · [Environment overview](#environment) | [3.4](#34-review-deploy-and-verify-the-first-environment) | — |
 | [`getEnvironment`](openapi.yaml#L3194) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}` | `spoke` · `member` · `read` | [Environment overview](#environment) · [Lifecycle](#lifecycle) | [4.1](#41-find-the-app-or-issue-that-needs-attention) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [10.1](#101-return-directly-to-familiar-operations) | [`platfolio_get_environment`](mcp.yaml#L792) |
 | [`checkEnvironment`](openapi.yaml#L3228) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/checks` | `spoke` · `owner` · `record` | [Environment overview](#environment) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.3](#43-configure-secrets-and-domains) · [4.4](#44-change-application-specific-settings) · [4.5](#45-follow-health-notifications-and-activity) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) | — |
-| [`getConfiguration`](openapi.yaml#L3274) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/configuration` | `spoke` · `member` · `read` | [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [4.3](#43-configure-secrets-and-domains) · [4.4](#44-change-application-specific-settings) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | [`platfolio_get_configuration_status`](mcp.yaml#L1007) |
+| [`getConfiguration`](openapi.yaml#L3274) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/configuration` | `spoke` · `member` · `read` | [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [4.3](#43-configure-secrets-and-domains) · [4.4](#44-change-application-specific-settings) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | [`platfolio_get_configuration_status`](mcp.yaml#L1009) |
 | [`setConfiguration`](openapi.yaml#L3312) | `PUT /teams/{teamId}/apps/{appId}/environments/{environment}/configuration` | `spoke` · `owner` · `record` | [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [4.4](#44-change-application-specific-settings) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) | — |
-| [`getHostingMappings`](openapi.yaml#L3360) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings` | `spoke` · `member` · `read` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | [`platfolio_get_hosting_mappings`](mcp.yaml#L931) |
-| [`setHostingMappings`](openapi.yaml#L3385) | `PUT /teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings` | `spoke` · `owner` · `record` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | [`platfolio_set_hosting_mappings`](mcp.yaml#L962) |
+| [`getHostingMappings`](openapi.yaml#L3360) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings` | `spoke` · `member` · `read` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | [`platfolio_get_hosting_mappings`](mcp.yaml#L933) |
+| [`setHostingMappings`](openapi.yaml#L3385) | `PUT /teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings` | `spoke` · `owner` · `record` | [Add app](#app-new) · [Configuration](#configuration) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) | [`platfolio_set_hosting_mappings`](mcp.yaml#L964) |
 | [`placeSecret`](openapi.yaml#L3589) | `PUT /teams/{teamId}/apps/{appId}/environments/{environment}/secrets/{name}` | `spoke` · `interactive_team_owner` · `handoff` | [Configuration](#configuration) | [4.3](#43-configure-secrets-and-domains) | — |
 | [`getAppAccess`](openapi.yaml#L3424) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/app-access` | `spoke` · `owner` · `read` | [Configuration](#configuration) | [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) | — |
 | [`listAppAccessGrants`](openapi.yaml#L3460) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/app-access/grants` | `spoke` · `owner` · `read` | [Configuration](#configuration) | [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) | — |
@@ -3216,235 +3234,376 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
 | [`listDeployments`](openapi.yaml#L3637) | `GET /teams/{teamId}/deployments` | `spoke` · `member` · `read` | [Team deployments](#team-deployments) | [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) | — |
-| [`listEnvironmentDeployments`](openapi.yaml#L3673) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/deployments` | `spoke` · `member` · `read` | [Environment deployments](#deployments) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [10.1](#101-return-directly-to-familiar-operations) (via page) | [`platfolio_list_deployments`](mcp.yaml#L823) |
-| [`getDeployment`](openapi.yaml#L3709) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}` | `spoke` · `member` · `read` | [Deployment evidence](#deployment) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) | [`platfolio_get_deployment`](mcp.yaml#L863) |
-| [`requestBuild`](openapi.yaml#L3747) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/builds` | `spoke` · `owner` · `record` | [Environment deployments](#deployments) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) | — |
-| [`planEnvironmentChange`](openapi.yaml#L3794) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/plans` | `spoke` · `owner` · `preview` | [Environment overview](#environment) · [Environment deployments](#deployments) · [Lifecycle](#lifecycle) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.4](#44-change-application-specific-settings) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_plan_deployment`](mcp.yaml#L1777) |
+| [`listEnvironmentDeployments`](openapi.yaml#L3677) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/deployments` | `spoke` · `member` · `read` | [Environment deployments](#deployments) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [10.1](#101-return-directly-to-familiar-operations) (via page) | [`platfolio_list_deployments`](mcp.yaml#L823) |
+| [`getDeployment`](openapi.yaml#L3717) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}` | `spoke` · `member` · `read` | [Deployment evidence](#deployment) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) | [`platfolio_get_deployment`](mcp.yaml#L865) |
+| [`requestBuild`](openapi.yaml#L3755) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/builds` | `spoke` · `owner` · `record` | [Environment deployments](#deployments) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) | — |
+| [`planEnvironmentChange`](openapi.yaml#L3802) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/plans` | `spoke` · `owner` · `preview` | [Environment overview](#environment) · [Environment deployments](#deployments) · [Lifecycle](#lifecycle) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.4](#44-change-application-specific-settings) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_plan_deployment`](mcp.yaml#L1779) |
+| [`planAppHandover`](openapi.yaml#L3855) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/handovers` | `spoke` · `owner` · `preview` | [Lifecycle](#lifecycle) · [Review change](#review-plan) | [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | — |
+| [`getAppHandover`](openapi.yaml#L3897) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}` | `spoke` · `session` · `read` | [Operation](#operation) | [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | — |
+| [`recordAppHandoverVerification`](openapi.yaml#L3938) | `PUT /teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification` | `spoke` · `member` · `write` | [Operation](#operation) | [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | — |
 
 ### Operations for Domains
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listDomains`](openapi.yaml#L3845) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/domains` | `spoke` · `member` · `read` | [Domains](#app-domains) | [4.3](#43-configure-secrets-and-domains) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | [`platfolio_list_required_dns_records`](mcp.yaml#L1038) |
-| [`planDomain`](openapi.yaml#L3887) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/domain-plans` | `spoke` · `owner` · `preview` | [Domains](#app-domains) | [4.3](#43-configure-secrets-and-domains) | [`platfolio_plan_domain`](mcp.yaml#L1824) |
-| [`probeDomain`](openapi.yaml#L3939) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/domain-probes` | `spoke` · `owner` · `record` | [Domains](#app-domains) | [4.3](#43-configure-secrets-and-domains) | — |
+| [`listDomains`](openapi.yaml#L3982) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/domains` | `spoke` · `member` · `read` | [Domains](#app-domains) | [4.3](#43-configure-secrets-and-domains) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | [`platfolio_list_required_dns_records`](mcp.yaml#L1040) |
+| [`planDomain`](openapi.yaml#L4024) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/domain-plans` | `spoke` · `owner` · `preview` | [Domains](#app-domains) | [4.3](#43-configure-secrets-and-domains) | [`platfolio_plan_domain`](mcp.yaml#L1826) |
+| [`probeDomain`](openapi.yaml#L4076) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/domain-probes` | `spoke` · `owner` · `record` | [Domains](#app-domains) | [4.3](#43-configure-secrets-and-domains) | — |
 
 ### Operations for Shared services
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`discoverServices`](openapi.yaml#L3991) | `GET /shared-services` | `both` · `session` · `read` | [Environment dependencies](#dependencies) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | [`platfolio_discover_shared_services`](mcp.yaml#L1118) |
-| [`getService`](openapi.yaml#L4034) | `GET /shared-services/{serviceId}` | `both` · `session` · `read` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | [`platfolio_get_shared_service`](mcp.yaml#L1164) |
+| [`discoverServices`](openapi.yaml#L4128) | `GET /shared-services` | `both` · `session` · `read` | [Environment dependencies](#dependencies) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | [`platfolio_discover_shared_services`](mcp.yaml#L1120) |
+| [`getService`](openapi.yaml#L4171) | `GET /shared-services/{serviceId}` | `both` · `session` · `read` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | [`platfolio_get_shared_service`](mcp.yaml#L1166) |
 
 ### Operations for Bindings
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listProvidedServices`](openapi.yaml#L4066) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/services` | `spoke` · `member` · `read` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) · [5.4](#54-replace-revoke-or-retire-a-shared-service) | — |
-| [`draftService`](openapi.yaml#L4101) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/services` | `spoke` · `owner` · `record` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) | — |
-| [`planServicePublication`](openapi.yaml#L4149) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/service-publication-plans` | `spoke` · `owner` · `preview` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) · [5.4](#54-replace-revoke-or-retire-a-shared-service) | [`platfolio_plan_service_publication`](mcp.yaml#L1961) |
-| [`listBindings`](openapi.yaml#L4201) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/bindings` | `spoke` · `member` · `read` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.6](#76-permanently-remove-an-app-or-private-installation) | [`platfolio_list_service_bindings`](mcp.yaml#L1078) |
-| [`listServiceRequests`](openapi.yaml#L4237) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests` | `spoke` · `owner` · `read` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
-| [`requestBinding`](openapi.yaml#L4277) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests` | `spoke` · `owner` · `record` | [Environment dependencies](#dependencies) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
-| [`decideBindingRequest`](openapi.yaml#L4323) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision` | `spoke` · `interactive_team_owner` · `record` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
-| [`planBindingChange`](openapi.yaml#L4373) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans` | `spoke` · `owner` · `preview` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) | [`platfolio_plan_binding`](mcp.yaml#L1914) |
+| [`listProvidedServices`](openapi.yaml#L4203) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/services` | `spoke` · `member` · `read` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) · [5.4](#54-replace-revoke-or-retire-a-shared-service) | — |
+| [`draftService`](openapi.yaml#L4238) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/services` | `spoke` · `owner` · `record` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) | — |
+| [`planServicePublication`](openapi.yaml#L4286) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/service-publication-plans` | `spoke` · `owner` · `preview` | [Environment dependencies](#dependencies) | [5.1](#51-expose-and-share-a-service-contract) · [5.4](#54-replace-revoke-or-retire-a-shared-service) | [`platfolio_plan_service_publication`](mcp.yaml#L1963) |
+| [`listBindings`](openapi.yaml#L4338) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/bindings` | `spoke` · `member` · `read` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.6](#76-permanently-remove-an-app-or-private-installation) | [`platfolio_list_service_bindings`](mcp.yaml#L1080) |
+| [`listServiceRequests`](openapi.yaml#L4374) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests` | `spoke` · `owner` · `read` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`requestBinding`](openapi.yaml#L4414) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests` | `spoke` · `owner` · `record` | [Environment dependencies](#dependencies) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`decideBindingRequest`](openapi.yaml#L4460) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision` | `spoke` · `interactive_team_owner` · `record` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`planBindingChange`](openapi.yaml#L4510) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans` | `spoke` · `owner` · `preview` | [Environment dependencies](#dependencies) | [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) | [`platfolio_plan_binding`](mcp.yaml#L1916) |
 
 ### Operations for Recovery
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getBackupStatus`](openapi.yaml#L4421) | `GET /teams/{teamId}/backups` | `spoke` · `member` · `read` | [Backups and restore points](#team-backups) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | [`platfolio_get_backup_status`](mcp.yaml#L1200) |
-| [`setBackupPolicy`](openapi.yaml#L4458) | `PUT /teams/{teamId}/backups/policy` | `spoke` · `owner` · `record` | [Backups and restore points](#team-backups) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
-| [`getSpokeBackupStatus`](openapi.yaml#L4504) | `GET /recovery/backup-status` | `spoke` · `local_owner` · `read` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | — |
-| [`setSpokeBackupPolicy`](openapi.yaml#L4536) | `PUT /recovery/backup-policy` | `spoke` · `local_owner` · `record` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
-| [`listSpokeRestorePoints`](openapi.yaml#L4580) | `GET /recovery/restore-points` | `spoke` · `local_owner` · `read` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) | — |
-| [`planSpokeRestore`](openapi.yaml#L4610) | `POST /recovery/spoke-restore-plans` | `spoke` · `local_owner` · `preview` | [Private workspace recovery](#installation-recovery) | [7.3](#73-restore-a-checkpoint-with-the-hub-offline) | — |
-| [`listRestorePoints`](openapi.yaml#L4651) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/restore-points` | `spoke` · `member` · `read` | [Lifecycle](#lifecycle) | [7.1](#71-roll-back-an-image-only-change) · [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | [`platfolio_list_restore_points`](mcp.yaml#L1229) |
-| [`requestCheckpoint`](openapi.yaml#L4686) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/restore-points` | `spoke` · `owner` · `record` | [Lifecycle](#lifecycle) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
-| [`getRestorePoint`](openapi.yaml#L4732) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/restore-points/{restorePointId}` | `spoke` · `member` · `read` | [Lifecycle](#lifecycle) | [7.3](#73-restore-a-checkpoint-with-the-hub-offline) | [`platfolio_get_restore_point`](mcp.yaml#L1269) |
+| [`getBackupStatus`](openapi.yaml#L4558) | `GET /teams/{teamId}/backups` | `spoke` · `member` · `read` | [Backups and restore points](#team-backups) · [Lifecycle](#lifecycle) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | [`platfolio_get_backup_status`](mcp.yaml#L1202) |
+| [`setBackupPolicy`](openapi.yaml#L4595) | `PUT /teams/{teamId}/backups/policy` | `spoke` · `owner` · `record` | [Backups and restore points](#team-backups) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
+| [`getSpokeBackupStatus`](openapi.yaml#L4641) | `GET /recovery/backup-status` | `spoke` · `local_owner` · `read` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | — |
+| [`setSpokeBackupPolicy`](openapi.yaml#L4673) | `PUT /recovery/backup-policy` | `spoke` · `local_owner` · `record` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
+| [`listSpokeRestorePoints`](openapi.yaml#L4717) | `GET /recovery/restore-points` | `spoke` · `local_owner` · `read` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) | — |
+| [`planSpokeRestore`](openapi.yaml#L4747) | `POST /recovery/spoke-restore-plans` | `spoke` · `local_owner` · `preview` | [Private workspace recovery](#installation-recovery) | [7.3](#73-restore-a-checkpoint-with-the-hub-offline) | — |
+| [`listRestorePoints`](openapi.yaml#L4788) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/restore-points` | `spoke` · `member` · `read` | [Lifecycle](#lifecycle) | [7.1](#71-roll-back-an-image-only-change) · [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) | [`platfolio_list_restore_points`](mcp.yaml#L1231) |
+| [`requestCheckpoint`](openapi.yaml#L4823) | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/restore-points` | `spoke` · `owner` · `record` | [Lifecycle](#lifecycle) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
+| [`getRestorePoint`](openapi.yaml#L4869) | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/restore-points/{restorePointId}` | `spoke` · `member` · `read` | [Lifecycle](#lifecycle) | [7.3](#73-restore-a-checkpoint-with-the-hub-offline) | [`platfolio_get_restore_point`](mcp.yaml#L1271) |
 
 ### Operations for Change journal
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getPlan`](openapi.yaml#L4770) | `GET /plans/{planId}` | `both` · `session` · `read` | [Review change](#review-plan) | [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_get_plan`](mcp.yaml#L1681) |
-| [`approvePlan`](openapi.yaml#L4798) | `POST /plans/{planId}/approvals` | `both` · `interactive_operator` · `approval` | [Review change](#review-plan) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [5.1](#51-expose-and-share-a-service-contract) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | — |
-| [`applyPlan`](openapi.yaml#L4838) | `POST /plans/{planId}/applications` | `both` · `session` · `apply` | [Review change](#review-plan) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [5.1](#51-expose-and-share-a-service-contract) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_apply_approved_change`](mcp.yaml#L2271) |
-| [`getOperation`](openapi.yaml#L4881) | `GET /operations/{operationId}` | `both` · `session` · `read` | [Operation](#operation) · [Deployment evidence](#deployment) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) · [2.5](#25-inspect-repair-or-disconnect-an-integration) · [2.6](#26-update-the-spoke-itself) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.4](#44-change-application-specific-settings) · [6.1](#61-develop-and-build-through-the-teams-repository) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_operation`](mcp.yaml#L1710) |
-| [`retryOperation`](openapi.yaml#L4913) | `POST /operations/{operationId}/retries` | `both` · `session` · `retry` | [Operation](#operation) · [Deployment evidence](#deployment) | [4.2](#42-inspect-or-retry-a-build-or-deployment) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_retry_operation`](mcp.yaml#L2308) |
-| [`cancelOperation`](openapi.yaml#L4948) | `POST /operations/{operationId}/cancellation` | `both` · `session` · `cancel` | [Operation](#operation) · [Deployment evidence](#deployment) | [4.2](#42-inspect-or-retry-a-build-or-deployment) | [`platfolio_cancel_operation`](mcp.yaml#L2345) |
+| [`getPlan`](openapi.yaml#L4907) | `GET /plans/{planId}` | `both` · `session` · `read` | [Review change](#review-plan) | [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_get_plan`](mcp.yaml#L1683) |
+| [`approvePlan`](openapi.yaml#L4935) | `POST /plans/{planId}/approvals` | `both` · `interactive_operator` · `approval` | [Review change](#review-plan) | [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [5.1](#51-expose-and-share-a-service-contract) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | — |
+| [`applyPlan`](openapi.yaml#L4975) | `POST /plans/{planId}/applications` | `both` · `session` · `apply` | [Review change](#review-plan) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [3.2](#32-bring-an-existing-compose-project) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [5.1](#51-expose-and-share-a-service-contract) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_apply_approved_change`](mcp.yaml#L2273) |
+| [`getOperation`](openapi.yaml#L5018) | `GET /operations/{operationId}` | `both` · `session` · `read` | [Operation](#operation) · [Deployment evidence](#deployment) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) · [2.5](#25-inspect-repair-or-disconnect-an-integration) · [2.6](#26-update-the-spoke-itself) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.4](#44-change-application-specific-settings) · [6.1](#61-develop-and-build-through-the-teams-repository) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_operation`](mcp.yaml#L1712) |
+| [`retryOperation`](openapi.yaml#L5050) | `POST /operations/{operationId}/retries` | `both` · `session` · `retry` | [Operation](#operation) · [Deployment evidence](#deployment) | [4.2](#42-inspect-or-retry-a-build-or-deployment) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) | [`platfolio_retry_operation`](mcp.yaml#L2310) |
+| [`cancelOperation`](openapi.yaml#L5085) | `POST /operations/{operationId}/cancellation` | `both` · `session` · `cancel` | [Operation](#operation) · [Deployment evidence](#deployment) | [4.2](#42-inspect-or-retry-a-build-or-deployment) | [`platfolio_cancel_operation`](mcp.yaml#L2347) |
 
 ### Operations for Catalog
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listPlatforms`](openapi.yaml#L4981) | `GET /platforms` | `both` · `public` · `read` | [Explore platforms](#marketplace) · [Add app](#app-new) · [Spoke marketplace](#team-marketplace) | [1.1](#11-understand-the-product-and-choose-a-path) · [1.2](#12-browse-and-compare-platforms) | [`platfolio_list_platforms`](mcp.yaml#L230) |
-| [`getPlatform`](openapi.yaml#L5029) | `GET /platforms/{listingId}` | `both` · `public` · `read` | [Platform](#marketplace-listing) · [Spoke marketplace](#team-marketplace) | [1.1](#11-understand-the-product-and-choose-a-path) · [1.2](#12-browse-and-compare-platforms) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_get_platform`](mcp.yaml#L268) |
-| [`listPlatformReleases`](openapi.yaml#L5052) | `GET /platforms/{listingId}/releases` | `both` · `public` · `read` | [Platform](#marketplace-listing) · [Releases](#marketplace-releases) · [Spoke marketplace](#team-marketplace) | [1.2](#12-browse-and-compare-platforms) | [`platfolio_list_platform_releases`](mcp.yaml#L297) |
-| [`getPlatformRelease`](openapi.yaml#L5079) | `GET /platforms/{listingId}/releases/{releaseId}` | `both` · `public` · `read` | [Release](#marketplace-release) · [Spoke marketplace](#team-marketplace) | [1.2](#12-browse-and-compare-platforms) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [8.2](#82-create-a-listing-and-publish-a-release) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_platform_release`](mcp.yaml#L328) |
-| [`listHubPublishing`](openapi.yaml#L6591) | `GET /teams/{teamId}/published-platforms` | `hub` · `member` · `read` | [Hub publishing](#hub-publishing) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) (via page) | — |
+| [`listPlatforms`](openapi.yaml#L5118) | `GET /platforms` | `both` · `public` · `read` | [Explore platforms](#marketplace) · [Add app](#app-new) · [Spoke marketplace](#team-marketplace) | [1.1](#11-understand-the-product-and-choose-a-path) · [1.2](#12-browse-and-compare-platforms) | [`platfolio_list_platforms`](mcp.yaml#L230) |
+| [`getPlatform`](openapi.yaml#L5166) | `GET /platforms/{listingId}` | `both` · `public` · `read` | [Platform](#marketplace-listing) · [Spoke marketplace](#team-marketplace) | [1.1](#11-understand-the-product-and-choose-a-path) · [1.2](#12-browse-and-compare-platforms) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_get_platform`](mcp.yaml#L268) |
+| [`listPlatformReleases`](openapi.yaml#L5189) | `GET /platforms/{listingId}/releases` | `both` · `public` · `read` | [Platform](#marketplace-listing) · [Releases](#marketplace-releases) · [Spoke marketplace](#team-marketplace) | [1.2](#12-browse-and-compare-platforms) | [`platfolio_list_platform_releases`](mcp.yaml#L297) |
+| [`getPlatformRelease`](openapi.yaml#L5216) | `GET /platforms/{listingId}/releases/{releaseId}` | `both` · `public` · `read` | [Release](#marketplace-release) · [Spoke marketplace](#team-marketplace) | [1.2](#12-browse-and-compare-platforms) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [8.2](#82-create-a-listing-and-publish-a-release) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_platform_release`](mcp.yaml#L328) |
+| [`listHubPublishing`](openapi.yaml#L6728) | `GET /teams/{teamId}/published-platforms` | `hub` · `member` · `read` | [Hub publishing](#hub-publishing) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) (via page) | — |
 
 ### Operations for Acquisitions
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listReceipts`](openapi.yaml#L5106) | `GET /teams/{teamId}/receipts` | `spoke` · `member` · `read` | [Acquisitions](#receipts) | [2.3](#23-connect-the-marketplace-during-guided-setup) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) (via page) | [`platfolio_list_receipts`](mcp.yaml#L1307) |
-| [`acquireRelease`](openapi.yaml#L5133) | `POST /teams/{teamId}/receipts` | `spoke` · `owner` · `record` | [Add app](#app-new) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.4](#64-review-a-newer-release-and-stage-it) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
-| [`getReceipt`](openapi.yaml#L5180) | `GET /teams/{teamId}/receipts/{receiptId}` | `spoke` · `member` · `read` | [Add app](#app-new) · [Acquired release](#receipt) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.3](#63-sync-or-retain-an-acquired-release) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) | [`platfolio_get_receipt`](mcp.yaml#L1338) |
-| [`getRetainedRelease`](openapi.yaml#L5210) | `GET /teams/{teamId}/receipts/{receiptId}/retention` | `spoke` · `member` · `read` | [Add app](#app-new) · [Acquired release](#receipt) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.2](#62-use-the-included-registry-or-connect-an-existing-one) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | [`platfolio_get_retained_release`](mcp.yaml#L1368) |
-| [`retainRelease`](openapi.yaml#L5239) | `POST /teams/{teamId}/receipts/{receiptId}/retention` | `spoke` · `owner` · `record` | [Add app](#app-new) · [Acquired release](#receipt) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.3](#63-sync-or-retain-an-acquired-release) | [`platfolio_retain_acquired_release`](mcp.yaml#L2233) |
-| [`getCoverage`](openapi.yaml#L5281) | `GET /teams/{teamId}/coverage/{listingId}` | `spoke` · `member` · `read` | [Acquisitions](#receipts) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.4](#64-review-a-newer-release-and-stage-it) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | [`platfolio_get_coverage`](mcp.yaml#L1398) |
+| [`listReceipts`](openapi.yaml#L5243) | `GET /teams/{teamId}/receipts` | `spoke` · `member` · `read` | [Acquisitions](#receipts) | [2.3](#23-connect-the-marketplace-during-guided-setup) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) (via page) | [`platfolio_list_receipts`](mcp.yaml#L1309) |
+| [`acquireRelease`](openapi.yaml#L5270) | `POST /teams/{teamId}/receipts` | `spoke` · `owner` · `record` | [Add app](#app-new) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.4](#64-review-a-newer-release-and-stage-it) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
+| [`getReceipt`](openapi.yaml#L5317) | `GET /teams/{teamId}/receipts/{receiptId}` | `spoke` · `member` · `read` | [Add app](#app-new) · [Acquired release](#receipt) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.3](#63-sync-or-retain-an-acquired-release) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) | [`platfolio_get_receipt`](mcp.yaml#L1340) |
+| [`getRetainedRelease`](openapi.yaml#L5347) | `GET /teams/{teamId}/receipts/{receiptId}/retention` | `spoke` · `member` · `read` | [Add app](#app-new) · [Acquired release](#receipt) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.2](#62-use-the-included-registry-or-connect-an-existing-one) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | [`platfolio_get_retained_release`](mcp.yaml#L1370) |
+| [`retainRelease`](openapi.yaml#L5376) | `POST /teams/{teamId}/receipts/{receiptId}/retention` | `spoke` · `owner` · `record` | [Add app](#app-new) · [Acquired release](#receipt) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.3](#63-sync-or-retain-an-acquired-release) | [`platfolio_retain_acquired_release`](mcp.yaml#L2235) |
+| [`getCoverage`](openapi.yaml#L5418) | `GET /teams/{teamId}/coverage/{listingId}` | `spoke` · `member` · `read` | [Acquisitions](#receipts) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [6.4](#64-review-a-newer-release-and-stage-it) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | [`platfolio_get_coverage`](mcp.yaml#L1400) |
 
 ### Operations for Publishing
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listPublishingListings`](openapi.yaml#L5311) | `GET /teams/{teamId}/listings` | `spoke` · `member` · `read` | [Spoke publishing](#publishing) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_publishing_listings`](mcp.yaml#L1428) |
-| [`createListing`](openapi.yaml#L5338) | `POST /teams/{teamId}/listings` | `spoke` · `owner` · `record` | [Spoke publishing](#publishing) | [8.2](#82-create-a-listing-and-publish-a-release) | — |
-| [`getPublishingListing`](openapi.yaml#L5376) | `GET /teams/{teamId}/listings/{listingId}` | `spoke` · `member` · `read` | [Listing and releases](#listing-editor) | [6.1](#61-develop-and-build-through-the-teams-repository) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`updateListing`](openapi.yaml#L5410) | `PUT /teams/{teamId}/listings/{listingId}` | `spoke` · `owner` · `record` | [Listing and releases](#listing-editor) | [8.2](#82-create-a-listing-and-publish-a-release) | — |
-| [`listPublishingReleases`](openapi.yaml#L5452) | `GET /teams/{teamId}/listings/{listingId}/releases` | `spoke` · `member` · `read` | [Listing and releases](#listing-editor) | [6.1](#61-develop-and-build-through-the-teams-repository) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_publishing_releases`](mcp.yaml#L1459) |
-| [`draftRelease`](openapi.yaml#L5484) | `POST /teams/{teamId}/release-drafts` | `spoke` · `owner` · `record` | [Listing and releases](#listing-editor) | [6.1](#61-develop-and-build-through-the-teams-repository) · [8.2](#82-create-a-listing-and-publish-a-release) | — |
-| [`planPublication`](openapi.yaml#L5522) | `POST /teams/{teamId}/publication-plans` | `spoke` · `owner` · `preview` | [Listing and releases](#listing-editor) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) | [`platfolio_plan_release_publication`](mcp.yaml#L2007) |
-| [`planListingVisibility`](openapi.yaml#L5562) | `POST /teams/{teamId}/listing-visibility-plans` | `spoke` · `owner` · `preview` | [Listing and releases](#listing-editor) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) | [`platfolio_plan_listing_visibility`](mcp.yaml#L2045) |
-| [`planCoverage`](openapi.yaml#L5600) | `POST /teams/{teamId}/coverage-plans` | `spoke` · `owner` · `preview` | [Listing and releases](#listing-editor) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) | [`platfolio_plan_coverage`](mcp.yaml#L2083) |
+| [`listPublishingListings`](openapi.yaml#L5448) | `GET /teams/{teamId}/listings` | `spoke` · `member` · `read` | [Spoke publishing](#publishing) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_publishing_listings`](mcp.yaml#L1430) |
+| [`createListing`](openapi.yaml#L5475) | `POST /teams/{teamId}/listings` | `spoke` · `owner` · `record` | [Spoke publishing](#publishing) | [8.2](#82-create-a-listing-and-publish-a-release) | — |
+| [`getPublishingListing`](openapi.yaml#L5513) | `GET /teams/{teamId}/listings/{listingId}` | `spoke` · `member` · `read` | [Listing and releases](#listing-editor) | [6.1](#61-develop-and-build-through-the-teams-repository) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`updateListing`](openapi.yaml#L5547) | `PUT /teams/{teamId}/listings/{listingId}` | `spoke` · `owner` · `record` | [Listing and releases](#listing-editor) | [8.2](#82-create-a-listing-and-publish-a-release) | — |
+| [`listPublishingReleases`](openapi.yaml#L5589) | `GET /teams/{teamId}/listings/{listingId}/releases` | `spoke` · `member` · `read` | [Listing and releases](#listing-editor) | [6.1](#61-develop-and-build-through-the-teams-repository) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_publishing_releases`](mcp.yaml#L1461) |
+| [`draftRelease`](openapi.yaml#L5621) | `POST /teams/{teamId}/release-drafts` | `spoke` · `owner` · `record` | [Listing and releases](#listing-editor) | [6.1](#61-develop-and-build-through-the-teams-repository) · [8.2](#82-create-a-listing-and-publish-a-release) | — |
+| [`planPublication`](openapi.yaml#L5659) | `POST /teams/{teamId}/publication-plans` | `spoke` · `owner` · `preview` | [Listing and releases](#listing-editor) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [9.5](#95-review-implement-and-release-an-approved-proposal) | [`platfolio_plan_release_publication`](mcp.yaml#L2009) |
+| [`planListingVisibility`](openapi.yaml#L5699) | `POST /teams/{teamId}/listing-visibility-plans` | `spoke` · `owner` · `preview` | [Listing and releases](#listing-editor) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) | [`platfolio_plan_listing_visibility`](mcp.yaml#L2047) |
+| [`planCoverage`](openapi.yaml#L5737) | `POST /teams/{teamId}/coverage-plans` | `spoke` · `owner` · `preview` | [Listing and releases](#listing-editor) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) | [`platfolio_plan_coverage`](mcp.yaml#L2085) |
 
 ### Operations for Installation bridge
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`redeemEnrollment`](openapi.yaml#L5638) | `POST /bridge/marketplace/enrollments` | `hub` · `installation` · `record` | [Finish private workspace setup](#owner-setup) (related) | [2.3](#23-connect-the-marketplace-during-guided-setup) | — |
-| [`issueSpokeReceipt`](openapi.yaml#L5668) | `POST /bridge/marketplace/acquisitions` | `hub` · `installation` · `record` | [Add app](#app-new) (related) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) | — |
-| [`acceptPublication`](openapi.yaml#L5698) | `POST /bridge/marketplace/publications` | `hub` · `installation` · `record` | [Hub publishing](#hub-publishing) (related) · [Listing and releases](#listing-editor) (related) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) | — |
-| [`receiveProposal`](openapi.yaml#L5728) | `PUT /bridge/proposals/{proposalId}` | `hub` · `installation` · `record` | [Proposal draft](#proposal-draft) (related) · [Review and delivery](#proposal-review) (related) · [Proposal](#proposal) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`receiveSharedService`](openapi.yaml#L6619) | `PUT /bridge/shared-services/{serviceId}` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | — |
-| [`reserveCredits`](openapi.yaml#L6659) | `POST /bridge/priority-credit-reservations` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`settleCredits`](openapi.yaml#L6695) | `PUT /bridge/priority-credit-reservations/{reservationId}` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`redeemEnrollment`](openapi.yaml#L5775) | `POST /bridge/marketplace/enrollments` | `hub` · `installation` · `record` | [Finish private workspace setup](#owner-setup) (related) | [2.3](#23-connect-the-marketplace-during-guided-setup) | — |
+| [`issueSpokeReceipt`](openapi.yaml#L5805) | `POST /bridge/marketplace/acquisitions` | `hub` · `installation` · `record` | [Add app](#app-new) (related) | [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) | — |
+| [`acceptPublication`](openapi.yaml#L5835) | `POST /bridge/marketplace/publications` | `hub` · `installation` · `record` | [Hub publishing](#hub-publishing) (related) · [Listing and releases](#listing-editor) (related) | [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) | — |
+| [`receiveProposal`](openapi.yaml#L5865) | `PUT /bridge/proposals/{proposalId}` | `hub` · `installation` · `record` | [Proposal draft](#proposal-draft) (related) · [Review and delivery](#proposal-review) (related) · [Proposal](#proposal) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`discoverSpokeSharedServices`](openapi.yaml#L6756) | `GET /bridge/shared-services` | `hub` · `installation` · `read` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | — |
+| [`receiveSharedService`](openapi.yaml#L6795) | `PUT /bridge/shared-services/{serviceId}` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) | — |
+| [`registerServiceRelayKey`](openapi.yaml#L8782) | `PUT /bridge/service-relay/key` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`getServiceRelayTarget`](openapi.yaml#L8817) | `GET /bridge/shared-services/{serviceId}/relay-target` | `hub` · `installation` · `read` | [Environment dependencies](#dependencies) (related) | [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`listServiceRelayMessages`](openapi.yaml#L8852) | `GET /bridge/service-relay/messages` | `hub` · `installation` · `read` | [Environment dependencies](#dependencies) (related) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`sendServiceRelayMessage`](openapi.yaml#L8881) | `PUT /bridge/service-relay/messages/{messageId}` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`acknowledgeServiceRelayMessage`](openapi.yaml#L8921) | `PUT /bridge/service-relay/messages/{messageId}/acknowledgment` | `hub` · `installation` · `record` | [Environment dependencies](#dependencies) (related) | [5.3](#53-bind-a-consumer-and-verify-connectivity) | — |
+| [`reserveCredits`](openapi.yaml#L6835) | `POST /bridge/priority-credit-reservations` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`settleCredits`](openapi.yaml#L6871) | `PUT /bridge/priority-credit-reservations/{reservationId}` | `hub` · `installation` · `record` | [Feedback status](#feedback-thread) (related) · [Proposal](#proposal) (related) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
 
 ### Operations for Worker ingress
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`recordWorkerEvent`](openapi.yaml#L5762) | `POST /worker/operation-events` | `spoke` · `worker` · `record` | [Operation](#operation) (related) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) · [2.3](#23-connect-the-marketplace-during-guided-setup) · [2.4](#24-discover-an-integration-and-reuse-its-connection) · [2.5](#25-inspect-repair-or-disconnect-an-integration) · [2.6](#26-update-the-spoke-itself) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.2](#32-bring-an-existing-compose-project) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.3](#43-configure-secrets-and-domains) · [4.4](#44-change-application-specific-settings) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.2](#62-use-the-included-registry-or-connect-an-existing-one) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) (via page) | — |
-| [`recordBuildArtifacts`](openapi.yaml#L5792) | `POST /worker/release-artifacts` | `spoke` · `worker` · `record` | [Operation](#operation) (related) · [Listing and releases](#listing-editor) (related) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`getSupportIssueEvidence`](openapi.yaml#L8349) | `GET /teams/{teamId}/support/projects/{projectId}/worker/issue-evidence` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_issue_evidence`](mcp.yaml#L2382) (worker) |
-| [`readSupportIntake`](openapi.yaml#L8387) | `GET /teams/{teamId}/support/projects/{projectId}/worker/intake` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_intake`](mcp.yaml#L2420) (worker) |
-| [`writeSupportDraft`](openapi.yaml#L8425) | `POST /teams/{teamId}/support/projects/{projectId}/worker/proposal-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Proposal draft](#proposal-draft) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_proposal`](mcp.yaml#L2458) (worker) |
-| [`sendSupportAgentMessage`](openapi.yaml#L8473) | `POST /teams/{teamId}/support/projects/{projectId}/worker/reports/{reportId}/messages` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Feedback and conversation](#support-report) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_send_clarification`](mcp.yaml#L2496) (worker) |
-| [`writeSupportTemplate`](openapi.yaml#L8525) | `POST /teams/{teamId}/support/projects/{projectId}/worker/template-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_repository_template`](mcp.yaml#L2542) (worker) |
+| [`recordWorkerEvent`](openapi.yaml#L5899) | `POST /worker/operation-events` | `spoke` · `worker` · `record` | [Operation](#operation) (related) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) · [2.3](#23-connect-the-marketplace-during-guided-setup) · [2.4](#24-discover-an-integration-and-reuse-its-connection) · [2.5](#25-inspect-repair-or-disconnect-an-integration) · [2.6](#26-update-the-spoke-itself) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.2](#32-bring-an-existing-compose-project) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.1](#41-find-the-app-or-issue-that-needs-attention) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [4.3](#43-configure-secrets-and-domains) · [4.4](#44-change-application-specific-settings) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) · [5.5](#55-enable-optional-hub-sign-in-and-link-an-account) · [5.6](#56-offer-sign-in-or-registration-to-an-apps-own-users) · [6.1](#61-develop-and-build-through-the-teams-repository) · [6.2](#62-use-the-included-registry-or-connect-an-existing-one) · [6.3](#63-sync-or-retain-an-acquired-release) · [6.4](#64-review-a-newer-release-and-stage-it) · [6.5](#65-promote-the-verified-candidate-to-production) · [7.1](#71-roll-back-an-image-only-change) · [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [7.3](#73-restore-a-checkpoint-with-the-hub-offline) · [7.4](#74-stop-an-app-and-resume-from-retained-storage) · [7.5](#75-export-or-move-an-app-to-another-operator-or-provider) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) · [10.1](#101-return-directly-to-familiar-operations) · [10.2](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) (via page) | — |
+| [`recordBuildArtifacts`](openapi.yaml#L5929) | `POST /worker/release-artifacts` | `spoke` · `worker` · `record` | [Operation](#operation) (related) · [Listing and releases](#listing-editor) (related) | [3.1](#31-start-a-new-source-project-from-a-starter-template) · [4.2](#42-inspect-or-retry-a-build-or-deployment) · [6.1](#61-develop-and-build-through-the-teams-repository) · [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`recordWorkerProcessingReport`](openapi.yaml#L8749) | `PUT /worker/processing-report` | `spoke` · `worker` · `record` | [Environment overview](#environment) (evidence) | [3.4](#34-review-deploy-and-verify-the-first-environment) · [4.5](#45-follow-health-notifications-and-activity) | — |
+| [`reconcileServiceBindingPeer`](openapi.yaml#L8949) | `POST /bridge/service-bindings/{requestId}/reconcile` | `spoke` · `installation` · `apply` | [Environment dependencies](#dependencies) (related) | [5.3](#53-bind-a-consumer-and-verify-connectivity) · [5.4](#54-replace-revoke-or-retire-a-shared-service) | — |
+| [`getSupportIssueEvidence`](openapi.yaml#L8525) | `GET /teams/{teamId}/support/projects/{projectId}/worker/issue-evidence` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_issue_evidence`](mcp.yaml#L2384) (worker) |
+| [`readSupportIntake`](openapi.yaml#L8563) | `GET /teams/{teamId}/support/projects/{projectId}/worker/intake` | `spoke` · `worker` · `read` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_read_intake`](mcp.yaml#L2422) (worker) |
+| [`writeSupportDraft`](openapi.yaml#L8601) | `POST /teams/{teamId}/support/projects/{projectId}/worker/proposal-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Proposal draft](#proposal-draft) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_proposal`](mcp.yaml#L2460) (worker) |
+| [`sendSupportAgentMessage`](openapi.yaml#L8649) | `POST /teams/{teamId}/support/projects/{projectId}/worker/reports/{reportId}/messages` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) · [Feedback and conversation](#support-report) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_send_clarification`](mcp.yaml#L2498) (worker) |
+| [`writeSupportTemplate`](openapi.yaml#L8701) | `POST /teams/{teamId}/support/projects/{projectId}/worker/template-drafts` | `spoke` · `worker` · `record` | [Support agent](#support-agent) (related) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | [`platfolio_support_draft_repository_template`](mcp.yaml#L2544) (worker) |
 
 ### Operations for Commerce
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listOffers`](openapi.yaml#L5822) | `GET /platforms/{listingId}/offers` | `hub` · `public` · `read` | [Platform](#marketplace-listing) | [1.1](#11-understand-the-product-and-choose-a-path) · [1.2](#12-browse-and-compare-platforms) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [4.5](#45-follow-health-notifications-and-activity) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | [`platfolio_list_public_offers`](mcp.yaml#L1521) |
-| [`quoteOffer`](openapi.yaml#L5853) | `GET /teams/{teamId}/offers/{offerId}/quote` | `hub` · `owner` · `read` | [Orders](#orders) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
-| [`listSellerOffers`](openapi.yaml#L5891) | `GET /teams/{teamId}/offers` | `hub` · `owner` · `read` | [Seller and offers](#seller) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
-| [`draftOffer`](openapi.yaml#L5924) | `POST /teams/{teamId}/offers` | `hub` · `owner` · `record` | [Seller and offers](#seller) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
-| [`planOfferChange`](openapi.yaml#L5971) | `POST /teams/{teamId}/offer-plans` | `hub` · `owner` · `preview` | [Seller and offers](#seller) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
-| [`listOrders`](openapi.yaml#L6015) | `GET /teams/{teamId}/orders` | `hub` · `owner` · `read` | [Orders](#orders) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
-| [`startCheckout`](openapi.yaml#L6048) | `POST /teams/{teamId}/orders` | `hub` · `interactive_team_owner` · `handoff` | [Orders](#orders) · [Order and access](#order) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
-| [`getOrder`](openapi.yaml#L6096) | `GET /teams/{teamId}/orders/{orderId}` | `hub` · `owner` · `read` | [Order and access](#order) | [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) | [`platfolio_get_order`](mcp.yaml#L1491) |
-| [`reconcileOrder`](openapi.yaml#L6210) | `POST /teams/{teamId}/orders/{orderId}/reconciliation` | `hub` · `owner` · `record` | [Order and access](#order) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
-| [`listSubscriptions`](openapi.yaml#L6249) | `GET /teams/{teamId}/subscriptions` | `hub` · `owner` · `read` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
-| [`planSubscription`](openapi.yaml#L6283) | `POST /teams/{teamId}/subscriptions/{subscriptionId}/plans` | `hub` · `owner` · `preview` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
-| [`getSeller`](openapi.yaml#L6331) | `GET /teams/{teamId}/seller` | `hub` · `owner` · `read` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
-| [`beginSellerOnboarding`](openapi.yaml#L6363) | `POST /teams/{teamId}/seller/onboarding` | `hub` · `interactive_team_owner` · `handoff` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
-| [`listSellerSettlements`](openapi.yaml#L6406) | `GET /teams/{teamId}/seller/settlements` | `hub` · `owner` · `read` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
-| [`planRefund`](openapi.yaml#L6444) | `POST /teams/{teamId}/seller/refund-plans` | `hub` · `owner` · `preview` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
-| [`planSellerDisconnect`](openapi.yaml#L6488) | `POST /teams/{teamId}/seller/disconnection-plans` | `hub` · `owner` · `preview` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
-| [`receiveStripeEvent`](openapi.yaml#L6527) | `POST /webhooks/stripe` | `hub` · `stripe` · `ingress` | [Order and access](#order) (related) · [Development subscriptions](#subscriptions) (related) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
-| [`receiveConnectEvent`](openapi.yaml#L6559) | `POST /webhooks/stripe-connect` | `hub` · `stripe` · `ingress` | [Order and access](#order) (related) · [Seller and offers](#seller) (related) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
-| [`listOrderInvoices`](openapi.yaml#L6135) | `GET /teams/{teamId}/orders/{orderId}/invoices` | `hub` · `owner` · `read` | [Order and access](#order) | [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
-| [`planCoverageRenewal`](openapi.yaml#L6169) | `POST /teams/{teamId}/orders/{orderId}/renewal-plans` | `hub` · `interactive_team_owner` · `preview` | [Order and access](#order) | [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
+| [`listOffers`](openapi.yaml#L5959) | `GET /platforms/{listingId}/offers` | `hub` · `public` · `read` | [Platform](#marketplace-listing) | [1.1](#11-understand-the-product-and-choose-a-path) · [1.2](#12-browse-and-compare-platforms) · [3.1](#31-start-a-new-source-project-from-a-starter-template) · [3.3](#33-acquire-and-prepare-a-shared-service-or-hosted-application) · [4.5](#45-follow-health-notifications-and-activity) · [5.1](#51-expose-and-share-a-service-contract) · [5.2](#52-discover-a-shared-service-offered-by-another-spoke) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) · [8.2](#82-create-a-listing-and-publish-a-release) · [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | [`platfolio_list_public_offers`](mcp.yaml#L1523) |
+| [`quoteOffer`](openapi.yaml#L5990) | `GET /teams/{teamId}/offers/{offerId}/quote` | `hub` · `owner` · `read` | [Orders](#orders) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
+| [`listSellerOffers`](openapi.yaml#L6028) | `GET /teams/{teamId}/offers` | `hub` · `owner` · `read` | [Seller and offers](#seller) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
+| [`draftOffer`](openapi.yaml#L6061) | `POST /teams/{teamId}/offers` | `hub` · `owner` · `record` | [Seller and offers](#seller) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
+| [`planOfferChange`](openapi.yaml#L6108) | `POST /teams/{teamId}/offer-plans` | `hub` · `owner` · `preview` | [Seller and offers](#seller) | [8.3](#83-manage-a-listing-release-coverage-and-delivery-source) · [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
+| [`listOrders`](openapi.yaml#L6152) | `GET /teams/{teamId}/orders` | `hub` · `owner` · `read` | [Orders](#orders) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) (via page) | — |
+| [`startCheckout`](openapi.yaml#L6185) | `POST /teams/{teamId}/orders` | `hub` · `interactive_team_owner` · `handoff` | [Orders](#orders) · [Order and access](#order) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
+| [`getOrder`](openapi.yaml#L6233) | `GET /teams/{teamId}/orders/{orderId}` | `hub` · `owner` · `read` | [Order and access](#order) | [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [8.6](#86-connect-a-seller-and-reconcile-sales) | [`platfolio_get_order`](mcp.yaml#L1493) |
+| [`reconcileOrder`](openapi.yaml#L6347) | `POST /teams/{teamId}/orders/{orderId}/reconciliation` | `hub` · `owner` · `record` | [Order and access](#order) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
+| [`listSubscriptions`](openapi.yaml#L6386) | `GET /teams/{teamId}/subscriptions` | `hub` · `owner` · `read` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`planSubscription`](openapi.yaml#L6420) | `POST /teams/{teamId}/subscriptions/{subscriptionId}/plans` | `hub` · `owner` · `preview` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`getSeller`](openapi.yaml#L6468) | `GET /teams/{teamId}/seller` | `hub` · `owner` · `read` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
+| [`beginSellerOnboarding`](openapi.yaml#L6500) | `POST /teams/{teamId}/seller/onboarding` | `hub` · `interactive_team_owner` · `handoff` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
+| [`listSellerSettlements`](openapi.yaml#L6543) | `GET /teams/{teamId}/seller/settlements` | `hub` · `owner` · `read` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
+| [`planRefund`](openapi.yaml#L6581) | `POST /teams/{teamId}/seller/refund-plans` | `hub` · `owner` · `preview` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
+| [`planSellerDisconnect`](openapi.yaml#L6625) | `POST /teams/{teamId}/seller/disconnection-plans` | `hub` · `owner` · `preview` | [Seller and offers](#seller) | [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
+| [`receiveStripeEvent`](openapi.yaml#L6664) | `POST /webhooks/stripe` | `hub` · `stripe` · `ingress` | [Order and access](#order) (related) · [Development subscriptions](#subscriptions) (related) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.5](#85-renew-coverage-or-resolve-a-payment-problem) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`receiveConnectEvent`](openapi.yaml#L6696) | `POST /webhooks/stripe-connect` | `hub` · `stripe` · `ingress` | [Order and access](#order) (related) · [Seller and offers](#seller) (related) | [8.4](#84-buy-a-paid-release-or-eligible-service-offer) · [8.6](#86-connect-a-seller-and-reconcile-sales) | — |
+| [`listOrderInvoices`](openapi.yaml#L6272) | `GET /teams/{teamId}/orders/{orderId}/invoices` | `hub` · `owner` · `read` | [Order and access](#order) | [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
+| [`planCoverageRenewal`](openapi.yaml#L6306) | `POST /teams/{teamId}/orders/{orderId}/renewal-plans` | `hub` · `interactive_team_owner` · `preview` | [Order and access](#order) | [8.5](#85-renew-coverage-or-resolve-a-payment-problem) | — |
 
 ### Operations for Proposals
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listProposals`](openapi.yaml#L6737) | `GET /proposals` | `hub` · `public` · `read` | [Proposals](#proposals) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_proposals`](mcp.yaml#L1552) |
-| [`getProposal`](openapi.yaml#L6777) | `GET /proposals/{proposalId}` | `hub` · `public` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_get_proposal`](mcp.yaml#L1588) |
-| [`getPersonalCredits`](openapi.yaml#L6802) | `GET /account/projects/{projectId}/credits` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`getTeamCredits`](openapi.yaml#L6834) | `GET /teams/{teamId}/projects/{projectId}/credits` | `hub` · `owner` · `read` | [Proposal](#proposal) · [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
-| [`getPersonalVote`](openapi.yaml#L6870) | `GET /account/proposals/{proposalId}/vote` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`setPersonalVote`](openapi.yaml#L6901) | `PUT /account/proposals/{proposalId}/vote` | `hub` · `session` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`getTeamVote`](openapi.yaml#L6941) | `GET /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`setTeamVote`](openapi.yaml#L6976) | `PUT /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`listContributors`](openapi.yaml#L7023) | `GET /projects/{projectId}/contributors` | `hub` · `public` · `read` | [Contributors](#contributors) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | [`platfolio_list_contributors`](mcp.yaml#L1617) |
-| [`setContributor`](openapi.yaml#L7060) | `PUT /teams/{teamId}/projects/{projectId}/contributor` | `hub` · `owner` · `record` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`listProposals`](openapi.yaml#L6913) | `GET /proposals` | `hub` · `public` · `read` | [Proposals](#proposals) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_list_proposals`](mcp.yaml#L1554) |
+| [`getProposal`](openapi.yaml#L6953) | `GET /proposals/{proposalId}` | `hub` · `public` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | [`platfolio_get_proposal`](mcp.yaml#L1590) |
+| [`getPersonalCredits`](openapi.yaml#L6978) | `GET /account/projects/{projectId}/credits` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`getTeamCredits`](openapi.yaml#L7010) | `GET /teams/{teamId}/projects/{projectId}/credits` | `hub` · `owner` · `read` | [Proposal](#proposal) · [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
+| [`getPersonalVote`](openapi.yaml#L7046) | `GET /account/proposals/{proposalId}/vote` | `hub` · `session` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`setPersonalVote`](openapi.yaml#L7077) | `PUT /account/proposals/{proposalId}/vote` | `hub` · `session` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`getTeamVote`](openapi.yaml#L7117) | `GET /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `read` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`setTeamVote`](openapi.yaml#L7152) | `PUT /teams/{teamId}/proposals/{proposalId}/vote` | `hub` · `owner` · `record` | [Proposal](#proposal) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`listContributors`](openapi.yaml#L7199) | `GET /projects/{projectId}/contributors` | `hub` · `public` · `read` | [Contributors](#contributors) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | [`platfolio_list_contributors`](mcp.yaml#L1619) |
+| [`setContributor`](openapi.yaml#L7236) | `PUT /teams/{teamId}/projects/{projectId}/contributor` | `hub` · `owner` · `record` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
 
 ### Operations for Feedback
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getEmbed`](openapi.yaml#L7104) | `GET /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `member` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`configureEmbed`](openapi.yaml#L7133) | `PUT /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `owner` · `record` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`beginFeedbackHandoff`](openapi.yaml#L7171) | `POST /teams/{teamId}/support/projects/{projectId}/embed/handoffs` | `spoke` · `interactive_team_owner` · `handoff` | [Support](#support) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`exchangeFeedbackHandoff`](openapi.yaml#L7212) | `POST /support/projects/{projectId}/session` | `spoke` · `provider_callback` · `handoff` | [Submit feedback](#feedback-submit) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`uploadFeedbackAttachment`](openapi.yaml#L7246) | `POST /support/projects/{projectId}/attachments` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`listFeedback`](openapi.yaml#L7292) | `GET /support/projects/{projectId}/reports` | `spoke` · `reporter` · `read` | [Track my feedback](#feedback-list) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) (via page) | — |
-| [`submitFeedback`](openapi.yaml#L7319) | `POST /support/projects/{projectId}/reports` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`getFeedback`](openapi.yaml#L7359) | `GET /support/projects/{projectId}/reports/{reportId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`listFeedbackMessages`](openapi.yaml#L7389) | `GET /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`replyToFeedback`](openapi.yaml#L7420) | `POST /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`setFeedbackCredits`](openapi.yaml#L7462) | `PUT /support/projects/{projectId}/reports/{reportId}/credits` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
-| [`getReporterAttachment`](openapi.yaml#L7506) | `GET /support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`listTriageReports`](openapi.yaml#L7543) | `GET /teams/{teamId}/support/projects/{projectId}/reports` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`getTriageReport`](openapi.yaml#L7581) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`listTriageMessages`](openapi.yaml#L7615) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`sendClarification`](openapi.yaml#L7650) | `POST /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
-| [`getTriageAttachment`](openapi.yaml#L7696) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`triageFeedback`](openapi.yaml#L7737) | `PUT /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/triage` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`getEmbed`](openapi.yaml#L7280) | `GET /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `member` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`configureEmbed`](openapi.yaml#L7309) | `PUT /teams/{teamId}/support/projects/{projectId}/embed` | `spoke` · `owner` · `record` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`beginFeedbackHandoff`](openapi.yaml#L7347) | `POST /teams/{teamId}/support/projects/{projectId}/embed/handoffs` | `spoke` · `interactive_team_owner` · `handoff` | [Support](#support) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`exchangeFeedbackHandoff`](openapi.yaml#L7388) | `POST /support/projects/{projectId}/session` | `spoke` · `provider_callback` · `handoff` | [Submit feedback](#feedback-submit) · [Feedback dock](#feedback-dock) (related) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`uploadFeedbackAttachment`](openapi.yaml#L7422) | `POST /support/projects/{projectId}/attachments` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`listFeedback`](openapi.yaml#L7468) | `GET /support/projects/{projectId}/reports` | `spoke` · `reporter` · `read` | [Track my feedback](#feedback-list) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) (via page) | — |
+| [`submitFeedback`](openapi.yaml#L7495) | `POST /support/projects/{projectId}/reports` | `spoke` · `reporter` · `record` | [Submit feedback](#feedback-submit) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`getFeedback`](openapi.yaml#L7535) | `GET /support/projects/{projectId}/reports/{reportId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`listFeedbackMessages`](openapi.yaml#L7565) | `GET /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`replyToFeedback`](openapi.yaml#L7596) | `POST /support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`setFeedbackCredits`](openapi.yaml#L7638) | `PUT /support/projects/{projectId}/reports/{reportId}/credits` | `spoke` · `reporter` · `record` | [Feedback status](#feedback-thread) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
+| [`getReporterAttachment`](openapi.yaml#L7682) | `GET /support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `reporter` · `read` | [Feedback status](#feedback-thread) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`listTriageReports`](openapi.yaml#L7719) | `GET /teams/{teamId}/support/projects/{projectId}/reports` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`getTriageReport`](openapi.yaml#L7757) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`listTriageMessages`](openapi.yaml#L7791) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`sendClarification`](openapi.yaml#L7826) | `POST /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) | — |
+| [`getTriageAttachment`](openapi.yaml#L7872) | `GET /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/attachments/{attachmentId}` | `spoke` · `owner` · `read` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`triageFeedback`](openapi.yaml#L7913) | `PUT /teams/{teamId}/support/projects/{projectId}/reports/{reportId}/triage` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
 
 ### Operations for Support agent
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getSupportAgent`](openapi.yaml#L7779) | `GET /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `read` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`configureSupportAgent`](openapi.yaml#L7819) | `PUT /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
-| [`authorizeSupportAgent`](openapi.yaml#L7867) | `POST /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
-| [`disconnectSupportAgent`](openapi.yaml#L7913) | `DELETE /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`listProposalDrafts`](openapi.yaml#L7952) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
-| [`draftProposal`](openapi.yaml#L7983) | `POST /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`getProposalDraft`](openapi.yaml#L8025) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `read` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`reviseProposalDraft`](openapi.yaml#L8063) | `PUT /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `record` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`planProposalDecision`](openapi.yaml#L8107) | `POST /teams/{teamId}/support/projects/{projectId}/proposal-decision-plans` | `spoke` · `owner` · `preview` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
-| [`draftRepositoryTemplate`](openapi.yaml#L8152) | `POST /teams/{teamId}/support/projects/{projectId}/templates/drafts` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`getSupportAgent`](openapi.yaml#L7955) | `GET /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `read` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`configureSupportAgent`](openapi.yaml#L7995) | `PUT /teams/{teamId}/support/projects/{projectId}/agent` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
+| [`authorizeSupportAgent`](openapi.yaml#L8043) | `POST /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
+| [`disconnectSupportAgent`](openapi.yaml#L8089) | `DELETE /teams/{teamId}/support/projects/{projectId}/agent/authorization` | `spoke` · `interactive_team_owner` · `handoff` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`listProposalDrafts`](openapi.yaml#L8128) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `read` | [Support](#support) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
+| [`draftProposal`](openapi.yaml#L8159) | `POST /teams/{teamId}/support/projects/{projectId}/proposals/drafts` | `spoke` · `owner` · `record` | [Feedback and conversation](#support-report) | [9.1](#91-submit-clarify-and-follow-feedback) · [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`getProposalDraft`](openapi.yaml#L8201) | `GET /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `read` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`reviseProposalDraft`](openapi.yaml#L8239) | `PUT /teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}` | `spoke` · `owner` · `record` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) · [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) · [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`planProposalDecision`](openapi.yaml#L8283) | `POST /teams/{teamId}/support/projects/{projectId}/proposal-decision-plans` | `spoke` · `owner` · `preview` | [Proposal draft](#proposal-draft) | [9.2](#92-configure-support-triage-and-approve-a-proposal) | — |
+| [`draftRepositoryTemplate`](openapi.yaml#L8328) | `POST /teams/{teamId}/support/projects/{projectId}/templates/drafts` | `spoke` · `owner` · `record` | [Support agent](#support-agent) | [9.2](#92-configure-support-triage-and-approve-a-proposal) (via page) | — |
 
 ### Operations for Technical reviews
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listReviewQueue`](openapi.yaml#L8190) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue` | `spoke` · `owner` · `read` | [Support](#support) · [Technical review](#review-queue) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`getReview`](openapi.yaml#L8222) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `read` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
-| [`setTechnicalReview`](openapi.yaml#L8260) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
-| [`trackProposalDelivery`](openapi.yaml#L8304) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`listReviewQueue`](openapi.yaml#L8366) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue` | `spoke` · `owner` · `read` | [Support](#support) · [Technical review](#review-queue) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`getReview`](openapi.yaml#L8398) | `GET /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `read` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) (via page) | — |
+| [`setTechnicalReview`](openapi.yaml#L8436) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
+| [`trackProposalDelivery`](openapi.yaml#L8480) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
 
 ## Contract review
 
+### Shared service publication and access review
+
+P6.1 starts with spoke-local drafts. `draftService` and `listProvidedServices` use the selected app and environment. A draft stays out of discovery until a matching owner-approved publication is applied. Verify that siblings and teams outside the scope cannot read or change the record and that identical retries preserve its identity. [Provider workflow](#51-expose-and-share-a-service-contract) · [Provider mockups](#dependencies)
+
+Three gaps affect the reviewed screens and cross-spoke acceptance. The provider request list returns `ServiceRequest` rows without a request ID for `decideBindingRequest`. `ServiceContract` has no publication state for the Draft and Published states shown on the Dependencies page. The existing hub bridge accepts service advertisements but defines no authenticated relay for provider requests or decisions. Keep credentials, endpoints and private consumer details in the spokes. Review the smallest explicit contract changes for these gaps before extending the locked interfaces. [Provider requests](openapi.yaml#L4376) · [Service contract](openapi.yaml#L10341) · [Hub advertisement ingress](openapi.yaml#L6797)
+
+The maintainer approved `ServiceContract.publicationState` (`draft`, `published`, or `retired`), `ServiceRequest.id` (an opaque ID accepted by the decision operation), and `ServiceAdvertisement.name` (the display name shown in the owner's publication review) for OpenAPI `0.1.12` and MCP `0.1.8`. The existing MCP result schemas inherit the approved service projection. External discovery exposes only published contracts in the selected audience. The relay design needs its own review before changing the bridge endpoints.
+
+Use the existing Plan, Approval, and Operation records for publication. Bind the review digest to the approved service version, description, intended audience, and provider environment. For a running service, recheck that the current deployment still matches the review before applying. For an installable service, resolve the release before advertising it. A failed hub read-back leaves external publication unconfirmed. Verify that a retry reuses the same publication and that deployment pins stay usable. [Publication plan](openapi.yaml#L4288) · [Review change](#review-plan) · [Operation](#operation)
+
+Before the first hub write, persist the approved attempt with its publication ID. The worker sends the reviewed advertisement to the enrolled hub team and reads the exact service back through discovery. The hub compares the complete advertisement on an identical PUT retry, including the description and eligible teams that its discovery response omits. The spoke records verification only when the returned public fields match. A repeat resumes the original attempt and rechecks the current owner and deployment. Approval expiry prevents starting a new attempt. [Advertisement ingress](openapi.yaml#L6795) · [Discovery bridge](openapi.yaml#L6756)
+
+### Cross-spoke discovery contract
+
+The locked `receiveSharedService` operation accepts reviewed advertisements from a marketplace-enrolled spoke. The locked discovery operations expect an operator authenticated by the serving installation. A spoke's local operator credential cannot sign in to the hub. Hub sign-in linking remains optional and should stay independent of marketplace enrollment. [Advertisement ingress](openapi.yaml#L6797) · [Discovery](openapi.yaml#L4130) · [Hub sign-in](#55-enable-optional-hub-sign-in-and-link-an-account)
+
+The maintainer approved the hub-only `discoverSpokeSharedServices` operation in OpenAPI `0.1.13`. It uses `InstallationGrant` and the `cross_spoke_services` feature. The proof binds the query and endpoint, including the optional service ID for exact lookup. The hub resolves the team from the active enrollment, filters the audience before pagination, and returns the locked `ServiceContractPage` fields. The spoke worker makes the request on behalf of the locally signed-in operator. The existing operator routes and MCP tools serve local and eligible hub results. [Discovery bridge](openapi.yaml#L6756) · [Placement proof](../packages/workspaces/src/marketplace-enrollment.ts) · [Consumer discover mockups](#dependencies)
+
+### Cross-spoke access relay design
+
+For that relay review, use the existing marketplace enrollment to authenticate each sender and recipient. Bind messages to the advertised service, contract version, intended receiving spoke, request ID, and message purpose. Keep consumer app and environment details inside the sealed message addressed to the provider spoke. The provider's approved decision returns to the original consumer scope. Each spoke writes its own durable request state. Replaying a message must leave the same state, and a revoked enrollment must lose relay access. A sealed message alone does not authenticate the sender. Prove sender identity separately and verify the claimed scope after decryption. [Existing enrollment proof](../packages/workspaces/src/marketplace-enrollment.ts) · [Sealed box sender properties](https://doc.libsodium.org/doc/classical_cryptography/sealed_boxes.md)
+
+Treat approval, credential delivery, and network verification as separate results. The hub routes discovery and control messages. The installed worker must verify the reviewed connection from the consumer's hosting environment. Railway private addresses are reachable within the same project environment. If there is no approved endpoint reachable from a different project, show the network blocker and leave the connection unverified. [Railway network isolation](https://docs.railway.com/networking/private-networking/how-it-works#network-isolation) · [Binding acceptance](#53-bind-a-consumer-and-verify-connectivity)
+
+#### Approved relay contract
+
+The maintainer approved these five hub-only operations in OpenAPI `0.1.14`. Each requires an active `InstallationGrant` scoped to the exact endpoint and canonical request and the `cross_spoke_services` feature. Operators continue using `requestBinding`, `listServiceRequests` and `decideBindingRequest` on their spoke. [OpenAPI relay operations](openapi.yaml#L8782) · [Envelope schema](openapi.yaml#L12446)
+
+| Operation | Method and path | Authority and result |
+| --- | --- | --- |
+| `registerServiceRelayKey` | `PUT /bridge/service-relay/key` | Register the caller's relay public encryption key with an algorithm and key ID. The worker keeps the private key in its own Vault. The hub associates the key with the authenticated enrollment. |
+| `getServiceRelayTarget` | `GET /bridge/shared-services/{serviceId}/relay-target` | Resolve the advertised contract version to an active provider installation and relay key. The hub checks the caller's audience and returns an opaque installation ID with the public key. |
+| `sendServiceRelayMessage` | `PUT /bridge/service-relay/messages/{messageId}` | Enqueue a bounded encrypted request or decision. Resolve the source from the grant. Bind the routing metadata and ciphertext to that source. A request must address the enrolled publisher of the reviewed version. A decision must come from that publisher and address the original requesting installation. |
+| `listServiceRelayMessages` | `GET /bridge/service-relay/messages` | Page over the caller's unacknowledged messages. Use audience-scoped cursors and apply enrollment and recipient checks before pagination. |
+| `acknowledgeServiceRelayMessage` | `PUT /bridge/service-relay/messages/{messageId}/acknowledgment` | Accept only the authenticated recipient's acknowledgment after it records the message durably on the spoke. Remove the ciphertext and retain the scoped receipt needed to reject changed replays. |
+
+The outer envelope carries the message and request IDs, purpose (`request` or `decision`), service ID, contract version, recipient installation ID, key ID and expiry. The hub records the authenticated sender and enforces payload size and expiry. A separate origin-authenticated envelope is essential because sealed encryption alone does not identify the sender. The sender encrypts the consumer environment, request details or decision for the enrolled recipient and binds the outer metadata inside the ciphertext. Keep generated service credentials and runtime configuration out of these messages. The recipient checks both the hub-authenticated routing and the decrypted scope before accepting it. A rotated recipient key stays readable at its original spoke until messages encrypted to it expire. Dispatch uses a persisted message ID and byte-identical retries. A duplicate returns the same receipt. Neither a request delivery receipt nor an approved decision establishes connectivity. [Sealed boxes](https://doc.libsodium.org/doc/classical_cryptography/sealed_boxes.md) · [Hybrid Public Key Encryption](https://www.rfc-editor.org/info/rfc9180/)
+
+The hub accepts messages with an expiry of at most 24 hours. Acknowledgment and expiry remove ciphertext from the live queue and preserve the receipt and its payload digest. A new enrollment grant requires a new relay key. Revoking or replacing either grant removes its queued messages from delivery. Rotating a key under the same enrollment preserves messages addressed to earlier keys. Decisions use the consumer key recorded with the original request. Each request can receive one decision. PostgreSQL locks the relevant enrollment rows in a consistent order during writes so rotation and revocation are checked against the same state as the queue update. [Hub relay storage](../packages/contracts/src/postgres-service-relay.ts) · [PostgreSQL row locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+
+The provider worker stores its key pair in the existing marketplace grant in its own Vault and registers the public key before advertising a running service. The spoke request workflow must persist the reviewed consumer environment and the outgoing encrypted envelope before posting it. The receiver must verify that the envelope matches the sender identified by the hub, retain the decision or request in the matching environment, and acknowledge only after that commit. The UI and MCP project their existing access states from the spoke’s durable records. [Worker registration](../scripts/customer-marketplace-connection.ts) · [Sealed message scope](../packages/contracts/src/service-relay-crypto.ts)
+
+The spoke API reconciles its local request journal through the private installation worker. It resumes dispatch from the saved envelope and retains the hub receipt on acceptance. It decrypts received messages in the worker and acknowledges them after the matching request or decision is durable. The provider can decide a request only from its published service environment. The consumer sees an approved decision on its original Dependencies scope and through `platfolio_list_service_bindings`. Connectivity and credential placement still need their own verification. [Spoke request contract](../packages/deployments/specs/service-requests.yaml) · [Dependencies mockups](#dependencies) · [Two-spoke acceptance](../apps/api/test/fixtures/spoke-service-request-acceptance.ts)
+
+### Shared service request display review
+
+The reviewed provider screens identify the consumer's team, app, workspace, environment, and requested contract before the owner decides. The earlier `ServiceRequest` schema provided IDs, state, evidence, and the environment slug. The provider cannot resolve names in the consumer's private directory. [Review access request](design/mockups/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/light.webp) · [ServiceRequest schema](openapi.yaml#L11824)
+
+The maintainer approved optional `consumerDisplay` on the provider-only `ServiceRequest`, with the requesting team, app, and workspace display names, and `contractVersion` from the saved request. The consumer reviews the names before the spoke includes them in the encrypted message. The provider derives the requested environment from the authenticated scope. Existing opaque IDs remain the authority for decisions. Credentials, private endpoints, and names stay outside the hub's relay projection. No new MCP operation or browser route is needed. For the publisher name on the consumer page, use the existing optional `ServiceContract.provider` populated from the publisher's public team profile. [Consumer review](design/mockups/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/light.webp) · [ServiceContract schema](openapi.yaml#L10341)
+
+### Binding execution and verification
+
+Use the existing `planBindingChange` operation and `platfolio_plan_binding` tool to review a binding from its original consumer app environment. Bind the review to the provider approval, exact contract version, active consumer deployment, approved input mappings, and exact application callback when the service is OpenID Connect. Recheck both sides when the interactive owner applies. Keep the existing release pin throughout placement and retries. [Binding workflow](#53-bind-a-consumer-and-verify-connectivity) · [Binding interface](openapi.yaml#L4511)
+
+Begin with the supported Shared Identity and Starter Web input contract. Reuse the private worker's verified Keycloak client provisioning and scoped credential placement. The provider owns client registration and revocation. The consumer owns placement and read-back of its configured app inputs. Cross-workspace placement needs an authenticated path between those workers. The hub request and decision relay contains no runtime credentials. Resolve reachability before making a provider write. Railway private networking covers one project environment. A service in another project or environment needs a verified reachable endpoint. [Retained identity adapter](../apps/control-plane/src/identity-client.ts) · [Railway network isolation](https://docs.railway.com/networking/private-networking/how-it-works#network-isolation) · [Keycloak client access settings](https://www.keycloak.org/docs/latest/server_admin/index.html#_clients)
+
+Separate receipt of approval, credential placement, and live verification in the operation timeline. Test a real application sign-in, loss and retry of the placement response, incorrect environment rejection, preservation of the existing image pin, and provider retirement blocked by an active dependency. Confirm the previous client fails after revocation. Keep the Dependencies views for those outcomes linked in the design index. [Dependencies mockups](#dependencies) · [Replacement workflow](#54-replace-revoke-or-retire-a-shared-service)
+
+The consumer review checks the retained artifact or verified build, the exact applied image and callback, and the live provider and consumer targets. Apply journals the approved operation before dispatch and uses the app deployment lock so a second identity connection cannot take over the same environment. The worker verifies issuer discovery, stores the named inputs in the consumer Vault, and places them in the approved web service. Dependencies shows the verified app redirect, a retryable operation, or confirmed revocation. The redirect establishes readiness for user sign-in. A browser session with an app user verifies the rest of the flow. [Consumer review](../packages/deployments/src/service-binding-changes.ts) · [Worker placement](../scripts/customer-service-binding-consumer.ts) · [Consumer acceptance](../apps/api/test/fixtures/service-binding-consumer-acceptance.ts)
+
+Provider setup verifies the application-realm manager before the owner can approve access. For replacement, review both bindings and their exact environments, verify the successor before revoking the previous client, and keep the provider-removal fence until all dependent environments are accounted for. Use the existing review operations to expose approval and progress. [Provider setup contract](#approved-provider-setup-contract) · [Replacement review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Provider worker](../scripts/customer-service-binding-provider.ts)
+
+#### Proposed hub withdrawal contract
+
+The reviewed Retirement screen closes discovery and future access for one published service. The existing `planBindingChange` action `retire_service` supplies the owner review. Apply checks the exact service and its dependants again under the provider app's execution lock. The provider spoke closes admission before requesting withdrawal. A contract that is published only in the workspace can finish this operation locally. [Retirement workflow](#54-replace-revoke-or-retire-a-shared-service) · [Blocked review](design/mockups/dashboard/changes/retire-northline-identity/blocked/light.webp) · [Verified retirement](design/mockups/dashboard/operations/retire-northline-identity/verified/light.webp)
+
+For a service advertised across spokes, add a hub-only `DELETE /bridge/shared-services/{serviceId}` using an installation grant signed for the hub origin, exact service, method, and idempotency key. Only the installation and hub team that published the advertisement may withdraw it. Return the existing `ServiceContract` projection with `publicationState` set to `retired`. Preserve a permanent withdrawal record so retries return the same result and a delayed publication cannot reopen it. Omit the retired service from discovery and reject new access requests. Keep prior request receipts and decision handling. If the hub is unavailable, the approved retirement remains retryable and provider admission stays closed. Credentials, consumer names, and dependency evidence stay on the spoke. No new browser route or MCP tool is needed. [Existing discovery contract](#cross-spoke-discovery-contract) · [Binding review](openapi.yaml#L4511)
+
+#### Successor verification and cutover
+
+The replacement review names the active binding and the approved successor for the exact consumer deployment. The current Starter Web OIDC handler accepts one issuer and reports the signed-in subject. This proves a basic callback but cannot prove that an existing app user keeps the intended role on a successor. The replacement needs application-side support for testing a candidate issuer and client through the exact callback while the active binding serves normal sign-in. The application must attest the selected account mapping and role after completing the callback. Keep the raw account and token on the app or spoke. Bind evidence to both bindings, the consumer environment, the applied image, and a fresh verification attempt. A stale result or wrong role leaves the original binding active. [Replacement workflow](#54-replace-revoke-or-retire-a-shared-service) · [Candidate confirmation](design/mockups/dashboard/operations/verify-workbench-identity-next/light.webp) · [Role mismatch](design/mockups/dashboard/operations/verify-workbench-identity-next/role-mismatch/light.webp)
+
+Switch only after that proof and an owner decision. Verify the successor again on the active path before revoking the old client, and scope revocation to its original credential slot so it cannot remove the successor's inputs. An approved operation must resume from its persisted stage after interruption. The provider's retirement can then rely on confirmed revocation of each old client or a recorded disposition for unused access. Complete the product contract review for any new proof handoff before changing the locked interfaces. [Consumer ready state](design/mockups/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/light.webp) · [Revocation evidence](design/mockups/dashboard/operations/revoke-old-northline-workbench-client/light.webp)
+
+The reference app keeps the active and candidate OpenID Connect configurations separate and shares the exact app callback. Bind issuer, state, PKCE, nonce, and initiating app session to each attempt. For the shared callback, require the issuer in the authorization response before exchanging the code in either flow. The app compares the issuer and subject pair against its own account links. It checks the application-selected account's role from a verified ID token. The candidate callback leaves the active app session intact. The proof reader retrieves a short-lived verdict from the exact app origin using a per-attempt read key. The verdict carries the challenge, time, and outcome. The challenge binds both grants and the observed image and deployment. Another app, another deployment, or an expired test cannot produce evidence for this review. App account links and identity tokens remain in the application. [Application proof contract](../packages/workspaces/specs/identity-successor.yaml) · [RFC 9207 issuer validation](https://www.rfc-editor.org/rfc/rfc9207.html#section-2.4)
+
+The private worker journals the approved preparation before registering a client or writing the two candidate inputs. The original inputs stay in place. Before writing, the hosting adapter verifies the original image, callback, app account policy, and hosted deployment. After the rollout, the worker checks that the app still redirects normal sign-in to the original issuer and that the exact proof challenge is available. It records the new hosted deployment ID so a later image or deployment change invalidates the verification. Retry accepts the previously placed challenge or reconciles the same provider registration with its original key. [Placement contract](../packages/workspaces/specs/identity-successor.yaml) · [Railway deployment health checks](https://docs.railway.com/deployments/healthchecks)
+
+Dependencies uses the existing `replace` binding plan to review preparation with the current service, one approved successor, and the exact deployed image and callback. The owner approves in the spoke. The spoke saves the work before asking the worker to stage the candidate. The operation opens the app’s test sign-in, reports an account or role mismatch, and displays verified evidence on success. An expired preparation requires a fresh review for the same successor. Sign-in stays on the original service during preparation. [Review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Verification](design/mockups/dashboard/operations/verify-workbench-identity-next/light.webp) · [HTTP and MCP evidence](../apps/api/test/fixtures/service-successor-acceptance.ts) · [Browser evidence](../apps/web/test/browser/service-successor.ts)
+
+The verified preparation offers a separate owner-approved switch using the existing binding plan. The worker changes only the selected web service and redeploys its pinned image with the successor as the active client. The app verifies a fresh sign-in with that client and creates the normal app session after confirming the selected account and role. The worker compares a privately keyed policy tag from both checks to detect changes to the account or role. The previous client remains available until the exact active deployment and sign-in have been confirmed. The worker then verifies revocation, rechecks the new sign-in route, and removes only the predecessor’s Vault credential. The spoke records both binding states in one transaction. [Worker flow](../scripts/customer-service-binding-activation.ts) · [Proof contract](../packages/workspaces/specs/identity-successor.yaml) · [OpenID Connect authentication request](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)
+
+While the switched sign-in still needs verification, the owner who approved the switch can choose **Restore previous sign-in** from the operation. The existing cancellation operation also accepts an authorized MCP request. The worker verifies that the previous client is still active at its provider, restores the reviewed identity inputs on the same image, and checks the app's original sign-in redirect and its new deployment challenge. A changed deployment blocks the restore. The spoke marks cancellation complete once these checks pass and keeps the candidate credential for a fresh reviewed attempt. After the worker journals the start of revocation, it can only reconcile that revocation. [Cancel an operation](openapi.yaml#L5087) · [MCP cancellation](mcp.yaml#L2347) · [Restoration worker](../scripts/customer-service-binding-restoration.ts)
+
+#### Approved provider setup contract
+
+The maintainer approved the interactive-owner read and write in OpenAPI `0.1.17`. Use the existing Dependencies route and the deployed provider’s verified HTTPS address. The owner selects a realm and submits the role-limited service-account credential encrypted to this spoke's worker. Bind the envelope to the team, app, environment, and current deployment. The worker validates the exact realm discovery, checks the client-management grant against Keycloak, and persists it in this spoke's Vault only after verification. Reject the control-plane issuer and the Keycloak `master` realm. Return setup state and safe verification evidence to the owner. Apply and verify any resubmission in the original scope and preserve the prior usable credential if validation fails. The hub and MCP receive no management credential. [Read setup](openapi.yaml#L8999) · [Configure the provider](openapi.yaml#L9019) · [Provider workflow](#51-expose-and-share-a-service-contract) · [Existing encrypted secret handoff](openapi.yaml#L3587) · [Keycloak realm-specific roles](https://www.keycloak.org/docs/latest/server_admin/index.html#realm-specific-roles)
+
+#### Approved direct worker placement contract
+
+The hub relay provides discovery and owner decisions. The maintainer approved the spoke-only `POST /bridge/service-bindings/{requestId}/reconcile` operation and the reviewed callback in OpenAPI `0.1.16`. It accepts a signed request to check, place, or revoke the exact approved binding. The consumer worker signs the provider origin, request and approval IDs, placement intent, operation key, and expiry. It publishes the verification key and requested app callback inside the encrypted access request. The approving owner sees the exact callback. Only the consumer worker can retrieve a credential sealed to its recorded relay encryption key. [Binding and approval workflow](#53-bind-a-consumer-and-verify-connectivity) · [Exact Keycloak redirect matching](https://www.keycloak.org/docs/26.4.7/server_admin/index.html)
+
+An approval can disclose the provider spoke's public HTTPS API origin inside the encrypted decision. Use only that approved origin. Verify the address and transport before connecting and refuse redirects, private address resolution, changed identities, unapproved callbacks, and expired proofs. The provider resolves the approval and eligibility from its own saved state and checks the exact request before replay or any provider write. A timed-out retry uses the original operation key. Only sockets reachable through both hosting placements can become ready. [Railway isolation model](https://docs.railway.com/networking/private-networking/how-it-works#network-isolation) · [Spoke request records](../packages/deployments/specs/service-requests.yaml)
+
+The provider spoke creates or revokes the client for its exact deployed issuer. The consumer spoke opens the sealed placement result in its own worker and applies named inputs to the approved deployment through its own Vault and hosting connection. The raw credential and provider-side issuer administration access stay outside the hub, browser, operator API, and MCP. The proposed endpoint is spoke-only. The existing browser and MCP operations remain the entry points for review. The locked operation covers worker reconciliation only. Consumer approval and status continue to use the existing product operations. [Approved hub relay contract](#approved-relay-contract) · [Shared Identity execution](../apps/control-plane/src/identity-client.ts)
+
+### Baseline approval and amendments
+
 The maintainer approved the three contracts together at `b986011f586211c4645d05d66da5ffc4582216e3`. Version `0.1.0` is the implementation baseline. The following scenarios describe the expected contract behavior. Local schema validation supports this review. Hosted results belong to implementation acceptance. [Shared governance](sitemap.yaml#L4) · [Architecture](architecture.md)
 
-The maintainer approved `Invitation.teamDisplayName` on December 5, 2026 for OpenAPI `0.1.1`. It is an optional display field for owners and verified invite recipients. The existing route, acceptance proof, and MCP tool surface stay as specified. [Invitation schema](openapi.yaml#L8925) · [Invitations](#invitations)
+The maintainer approved `Invitation.teamDisplayName` on December 5, 2026 for OpenAPI `0.1.1`. It is an optional display field for owners and verified invite recipients. The existing route, acceptance proof, and MCP tool surface stay as specified. [Invitation schema](openapi.yaml#L9306) · [Invitations](#invitations)
 
 The maintainer approved the OpenBao recovery contract update on December 5, 2026. OpenAPI `0.1.2` exposes the spoke worker’s public encryption key in `VaultStatus` and lets the original local owner download the encrypted recovery file for its initialization operation. Sitemap `0.1.1` binds the download to guided owner setup. The private key stays in the owner's browser and saved key file. The hub and MCP have no recovery access. [OpenAPI](openapi.yaml#L2153) · [Owner setup](#owner-setup)
 
-The maintainer approved the Compose and hosting contract update on December 5, 2026. OpenAPI `0.1.3` adds spoke app inspection, interactive owner access to the original file, and revisioned environment mappings. MCP `0.1.1` lets authorized callers inspect source metadata and read or edit the mappings. Those tools carry only the detected resources and named input references. Saving mappings requires the inspected digest and the current revision. Applying them still requires a separate deployment review. [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`platfolio_set_hosting_mappings`](mcp.yaml#L962)
+The maintainer approved the Compose and hosting contract update on December 5, 2026. OpenAPI `0.1.3` adds spoke app inspection, interactive owner access to the original file, and revisioned environment mappings. MCP `0.1.1` lets authorized callers inspect source metadata and read or edit the mappings. Those tools carry only the detected resources and named input references. Saving mappings requires the inspected digest and the current revision. Applying them still requires a separate deployment review. [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`platfolio_set_hosting_mappings`](mcp.yaml#L964)
 
 The maintainer approved the attached volume picker on December 6, 2026. OpenAPI `0.1.4` and MCP `0.1.2` expose eligible disks to owners in the existing hosting mapping read. Resolve choices from the applied app, environment, service, and exact mount. Saving and applying must still verify ownership and attachment. [Configuration](#configuration) · [Compose import workflow](#32-bring-an-existing-compose-project) · [Hosting mapping read](openapi.yaml#L3360)
 
 The maintainer approved the private registry connection on December 6, 2026. OpenAPI `0.1.5` allows the interactive spoke owner to identify an HTTPS registry, repository, and exact digest. The browser encrypts the pull credential and its scope to the spoke worker. The worker verifies the image before saving the connection in its Vault. OpenAPI and MCP `0.1.3` return repository scope and verification evidence. Existing included storage and retained release pins keep their own delivery path. [Container registry](#registry) · [Registry connection workflow](#62-use-the-included-registry-or-connect-an-existing-one)
 
-The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spoke saves the verified platform display title when available and the exact version from the acquired descriptor. HTTP and the existing MCP tools share the same saved receipt fields. A previously acquired receipt can always show its version from the saved descriptor. [Acquired release](#receipt) · [OpenAPI receipt](openapi.yaml#L10354)
+The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spoke saves the verified platform display title when available and the exact version from the acquired descriptor. HTTP and the existing MCP tools share the same saved receipt fields. A previously acquired receipt can always show its version from the saved descriptor. [Acquired release](#receipt) · [OpenAPI receipt](openapi.yaml#L10885)
+
+The maintainer approved the read-only domain evidence fields for OpenAPI `0.1.7` and MCP `0.1.4`. App domain listings include the observed provider addresses of the deployed public services. DNS records carry the provider’s zone, full name, and record status. Both gateways show the scoped evidence. [App domains](#app-domains) · [Workspace domains](#spoke-domains)
+
+The maintainer approved the configuration-only review for OpenAPI `0.1.8` and MCP `0.1.5`. The plan names one saved nonsensitive setting and binds it to the current deployment, selected service, and applied pin. Both gateways show the proposed literal, the prior recorded literal when available, and the exact service image. An interactive owner must approve the exact plan before it can change provider state. [App settings workflow](#44-change-application-specific-settings)
+
+The maintainer approved spoke-only private worker reporting for OpenAPI `0.1.9`. An assignment allows the deployed worker to report readiness, completed jobs, and sample time to its own spoke. The spoke checks the exact applied service and keeps the original pin. Existing scoped REST and MCP environment reads show the report and age. The hub and MCP accept no report writes or credentials. [Worker ingress](openapi.yaml#L8749) · [Environment overview](#environment) · [Launch workflow](#34-review-deploy-and-verify-the-first-environment)
 
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |
 | Sign-in and verification | Existing sessions continue directly. Open a verification link in a different browser and show confirmed verification with direct sign-in, preserving the invitation or safe destination. Expired links offer a fresh request. Compact Keycloak edge states still need a design pass. [Sign in](#sign-in) · [Complete sign-in](#auth-callback) · [Keycloak error](#keycloak-auth-error) |
 | Private workspace entry | Find, launch, or resume from the authorized hub team's Overview. Launch and detail stay addressable. [Team overview](#team) · [Launch private Platfolio](#new-spoke) |
+| Deployment history fields · Approved | The team Deployments mockup needs a status filter, a safe row summary, and an entry for a review awaiting owner approval. [Deployment history proposal](#deployment-history-proposal) |
+| Application handover · Approved | The Lifecycle flow needs an owner’s review, registry delivery of exact image digests, and a destination confirmation for the named recipient. [Application handover proposal](#application-handover-proposal) |
 | Marketplace and feedback surfaces | Verify searchable listings and the dated changelog, including deploy from a chosen release after auth. In compact feedback, dock below the host and preserve an open menu while drafting. [Platform](#marketplace-listing) · [Releases](#marketplace-releases) · [Feedback dock](#feedback-dock) |
 | Team access and personal rules | Reject last-owner removal even on concurrent changes. Atomically replace a pending invitation, and keep the new record if delivery fails. Edit rules from Account. An unverified explicit recipient stops email for its rule while inbox delivery continues. [Members](#members) · [Team invitations](#team-invitations) · [Notification preferences](#account-notifications) |
 | App end-user access | App-scoped invitations, opt-in public registration, and revocation use the selected environment. Prove issuer, callback, and role isolation. Reject a provider unable to isolate enrollment. Revoking access affects only the intended app role. [Configuration](#configuration) · [App user views](#app-user-identity) |
 | Proposal and contributors | Render the reviewed Markdown ahead of public progress. Compare discovery and public tool results. Check four fixed project tiers using net paid credit units over the trailing 12 months. Keep exact totals and private feedback out of public results. [Proposal](#proposal) · [Contributors](#contributors) |
 | Commerce | Exercise one-time and monthly coverage, paid-through cancellation, invoice retry, and scoped service delivery in sandbox. Keep buyer receipts and deployment pins on expiry, renewal, and the applicable refund cases. Production payment activation remains a separate decision. [Order and access](#order) · [Seller](#seller) |
 | Other execution boundaries | Verify cross-spoke access with exact consumer and provider scope, credit conversion and ballot merges with immutable accounting, agent apply with exact human approval, and offline restore with the original pin. [Shared services](#52-discover-a-shared-service-offered-by-another-spoke) · [Credits and votes](#94-reserve-feedback-credits-and-vote-on-proposals) · [Agent delegation](#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [Offline recovery](#73-restore-a-checkpoint-with-the-hub-offline) |
+
+### Deployment history proposal
+
+The maintainer approved the history proposal for OpenAPI `0.1.10` and MCP `0.1.6`. The [Needs attention mockup](design/mockups/dashboard/teams/product-engineering/deployments/staging-needs-attention/light.webp) includes both a build blocked on GitHub access and a redeploy still awaiting owner approval. The current journal query pages builds and applied deployments. The pending review lives separately, before apply creates a deployment record. [History query](../packages/deployments/src/deployment-history.ts) · [Review journal](../packages/contracts/src/workspace-review.ts)
+
+- Add an optional `state` filter to `listDeployments`, `listEnvironmentDeployments`, and `platfolio_list_deployments`. Omission means **Any status**. Accept an exact operation state or the `needs_attention` group. The group includes a current review needing owner action, a blocked build or deployment, and a deployment needing confirmation. Apply scope and filters before the page limit. Bind the cursor to the installation, caller, team, app, environment, and filter. [Deployment reads](openapi.yaml#L3637) · [Environment deployment tool](mcp.yaml#L823)
+- Keep the existing desired and applied pins. Add a row summary with the journal’s change kind and update time and a bounded blocker from Platfolio’s own descriptions. Display the actor’s known name and origin when existing authorization and durable provenance support both. Omit unknown attribution. Keep provider messages, secret values, and private operation details within their authorized detail views. [Row projection](../packages/deployments/src/deployment-evidence.ts)
+- Project outstanding reviews as review rows with a scoped **Review plan** link. An unexpired unapproved review can show **Awaiting approval** to an actor authorized to open the plan. When applying it creates a deployment, show the deployment row under the same record identity. Keep expired reviews out of the active queue. Preview or approval alone supplies no deployment health or provider timestamp. [Review page](#review-plan) · [Plan read and approval](openapi.yaml#L4905)
+- Verify that an awaiting-approval review and a blocked build both appear in **Staging · Needs attention**, with a verified run between them excluded before pagination. Open each authorized action and return to the same filters. Check cursor mismatch, cross-team denial, and one history entry after apply. Compare the scoped HTTP and MCP rows and the two browser layouts. [Team deployments](#team-deployments) · [Environment deployments](#deployments)
+
+### Application handover proposal
+
+The maintainer approved this registry-first handover for Sitemap `0.1.2`, OpenAPI `0.1.11`, and MCP `0.1.7`, with the light and dark recipient mockups. Start on Lifecycle and use the existing Review change and Operation pages for approval, preparation, and destination confirmation on the source spoke. The same workflow applies to a named current teammate or another spoke the team controls. [Handover workflow](#75-export-or-move-an-app-to-another-operator-or-provider) · [Docker and Podman instructions](workflows.md#pull-a-retained-image-with-docker-or-podman) · [Light mockup](design/mockups/dashboard/operations/export-workbench-staging/registry-handover/light.png) · [Dark mockup](design/mockups/dashboard/operations/export-workbench-staging/registry-handover/dark.png)
+
+| Proposed operation | Behavior |
+| --- | --- |
+| `planAppHandover` | `POST /teams/{teamId}/apps/{appId}/environments/{environment}/handovers`. The owner selects a current team member, destination label, exact applied release or commit, and a verified restore point when data must move. Bind the approving owner, recipient, source deployment revision, checkpoint and cutoff, and each required image digest to the review. |
+| `getPlan`, `approvePlan`, and `applyPlan` | Reuse the immutable review journal. An interactive current owner approves the exact plan and checks the chosen delivery path. Applying prepares the checklist and its registry references. Replay returns the same operation. Preparing the handover keeps the source running. |
+| `getAppHandover` | `GET /teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}`. Show the approved registry references by service, receipt or source revision, Compose and deployment inputs, DNS and secret names, and any backup cutoff. Resolve the published record from its operation. Only the approving current owner and named current team member can read it. Show copyable digest references and the CLI guide alongside the registry access action. Offer a destination link when it resolves to a verified workspace. |
+| `recordAppHandoverVerification` | `PUT` on the same path plus `/verification`. The named current recipient records the intended destination and confirms the expected digest for every image, app health, and applicable data, dependency, and identity checks. Exact retry returns the existing record. A changed confirmation conflicts. |
+
+For a published release, the destination spoke acquires the exact release from the hub under its own access, verifies and retains it in its private registry, then deploys from that private registry. The existing receipt and retention workflow carries the hub authorization. For an unpublished image, the source owner approves a scoped, revocable pull grant on the source spoke. The recipient uses that registry route and verifies the exact digest in the destination registry before deploying. Keep the private image in the spokes. The handover view carries copyable references. Operators use Docker or Podman, and the source owner manages credentials through the existing registry key flow. Backups and secret values move through their owners’ separate recovery and custody flows. [Private registry and retention](workflows.md#sync-or-retain-an-acquired-release) · [Existing registry behavior](#registry)
+
+Verify through the browser as the owner and a separate recipient. Check that a different team member and a removed recipient cannot read the handover. Reject a changed source pin, expired review, wrong image digest, or different destination. Confirm that each image cold-pulls from the destination registry with the hub unavailable after retention. Rehearse data and applicable sign-in before moving traffic or revoking the source connection. Use the approved registry-first recipient view and the Docker and Podman instructions for browser acceptance. [Destination mockups](design/mockups/README.md#registry-first-handover) · [Stateful rehearsal](MAINTAINING.md#rehearse-a-stateful-app-handover)
 
 Update the affected workflow, page, and reverse-lookup entries together after an approved source change. The [mockup checklist](design/mockups/remaining.md) tracks the shared visual states that still need review.

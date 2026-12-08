@@ -63,7 +63,8 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
       const evidence = await operation(observer, () => checkpoint(), checkpoint);
       await queue;
       if (initial.maintenance?.action === 'wipe') {
-        await checkpoint(() => ({ state: 'ready', removedAt: new Date().toISOString(), maintenance: undefined, environments: [] }));
+        await checkpoint(() => ({ state: 'ready', removedAt: new Date().toISOString(), maintenance: undefined, environments: [],
+          domains: [], managedFirstSignIn: [], bootstrapDisclosure: undefined }));
       } else {
         const update = initial.maintenance;
         if (!journal.projectId || !journal.requested.every((name) => journal.environments.some((item) => item.name === name)) ||
@@ -74,7 +75,8 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
           ...evidence, state: 'ready', maintenance: undefined,
           ...(update?.action === 'update' && update.packageReleaseId ? { packageReleaseId: update.packageReleaseId } : {}),
           ...(update?.action === 'update' ? { environments: row.environments.map((item) =>
-            item.name === update.environment ? { ...item, revision: update.revision } : item) } : {}),
+            item.name === update.environment ? { ...item, revision: update.revision } : item),
+            ...(row.domains ? { domains: row.domains.map((domain) => ({ ...domain, identityVerified: false })) } : {}) } : {}),
         }));
       }
     } catch {

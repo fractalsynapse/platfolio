@@ -1,0 +1,56 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+
+interface Props {
+  plan: components['schemas']['Plan'];
+  workspace: string;
+  team: string;
+  app: string;
+  environment: string;
+  revoking: boolean;
+}
+const { plan, workspace, team, app, environment, revoking } = Astro.props;
+const detail = (prefix: string) => plan.changes.find((value) => value.startsWith(prefix))?.slice(prefix.length);
+const callback = detail('Application callback · ');
+const contract = detail('Contract · ');
+const image = plan.services?.find(({ service }) => service === 'web')?.imageDigest;
+---
+<div class="workspace-launch-layout connection-review">
+  <section aria-labelledby="binding-connection">
+    <h2 id="binding-connection">Connection</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Consumer</dt><dd>{app} · {environment}</dd></div>
+      <div><dt>Provider service</dt><dd>Shared Identity</dd></div>
+      {contract && <div><dt>Service contract</dt><dd>{contract}</dd></div>}
+      {callback && <div><dt>Redirect URL</dt><dd><code class="workspace-wrap-code">{callback}</code></dd></div>}
+      <div><dt>App inputs</dt><dd>OIDC issuer, client ID, and client secret</dd></div>
+      <div><dt>Placement</dt><dd>Approved spoke-side destination for the web service</dd></div>
+    </WorkspaceFacts>
+    {plan.blockers.length === 0 && <p class="workspace-notice" role="status">
+      <strong>{revoking ? 'Sign-in access will be removed' : 'Access granted for this environment'}</strong><br />
+      {revoking ? 'Platfolio disables this client and removes its credentials from the app.' : 'Platfolio registers the client, places its credentials, and checks the app redirect.'}
+    </p>}
+    <details>
+      <summary>Exact release and image</summary>
+      <p class="workspace-wrap-code">Release pin <code>{plan.proposed?.digest}</code></p>
+      {image && <p class="workspace-wrap-code">Web image <code>{image}</code></p>}
+    </details>
+  </section>
+  <section aria-labelledby="binding-scope">
+    <h2 id="binding-scope">Scope</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Private workspace</dt><dd>{workspace}</dd></div>
+      <div><dt>Team</dt><dd>{team}</dd></div>
+      <div><dt>App</dt><dd>{app}</dd></div>
+      <div><dt>Environment</dt><dd>{environment}</dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+
+<style>
+  .connection-review { align-items: start; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
+  .connection-review h2 { font-size: 1.05rem; margin-block: 0 .55rem; }
+  .connection-review .workspace-notice, .connection-review details { margin-block: 1rem 0; }
+  @media (max-width: 720px) { .connection-review { grid-template-columns: minmax(0, 1fr); } }
+</style>

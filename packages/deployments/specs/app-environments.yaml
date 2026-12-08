@@ -1,23 +1,25 @@
 name: App environment drafts
-version: 0.1.1
+version: 0.5.0
 owner: private workspace
 interfaces:
   environment: ../../../docs/openapi.yaml#/components/schemas/Environment
   mappings: ../../../docs/openapi.yaml#/components/schemas/EnvironmentHostingMappings
+  configuration: ../../../docs/openapi.yaml#/components/schemas/Configuration
+  secretWrite: ../../../docs/openapi.yaml#/components/schemas/SecretWrite
 persistence:
   scope: Owning team, app, and environment
   authority: Team owners may create or edit. Members may read the named mappings.
   sourceIdentity: The exact Compose digest is checked before accepting a mapping edit.
   concurrency: Each edit compares the current ETag and records the new revision atomically.
   retry: The app, actor, action and request key identify a replay. Changed input conflicts.
-  custody: Mapping names and managed output references are stored separately from Compose. Values are resolved at execution.
+  custody: Mappings hold input names and managed output references. The environment draft can also hold declared nonsecret overrides. Both stay separate from Compose.
   deployment: An environment draft has no applied version or observed provider health.
   existingStorage: An existing disk selection must match the current verified app placement, Compose mount and Railway attachment. This selection never moves or creates a disk.
 firstDeploymentReview:
   http: planEnvironmentChange
   mcp: platfolio_plan_deployment
   scope: Owning team, app, environment, and the selected verified spoke connection
-  source: The saved definition digest and mapping revision identify the review inputs.
+  source: The saved definition digest and environment draft revision identify the review inputs.
   pin: An imported source build uses verified registry images from the selected commit and environment, bound to the saved Compose definition. An acquired recipe retains its verified image digests and can be deployed separately to each environment it enables.
   custody: The persisted provider plan is internal. Both gateways expose the same scoped review, pin, service and blocker projection.
   effect: Record an immutable review. Provider execution and observed health are separate.
@@ -30,6 +32,57 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+deploymentAcquisition:
+  scope: The stored review identifies one team receipt for the exact applied release, including its recipe digest.
+  ownership: The spoke receipt store binds the receipt to the local team. The signed hub receipt retains the hub team identity.
+  read: The verified deployment exposes its receipt through the existing receipt evidence link. The destination still checks team access.
+  history: Read the deployment’s recorded receipt after promotion, rollback, or restore. A source build or a record without matching receipt evidence supplies no acquisition link.
+deployedAddress:
+  read: getEnvironment and platfolio_get_environment expose the same verified address.
+  scope: A provider observation binds the address to the exact app, environment, and reviewed public service.
+  evidence: Record one Railway-managed hostname after provider DNS and certificate checks pass. Application health remains a separate observation.
+  navigation: The current deployment offers Open app. An earlier deployment, a stopped environment, or an ambiguous provider observation supplies no link.
+deploymentPlacement:
+  scope: The worker observes one app project in the reviewed Railway workspace.
+  evidence: Verify the project ID and both workspace IDs before recording display names with the exact deployed images.
+  availability: A missing or unavailable display name leaves the placement label absent. Image verification is independent of name lookup.
+  history: Read the placement saved with the deployment. Later name changes cannot rewrite earlier records.
+endpointHealth:
+  http: checkEnvironment, getOperation, getEnvironment
+  authority: The owner checks the selected running environment. Members can read the result on its environment overview. The initiating owner can read the operation.
+  target: The private worker checks the readiness paths from the applied plan on the exact Railway services. It verifies the provider ingress, the expected deployment ID and the image digest before and after requesting HTTPS. The operator supplies no URL.
+  evidence: Record an application response independently from the provider’s availability sample and the applied image pin. Show incomplete, changed, or unavailable provider evidence as unconfirmed.
+  multipleEndpoints: Any deployment drift invalidates the check. Otherwise a confirmed endpoint failure determines the result even when another endpoint is unconfirmed. Verification requires a successful response from every selected endpoint.
+  headline: If an endpoint check was previously recorded, an overdue or unconfirmed result leaves overall health unconfirmed even when the provider reports running services. Current provider or endpoint failures still show the environment as degraded.
+  retry: A repeated request key returns one recorded observation. Report elapsed evidence as stale and bind it to the same applied deployment.
+managedDatabaseEvidence:
+  status: Periodic observation and environment presentation verified locally. Hosted verification is scheduled for P6.3.
+  scope: Match the applied plan’s managed database to one provider instance in the same project and environment. Bind later observations to that instance and the same applied deployment.
+  evidence: Show the last observed provider workload state and its time. Running requires an active provider instance with a running replica. Describe this as provider state. Database connectivity and application health use their own checks.
+  timing: Record database observations even if the application image rollout has no conclusive provider result. Database-only observations preserve the workload sample time and incident state. Age each database result independently from the application and HTTPS probes.
+  custody: Keep provider instance IDs in internal evidence. Present the logical service name, database kind, result, source, and timestamp through the scoped environment read. Keep database credentials and connection strings outside the observation.
+  staleOrChanged: When the last observation expires, label it historical. An absent or replaced provider instance cannot inherit the previous instance’s current status. A sibling environment cannot supply database evidence for the selected environment.
+workerProcessing:
+  status: The owner check uses the same scoped reports as the environment read. Hosted acceptance remains at P6.3.
+  write: recordWorkerProcessingReport
+  read: getEnvironment and platfolio_get_environment return the same application-reported observation to authorized members.
+  scope: Restrict the reporting grant to the owning spoke, team, app, environment, applied deployment, and logical service. Never accept scope from the report body. Reject an old deployment, stopped environment, removed environment, or unverified service.
+  custody: Deliver the report endpoint and write-only grant to the eligible runtime over the deployment configuration path. Keep the grant out of Compose source, the saved review, the operation response, provider logs, and the hub.
+  placement: Derive a grant inside the installation worker for each selected portless service without a public domain or conflicting input name. Stage the two variables with deployment suppression and confirm their names through a redacted provider read. The existing reviewed operation starts the service.
+  replacement: Refresh the grant before replacing the authorized runtime. Preserve an unchanged service's prior assignment only while the verified provider deployment and digest match. A replaced service can report after the new deployment is verified. Never add a deployment or restart solely to collect telemetry.
+  evidence: Accept only readiness, the completed-job count for the reporting process, and sample time. Keep provider state separate. Zero completed jobs can mean the worker is idle. The report never changes the release pin.
+  operatorCheck: Use checkEnvironment with worker_processing for the applied private services. A current unavailable report fails the operation. Every selected service needs a current ready report to verify processing. Missing or older reports leave it unconfirmed. Opening the result uses the ordinary operation read on HTTP and MCP. A repeated key reopens the recorded result. The check makes no network request to the worker.
+  timing: Require recent samples, tolerate five seconds of future skew, and present observations older than three minutes as historical. Replay the identical latest sample without changing its timestamp. Reject older or conflicting samples.
+  network: The runtime sends its own report to its spoke. A worker neither requires a port published to the internet nor grants anyone access to its readiness route.
+deploymentHistory:
+  http: listDeployments, listEnvironmentDeployments
+  mcp: platfolio_list_deployments
+  scope: A current member reads only the named team. An environment history requires an environment owned by the selected app and team.
+  order: Creation time and operation identity define a stable newest-first page across build, deployment and current owner review journals.
+  statusSelection: Filter before pagination. Needs attention groups current owner reviews, failed builds or deployments, and uncertain operations. Cursors bind the installation, caller, team, app, environment and status.
+  rowSummary: An authorized row uses the journal action, requester ID, and last recorded update, including before there is provider evidence. A failed or uncertain row uses a fixed description of its recorded cause. The summary excludes operation messages, plans, and provider logs. A pending review is visible to its initiating current owner within the approved scope, and applying it replaces the review row under the same identity.
+  evidence: Build verification preserves the desired pin. Only a deployment with verified provider read-back reports its applied pin.
+  custody: Applied rows share the scoped deployment detail projection. Pending rows contain only the requested pin, review state and safe summary. It never exposes the stored provider plan or worker credentials.
 coldRedeploy:
   authority: A spoke owner reviews the latest applied pin. HTTP and MCP share the same review. The interactive owner applies it.
   placement: The journal binds the previous verified deployment and the provider workspace to the submitted review.
@@ -66,3 +119,79 @@ sourceBuild:
   report: The spoke records one signed report for the current run and attempt. The GitHub token names the spoke endpoint and operation, and the report supplies each built service in the app's spoke registry namespace.
   verification: The private worker reads the exact manifest and blob bytes from the configured registry. It records the verified digests and media types separately from CI evidence.
   verificationRetry: Recheck the same report after a registry failure. A verified build is evidence for deployment review. Applied pins come from provider read-back.
+configuration:
+  http: getConfiguration, setConfiguration
+  mcp: platfolio_get_configuration_status
+  authority: Current members read the selected environment. An owner saves changes using its revision and a replayable request key.
+  semantics: Save declared nonsecret overrides with the environment draft. Reads show saved overrides and declared secret names.
+    Unobserved secret presence remains unverifiable. Provider references are resolved during deployment.
+  resume: An owner can reopen a saved variable on Configuration and review it against the current applied service without editing it again.
+  compiler: Resolve a source variable through its hosting mapping or an acquired release variable through its pinned inventory.
+    Use a literal only for the intended service. Bind the environment revision to deployment review.
+  custody: Exclude credential-shaped values and provider interpolation from variables.
+    Declare secret inputs by name without placing their values in this draft, plan, or read surface.
+  review: With an existing applied deployment, select one saved nonsensitive setting and its service.
+    Bind the current deployment record, environment revision, service image and literal to the approved plan.
+    Show the prior recorded literal when known. Read only variable names from the provider.
+  apply: Write only the reviewed service variable, then redeploy the exact image. Verify the specific
+    replacement deployment returned by the worker. An unrelated same-image redeploy is no proof of application.
+    Recheck the original placement before repeating a write whose response was lost.
+  browser: A stale variable save reopens the configuration instead of replacing the editor's revision.
+    Review the new saved value before submitting another change. A display preview represents the draft until approval and deployment.
+secretPlacement:
+  http: placeSecret
+  authority: An interactive owner submits a worker-encrypted envelope for a declared name.
+    The envelope binds the team, app, environment, secret name, and idempotency key.
+  destination: Resolve only services that declare the name in both the environment definition and its approved
+    provider plan. An initial approved apply can create empty services while a required secret is missing.
+  custody: Decrypt inside the private installation worker and write only to the reviewed Railway service.
+    Use the measured redacted provider configuration to verify presence by name.
+  retry: Serialize placement with app deployment operations. Journal a pending or confirmed receipt, envelope digest,
+    timestamps and prior deployment IDs. A superseded request cannot replace a newer value.
+  effect: Placement skips deploys. A fresh review applies the first deployment or redeploys an existing pin.
+    Verified replacement remains pending for every targeted service still running its prior deployment.
+appDomains:
+  http: listDomains, planDomain, probeDomain
+  mcp: platfolio_list_required_dns_records, platfolio_plan_domain
+  scope: The spoke resolves the named app environment and public service from its last verified deployment.
+  review: Only an owner can preview changes. The interactive operator applies the approved hostname change.
+  effect: The worker checks the reviewed project and live deployment before changing a hostname.
+    It settles attach and detach by reading the selected service after the change.
+  evidence: Provider DNS records, certificate issuance, and the application endpoint are observed separately.
+    The app check uses its pinned Railway ingress with the custom hostname’s TLS identity.
+    The gateway projects the provider address and per-record zone, full name, and status from that same observation.
+  retry: The review journal retains each execution receipt. A lost provider response is reconciled
+    against the same hostname and service before completion.
+imageRollback:
+  http: getDeployment, planEnvironmentChange, approvePlan, applyPlan, getOperation
+  mcp: platfolio_get_deployment, platfolio_plan_deployment, platfolio_apply_approved_change
+  intent: rollback_images
+  scope: Resolve the current applied pin and the previous verified deployment in the same spoke,
+    team, app, environment, hosting connection, Railway project, and environment placement.
+    The requested previous deployment must identify a different verified pin in that history.
+  review: Bind the current and previous deployment records, mapping revision, exact candidate image
+    digests, retained artifact evidence, volume placements, and compatibility result into the plan.
+    The owner sees the requested image changes, data impact, provider target, and any blocker.
+  compatibility: Reuse the current deployment recipe, settings, bindings, and volumes. Verify the
+    recorded recovery contract against the current data for a stateful application. A schema change
+    or inconclusive compatibility check requires the separate checkpoint recovery flow.
+  apply: Require human approval of the exact plan. Revalidate target, current pin, retained images,
+    volume placement, and compatibility immediately before the worker changes an image.
+  verification: Record the restored pin only when provider read-back and application health agree.
+    Where a data probe is declared, check data again before reporting success. Keep the change scoped
+    to the selected environment and reconcile a lost response against the same provider deployment.
+
+retainedLifecycle:
+  scope: One verified application environment on its original hosting connection.
+  stopReview: Bind the applied image pin, provider project and environment, workload placements,
+    and exact volume and mount placements to the review before any provider write. Managed database
+    templates require an observed digest so resumption cannot advance a mutable tag.
+  stopApply: Remove only runtime deployments from the selected environment. Compare the reviewed
+    storage and service identities after the stop before recording retained storage.
+  resumeApply: Recheck the saved workload sources, required configuration and storage placements.
+    Start existing services without provisioning replacements. Verify fresh deployment health
+    and the original storage and application image pins before reporting success.
+  journal: A verified stop records the saved recipe, placement and applied pin. A verified resume
+    keeps that pin and replaces its runtime evidence with the new deployment identities.
+  state: Display stopped only after positive provider read-back. A planned stop does not open
+    an outage notification. While stopped, require Resume before a new deployment can start.

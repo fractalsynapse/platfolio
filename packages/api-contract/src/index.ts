@@ -336,4 +336,4 @@ export function checkRouteManifest(doc: SpecDocument, routes: RouteManifestEntry
 export function declaredResponseKeys(doc: SpecDocument): string[] {
   return operationsOf(doc).flatMap((op) => Object.keys(op.responses).map((status) => `${op.operationId}:${status}`));
 }
-export { InvalidCursor, paginateById } from './pagination.ts';
+export { InvalidCursor, paginateById, scopedCursor } from './pagination.ts';

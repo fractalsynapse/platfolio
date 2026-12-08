@@ -8,27 +8,66 @@ import type { bindSpokeAcquisitions } from './spoke-acquisitions.ts';
 import type { starterReviews } from '@platfolio/deployments/starter-review';
 import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { sourceBuilds } from '@platfolio/deployments/builds';
+import type { appCheckpoints } from '@platfolio/deployments/checkpoints';
+import { HandoverSelectionSchema } from '../../../packages/contracts/src/handover-evidence.ts';
+import type { bindAppHandover } from './app-handover.ts';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
+import type { bindAppDomains } from './app-domains.ts';
+import type { bindServiceDrafts } from './service-drafts.ts';
+import { isAppAccessReview, type appAccessReviews } from '@platfolio/deployments/app-access-reviews';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
-  builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation']) {
+  builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
+  domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
+  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
     const review = saved?.document as StoredReviewDocument | undefined;
-    if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 } as const;
+    if (!saved || !review || !('kind' in review)) return { status: 404 } as const;
+    if (review.kind === 'service-binding' && review.intent === 'replace') {
+      return await services?.placement?.cancel(review, saved) ?? { status: 404 } as const;
+    }
+    if (review.kind !== 'deployment') return { status: 404 } as const;
     return await deployments?.cancel(review, saved) ?? { status: 503 } as const;
   }
   return {
     route: bindProtectedOperation(contract, context, 'applyPlan', async ({ path, operator, body }) => {
       const saved = await store.readWorkspaceReview(String(path.planId), operator.person.id);
       if (!saved) return { status: 404 };
+      const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'app-health') return { status: 404 };
+      if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
-      const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && isAppAccessReview(review)) {
+        return await appAccess?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
+      if ('kind' in review && review.kind === 'service-publication') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await services?.publication?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
+      if ('kind' in review && review.kind === 'service-binding') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await services?.placement?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
+      if ('kind' in review && review.kind === 'service-retirement') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await services?.retirement?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
+      if ('kind' in review && review.kind === 'registry-handover') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        const selection = HandoverSelectionSchema.safeParse(review);
+        return selection.success ? await handover?.apply(selection.data, saved, input.approvalId) ?? { status: 404 } : { status: 404 };
+      }
+      if ('kind' in review && review.kind === 'spoke-restore') return { status: 404 };
+      if ('kind' in review && review.kind === 'app-domain') {
+        if (operator.claims.clientId !== 'platfolio-web' || review.command.action === 'list') return { status: 403 };
+        return await domains?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'deployment') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await deployments?.apply(review, saved, input.approvalId) ?? { status: 503 };
@@ -52,29 +91,45 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
         if (retention) return retention;
       }
       if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+      const checkpoint = await retryCheckpoint?.(operator.person.id, id, key);
+      if (checkpoint) return checkpoint;
       const build = await builds?.retry(operator.person.id, id, key);
       if (build) return build;
       const saved = await store.readWorkspaceReview(id, operator.person.id);
       const review = saved?.document as StoredReviewDocument | undefined;
-      if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 };
+      if (!saved || !review || !('kind' in review)) return { status: 404 };
+      if (review.kind === 'service-publication' && saved.approvalId) return await services?.publication?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (review.kind === 'service-binding' && saved.approvalId) return await services?.placement?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (review.kind === 'service-retirement' && saved.approvalId) return await services?.retirement?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (isAppAccessReview(review) && saved.approvalId) return await appAccess?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
     }),
     cancel: bindProtectedOperation(contract, context, 'cancelOperation', async ({ path, operator }) => {
       if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('plan:cancel')) return { status: 403 };
       return cancel(operator.person.id, String(path.operationId));
     }),
-    cancelTool: deployments && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
-    async readOperation(personId: string, id: string) {
+    cancelTool: (deployments || services?.placement) && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
+    async readOperation(personId: string, id: string, interactive: boolean) {
+      const handoverOperation = await handover?.readOperation(personId, id);
+      if (handoverOperation) return handoverOperation;
+      const publication = await services?.publication?.operation(personId, id);
+      if (publication) return publication;
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && isAppAccessReview(review)) return interactive ? appAccess?.operation(review, saved) : undefined;
+      if ('kind' in review && review.kind === 'service-binding') return services?.placement?.operation(review, saved);
+      if ('kind' in review && review.kind === 'service-retirement') return services?.retirement?.operation(review, saved);
+      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover' || review.kind === 'service-publication')) return;
+      if ('kind' in review && review.kind === 'app-domain') return domains?.operation(review, saved);
       if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);
       if ('kind' in review && review.kind === 'connection') {
         const connection = connections.find(({ action }) => action === review.plan.action);
         return saved.completedAt ? connection?.operation(review, saved.completedAt) : undefined;
       }
-      return saved.operation ? workspace?.operation(review, saved.operation) : undefined;
+      return saved.operation ? workspace?.operation(review, saved.operation, personId) : undefined;
     },
   };
 }

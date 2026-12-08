@@ -513,6 +513,22 @@ variables:
     enum: ['on', 'off']
     deployedTo: railway:variable
     note: "Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable."
+  - name: PLATFOLIO_CONTINUOUS_BACKUPS
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Set to off to pause team backup reconciliation and hide the policy controls. Existing provider schedules continue running."
+  - name: PLATFOLIO_CROSS_SPOKE_SERVICES
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Enable reviewed shared-service publication, discovery, and encrypted hub relay."
   - name: PLATFOLIO_STAGING_RECOVERY_SPOKE
     kind: value
     secret: false
@@ -760,6 +776,27 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Customer worker directory on its persistent volume."
+  - name: PLATFOLIO_RECOVERY_INVENTORY_PATH
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Spoke API path to the owner's read-only signed recovery inventory."
+  - name: PLATFOLIO_RECOVERY_INVENTORY_PUBLIC_KEY
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Base64 DER Ed25519 public verification key for the spoke recovery inventory."
+  - name: PLATFOLIO_RECOVERY_POLICY_DIR
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Owner-controlled policy directory writable by the spoke API and readable by the independent runner."
   - name: PLATFOLIO_LAUNCH_TEAM
     kind: value
     secret: false
@@ -778,6 +815,20 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Private customer installation worker origin."
+  - name: WORKER_REPORT_URL
+    kind: output
+    secret: false
+    environments: [staging, production]
+    from: worker-reporting#endpoint
+    deployedTo: railway:variable
+    note: "The private deployment supplies this spoke report address to the selected workload."
+  - name: WORKER_REPORT_TOKEN
+    kind: output
+    secret: true
+    environments: [staging, production]
+    from: worker-reporting#grant
+    deployedTo: railway:variable
+    note: "Write-only credential derived by the private installation worker for the authorized deployment and service."
   - name: PLATFOLIO_ARTIFACT_ORIGIN
     kind: value
     secret: false
@@ -1037,6 +1088,18 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "which driver is live: git | github-app | none (D51/D50)"
+  - name: PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Provider attachment ID for the optional private web origin and its installation-local sign-in evidence."
+  - name: PLATFOLIO_ADDITIONAL_SITE_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "One exact additional private workspace HTTPS origin shared by the web gateway and its Keycloak browser client."
   - name: PLATFOLIO_SITE_ORIGIN
     kind: value
     secret: false

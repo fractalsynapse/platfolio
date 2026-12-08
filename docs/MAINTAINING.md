@@ -51,6 +51,29 @@ both themes at wide and compact browser widths. The hub registration test
 opens the Mailpit verification message in a separate browser context.
 Keycloak verifies the address before prompting for the first password.
 
+### Rehearse a stateful app handover
+
+Run from the Platfolio repository with a local Docker engine that supports host
+networking, Playwright Chromium, and a Starter Web checkout containing the
+approved recovery-probe source.
+
+```sh
+pnpm exec tsx packages/deployments/test/fixtures/stateful-handover.ts /path/to/platfolio-starter-web
+```
+
+The rehearsal pins the Starter Web image and saves a known record in PostgreSQL.
+It writes and validates the reviewed Compose inputs on the destination. The destination
+pulls the pinned image from the local registry.
+It restores the database backup separately into a fresh Compose project with
+new credentials. Both apps must report the same saved record and the
+destination must run the reviewed image. Playwright signs in through separate
+Keycloak realms and checks that the source session and callback cannot be
+reused at the destination. Identity and database credentials are supplied
+separately from the reviewed deployment inputs.
+The fixture removes its two projects, volumes, local identity service, and
+both loopback registries. It uses PostgreSQL's custom archive format for the local
+transfer. [PostgreSQL backup and restore](https://www.postgresql.org/docs/17/app-pgdump.html) · [Keycloak realm import](https://www.keycloak.org/server/importExport)
+
 ### Rehearse private workspace launch
 
 Run the local hub with seeded Keycloak and stop only its `site` service to
@@ -100,6 +123,16 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=update pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'update reviews both pins'
 ```
 
+For workspace removal, start the fixture gateway with `removal` after the TLS
+key argument and use a fresh disposable schema. The browser launches a fixture
+workspace, reviews the exact project, and reconnects after an interrupted
+removal reply. The existing operation confirms project absence on retry.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=removal pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'a reviewed workspace removal returns'
+```
+
 For domain setup, keep the saved workspaces and restart the fixture gateway
 to clear the temporary Railway grant. This checks the return to Domains,
 review, attachment, provider DNS records, verification, removal, and the
@@ -110,6 +143,14 @@ and a TLS failure separately.
 PLAYWRIGHT_WORKSPACE_FIXTURE=domains pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'workspace domains use the reviewed hostname'
 ```
+
+For the successful sign-in path, restart the same fixture gateway with
+`domain-sign-in` after the certificate and key arguments. Set
+`PLAYWRIGHT_WORKSPACE_FIXTURE=domain-sign-in` in the same Playwright command.
+The scoped provider double reports issued HTTPS and a matching workspace
+endpoint, then distinguishes configured sign-in from a reported callback.
+The separate private owner setup rehearsal exercises the actual Keycloak
+callback and revocation after restarting the existing realm.
 
 To check the first-owner handoff on those same fixture workspaces, run the
 case below once per fresh fixture schema. It verifies the reveal in the
@@ -129,9 +170,60 @@ STARTTLS, a private OCI registry, and OpenBao with a freshly generated static se
 loopback ports and sends email to Mailpit. It cleans up its own services
 and volumes and prints the private local directory containing evidence.
 
+`Product acceptance (Compose)` reports the failed fixture phase in GitHub
+Actions. Browser failures also include the source location when Playwright
+provides it, the result status, and the elapsed time. The annotation excludes
+assertion contents and browser attachments. [GitHub Actions annotations](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message)
+
 ```sh
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
+
+Pass `--shared-identity` to stop after browser verification of provider setup,
+retirement, and successor preparation. Provider setup uses the real Keycloak
+service and the spoke's OpenBao. The fixture routes the approved test issuer to
+the Keycloak container over loopback. The browser checks that a rejected update
+preserves the working credential. The fixture supplies retirement and successor
+verdicts. The local identity successor smoke checks those verdicts with Keycloak
+and Starter Web.
+
+For the current provider worker and its real credential storage, run
+`pnpm exec tsx scripts/smoke-shared-identity.ts /path/to/platfolio-starter-web`
+against a clean checkout of the Starter Web app-access candidate. The rehearsal interrupts the Vault write,
+retries the same client placement, and restarts the Vault and worker with the hub
+unreachable. It then cold-pulls the same image, signs in through Keycloak, and
+verifies client revocation. The local app receives the sealed credential through
+the fixture. [Product gateway acceptance](../apps/api/test/shared-service-bridge.test.ts)
+exercises the separate request, approval, and delivery path over HTTP and MCP.
+The same command uses a second Keycloak client to verify invitation and
+revocation through the worker's app-access
+authority. The fixture maps the approved HTTPS address to the local app and
+checks the running image through Docker. The worker reads the credential from
+OpenBao and the app persists grants in PostgreSQL.
+
+Pass `--hub-federation` to run the Sign-in administration and linked account
+checks with two local Keycloak instances. The owner enables sign-in through the
+spoke HTTP API, and the installation grant reaches the hub registration
+endpoint. The hub Keycloak uses a test-only TLS certificate. The spoke verifies
+the same client on retry, and the hub refuses an unverified environment or a
+different origin. Chromium sends the managed client's exact callback to a
+loopback HTTPS listener. The same spoke API exchanges the code with Keycloak
+and verifies denial before linking, access after linking, MCP denial, and
+revocation after unlinking. The browser stops the hub issuer and verifies local
+password sign-in on the spoke.
+
+Pass `--with-hub-federation` to continue through the full private spoke journey
+in the same Compose project. It exercises shared-service discovery, approval and
+retirement, app deployment, offline restore, and a registry cold pull after
+the marketplace hub and registry stop. **Product acceptance (Compose)** runs
+this mode before the catalog tests. The host-side Astro process writes its
+generated files before the catalog container mounts the same checkout.
+The separate PostgreSQL gateway test checks automatic registration and retry
+through the managed spoke registration seam. [Gateway acceptance](../apps/api/test/hub-federation.test.ts)
+
+If the trace or registry copy fails with `ENOSPC`, check both `df -h /tmp`
+and `df -i /tmp`. Set `TMPDIR` to a writable directory on a filesystem with
+free space and inodes before rerunning the fixture.
 
 The browser verifies the password change, failed and successful mail
 configuration, account email delivery, and resuming vault recovery after
@@ -153,12 +245,129 @@ sends a notification email and restarts OpenBao. The worker reads the original
 secret using local credentials and still reports the revocation. The fixture
 then stops registry storage and verifies that the worker reports degraded health.
 
+The daily operations browser check also opens a recorded private worker deployment.
+It exercises missing, overdue, and current processing reports, the owner’s check,
+and the return to the same environment and pin. This UI case uses fixture reports.
+
 Run the owner setup rehearsal with `PLAYWRIGHT_REGISTRY_MODE=existing` to
 exercise a preconfigured OCI backend behind an authenticated TLS proxy. The
 fixture uses curl to verify the backend rejects an anonymous client. A clean
 Docker client pulls the pinned image through the spoke gateway using a
 separate scoped key. The setup form for attaching new credentials is a separate
 workflow. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
+
+Use `pnpm exec tsx apps/api/test/fixtures/private-setup.ts --app-removal` to rehearse
+removing only Starter Web staging. The browser checks the approved target and
+reviews the workloads and volumes before it approves. The isolated Railway
+fixture schedules disk deletion, reports it pending, then reports the disk and
+workloads gone. The browser checks the production release pin afterward. Run
+the default owner setup rehearsal separately for promotion, rollback, and restore.
+On Railway, queued volume deletion can take up to 48 hours. Check the saved
+operation to confirm completion. [Railway volume deletion](https://docs.railway.com/volumes/reference#deletion-and-restoration)
+
+### Rehearse whole-spoke recovery
+
+Run the private owner fixture with `--whole-spoke` to exercise the offline Compose adapter. It
+stops the original spoke after the hub is already unavailable, captures its five local storage
+components, and restores into a separate Compose project. A new browser session verifies the
+restored owner and application pin at the rehearsal address. The fixture checks the original
+Vault value and cold-pulls the exact retained image from the restored registry.
+
+```sh
+pnpm exec tsx apps/api/test/fixtures/private-setup.ts --whole-spoke
+```
+
+For an operator-managed Compose spoke, supply the exact Compose definition and project. Stop the
+spoke and its writers cleanly, then use `pnpm run spoke:recovery capture` with `--config`,
+`--project`, `--workspace`, `--directory`, and `--key`. The directory is owner-only storage outside
+the source workspace. The key file contains 32 random bytes and has owner-only permissions.
+The command returns the point directory. Keep the separate key and the original runtime
+configuration, including the Vault seal material, available to the owner.
+
+The local recovery profile uses project-owned named volumes mounted by `main` at
+`/var/lib/postgresql/data`, `identity` at `/opt/keycloak/data`, `openbao` at `/openbao/file`,
+`registry` at `/var/lib/registry`, and `worker` at `/launch-state`.
+
+Use `spoke:recovery verify` with the point directory, workspace ID, and key to check a saved copy
+without connecting to its original Docker project. For `restore`, add the destination's Compose
+definition and project name. Prepare a fresh project with `docker compose create` and the same runtime
+images. Use `--worker-state` for a separately managed local worker directory. Stop that worker
+before capture and supply an empty directory on restore. The adapter restores local Compose
+volumes and reports additional writable mounts as gaps. App data on other projects and external
+storage need their own recovery points. Start the recovered project with the original credential
+settings and verify sign-in, Vault, and a cold pull before changing DNS. The source project stays
+available for separately reviewed rollback. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
+
+### Open the independent browser recovery runner
+
+Start the runner on the owner’s machine when the hub or the original spoke is unavailable.
+Prepare the separate Compose project with `docker compose create` using the saved runtime
+images and settings. Leave all destination services stopped.
+
+```sh
+pnpm run spoke:recovery serve --workspace "$installation_id" --directory "$backup_root" \
+  --key "$archive_key_file" --config "$target_config" --project "$target_project" \
+  --recovered-origin "$rehearsal_origin"
+```
+
+For a separately managed worker, add `--worker-state` with an empty local directory. Open
+the loopback address shown in the terminal and enter its one-time code. Review a point and
+check the selected project, image IDs, and data coverage before approving the restore. If
+the copy or destination changes, review it again. The progress page refreshes until it can
+show the restore result. After successful storage recovery, start
+the new workspace and verify owner sign-in, Vault access, and a retained image pull at the
+rehearsal address before changing DNS. Close the runner from the terminal when finished.
+The owner key remains on the machine running the command. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
+
+To review a destination from the running spoke, add `--point`, `--signing-key`,
+and `--output` to the same `serve` command. Use the verified restore point ID
+and the same inventory output and key used for workspace backups. The runner
+checks the encrypted copy and the empty Compose destination, then publishes a
+signed preflight. In the spoke, open the restore point and select **Review
+workspace restore**. Use the owner browser on the machine running the command.
+The review opens that runner, where you enter the terminal code and approve
+the exact copy and destination. Restart the runner and reopen the restore point
+if its preflight expires or the destination changes.
+
+### Show recovery copies in Administration
+
+Create a separate Ed25519 signing key on the owner’s recovery runner. Keep it there with the
+archive decryption key. Publish a signed inventory after capture or whenever you check the backup store.
+The command opens and authenticates the archives for the selected installation. The inventory
+contains point IDs, capture times, and counts of gaps or unverified copies.
+
+```sh
+umask 077
+openssl genpkey -algorithm Ed25519 -out recovery-inventory.pem
+openssl pkey -in recovery-inventory.pem -pubout -outform DER | openssl base64 -A
+pnpm run spoke:recovery inventory --workspace "$installation_id" --directory "$backup_root" \
+  --key "$archive_key_file" --signing-key recovery-inventory.pem --output "$inventory_path"
+```
+
+Set `PLATFOLIO_RECOVERY_INVENTORY_PUBLIC_KEY` on the spoke API to the base64 public key. Mount
+the inventory directory read-only into that API and set `PLATFOLIO_RECOVERY_INVENTORY_PATH` to
+the inventory file inside the mount. The API service account needs read access to the document.
+Mount the directory so that an atomic replacement is visible to a running API. Open
+**Administration → Backup and recovery** as the original local owner to read the results.
+The page shows the last inventory verification and warns after 24 hours.
+
+To schedule copies, give the API a dedicated writable policy directory through
+`PLATFOLIO_RECOVERY_POLICY_DIR`. Give the external runner read access to that same directory.
+Publish an inventory before enabling the policy. An empty signed inventory verifies the initial
+storage connection before the runner creates its first copy. The owner can set cadence and
+retention in **Backup and recovery → Edit backup policy**. The application reports backup
+coverage when the runner supplies verified captures. An enabled policy also reports an overdue
+capture when the latest copy falls outside the chosen cadence.
+
+Run `spoke:recovery due` with the installation ID, `--policy-directory`, `--signing-key`, and
+`--output` from the existing owner maintenance timer. It returns `due` or `not_due` without
+touching Compose. On a due result, use the approved maintenance process to stop the Compose
+project and any separately running worker. Call `spoke:recovery tick` with those same options
+plus the capture arguments above. The runner checks cadence again, verifies the new copy, and
+publishes a fresh inventory. Only expired authenticated copies for that workspace are removed,
+after successful verification. Restart the source and its writers at the end of the maintenance
+job even if capture fails. Run the timer outside the spoke so its stop step leaves the runner
+alive. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
 
 ### Dispatch a source build from a spoke
 
@@ -277,6 +486,15 @@ Run routine verification with local Compose and the CI test services. Use the na
 staging hub and an existing approved spoke or app for checks that need Railway.
 Provision a temporary hosted project only for an explicitly approved check. Remove
 that project when the check ends and verify its removal and any retained storage.
+
+## Operator identity memory
+
+The hub and spoke identity image starts Keycloak with a 128 MiB initial Java heap
+and a 1 GiB maximum. The setting applies even when the provider exposes a much
+larger memory budget to the JVM. The Compose service has a 2 GiB limit so there is
+room for native memory. Change `JAVA_OPTS_KC_HEAP` only when sizing a specific
+installation for its measured load. After a restart, check discovery and sign in
+with an existing local account. [Keycloak container memory](https://www.keycloak.org/server/containers#_specifying_different_memory_settings)
 
 ## Staging mail relay
 
@@ -404,8 +622,11 @@ the saved event ID and verify payment and fulfillment separately.
 Use `pnpm run verify` against the exact review candidate. The **Development**
 workflow runs on feature branches and PRs to staging. **Integration** exercises
 Postgres, mail delivery and the shared kernel tests on staging and PRs to main. **Production** checks
-main and the exact release candidate. Use the **Image** report for the image
-build and runtime evidence.
+main and the exact release candidate. Use the **Image** report for build and
+runtime evidence. Its private-spoke check runs the candidate API and installation
+worker with fresh PostgreSQL, Keycloak, and OpenBao on an isolated Compose
+network. It verifies the packaged database migration, worker report boundary,
+and MCP authentication with no hub or hosting provider connected.
 
 For design work, review linked routes, anchors, mockup assets and claims.
 For backend work, verify normal runtime construction and preserve scope,

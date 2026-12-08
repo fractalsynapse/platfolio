@@ -11,6 +11,7 @@ export interface InstallationAuthorization {
   recover?(input: InstallationLaunchInput, observe: InstallationCheckpointObserver, recovery: InstallationRecovery): Promise<void>;
   maintain?(target: InstallationTarget, action: InstallationMaintenance, observe: InstallationCheckpointObserver,
     beforeWrite: () => Promise<void>): Promise<void>;
+  inspectRemoval?(target: InstallationTarget): Promise<InstallationRemovalInventory>;
   domains?(target: InstallationDomainTarget, action: InstallationDomainCommand, beforeWrite: () => Promise<void>): Promise<InstallationDomain[]>;
 }
 export interface InstallationTarget {
@@ -23,11 +24,18 @@ export interface InstallationTarget {
 }
 export type InstallationMaintenance =
   | { action: 'update'; environment: InstallationEnvironment }
-  | { action: 'wipe' };
+  | { action: 'wipe'; inventoryDigest?: string };
+export interface InstallationRemovalInventory {
+  digest: string;
+  services: readonly string[];
+  volumes: readonly string[];
+  domains: readonly string[];
+}
 export type InstallationDomainTarget = InstallationTarget & { siteOrigin: string };
 export type InstallationDomainCommand = { action: 'list' }
   | { action: 'attach'; hostname: string }
-  | { action: 'detach'; hostname: string; domainId: string };
+  | { action: 'activate'; hostname: string; domainId: string }
+  | { action: 'detach'; hostname: string; domainId: string; revokeIdentity?: boolean };
 export type InstallationDomain = HostedCustomDomain & { id: string };
 export const InstallationLaunchInputSchema = z.object({
   workspaceId: z.string().min(1).max(128),

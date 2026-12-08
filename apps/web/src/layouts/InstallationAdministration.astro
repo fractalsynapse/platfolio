@@ -1,0 +1,23 @@
+---
+import Workspace from './Workspace.astro';
+import ScopeHeader from '../features/account/ScopeHeader.astro';
+import SectionNavigation from '../features/account/SectionNavigation.astro';
+import { installationRole } from '../server/installation.ts';
+
+interface Props { title: string; recovery?: boolean; federation?: boolean; showSignIn?: boolean }
+const { title, recovery = false, federation = false, showSignIn = federation } = Astro.props;
+const admin = '/dashboard/administration';
+const spoke = installationRole() === 'spoke';
+const destinations = [
+  { name: 'Overview', href: admin, match: !recovery && !federation },
+  { name: 'Mail', href: admin + '#mail', match: false },
+  ...(showSignIn ? [{ name: 'Sign-in', href: admin + '?view=sign-in', match: federation }] : []),
+  ...(spoke ? [{ name: 'Backup and recovery', href: admin + '/recovery', match: recovery }] : []),
+];
+---
+<Workspace {title}>
+  <ScopeHeader slot="scope" parent="Your workspaces" back="/dashboard" label="Administration"
+    name={spoke ? 'Private Platfolio' : 'Platfolio Hub'} description="Installation administration" />
+  <SectionNavigation slot="section-navigation" label="Installation administration" selector="Administration section" {destinations} />
+  <slot />
+</Workspace>

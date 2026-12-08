@@ -5,6 +5,346 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Start at the app's Dependencies overview (#288)
+
+Apps without a provided service open to their own requirements and environment
+scope. Saved access requests and bindings show their current status and open
+the exact record for the selected environment.
+
+### Fixed — Keep shared-service revocation available after marketplace disconnect (#288)
+
+Spoke owners can revoke an approved sign-in connection directly with its
+provider. Renewing marketplace enrollment for the same spoke preserves the
+peer keys used by its approved connections.
+
+### Fixed — Resume shared-service access from discovery (#288)
+
+Discovery shows the saved access status for the selected app environment.
+Operators can open the matching request or connection directly and switch
+environments without losing their capability search.
+
+### Fixed — Match the reviewed Account navigation (#288)
+
+Account pages share the same five section links across desktop and mobile.
+Sign-in methods highlights the current section and keeps the workspace identity
+visible during hub account linking and unlinking.
+
+### Fixed — Bound the operator sign-in service's Java heap (#288)
+
+Hub and private workspace identity containers use a 1 GiB maximum Java heap
+by default. Keycloak can start without sizing its heap against the full memory
+visible on the hosting node.
+
+### Added — Review app enrollment and verify public registration (#288)
+
+Workspace owners can review and change how a deployed app enrolls its users.
+Starter Web supports first-time invited accounts and optional public registration.
+It grants the app role after email verification and keeps existing grants usable
+when the owner closes new enrollment.
+
+### Added — Review and retire workspace service contracts (#288)
+
+Owners can close discovery for a published workspace contract from Dependencies.
+The retirement review identifies unresolved consumers, and approval rechecks
+them before closing access. The provider deployment and historical records stay
+available.
+
+### Added — Configure Shared Identity from the provider spoke (#288)
+
+Owners verify a Keycloak application realm from Dependencies. The private
+worker validates the encrypted service account and saves it to Vault before
+the provider approves app connections.
+
+### Added — Apply approved Shared Identity connections on the consumer spoke (#288)
+
+Owners review the app environment, callback, and exact image before placing the
+credential. A private operation verifies the app's sign-in redirect, retries
+the same binding after interruption, and revokes the connection on approval.
+
+### Added — Direct provider-spoke placement for approved identity bindings (#288)
+
+The provider checks the consumer worker's signature, saved approval, and exact
+application callback. It reconciles one Keycloak client and seals its credential
+to the consumer key. Confirmed revocation clears the provider removal fence.
+
+### Added — Shared-service access reviews in Dependencies (#288)
+
+Owners can review a request before sending it, decide an incoming request from
+the provider environment, and reopen its result from the consumer environment.
+The provider sees the requesting app, team, workspace, and contract version.
+
+### Added — Durable shared-service access requests on private workspaces (#288)
+
+Consumer workspaces save the exact app environment and encrypted request before
+dispatch. A provider owner can approve or decline the named request. The
+consumer sees the decision in its original environment, and repeated delivery
+recovers the same record after interruption.
+
+### Added — Encrypted shared-service relay on the hub (#288)
+
+Enrolled workspaces can exchange encrypted request and decision messages from
+the hub queue. Acknowledgment or expiry clears the ciphertext and retains the
+receipt needed to reconcile retries.
+
+### Added — Publish shared services to the hub (#288)
+
+An enrolled workspace owner can approve a public or selected-team advertisement.
+A publication stays unconfirmed until the worker reads the reviewed result from
+the hub. A retry resumes the same record.
+
+### Added — Review and discover shared services (#288)
+
+Owners can approve an exact service contract for discovery inside the private
+workspace. The opted-in hub and spoke can use marketplace enrollment for discovery
+of reviewed public and selected-team advertisements.
+
+### Added — Draft a service contract from Dependencies (#288)
+
+Choose an app environment and save a service name, contract version, and proposed
+audience. The draft remains private to the provider team.
+
+### Added — Hand over apps through private registries (#288)
+
+Owners review the exact applied images, deployment inputs and backup cutoff
+for a named teammate. The recipient retains the images in the destination
+workspace’s registry and records the destination checks. The source keeps running
+throughout the handover.
+
+### Added — Filter deployments that need attention (#288)
+
+Team and environment history show owner reviews, blocked work, and exact status
+filters. Operators can return to the same filtered list after opening a review
+or a blocker. The existing MCP history tool accepts the same status filter.
+
+### Added — Explain how to pull retained images with Docker and Podman (#288)
+
+Acquisitions link to scoped pull keys and the registry’s CLI instructions.
+Operators can copy a retained image reference with its full digest.
+
+### Fixed — Keep environment and page scope visible in app navigation (#288)
+
+Lifecycle can switch to another environment of the same app. Compact navigation
+keeps the current section visible and puts the remaining sections under More.
+
+### Added — Show backup coverage on the environment’s Lifecycle page (#288)
+
+Owners can see their team’s policy and the selected environment’s verified restore
+point together. Restore points show the recorded data and expiry alongside the
+review action, and owners can open team backup policy from the same page.
+
+### Changed — Test the assembled private spoke before publishing images (#288)
+
+Image CI boots the packaged API and worker with their own database, identity,
+and Vault. It checks the fresh schema, MCP authentication, and worker report scope.
+
+### Added — Check private worker processing from the environment (#288)
+
+Owners can check the selected deployment’s private worker reports and reopen a
+record of the result. Missing or old reports show processing as unconfirmed.
+
+### Added — Provision worker reporting with a private deployment (#288)
+
+Reviewed deployments stage the spoke report address and a write-only credential
+on the selected private service. Replacing that service retires its prior grant.
+
+### Added — Read private worker processing evidence (#288)
+
+The spoke can receive readiness, completed-job counts, and timestamps under an
+applied-service report credential. Authorized environment reads show report age
+separately from Railway workload status.
+
+### Added — Show independent managed database health (#288)
+
+Service health shows the latest Railway observation for the database instance
+recorded at deployment, with its own timestamp and freshness.
+
+### Added — Switch environments directly from the app overview (#288)
+
+The environment picker links to the same app’s available environments. On compact
+screens, Overview and Deployments stay visible while More holds the other sections.
+
+### Added — Show the applied revision and service checks on an environment (#288)
+
+Open the exact acquisition or source revision from the environment overview.
+View the endpoint probe and Railway workload observations with their check times,
+then return to the verified deployment or its history.
+
+### Fixed — Keep app health separate from provider status (#288)
+
+A confirmed endpoint failure stays visible when another endpoint cannot be
+confirmed. An overdue or unconfirmed check shows that current health is unknown
+even when the provider still reports running services. The applied image stays visible.
+
+### Added — Show the verified Railway target on deployment evidence (#288)
+
+Deployment evidence preserves the workspace and project names observed for the
+reviewed placement. The names stay with that deployment when Railway labels
+change later.
+
+### Added — Open the acquisition recorded for a deployment (#288)
+
+Verified release deployments link to the receipt recorded with their exact
+applied pin. Earlier deployments retain their own link after an upgrade.
+
+### Changed — Make verified deployments easier to scan (#288)
+
+Deployment evidence presents service checks and applied facts together. Exact
+digests remain visible on demand. The completed view puts app navigation first
+and groups deployment controls in a disclosure.
+
+### Fixed — Resume a saved setting and open the deployed app (#288)
+
+Owners can review saved variables when they return to Configuration. The current
+deployment links to the verified public Railway address for its environment.
+After applying a setting, the owner can open that same app from the result page.
+
+### Added — Review app configuration on the running image (#288)
+
+Review a saved public setting against the exact deployment before applying it.
+Platfolio redeploys the selected service on the same image and records the
+replacement deployment. A concurrent edit returns to the saved configuration
+before the operator can submit another change.
+
+### Fixed — Restart Activity pagination when its scope changes (#288)
+
+An Activity link with a cursor from a different filter opens the first page of
+the selected activity view, so recent events stay visible.
+
+### Added — Review a production app checkpoint restore (#288)
+
+A production restore requires a newer, verified checkpoint of the currently
+applied release on the same storage. The spoke keeps the target and safety
+checkpoints in the review and verifies the restored data and exact images.
+
+### Fixed — Recheck storage and writers before restoring an app (#288)
+
+The private worker confirms the reviewed Railway replacement and stopped workload
+before changing the image source or starting the saved release.
+
+### Fixed — Guide the operator to the unfinished DNS record (#288)
+
+App Domains shows when the routing CNAME is verified and the TXT ownership record
+still needs attention. Record headings explain their purpose alongside exact copy values.
+
+### Added — Check a deployed app’s HTTPS health (#288)
+
+An owner can check the applied environment from its overview. The spoke records
+the configured endpoint result separately from Railway’s deployment evidence.
+
+### Added — Reopen a published app handover (#288)
+
+The spoke can show the original source version, image digests, backup cutoff,
+and recorded destination checks without reading the ZIP. The approving owner
+and named recipient can retrieve the package while they retain access.
+
+### Added — Record destination checks for a reviewed app handover (#288)
+
+The spoke records the named recipient’s checks against the published package and
+selected destination. A retry returns the original record. The approving owner
+can review the result before deciding whether to move traffic or retire grants.
+
+### Added — Bind handover approval to the exact package (#288)
+
+The internal handover review records the recipient, destination, applied pin, and
+archive digest. A changed package requires a fresh review. Retrying an existing
+publication reports the original result after checking current team access.
+
+### Added — Private storage for reviewed app handovers (#288)
+
+The spoke’s persistence layer preserves the approved archive across retries and
+restarts. It checks the selected deployment before writing and checks the named
+recipient’s current team membership before reading.
+
+### Fixed — Clear team deployment filters from the results list (#288)
+
+The Deployments results summary now offers a reset even when the filters match existing deployments.
+
+### Fixed — Preserve deployment filters through review and retry (#288)
+
+Operators can return to the same deployment history or activity list after
+approving a deployment or retrying an operation. A promotion from staging
+history keeps the return to that list after production verification.
+
+### Fixed — Show the recorded blocker on deployment evidence (#288)
+
+From a blocked build or deployment, the initiating operator can read the
+recorded cause and return to the same operation for recovery.
+
+### Fixed — Standalone Compose dependencies in app handovers (#288)
+
+Generated handovers preserve startup ordering between pinned workloads and list
+excluded dependencies as destination prerequisites.
+
+### Added — Recently opened app environments (#288)
+
+The private workspace dashboard opens recent app environments directly.
+Shortcuts come from the current browser session and reflect current access.
+
+### Added — Workspace backup warnings on the private dashboard (#288)
+
+The local owner sees overdue or unverified workspace backup protection above
+the team list and can open Backup and recovery directly.
+
+### Added — Review workspace recovery before opening the owner runner (#288)
+
+From a verified restore point, the local owner can review a fresh Compose
+destination that the owner runner has checked. The runner opens on the selected
+point after owner verification and checks the destination again before approval.
+
+### Added — Review and verify private workspace removal (#288)
+
+Hub team owners can review the exact Railway project and its storage, confirm
+removal, and return to the same operation after reconnecting Railway. Platfolio
+retires marketplace access after Railway confirms the original project is gone.
+
+### Added — Restore a staging app from a checkpoint (#288)
+
+Review the checkpoint and retained release in Lifecycle. After the owner
+approves the matching volume replacement in Railway, the spoke verifies the
+replacement, deploys the retained images, and checks data and health locally.
+
+### Added — Workspace launch and marketplace release notifications (#288)
+
+Resume a blocked workspace directly from the hub inbox. Follow a marketplace
+platform and create a release rule to receive new public releases in your
+installation’s inbox, with a link to the exact version.
+
+### Added — Notification inbox and critical dashboard alerts (#288)
+
+Review scoped deployment updates and provider-observed incidents, filter the
+inbox, and return from an environment to the same view. Reading an outage
+updates the unread count. Provider recovery clears the open alert.
+
+### Added — Manage personal notification settings and marketplace follows (#288)
+
+Set an email preference, add and edit scoped notification rules, and follow
+published marketplace listings. Rules warn when a selected address is no
+longer verified.
+
+### Added — Review sign-in for a private workspace’s custom hostname (#288)
+
+After DNS and HTTPS verify, an owner can review the exact Keycloak callback
+and Site configuration for the attached hostname. Domains reports sign-in
+only after the spoke completes it. Removal revokes the callback first.
+
+### Added — Private workspace sign-in on a configured custom address (#288)
+
+The private web gateway and Keycloak accept one configured extra origin alongside
+the Railway address. The browser returns to the address it opened and gets a
+session scoped to that hostname.
+
+### Added — Review custom domains from an app environment (#288)
+
+Owners can attach and remove a hostname on a verified public app service.
+Domains shows the DNS records to copy and the separate DNS, certificate, and
+endpoint results. HTTP and MCP share the scoped domain list and review.
+
+### Added — Set and replace app secrets from Configuration (#288)
+
+The private workspace worker delivers encrypted submissions to the approved
+Railway service and verifies presence by name. Owners can review the deployment
+that applies the value and keep the existing image pin when replacing a secret.
+
 ### Improved — Identify acquired releases by platform and version (#288)
 
 Acquisitions show their saved platform name and exact version, including when the

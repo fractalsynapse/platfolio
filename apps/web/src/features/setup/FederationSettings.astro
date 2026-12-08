@@ -1,0 +1,61 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props { federation: components['schemas']['Federation']; review: boolean }
+const { federation, review } = Astro.props;
+const admin = '/dashboard/administration?view=sign-in';
+const working = federation.status === 'registering';
+const enabled = federation.enabled;
+const operation = federation.evidence?.link;
+const checking = operation?.rel === 'operation' ? new URL(operation.href).pathname : undefined;
+const statuses = { ready: 'Ready', registering: 'Checking', disabled: 'Disabled', failed: 'Needs attention' };
+---
+{review && !working ? <section class="workspace-block">
+  <h2>Review {enabled ? 'disabling' : 'enabling'} hub sign-in</h2>
+  <p>{enabled ? 'This workspace will stop accepting hub sign-in. Existing links are kept so users can sign in again if an owner re-enables the option.'
+    : 'Platfolio will register and verify a dedicated hub client for this workspace. Each user then links their own hub account.'}</p>
+  <p class="workspace-notice">Local sign-in remains available. Workspace membership and roles continue to determine access.</p>
+  <form method="post" class="workspace-actions">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <input type="hidden" name="expected" value={String(enabled)} />
+    <button type="submit" name="action" value="federation" class="button primary">{enabled ? 'Disable hub sign-in' : 'Enable hub sign-in'}</button>
+    <a class="button secondary" href={admin}>Cancel</a>
+  </form>
+</section> : <div class="federation-layout">
+  <section aria-labelledby="workspace-sign-in">
+    <h2 id="workspace-sign-in">Workspace sign-in</h2>
+    <ul class="panel workspace-list">
+      <li><div><strong>Local Keycloak</strong><span>Local accounts and workspace membership are managed here.</span></div>
+        <StatusChip tone="success">Ready</StatusChip></li>
+      <li><div><strong>Platfolio Hub</strong><span>{enabled ? 'Linked accounts can use hub sign-in.' : 'Linked accounts can sign in after an owner enables this option.'}</span></div>
+        <StatusChip tone={federation.status === 'ready' ? 'success' : federation.status === 'failed' ? 'attention' : 'neutral'}>{statuses[federation.status]}</StatusChip>
+        {checking ? <a class="button secondary" href={checking}>Check registration</a>
+          : <a class="button secondary" href={admin + '&review=1'}>{enabled ? 'Review disabling' : 'Review enabling'}</a>}
+      </li>
+    </ul>
+    {federation.status === 'failed' && <p class="workspace-error" role="status">The hub could not verify the client. Check the hub connection and retry. Local sign-in is available.</p>}
+  </section>
+  <aside class="panel">
+    <h2>Access stays with this workspace</h2>
+    <p>Each person links their own hub account. Local membership and roles determine access.</p>
+    <a href="/dashboard/account/sign-in-methods">Open account sign-in methods</a>
+  </aside>
+</div>}
+
+<style>
+  .federation-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 28%); gap: 1rem; align-items: start; }
+  .federation-layout :is(h2, p, ul) { margin-block: 0 .5rem; }
+  .federation-layout h2 { font-size: 1.05rem; }
+  .federation-layout aside, .federation-layout li { padding: .75rem; }
+  .federation-layout li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .65rem; align-items: center; }
+  .federation-layout li > div { min-inline-size: 0; }
+  .federation-layout li .button { white-space: nowrap; }
+  .federation-layout li div span, .federation-layout aside p { color: var(--muted); }
+  @container (width < 41rem) {
+    .federation-layout { grid-template-columns: minmax(0, 1fr); }
+    .federation-layout li { grid-template-columns: minmax(0, 1fr) auto; }
+    .federation-layout li .button { grid-column: 1 / -1; justify-self: start; }
+  }
+</style>

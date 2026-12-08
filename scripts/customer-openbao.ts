@@ -3,12 +3,15 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { GithubGrantRecord } from './customer-github-connection.ts';
+import type { ServiceRelayKeyPair } from '../packages/contracts/src/service-relay-crypto.ts';
+import type { createServiceBindingSigningKey } from '../packages/contracts/src/service-binding-peer.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
 export type RailwayGrantRecord = RailwayGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
-export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string }
+export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string;
+  serviceRelayKey?: ServiceRelayKeyPair; serviceBindingSigningKey?: ReturnType<typeof createServiceBindingSigningKey> }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
 interface SealStatus { type: string; sealed: boolean; migration: boolean }
 const policy = 'platfolio-launcher';
@@ -69,11 +72,11 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
 
   function decryptHandoff(purpose: string, envelope: string) {
     const [version, wrapped, nonce, ciphertext, extra] = envelope.split('.');
-    if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid recovery handoff');
+    if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid encrypted handoff');
     const key = privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(wrapped, 'base64'));
     const iv = Buffer.from(nonce, 'base64');
     const payload = Buffer.from(ciphertext, 'base64');
-    if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid recovery handoff');
+    if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid encrypted handoff');
     const decrypt = createDecipheriv('aes-256-gcm', key, iv);
     decrypt.setAAD(Buffer.from(purpose));
     decrypt.setAuthTag(payload.subarray(-16));
@@ -242,7 +245,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
     recoveryFile: () => readRecoveryFile()?.recovery,
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();

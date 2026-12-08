@@ -1,0 +1,37 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import WorkspaceRemovalTarget from './WorkspaceRemovalTarget.astro';
+interface Props { plan: components['schemas']['Plan']; name: string }
+const { plan, name } = Astro.props;
+const privateSite = plan.evidence?.find(({ link }) => link?.rel === 'review-private-apps-and-backups')?.link?.href;
+const volumes = plan.changes.slice(3);
+---
+<div class="workspace-notice removal-notice">
+  <strong>Removing {name} permanently deletes its Railway project</strong>
+  <div>Its site, sign-in service, data volumes, and management services will be removed.</div>
+</div>
+<div class="workspace-launch-layout">
+  <section aria-labelledby="remove-workspace-resources">
+    <h2 id="remove-workspace-resources">Resources that will be deleted</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Hosting</dt><dd>The Railway project, services, and service configuration</dd></div>
+      <div><dt>Workspace data</dt><dd>Local accounts, deployment records, database volumes, registry and secret storage</dd></div>
+      <div><dt>Domains</dt><dd>Railway endpoints stop serving this workspace. Review custom DNS records after removal.</dd></div>
+    </WorkspaceFacts>
+    {volumes.length > 0 && <details><summary>Show reviewed volumes</summary><ul>{volumes.map((volume) => <li>{volume}</li>)}</ul></details>}
+    <h2>Resources outside this project</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Separate app projects</dt><dd>Review them in the private workspace. Apps that use its identity or registry may need a new connection.</dd></div>
+      <div><dt>External backups and handover</dt><dd>Confirm you can use any copies you plan to keep.</dd></div>
+    </WorkspaceFacts>
+    {privateSite && <p><a href={privateSite} target="_blank" rel="noreferrer">Review apps and backups in {name}</a></p>}
+  </section>
+  <WorkspaceRemovalTarget {plan} {name} heading="Exact removal target" />
+</div>
+
+<style>
+  .removal-notice { background: var(--attention-bg); color: var(--attention); margin-block-end: 1rem; }
+  section h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
+  section h2:not(:first-child) { margin-block-start: 1rem; }
+</style>

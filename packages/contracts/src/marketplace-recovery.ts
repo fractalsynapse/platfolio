@@ -82,6 +82,7 @@ export const recoveryBlockers = {
   'recovery-backup-unavailable': 'Railway could not confirm this backup and its matching replacement volume. Review the restore in Railway.',
   'recovery-data-mismatch': 'The application did not return the expected data and schema. Inspect the restored database and retry verification.',
   'recovery-writers-running': 'Stop the staging app deployments in Railway before restoring the volume. Then retry verification.',
+  'recovery-approval-required': 'Approve the reviewed staging backup replacement in Railway, then check again.',
 } as const;
 
 export class MarketplaceRecoveryBlocked extends Error {

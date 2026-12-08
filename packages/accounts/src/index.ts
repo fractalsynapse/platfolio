@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import type { components } from '@platfolio/api-contract/product-types';
-import { staleProfile, type Person, type PersonProfileWrite, type Store } from '@platfolio/contracts';
+import { ineligibleSharedFollows, staleProfile, type Person, type PersonProfileWrite, type Store } from '@platfolio/contracts';
 
 type Profile = components['schemas']['AccountProfile'];
+type Listing = components['schemas']['Listing'];
+type PublicFollow = components['schemas']['PublicFollow'];
+type FollowCatalog = { listing(id: string): Promise<Listing | undefined>; origin(): Promise<string> };
 type ProfileOwner = { person: Person; handleHint?: string };
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const tag = (revision: number) => `"profile-${revision}"`;
@@ -19,7 +22,27 @@ function allowedExternalUrl(value: string | undefined): boolean {
   return Boolean(parsed?.protocol === 'https:' && !parsed.username && !parsed.password);
 }
 
-export function accountProfiles(store: Pick<Store, 'readPersonProfile' | 'readPublicPersonProfile' | 'writePersonProfile'>, siteOrigin?: string) {
+export function accountProfiles(store: Pick<Store, 'readPersonProfile' | 'readPublicPersonProfile' | 'writePersonProfile' | 'personalNotifications'>,
+  siteOrigin: string, catalog: FollowCatalog) {
+  async function readSharedListings(ids: string[]) {
+    const visible: Listing[] = [];
+    for (let index = 0; index < ids.length; index += 10) {
+      for (const listing of await Promise.all(ids.slice(index, index + 10).map((id) => catalog.listing(id)))) {
+        if (listing) visible.push(listing);
+      }
+    }
+    return visible;
+  }
+  async function publicFollowing(ids: string[]): Promise<PublicFollow[]> {
+    if (!ids.length) return [];
+    try {
+      const [origin, entries] = await Promise.all([catalog.origin(), readSharedListings(ids)]);
+      return entries.map(({ id: listingId, title, publisher, kind }) => ({ listingId, title, publisher, kind,
+        link: { rel: 'platform', label: title, href: new URL('/marketplace/' + encodeURIComponent(listingId), origin).href } }));
+    } catch {
+      return [];
+    }
+  }
   async function current({ person, handleHint }: ProfileOwner) {
     const record = await store.readPersonProfile(person.id);
     const handle = address(handleHint ?? person.label ?? '') || 'person-' + digest(person.id).slice(0, 12);
@@ -30,6 +53,7 @@ export function accountProfiles(store: Pick<Store, 'readPersonProfile' | 'readPu
     const result = await store.writePersonProfile(input);
     if (!result.ok) {
       if (result.code === 'not-found') return { status: 404 as const };
+      if (result.code === 'conflict' && result.reason === ineligibleSharedFollows) return { status: 422 as const, reason: ineligibleSharedFollows };
       if (result.code === 'conflict' && result.reason === staleProfile) return { status: 412 as const, reason: staleProfile };
       return { status: 409 as const, reason: result.code === 'conflict' ? result.reason : 'The profile could not be saved' };
     }
@@ -50,14 +74,18 @@ export function accountProfiles(store: Pick<Store, 'readPersonProfile' | 'readPu
       if (!displayName || !allowedAvatar || !allowedExternalUrl(profile.website)) {
         return { status: 422 as const, reason: 'Enter a display name and HTTPS links for your avatar or website' };
       }
-      if (profile.sharedFollowIds?.length) return { status: 422 as const, reason: 'Select only eligible platforms you follow' };
+      const selected = profile.sharedFollowIds;
+      if (selected?.length) {
+        const { follows } = await store.personalNotifications.read(person.id);
+        if (selected.some((id) => !follows.includes(id))) return { status: 422 as const, reason: ineligibleSharedFollows };
+        if ((await readSharedListings(selected)).length !== selected.length) return { status: 422 as const, reason: ineligibleSharedFollows };
+      }
       return persist({
         personId: person.id, revision: Number(revision), profile: { ...profile, displayName },
         proof: { id: digest([person.id, key]), contentHash: digest([etag, profile]) },
       });
     },
     async upload(owner: ProfileOwner, image: Uint8Array, key: string) {
-      if (!siteOrigin) return { status: 503 as const };
       const { id: personId } = owner.person;
       const id = createHash('sha256').update(personId).update('\0').update(image).digest('hex');
       const { profile, revision } = await current(owner);
@@ -69,8 +97,9 @@ export function accountProfiles(store: Pick<Store, 'readPersonProfile' | 'readPu
       const record = await store.readPublicPersonProfile(handle);
       if (!record) return;
       const { displayName, public: visible, avatarUrl, bio, website } = record;
+      const following = await publicFollowing(record.sharedFollowIds ?? []);
       return { handle, displayName, public: visible, ...(avatarUrl ? { avatarUrl } : {}),
-        ...(bio ? { bio } : {}), ...(website ? { website } : {}) };
+        ...(bio ? { bio } : {}), ...(website ? { website } : {}), ...(following.length ? { following } : {}) };
     },
   };
 }

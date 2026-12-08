@@ -4,12 +4,31 @@ interfaces:
   sessionView: ../../../docs/openapi.yaml#/components/schemas/Session
   browserHandoff:
     owner: Installation-local web gateway
-    state: Single-use PKCE exchange bound to the initiating browser
+    state: Single-use PKCE exchange bound to the initiating browser and exact site origin
     lifetimeSeconds: 900
+    issuer: Local issuer or the dedicated hub client selected on an opted-in spoke
+  hubAccountLink:
+    owner: Private workspace web gateway and API
+    browserBinding: Same local browser session that began the link
+    providerCallback: /callback
+    lifetimeSeconds: 300
+    custody: The spoke API consumes the PKCE continuation and verifies the exact registered client
   browserSession:
     owner: Installation-local web gateway
     browserCredential: Opaque host-only cookie
     lifetimeSeconds: 2592000
     storedCredentials: Authenticated encryption with the installation's session key
     refresh: Serialized per opaque session identifier
-    revocation: Delete the session before ending the issuer session
+    revocation: Delete the session before ending the local issuer session or revoking the spoke client's hub grant
+  recentlyOpenedEnvironments:
+    owner: Private workspace web gateway
+    record: At most four distinct team ID, app ID, and environment name tuples in access order
+    scope: Current encrypted browser session
+    recordWhen: The operator opens an authorized app environment overview
+    readWhen: The dashboard rechecks current team access, app state, and environment removal evidence
+    expiry: Same as the browser session, including explicit sign-out
+  workspaceDomainSignIn:
+    owner: Installation-local web gateway
+    record: Successful local session creation on the configured additional origin
+    binding: SHA-256 of provider attachment ID, exact origin, and workspace commit
+    retention: Single most recent binding, no account details or credentials

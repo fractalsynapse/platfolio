@@ -1,0 +1,29 @@
+---
+import { recoveryHref, type backupAttention } from './backup-attention.ts';
+
+interface Props {
+  notice: NonNullable<ReturnType<typeof backupAttention>>;
+  action?: { href: string; label: string };
+}
+const { notice, action = { href: recoveryHref, label: 'Review backups' } } = Astro.props;
+---
+<aside class="backup-attention workspace-heading-actions" role="status" aria-label={notice.title}>
+  <div>
+    <strong>{notice.title}</strong>
+    <p>{notice.issue.message}{notice.hasRestorePoint && ' The last verified restore point is still available.'}</p>
+  </div>
+  <a class="button secondary" href={action.href}>{action.label}</a>
+</aside>
+
+<style>
+  .backup-attention {
+    margin-block-end: 1rem;
+    padding: .7rem .85rem;
+    border: 1px solid var(--attention);
+    border-radius: var(--radius);
+    color: var(--attention);
+    background: var(--attention-bg);
+  }
+  .backup-attention > div { flex: 1 1 24rem; min-width: 0; }
+  p { margin: .25rem 0 0; }
+</style>

@@ -5,6 +5,7 @@ import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, sam
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
+import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
 
 type Issue = components['schemas']['Issue'];
 type Compilation = { issues: Issue[]; plan?: InfraPlan };
@@ -52,7 +53,8 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
     app.acquisition.releaseId !== release.definition.releaseId || environment.mappings.definitionDigest !== app.acquisition.recipeDigest) {
     return { issues: [issue('Open the saved receipt and confirm the release recipe before deployment.', 'definitionDigest', 'precondition_failed')] };
   }
-  if (!enabledEnvironments(release.manifest).some((name) => name === environment.name)) {
+  const name = enabledEnvironments(release.manifest).find((item) => item === environment.name);
+  if (!name) {
     return { issues: [issue('Choose an environment enabled in the acquired release recipe.', 'environment', 'unsupported_capability')] };
   }
   const manifest = structuredClone(release.manifest);
@@ -77,7 +79,21 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
     service.public = mapping.exposure === 'https';
   }
   if (issues.length) return { issues: issues.slice(0, 100) };
+  const { variables } = configurationInputs(environment, release);
+  for (const { name: variable, value } of environment.nonsecretValues ?? []) {
+    if (!safeConfigurationValue(variable, value)) continue;
+    for (const target of variables.get(variable) ?? []) {
+      const service = manifest.spec.services[target]!;
+      service.environmentValues = { ...service.environmentValues, [name]: { ...service.environmentValues?.[name], [variable]: value } };
+    }
+  }
   return providerPlan(manifest, app, environment, release.inventory);
+}
+
+function configuredValues(environment: AppEnvironmentDraft) {
+  const { variables } = configurationInputs(environment);
+  return new Map((environment.nonsecretValues ?? []).filter(({ name, value }) =>
+    variables.has(name) && safeConfigurationValue(name, value)).map(({ name, value }) => [name, value]));
 }
 
 function serviceConfiguration(mapping: Mapping): NonNullable<HostingConfiguration['services']>[string] {
@@ -86,7 +102,7 @@ function serviceConfiguration(mapping: Mapping): NonNullable<HostingConfiguratio
     ...(mapping.containerPort ? { compose: { ports: [], expose: [mapping.containerPort] } } : {}) };
 }
 
-function mapInputs(name: string, service: ManifestService, mapping: Mapping, issues: Issue[]) {
+function mapInputs(name: string, service: ManifestService, mapping: Mapping, values: Map<string, string>, issues: Issue[]) {
   const prefix = 'services.' + name + '.environment.';
   const selected = new Map(mapping.inputs.map((input) => [input.input, input]));
   // Each preserved name is resolved through the provider's scoped service configuration.
@@ -100,6 +116,11 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, iss
     delete service.env[input];
     if (mapped.source === 'resource') {
       service.references.push({ variable: input, database: mapped.service, output: outputs[mapped.output] });
+    } else if (mapped.source === 'variable') {
+      const literal = values.get(mapped.name) ?? value;
+      if (!safeConfigurationValue(input, literal) || literal.startsWith('$')) {
+        issues.push(issue('Save the declared variable in this environment before reviewing deployment.', prefix + input));
+      } else service.env[input] = literal;
     } else if (mapped.name === input) {
       service.secrets.push({ name: input, source: 'customer-held' });
     } else {
@@ -184,6 +205,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
       ? issue('Provide the verified image digest for this Compose service.', path, 'artifact_verification_failed')
       : issue('This Compose setting could not be mapped to the hosted environment.', path, 'unsupported_capability')) };
   const { manifest } = parsed;
+  const values = configuredValues(environment);
   for (const [serviceName, service] of Object.entries(manifest.spec.services)) {
     const database = manifest.spec.resources.database?.name;
     if (database && service.dependencyConditions?.[database] === 'service_completed_successfully') {
@@ -191,7 +213,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
         'unsupported_capability'));
     }
     service.dependsOn = service.dependsOn.filter((dependency) => dependency !== database);
-    mapInputs(serviceName, service, selected.get(serviceName)!, issues);
+    mapInputs(serviceName, service, selected.get(serviceName)!, values, issues);
     const expected = selected.get(serviceName)!.volumes;
     const actual = manifest.spec.resources.volumes.filter(({ service }) => service === serviceName);
     if (expected.some(({ volume }) => !actual.some(({ name }) => name === volume))) {

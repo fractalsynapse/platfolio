@@ -1,0 +1,52 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { captureLayout } from './capture-layout.ts';
+
+export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecycle: string) {
+  const staging = lifecycle.replace(/\/lifecycle(?:\?.*)?$/, '');
+  await page.goto(staging);
+  await page.goto('/dashboard');
+  const recent = page.getByRole('region', { name: 'Recently opened' });
+  await expect(recent.getByRole('link', { name: /open starter web oci.*staging/i })).toBeVisible();
+  const pollHeading = (name: string) => expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 45_000 }).toBe(name);
+  await page.goto(lifecycle);
+  await page.getByRole('button', { name: 'Review permanent removal' }).click();
+  await expect(page.getByRole('heading', { name: 'Review permanent removal' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Remove', exact: true })).toContainText('/var/lib/postgresql/data');
+  await expect(page.getByRole('region', { name: 'Retain' })).toContainText('Other environments');
+  await captureLayout(page, info, 'app-removal-review');
+  const confirmation = page.getByLabel('Type starter-web-oci/staging to confirm');
+  await confirmation.fill('starter-web-oci/production');
+  const remove = page.getByRole('button', { name: 'Permanently remove staging' });
+  await remove.click();
+  await expect(page.getByRole('alert')).toContainText('Enter the exact app and environment');
+  await confirmation.fill('starter-web-oci/staging');
+  await remove.click();
+  await pollHeading('Removal awaiting verification');
+  await expect(page.getByRole('list', { name: 'Removal evidence' })).toContainText('Volumes pending deletion 1');
+  await captureLayout(page, info, 'app-removal-pending');
+
+  const volumes = JSON.parse(await readFile(process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE!, 'utf8')) as
+    { pendingDeletion?: boolean; environmentId: string }[];
+  const pending = volumes.filter(({ pendingDeletion }) => pendingDeletion);
+  expect(pending).toHaveLength(1);
+  await writeFile(process.env.PLAYWRIGHT_RAILWAY_RECOVERY_FILE!, JSON.stringify({
+    id: randomUUID(), action: 'confirm-volume-deletion', environmentId: pending[0]!.environmentId,
+  }), { mode: 0o600 });
+  await page.getByRole('button', { name: 'Check removal again' }).click();
+  await pollHeading('Staging removed');
+  await expect(page.getByRole('list', { name: 'Removal evidence' })).toContainText('Railway verified the reviewed workloads and volumes are gone');
+  await captureLayout(page, info, 'app-removal-verified');
+  await page.goto(lifecycle);
+  await expect(page.getByRole('link', { name: 'View removal evidence' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review permanent removal' })).toHaveCount(0);
+  await page.goto('/dashboard');
+  await expect(recent.getByRole('link', { name: /open starter web oci.*staging/i })).toHaveCount(0);
+  await expect(recent.getByRole('link', { name: /open starter web oci.*production/i })).toBeVisible();
+  await page.goto(lifecycle);
+}

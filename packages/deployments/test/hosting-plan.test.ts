@@ -71,6 +71,20 @@ test('the planner refuses stale scope and missing inputs', () => {
   }
 });
 
+test('a saved variable flows through the mapped Compose input while the pin and resource references stay intact', () => {
+  const { app, environment } = fixture();
+  const mapping = environment.mappings.services[0]!;
+  mapping.inputs.push({ input: 'SITE_NAME', source: 'variable', name: 'PUBLIC_LABEL' });
+  environment.nonsecretValues = [{ name: 'PUBLIC_LABEL', value: 'Fixture Studio' }];
+  const updated = compileHostingPlan(app, environment);
+  assert.deepEqual(updated.issues, []);
+  const [service] = updated.plan!.environments[0]!.services;
+  assert.deepEqual(service!.env, [{ name: 'SITE_NAME', literal: 'Fixture Studio' }]);
+  assert.equal(service!.digest, imageDigest);
+  assert.deepEqual(service!.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
+  assert.equal(app.compose?.text, source);
+});
+
 test('a portless worker keeps its mount and exact built image without HTTP ingress or a probe', () => {
   const { app, environment } = fixture();
   const text = 'services:\n  queue:\n    build: .\n    volumes: [jobs:/var/lib/jobs]\nvolumes:\n  jobs:\n';

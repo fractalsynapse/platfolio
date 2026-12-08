@@ -1612,10 +1612,67 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Review deploy, promotion, rollback, restore, or app lifecycle change
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan.
+         * Review deployment, configuration, release, or app lifecycle changes
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval.
          */
         post: operations["planEnvironmentChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review registry delivery and verification for the exact applied deployment */
+        post: operations["planAppHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the approved registry references and handover checklist
+         * @description Require a first-party session for the approving current owner or the named current recipient.
+         */
+        get: operations["getAppHandover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record the named recipient’s checks on the approved destination
+         * @description Verify the submitted image digests against the approved handover and keep the initial verification on an identical retry.
+         */
+        put: operations["recordAppHandoverVerification"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2815,6 +2872,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/shared-services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover reviewed services for the hub team linked to the requesting spoke */
+        get: operations["discoverSpokeSharedServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/shared-services/{serviceId}": {
         parameters: {
             query?: never;
@@ -3519,6 +3593,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/worker/processing-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record the latest processing report for one deployed worker service
+         * @description The grant binds this write to one installation, app environment, applied deployment and service. Resolve that scope from the grant and the current applied deployment. The request carries only readiness, a completed-job count and the time sampled. An identical replay returns the same acknowledgement. An older sample or a changed payload for a sampled instant cannot replace the current report. No worker ingress or diagnostics are exposed.
+         */
+        put: operations["recordWorkerProcessingReport"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register the public relay key for the authenticated spoke */
+        put: operations["registerServiceRelayKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/shared-services/{serviceId}/relay-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve the eligible published service to an enrolled relay recipient */
+        get: operations["getServiceRelayTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read unacknowledged encrypted messages for the authenticated spoke */
+        get: operations["listServiceRelayMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Store an encrypted request or decision for the eligible recipient
+         * @description Reuse the message ID and ciphertext on retry. The hub derives the sender from the active enrollment.
+         */
+        put: operations["sendServiceRelayMessage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/messages/{messageId}/acknowledgment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Confirm that the intended spoke durably recorded the message */
+        put: operations["acknowledgeServiceRelayMessage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-bindings/{requestId}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconcile a provider-owned client for an approved consumer workspace
+         * @description A spoke worker proves possession of the key recorded in an approved access request. The provider selects its own exact service environment. A credential is sealed to the registered consumer key and travels directly between spokes.
+         */
+        post: operations["reconcileServiceBindingPeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Read Shared Identity setup for the exact provider environment */
+        get: operations["getIdentityProviderSetup"];
+        /**
+         * Verify and save an application realm credential to the provider spoke
+         * @description The owner encrypts the credential to the provider worker. Only the worker can read it. Bind the handoff to the named app, environment, realm, current deployment and request key.
+         */
+        put: operations["configureIdentityProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/hub-link/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish linking a verified hub account from the original local session */
+        post: operations["confirmHubLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3544,7 +3788,7 @@ export interface components {
         /** @enum {string} */
         OperationState: "waiting" | "queued" | "applying" | "verifying" | "succeeded" | "failed" | "uncertain" | "cancelled";
         /** @enum {string} */
-        LifecycleKind: "deploy" | "redeploy" | "restart_service" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "export" | "remove" | "replace_binding";
+        LifecycleKind: "deploy" | "redeploy" | "apply_configuration" | "restart_service" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "remove" | "replace_binding";
         /** @enum {string} */
         ProblemCode: "invalid_request" | "authentication_required" | "permission_denied" | "not_found" | "feature_disabled" | "idempotency_conflict" | "precondition_failed" | "plan_expired" | "approval_required" | "approval_invalid" | "operation_not_cancellable" | "operation_not_retryable" | "provider_authorization_required" | "integration_unverified" | "provider_rate_limited" | "provider_unavailable" | "provider_state_uncertain" | "unsupported_capability" | "dependency_in_use" | "service_unreachable" | "secret_unverified" | "receipt_scope_mismatch" | "release_unavailable" | "artifact_verification_failed" | "entitlement_required" | "checkpoint_unverified" | "payment_unconfirmed" | "order_conflict" | "credit_budget_exceeded" | "verification_required" | "rate_limited" | "temporarily_unavailable" | "last_owner_required";
         Link: {
@@ -3880,6 +4124,8 @@ export interface components {
             /** @enum {string} */
             status: "disabled" | "registering" | "ready" | "failed";
             issuer?: components["schemas"]["WebUrl"];
+            /** @description Whether the caller has linked a hub account. Available independently of hub reachability. */
+            hubAccountLinked?: boolean;
             evidence?: components["schemas"]["Observation"];
         };
         FederationWrite: {
@@ -4130,6 +4376,22 @@ export interface components {
             hostingConnectionId?: components["schemas"]["Id"];
             evidence: components["schemas"]["Observation"][];
             webUrl?: components["schemas"]["WebUrl"];
+            workerProcessing?: components["schemas"]["WorkerProcessingObservation"][];
+        };
+        /** @enum {string} */
+        DeploymentHistoryState: "needs_attention" | "waiting" | "queued" | "applying" | "verifying" | "succeeded" | "failed" | "uncertain" | "cancelled";
+        DeploymentHistorySummary: {
+            /** @enum {string} */
+            change: "build_source" | "deploy" | "redeploy" | "apply_configuration" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "remove";
+            updatedAt: components["schemas"]["Timestamp"];
+            blocker?: string;
+            actorName?: string;
+            /** @enum {string} */
+            origin?: "github_actions";
+        };
+        DeploymentHistoryReview: {
+            /** @enum {string} */
+            status: "awaiting_approval" | "approved" | "blocked";
         };
         Deployment: {
             id: components["schemas"]["Id"];
@@ -4138,6 +4400,8 @@ export interface components {
             desired?: components["schemas"]["Pin"];
             applied?: components["schemas"]["Pin"];
             operationId?: components["schemas"]["Id"];
+            summary?: components["schemas"]["DeploymentHistorySummary"];
+            review?: components["schemas"]["DeploymentHistoryReview"];
             buildRun?: components["schemas"]["WebUrl"];
             evidence: components["schemas"]["Observation"][];
         };
@@ -4214,6 +4478,10 @@ export interface components {
             type: "CNAME" | "TXT" | "A" | "AAAA" | "CAA";
             name: string;
             value: string;
+            readonly zone?: string;
+            readonly fullName?: string;
+            /** @enum {string} */
+            readonly status?: "pending" | "verified" | "action_needed";
         };
         Domain: {
             id: components["schemas"]["Id"];
@@ -4241,6 +4509,11 @@ export interface components {
             name: string;
             version: string;
             capability: string;
+            /**
+             * @description Discovery returns published contracts in the caller's eligible audience.
+             * @enum {string}
+             */
+            publicationState: "draft" | "published" | "retired";
             /** @enum {string} */
             audience: "workspace" | "allowed_teams" | "public";
             provider?: components["schemas"]["Profile"];
@@ -4324,10 +4597,11 @@ export interface components {
             stagingDeploymentId?: components["schemas"]["Id"];
             expectedAppliedDigest?: components["schemas"]["Digest"];
             restorePointId?: components["schemas"]["Id"];
-            destination?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
+            /** @description Name of the saved nonsensitive configuration setting to apply. */
+            configurationName?: string;
         } & (unknown & unknown & unknown & unknown & unknown & unknown);
         SpokeRestorePlan: {
             restorePointId: components["schemas"]["Id"];
@@ -4342,6 +4616,84 @@ export interface components {
             public?: boolean;
             imageDigest?: components["schemas"]["Digest"];
         };
+        PlannedConfigurationChange: {
+            name: string;
+            value: string;
+            /** @description Recorded nonsensitive literal from the applied plan, when known. This is not provider variable read-back. */
+            previousValue?: string;
+        };
+        AppHandoverInput: {
+            recipientId: components["schemas"]["Id"];
+            destination: string;
+            expectedAppliedDigest: components["schemas"]["Digest"];
+            restorePointId?: components["schemas"]["Id"];
+        };
+        AppHandoverImageDigest: {
+            service: string;
+            digest: components["schemas"]["Digest"];
+        };
+        AppHandoverImage: {
+            service: string;
+            digest: components["schemas"]["Digest"];
+            /** @description Exact source spoke registry reference for unpublished content accessible through a separate grant. */
+            sourceReference?: string;
+        };
+        AppHandoverSource: {
+            /** @constant */
+            kind: "source";
+            commit: string;
+        } | {
+            /** @constant */
+            kind: "release";
+            platformId: components["schemas"]["Id"];
+            releaseId: components["schemas"]["Id"];
+            version: string;
+        };
+        AppHandoverDetails: {
+            recipientId: components["schemas"]["Id"];
+            destination: string;
+            source: components["schemas"]["AppHandoverSource"];
+            images: components["schemas"]["AppHandoverImage"][];
+            restorePointId?: components["schemas"]["Id"];
+            cutoff?: components["schemas"]["Timestamp"];
+        };
+        /** @enum {string} */
+        AppHandoverCheckStatus: "confirmed" | "not_applicable";
+        AppHandoverChecks: {
+            images: components["schemas"]["AppHandoverImageDigest"][];
+            /** @constant */
+            health: true;
+            data: components["schemas"]["AppHandoverCheckStatus"];
+            identity: components["schemas"]["AppHandoverCheckStatus"];
+            dependencies: components["schemas"]["AppHandoverCheckStatus"];
+        };
+        AppHandoverVerificationInput: {
+            digest: components["schemas"]["Digest"];
+            destination: string;
+            checks: components["schemas"]["AppHandoverChecks"];
+        };
+        AppHandoverVerification: {
+            digest: components["schemas"]["Digest"];
+            destination: string;
+            checks: components["schemas"]["AppHandoverChecks"];
+            recipientId: components["schemas"]["Id"];
+            recordedAt: components["schemas"]["Timestamp"];
+        };
+        AppHandoverDocument: {
+            /** @enum {string} */
+            name: "compose.yaml" | "hosting.json" | "inputs.json" | "backup.json" | "dns.json" | "publisher-hosting.yaml";
+            text: string;
+        };
+        AppHandover: {
+            id: components["schemas"]["Id"];
+            scope: components["schemas"]["Scope"];
+            digest: components["schemas"]["Digest"];
+            details: components["schemas"]["AppHandoverDetails"];
+            documents: components["schemas"]["AppHandoverDocument"][];
+            publishedAt: components["schemas"]["Timestamp"];
+            canRecordVerification: boolean;
+            verification?: components["schemas"]["AppHandoverVerification"];
+        };
         Plan: {
             id: components["schemas"]["Id"];
             digest: components["schemas"]["Digest"];
@@ -4354,6 +4706,8 @@ export interface components {
             changes: string[];
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
+            configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
             restorePointId?: components["schemas"]["Id"];
@@ -4987,8 +5341,18 @@ export interface components {
             observedAt: components["schemas"]["Timestamp"];
         };
         ServiceRequest: {
+            id: components["schemas"]["Id"];
             serviceId: components["schemas"]["Id"];
             consumer: components["schemas"]["Scope"];
+            contractVersion: string;
+            /** @description Exact consumer app callback available only to the provider owner. */
+            callback?: components["schemas"]["WebUrl"];
+            /** @description Labels from the originating workspace shown only to the provider team owner for this request. */
+            consumerDisplay?: {
+                appName: string;
+                teamName: string;
+                workspaceName?: string;
+            };
             /** @enum {string} */
             state: "requested" | "approved" | "denied" | "revoked";
             evidence?: components["schemas"]["Observation"];
@@ -5087,6 +5451,13 @@ export interface components {
         DomainPage: {
             items: components["schemas"]["Domain"][];
             nextCursor?: components["schemas"]["Cursor"];
+            readonly providerAddresses?: {
+                service: components["schemas"]["Slug"];
+                url: components["schemas"]["WebUrl"];
+                /** @enum {string} */
+                https: "pending" | "ready" | "failed";
+                observedAt: components["schemas"]["Timestamp"];
+            }[];
         };
         IntegrationPage: {
             items: components["schemas"]["Integration"][];
@@ -5171,6 +5542,8 @@ export interface components {
         };
         ServiceAdvertisement: {
             serviceId: components["schemas"]["Id"];
+            /** @description The owner-reviewed display name. */
+            name: string;
             version: string;
             /** @enum {string} */
             audience: "allowed_teams" | "public";
@@ -5238,6 +5611,83 @@ export interface components {
         SupportIntakePage: {
             items: components["schemas"]["SupportIntake"][];
             nextCursor?: components["schemas"]["Cursor"];
+        };
+        WorkerProcessingReport: {
+            observedAt: components["schemas"]["Timestamp"];
+            ready: boolean;
+            completedJobs: number;
+        };
+        WorkerProcessingObservation: {
+            service: components["schemas"]["ComposeServiceName"];
+            freshness: components["schemas"]["Freshness"];
+            report: components["schemas"]["WorkerProcessingReport"];
+        };
+        ServiceBindingPeerIntent: {
+            /** @enum {string} */
+            action: "check" | "place" | "revoke";
+            approvalId: components["schemas"]["Id"];
+            consumerInstallationId: components["schemas"]["Id"];
+            callback: components["schemas"]["WebUrl"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ServiceBindingPeerResult: {
+            /** @enum {string} */
+            state: "unconfigured" | "pending" | "placed" | "revoked";
+            clientId?: components["schemas"]["Id"];
+            credentialEnvelope?: string;
+        };
+        ServiceRelayKey: {
+            id: components["schemas"]["Id"];
+            /** @constant */
+            algorithm: "x25519-sealed-box-v1";
+            /** @description An unpadded base64url public encryption key. */
+            publicKey: string;
+        };
+        ServiceRelayTarget: {
+            serviceId: components["schemas"]["Id"];
+            contractVersion: string;
+            installationId: components["schemas"]["Id"];
+            key: components["schemas"]["ServiceRelayKey"];
+        };
+        ServiceRelayEnvelope: {
+            /** @enum {string} */
+            purpose: "request" | "decision";
+            requestId: components["schemas"]["Id"];
+            serviceId: components["schemas"]["Id"];
+            contractVersion: string;
+            recipientInstallationId: components["schemas"]["Id"];
+            recipientKeyId: components["schemas"]["Id"];
+            expiresAt: components["schemas"]["Timestamp"];
+            ciphertext: string;
+        };
+        ServiceRelayMessage: {
+            id: components["schemas"]["Id"];
+            senderInstallationId: components["schemas"]["Id"];
+            senderKey: components["schemas"]["ServiceRelayKey"];
+            acceptedAt: components["schemas"]["Timestamp"];
+            envelope: components["schemas"]["ServiceRelayEnvelope"];
+        };
+        ServiceRelayMessagePage: {
+            items: components["schemas"]["ServiceRelayMessage"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        ServiceRelayReceipt: {
+            id: components["schemas"]["Id"];
+            acceptedAt: components["schemas"]["Timestamp"];
+        };
+        IdentityProviderSetup: {
+            /** @enum {string} */
+            state: "needs_deployment" | "unconfigured" | "ready" | "unavailable";
+            deploymentId?: components["schemas"]["Id"];
+            origin?: components["schemas"]["WebUrl"];
+            issuer?: components["schemas"]["WebUrl"];
+            verifiedAt?: components["schemas"]["Timestamp"];
+            workerPublicKey?: string;
+        };
+        IdentityProviderSetupWrite: {
+            deploymentId: components["schemas"]["Id"];
+            realm: string;
+            encryptedHandoff: string;
         };
     };
     responses: {
@@ -8878,6 +9328,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 appId?: components["schemas"]["Id"];
                 environment?: components["schemas"]["Slug"];
+                /** @description Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action. */
+                state?: components["schemas"]["DeploymentHistoryState"];
             };
             header?: never;
             path: {
@@ -8909,6 +9361,8 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action. */
+                state?: components["schemas"]["DeploymentHistoryState"];
             };
             header?: never;
             path: {
@@ -9036,6 +9490,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planAppHandover: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppHandoverInput"];
+            };
+        };
+        responses: {
+            /** @description Created exact handover review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAppHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+                handoverId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped handover result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppHandover"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordAppHandoverVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+                handoverId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppHandoverVerificationInput"];
+            };
+        };
+        responses: {
+            /** @description Scoped handover result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppHandoverVerification"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -11566,6 +12128,38 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    discoverSpokeSharedServices: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                serviceId?: components["schemas"]["Id"];
+                capability?: string;
+                contractVersion?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviewed service contracts within the requesting enrollment's audience */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceContractPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     receiveSharedService: {
         parameters: {
             query?: never;
@@ -13278,6 +13872,326 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RepositoryTemplateDraft"];
                 };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordWorkerProcessingReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerProcessingReport"];
+            };
+        };
+        responses: {
+            /** @description Latest sample recorded or identical sample replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAccepted"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    registerServiceRelayKey: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRelayKey"];
+            };
+        };
+        responses: {
+            /** @description Current registered public key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayKey"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServiceRelayTarget: {
+        parameters: {
+            query: {
+                contractVersion: string;
+            };
+            header?: never;
+            path: {
+                serviceId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active publisher and its current public relay key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayTarget"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listServiceRelayMessages: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Currently deliverable messages for this enrollment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayMessagePage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    sendServiceRelayMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                messageId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRelayEnvelope"];
+            };
+        };
+        responses: {
+            /** @description Stable acceptance receipt for the original submission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    acknowledgeServiceRelayMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                messageId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acknowledgment recorded or replayed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    reconcileServiceBindingPeer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                requestId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceBindingPeerIntent"];
+            };
+        };
+        responses: {
+            /** @description The provider observed the exact client or reconciled its state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceBindingPeerResult"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getIdentityProviderSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local provider setup and safe readiness evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProviderSetup"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    configureIdentityProvider: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityProviderSetupWrite"];
+            };
+        };
+        responses: {
+            /** @description Verified realm in the selected provider workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProviderSetup"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmHubLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                    issuer: components["schemas"]["WebUrl"];
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The hub account was linked to the caller's existing local account */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];

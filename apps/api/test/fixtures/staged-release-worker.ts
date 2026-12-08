@@ -2,11 +2,19 @@ import assert from 'node:assert/strict';
 import { physicalServiceName, type CustomerHostingCommand, type StateSnapshot } from '@platfolio/contracts';
 import type { coldDeploymentFixture } from './cold-deployment-acceptance.ts';
 import { fixtureOciAcquisition } from './oci-acquisition.ts';
+import { domainWorker } from './app-domain-acceptance.ts';
+import { retainedLifecycleFixture } from './retained-lifecycle-worker.ts';
+import { appRemovalWorker } from './app-removal-worker.ts';
 
-export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>) {
-  const candidate = fixtureOciAcquisition({ staging: true, version: '0.1.1' });
-  const incompatible = fixtureOciAcquisition({ staging: true, version: '0.1.2', port: 8000 });
-  const foreign = fixtureOciAcquisition({ staging: true, version: '0.1.3', platformId: 'other-fixture-platform' });
+const webIn = (row: StateSnapshot['services'][number], environment: string) =>
+  row.environment === environment && row.name === physicalServiceName('web', environment);
+
+export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>,
+  requireSecret = false) {
+  const recipe = { staging: true, requireSecret, recovery: true };
+  const candidate = fixtureOciAcquisition({ ...recipe, version: '0.1.1' });
+  const incompatible = fixtureOciAcquisition({ ...recipe, version: '0.1.2', port: 8000 });
+  const foreign = fixtureOciAcquisition({ ...recipe, version: '0.1.3', platformId: 'other-fixture-platform' });
   let installed: StateSnapshot | undefined;
   let stagingAccepted: StateSnapshot | undefined;
   let retained = false;
@@ -15,20 +23,99 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let promotions = 0;
   let promotionBlocked: string | undefined;
   let visibleProduction = false;
+  let rollbacks = 0;
+  let rollbackBlocked: string | undefined;
+  let visibleRollback = false;
+  let configurationWrites = 0;
+  let visibleConfiguration = false;
+  const restored = new Set<string>();
+  const swapped = new Set<string>();
+  const volume = { scope: 'app-db', serviceId: 'fixture-postgres', volumeId: 'original-storage',
+    volumeInstanceId: 'original-attachment', mountPath: '/var/lib/postgresql/data' };
+  const data = { schema: 'starter-v1', recordDigest: 'ab'.repeat(32) };
   const image = original.acquisition.release.images[0]!;
   const candidateImage = candidate.acquisition.release.images[0]!;
+  const domains = domainWorker();
+  const lifecycle = retainedLifecycleFixture();
+  const removal = appRemovalWorker();
   return {
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
+    domainWrites: domains.writes,
+    configurationWrites: () => configurationWrites,
+    revealConfiguration() { visibleConfiguration = true; },
+    health: domains,
+    lifecycle, removal,
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,
+    rollbackAttempts: () => rollbacks,
+    restoreWrites: (environment = 'staging') => Number(restored.has(environment)),
+    confirmSwap(environment = 'staging') { swapped.add(environment); },
+    blockRollback(reason?: string) { rollbackBlocked = reason; },
+    revealRollback() { visibleRollback = true; },
     blockPromotion(reason?: string) { promotionBlocked = reason; },
     revealProduction() { visibleProduction = true; },
     setRetained(available = true) { retained = available; },
     reveal() { installed = stagingAccepted; },
     reply(command: CustomerHostingCommand, teamId: string) {
+      if (command.action === 'hosting-app-domains') return domains.reply(command, teamId);
+      if (command.action === 'hosting-observe' && visibleConfiguration && installed) {
+        return Response.json({ ...installed, services: installed.services.map((row) => webIn(row, 'production')
+          ? { ...row, deploymentId: 'fixture-configuration' } : row) });
+      }
       if (command.action === 'hosting-observe') return cold.observe(installed);
+      if (command.action === 'hosting-redeploy-reviewed' && command.body.configuration) {
+        const { environment, service, configuration, checkOnly } = command.body;
+        assert.equal(environment, 'production');
+        assert.equal(service, 'web');
+        assert.deepEqual(configuration, { projectId: 'fixture-project', name: 'UI_BRAND', value: 'Updated workspace' });
+        if (checkOnly) return Response.json('ready');
+        configurationWrites++;
+        return Response.json({ configurationDeploymentId: 'fixture-configuration' });
+      }
       if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
+      if (command.action === 'hosting-retained-lifecycle') {
+        assert.ok(installed);
+        return lifecycle.reply(command.body, installed, (next) => { installed = next; });
+      }
+      if (command.action === 'hosting-environment-removal') {
+        assert.ok(installed);
+        return removal.reply(command.body, installed, (next) => { installed = next; });
+      }
+      if (command.action === 'hosting-app-backups' && command.body.target.artifact) {
+        const { mode, pin } = command.body;
+        const scope = { projectId: 'fixture-project', environmentId: 'fixture-' + pin.environment + '-env' };
+        const placement = pin.environment === 'staging' ? volume : { ...volume, volumeId: 'production-storage', volumeInstanceId: 'production-attachment' };
+        if (mode === 'prepare') return Response.json({ ...scope, volumes: [{ ...placement, schedules: [] }], uncovered: [], data });
+        assert.equal(mode, 'checkpoint');
+        const id = pin.environment === 'staging' ? 'saved-backup' : command.body.checkpoint.id;
+        return Response.json({ ...scope, volumes: [{ ...placement, backup: { id, createdAt: new Date().toISOString() } }], data });
+      }
+      if (command.action === 'hosting-recovery-apply') {
+        const { target, plan, previous, reviewStep, checkpoint, replacementVolumeId, fallback } = command.body;
+        const environment = checkpoint.pin.environment;
+        assert.equal(target.artifact?.receiptId, original.receipt.id);
+        assert.equal(checkpoint.backup.id, environment === 'staging' ? 'saved-backup' : checkpoint.id);
+        if (environment === 'production') {
+          assert.ok(fallback);
+          assert.equal(fallback.id, fallback.backup.id);
+          assert.notEqual(fallback.id, checkpoint.id);
+          assert.equal(previous.receiptId, candidate.receipt.id);
+          assert.equal(fallback.artifact.receiptId, candidate.receipt.id);
+          assert.deepEqual(fallback.artifact.images, [candidateImage]);
+        } else assert.equal(fallback, undefined);
+        assert.deepEqual(checkpoint.data, data);
+        assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
+        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: checkpoint.target.volumeInstanceId });
+        if (!swapped.has(environment)) return Response.json({ code: 'recovery-approval-required' }, { status: 409 });
+        if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: 'replacement-attachment' });
+        assert.equal(replacementVolumeId, 'replacement-attachment');
+        if (restored.has(environment)) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
+        restored.add(environment);
+        installed = { ...installed!, services: installed!.services.map((row) => webIn(row, environment)
+          ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: 'fixture-data-restored-' + environment } : row) };
+        return new Response(null, { status: 503 });
+      }
       if (command.action === 'hosting-apply') {
         const { target, plan } = command.body;
         applies++;
@@ -36,14 +123,20 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.equal(plan.instanceId, target.id);
         assert.equal(plan.teamId, teamId);
-        const { name: environment, services: [service] } = plan.environments[0]!;
+        const { name: environment, services: [service], databases } = plan.environments[0]!;
         assert.equal(service!.image + '@' + service!.digest, image);
         const observed = { name: physicalServiceName('web', environment), environment,
           externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image,
           deploymentId: environment === 'production' ? 'fixture-deployment' : 'fixture-staging' };
-        installed = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), domains: [], ceilings: [],
+        installed = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), ceilings: [],
+          placement: { workspaceId: target.workspaceId!, workspaceName: 'Fixture Workspace', projectName: 'Observed Starter Project' },
+          domains: [...(installed?.domains.filter((domain) => domain.targetService !== observed.name) ?? []),
+            { host: `starter-web-${environment}.up.railway.app`, dnsStatus: 'verified', certificateStatus: 'issued',
+              targetService: observed.name, environment }],
           services: [...(installed?.services.filter((row) => row.environment !== environment) ?? []),
-            { ...observed, deployedDigest: applies === 1 ? 'sha256:' + 'dead'.repeat(16) : service!.digest }] };
+            { ...observed, deployedDigest: applies === 1 ? 'sha256:' + 'dead'.repeat(16) : service!.digest },
+            ...databases.map(({ name }) => ({ name: physicalServiceName(name, environment), environment, externalId: 'fixture-db-' + environment,
+              status: 'live' as const, numReplicas: 1, image: 'postgres:17' }))] };
         return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });
       }
       if (command.action === 'hosting-staging-release') {
@@ -61,7 +154,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(plan.environments[0]?.services[0]?.image, reference);
         assert.equal(plan.environments[0]?.services[0]?.digest, digest);
         switches++;
-        stagingAccepted = { ...installed!, services: installed!.services.map((row) => row.environment === 'staging'
+        stagingAccepted = { ...installed!, services: installed!.services.map((row) => webIn(row, 'staging')
           ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-staging' } : row) };
         return new Response(null, { status: 503 });
       }
@@ -73,7 +166,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(plan.teamId, teamId);
         assert.equal(plan.instanceId, target.id);
         assert.equal(previous.receiptId, original.receipt.id);
-        assert.equal(previous.services[0]?.deploymentId, 'fixture-redeploy');
+        assert.equal(previous.services[0]?.deploymentId, restored.has('production') ? 'fixture-data-restored-production' : 'fixture-redeploy');
         assert.equal(previous.projectId, staged.projectId);
         assert.equal(previous.projectId, installed?.projectExternalId);
         assert.equal(staged.planHash, reviewedStagingPlan?.planHash);
@@ -89,8 +182,31 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
           return Response.json(installed);
         }
         promotions++;
-        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
-          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-production' } : row) };
+        visibleProduction = false;
+        installed = { ...installed!, placement: { ...installed!.placement!, workspaceName: 'Renamed Fixture Workspace' },
+          services: installed!.services.map((row) => webIn(row, 'production')
+          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-promoted-production-' + promotions } : row) };
+        return new Response(null, { status: 503 });
+      }
+      if (command.action === 'hosting-rollback-images') {
+        const { target, plan, previous, witness, readOnly } = command.body;
+        const expected = { volumes: ['fixture-production-volume'], recordDigest: data.recordDigest };
+        const [reference, digest] = image.split('@');
+        assert.equal(target.artifact?.receiptId, original.receipt.id);
+        assert.deepEqual(plan.environments.map(({ name }) => name), ['production']);
+        assert.equal(previous.projectId, installed?.projectExternalId);
+        assert.equal(previous.services[0]?.deploymentId, 'fixture-promoted-production-' + promotions);
+        assert.equal(plan.environments[0]?.services[0]?.image, reference);
+        if (rollbackBlocked) return Response.json({ code: rollbackBlocked }, { status: 409 });
+        if (readOnly === 'check') return Response.json({ snapshot: installed, witness: expected });
+        assert.deepEqual(witness, expected);
+        if (readOnly === 'verify') {
+          return visibleRollback ? Response.json({ snapshot: installed, witness: expected })
+            : Response.json({ code: 'rollback-unhealthy' }, { status: 409 });
+        }
+        rollbacks++;
+        installed = { ...installed!, services: installed!.services.map((row) => webIn(row, 'production')
+          ? { ...row, image, deployedDigest: digest!, deploymentId: 'fixture-restored-production' } : row) };
         return new Response(null, { status: 503 });
       }
       if (command.action === 'marketplace-product-acquire') {

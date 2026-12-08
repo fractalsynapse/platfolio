@@ -3,7 +3,8 @@ import { InstallationLaunchInputSchema } from './installation-provider.ts';
 import { HostedCustomDomainSchema } from './infra.ts';
 
 const domain = HostedCustomDomainSchema.extend({ id: z.string().min(1).max(160), observedAt: z.iso.datetime(),
-  endpoint: z.enum(['pending', 'verified', 'failed']) }).strict();
+  endpoint: z.enum(['pending', 'verified', 'failed']), identityManaged: z.boolean().optional(),
+  identityConfigured: z.boolean().optional(), identityVerified: z.boolean().optional() }).strict();
 export type InstallationDomainEvidence = z.infer<typeof domain>;
 
 const installationEnvironment = InstallationLaunchInputSchema.shape.environments.element;

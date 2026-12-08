@@ -1,0 +1,142 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import CopyText from '@platfolio/ui/components/CopyText.astro';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+import RegistryPullInstructions from './RegistryPullInstructions.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  record: components['schemas']['AppHandover'];
+  appName: string;
+  environment: string;
+  apps: string;
+  app: string;
+  environmentPage: string;
+  lifecycle: string;
+  registry?: string | undefined;
+  recipientName: string;
+  error?: string | undefined;
+}
+const { record, appName, environment, apps, app, environmentPage, lifecycle, registry, recipientName, error } = Astro.props;
+const { details, verification } = record;
+const published = details.source.kind === 'release';
+const reference = details.images.length === 1 ? details.images[0]?.sourceReference : undefined;
+const version = details.source.kind === 'release' ? details.source.version : details.source.commit.slice(0, 7);
+const heading = appName + ' handover';
+---
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / <a href={app}>{appName}</a> /
+  <a href={environmentPage}>{environment}</a> / <a href={lifecycle}>Lifecycle</a> /
+  <span aria-current="page">Handover</span></nav>
+<WorkspaceHeading title={heading} description={appName + ' · ' + environment + ' → ' + details.destination}>
+  <StatusChip slot="status" tone="success">{verification ? 'Destination verified' : 'Ready to verify'}</StatusChip>
+</WorkspaceHeading>
+{error && <p class="workspace-error" role="alert">{error}</p>}
+<p class="workspace-notice handover-notice"><strong>Keep the source online</strong><br />Keep the source running until the destination is verified.</p>
+<ol class="panel handover-steps" role="list">
+  <li>{published ? 'Acquire exact release' : 'Pull exact source images'}</li>
+  <li>Retain in destination registry</li>
+  <li>Deploy from that registry</li>
+</ol>
+<div class="workspace-launch-layout handover-layout">
+  <section class="panel handover-panel">
+    <h2>Images and registry <StatusChip>{version}</StatusChip></h2>
+    <p>{published ? 'Acquire this release from the hub in the destination workspace. Its acquisition lists the private registry references after verification.'
+      : 'Use a pull-only key from the source workspace owner to pull these images by digest.'}</p>
+    <dl class="handover-images">
+      {details.images.map(({ service, digest, sourceReference }, index) => <div>
+        <dt>{published ? 'Expected digest' : 'Source image'} · {service}</dt><dd>
+          <code id={'handover-image-' + index} tabindex="0" title={sourceReference ?? digest}>{sourceReference ?? digest}</code>
+          <CopyText target={'handover-image-' + index} label={'Copy ' + service + (sourceReference ? ' image reference' : ' digest')}
+            text={sourceReference ? 'Copy reference' : 'Copy digest'} />
+        </dd>
+      </div>)}
+    </dl>
+    {details.source.kind === 'release' && <div class="workspace-actions">
+      <code id="handover-release-id" class="workspace-wrap-code">{details.source.releaseId}</code>
+      <CopyText target="handover-release-id" label="Copy release identifier" text="Copy release identifier" />
+    </div>}
+    <RegistryPullInstructions {...(reference ? { reference, host: reference.split('/')[0]! } : {})} />
+    {!published && registry && <p><a href={registry}>Manage pull access</a></p>}
+    <details>
+      <summary>Compose and deployment inputs</summary>
+      {record.documents.map(({ name, text }, index) => <details class="handover-document">
+        <summary>{name}</summary>
+        <CopyText target={'handover-document-' + index} label={'Copy ' + name} text="Copy contents" />
+        <pre id={'handover-document-' + index}>{text}</pre>
+      </details>)}
+    </details>
+  </section>
+  <section class="panel handover-panel">
+    <h2>Destination checks</h2>
+    {verification ? <div>
+      <p>Recorded by {recipientName} on <ObservationTime value={verification.recordedAt} />.</p>
+      <WorkspaceFacts stacked>
+        <div><dt>Exact images retained</dt><dd>Confirmed</dd></div>
+        <div><dt>Data restored</dt><dd>{verification.checks.data === 'confirmed' ? 'Confirmed' : 'Not applicable'}</dd></div>
+        <div><dt>Identity</dt><dd>{verification.checks.identity === 'confirmed' ? 'Confirmed' : 'Not applicable'}</dd></div>
+        <div><dt>Dependencies</dt><dd>{verification.checks.dependencies === 'confirmed' ? 'Confirmed' : 'Not applicable'}</dd></div>
+        <div><dt>Application healthy</dt><dd>Confirmed</dd></div>
+      </WorkspaceFacts>
+    </div> : record.canRecordVerification ? <form id="handover-verification" class="workspace-form handover-checks" method="post">
+      <input type="hidden" name="digest" value={record.digest} />
+      <label class="workspace-checkbox"><input type="checkbox" name="images" required /> Exact images retained</label>
+      {details.restorePointId && <label class="workspace-checkbox"><input type="checkbox" name="data" required /> Data restored</label>}
+      <div><label for="handover-identity">Identity</label><select id="handover-identity" name="identity" required>
+        <option value="">Choose result</option><option value="confirmed">Confirmed</option><option value="not_applicable">Not applicable</option>
+      </select></div>
+      <div><label for="handover-dependencies">Dependencies</label><select id="handover-dependencies" name="dependencies" required>
+        <option value="">Choose result</option><option value="confirmed">Confirmed</option><option value="not_applicable">Not applicable</option>
+      </select></div>
+      <label class="workspace-checkbox"><input type="checkbox" name="health" required /> Application healthy</label>
+    </form> : <p>Waiting for {recipientName} to verify the destination.</p>}
+    <WorkspaceFacts>
+      {details.cutoff && <div><dt>Backup cutoff</dt><dd><ObservationTime value={details.cutoff} /></dd></div>}
+      <div><dt>Approved operator</dt><dd>{recipientName}</dd></div>
+    </WorkspaceFacts>
+    {!verification && record.canRecordVerification && <div class="handover-submit workspace-actions">
+      <button class="button primary" type="submit" form="handover-verification">Record verification</button>
+      <small>Complete the required checks first.</small>
+    </div>}
+  </section>
+</div>
+<p><a href={lifecycle}>Back to Lifecycle</a></p>
+
+<style>
+  .handover-notice { color: var(--success); background: var(--success-bg); }
+  .handover-steps { counter-reset: handover-step; display: grid; gap: .7rem; padding: .8rem 1rem; margin-block: 1rem 1.4rem; list-style: none; font-size: .875rem; font-weight: 650; }
+  .handover-steps li { counter-increment: handover-step; display: flex; align-items: center; gap: .65rem; }
+  .handover-steps li::before { content: counter(handover-step); display: grid; place-items: center; flex: none; inline-size: 1.9rem; block-size: 1.9rem; border-radius: 50%; background: var(--info-bg); color: var(--info); }
+  .handover-panel { padding: 1rem; min-inline-size: 0; }
+  .handover-panel h2 { margin-block: 0 .6rem; font-size: 1.125rem; }
+  .handover-panel details { margin-block-start: .8rem; }
+  .handover-document pre { overflow-x: auto; max-inline-size: 100%; padding: .6rem; }
+  .handover-images { margin-block: 1.2rem .85rem; }
+  .handover-images dt { font-weight: 650; }
+  .handover-images dd { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .35rem 0 .85rem; }
+  .handover-images code { display: block; min-inline-size: 0; flex: 1 1 11rem; overflow-x: auto; white-space: nowrap; padding: .5rem; background: var(--subtle); border: 1px solid var(--line); border-radius: .3rem; }
+  .handover-checks { gap: 0; margin-block-end: .85rem; }
+  .handover-checks > :not([type="hidden"]) { padding-block: .65rem; border-bottom: 1px solid var(--line); }
+  .handover-checks > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
+  .handover-checks select { width: auto; min-width: 9.5rem; }
+  .handover-submit { margin-block-start: 1rem; }
+  .handover-submit small { color: var(--muted); }
+  .handover-submit button:disabled { background: var(--subtle); border-color: var(--line); color: var(--muted); cursor: default; }
+  .handover-submit button:not(:disabled) + small { display: none; }
+  @container (width >= 48rem) {
+    .handover-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .handover-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .handover-steps li:not(:last-child)::after { content: '→'; margin-inline-start: auto; padding-inline: .3rem; color: var(--muted); }
+  }
+</style>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#handover-verification');
+  const submit = document.querySelector<HTMLButtonElement>('button[form="handover-verification"]');
+  if (form && submit) {
+    const update = () => { submit.disabled = !form.checkValidity(); };
+    form.addEventListener('input', update);
+    update();
+  }
+</script>

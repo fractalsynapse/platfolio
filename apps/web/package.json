@@ -10,6 +10,7 @@
     "@astrojs/node": "10.1.4",
     "@astrojs/react": "5.0.7",
     "@platfolio/api-contract": "workspace:*",
+    "@platfolio/catalog": "workspace:*",
     "@platfolio/ui": "workspace:*",
     "@platfolio/web-session": "workspace:*",
     "@platfolio/workspaces": "workspace:*",

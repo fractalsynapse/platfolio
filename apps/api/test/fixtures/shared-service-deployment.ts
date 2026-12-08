@@ -10,7 +10,7 @@ import type { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 type Acquired = ReturnType<typeof fixtureOciAcquisition>;
 
-export function sharedServiceWorker(teamId: string, release: Acquired) {
+export function sharedServiceWorker(teamId: string, release: Acquired, workerKey: string) {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
   const execution = privateRailwayExecution(teamId, async () => ({ token: 'fixture', workspaceId: 'fixture-hosting-target' }), {
     retained: async () => undefined,
@@ -18,7 +18,7 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
       assert.equal(receiptId, release.receipt.id);
       return { username: 'fixture-pull-user', password: 'fixture-pull-password' };
     },
-  }, mock);
+  }, mock, workerKey);
   let target: HostingTarget | undefined;
   return {
     provider: mock,
@@ -44,17 +44,36 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
       if (command.action === 'hosting-observe' && target?.id === command.body.id) {
         return Response.json(await execution.observeSettled(target));
       }
+      if (command.action === 'hosting-redeploy-reviewed' && target?.id === command.body.target.id) {
+        return Response.json(await execution.redeployReviewed(command.body));
+      }
     },
   };
 }
 
-export async function verifySharedServiceDeployment({ client, mcp, owner, outside, path, pin, provider }: {
+export async function verifySharedServiceDeployment({ client, mcp, owner, outside, teamId, release, provider }: {
   client: () => ReturnType<typeof createProductClient>; mcp: Client;
-  owner: { Authorization: string }; outside: { Authorization: string }; path: { teamId: string; appId: string };
-  pin: Acquired['receipt']['pin']; provider: RailwayMock;
+  owner: { Authorization: string }; outside: { Authorization: string }; teamId: string;
+  release: Acquired['receipt']; provider: RailwayMock;
 }) {
-  const scope = { ...path, environment: 'production' };
   const key = () => ({ 'Idempotency-Key': randomUUID() });
+  const { id: receiptId, releaseId, pin } = release;
+  const receipt = await client().POST('/teams/{teamId}/receipts', {
+    headers: owner, params: { path: { teamId }, header: key() }, body: { releaseId },
+  });
+  assert.equal(receipt.data?.id, receiptId);
+  const service = await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: { teamId, requestKey: randomUUID(), input: {
+    slug: 'shared-identity', displayName: 'Shared Identity', source: { kind: 'acquisition', receiptId, releaseId },
+  } } });
+  assert.equal(service.isError, false, JSON.stringify(service.structuredContent));
+  const operation = (service.structuredContent as { result: components['schemas']['Operation'] }).result;
+  assert.equal(operation.state, 'succeeded');
+  assert.ok(operation.scope.appId);
+  const path = { teamId, appId: operation.scope.appId };
+  const app = await client().GET('/teams/{teamId}/apps/{appId}', { headers: owner, params: { path } });
+  assert.equal(app.data?.kind, 'shared_service');
+  assert.deepEqual(app.data?.source, pin);
+  const scope = { ...path, environment: 'production' };
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: owner, params: { path, header: key() }, body: { name: 'production' },
   })).response.status, 201);
@@ -100,7 +119,7 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
       assert.equal(provider.deploys, 2);
       assert.equal(provider.operations.filter((entry) => entry.startsWith('serviceDomainCreate:')).length, 1);
       await verifyVolumeMapping(client, mcp, owner, outside, scope, provider);
-      return;
+      return deployment;
     }
     if (data?.state === 'failed' || data?.state === 'uncertain') assert.fail(JSON.stringify(data.evidence));
     await new Promise((resolve) => setTimeout(resolve, 50));

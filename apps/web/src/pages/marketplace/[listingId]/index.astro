@@ -1,8 +1,11 @@
 ---
 import Markdown from '@platfolio/ui/components/Markdown.astro';
+import FollowControl from '../../../features/notifications/FollowControl.astro';
 import ListingLayout from '../../../features/public/ListingLayout.astro';
 import { labelFor, listingHref, releaseHref, releaseTime } from '../../../features/public/catalog.ts';
 import { productClient } from '../../../server/product.ts';
+import { applyPlatformFollow, readPlatformFollows } from '../../../server/notification-settings.ts';
+import { redirect } from '../../../server/session.ts';
 
 const listingId = Astro.params.listingId!;
 const sdk = productClient(Astro.request);
@@ -15,6 +18,18 @@ if (!record?.data) {
   return Astro.rewrite('/404');
 }
 const listing = record.data;
+const operator = Astro.locals.identity;
+const followingClient = operator.state === 'authenticated' && listing.status === 'published' ? productClient(Astro.request, operator.access) : undefined;
+let followError: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (!followingClient) return redirect('/sign-in?next=' + encodeURIComponent(listingHref(listing.id)));
+  const result = await applyPlatformFollow(followingClient, Astro.request, listing.id).catch(() => undefined);
+  if (result?.response.ok) return redirect(listingHref(listing.id));
+  Astro.response.status = result?.response.status ?? 503;
+  followError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t update this follow.';
+}
+const follows = followingClient && await readPlatformFollows(followingClient);
+const followed = follows?.some(({ id }) => id === listing.id);
 const releaseList = versions?.data?.items ?? [];
 const steps = listing.kind === 'starter_template' ? [
   ['Deploy a release', 'Start with the latest or choose a version from Releases.'],
@@ -46,6 +61,7 @@ const steps = listing.kind === 'starter_template' ? [
         {listing.summary && <p>{listing.summary}</p>}
         {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
         <a href={'/teams/' + encodeURIComponent(listing.publisher.handle)}>Published by {listing.publisher.displayName} <span aria-hidden="true">→</span></a>
+        {follows && <FollowControl followed={Boolean(followed)} error={followError} />}
       </section>
       {!!(listing.presentation?.topics?.length || listing.presentation?.technologies?.length) && <section>
         <h2>Topics and technology</h2>

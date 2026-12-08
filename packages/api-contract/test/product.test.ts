@@ -53,6 +53,51 @@ test('the gate rejects a sitemap reference to a missing operation', () => {
   assert.throws(() => readProductContract({ ...sources, sitemap }), /home references missing operation missingInstallation/);
 });
 
+test('configuration-only deployment reviews require the exact saved setting, service, deployment and pin', () => {
+  const contract = readProductContract(sources);
+  const tool = contract.tools.platfolio_plan_deployment;
+  assert.equal(tool?.operationId, 'planEnvironmentChange');
+  assert.equal(tool?.policy.effect, 'preview');
+  const expectedAppliedDigest = 'sha256:' + 'a'.repeat(64);
+  const input = { action: 'apply_configuration', configurationName: 'UI_BRAND', service: 'web',
+    expectedAppliedDigest, previousDeploymentId: 'deployment-1' };
+  const validate = (body: unknown) => validateRequestBody(contract.api, 'planEnvironmentChange', body).ok;
+  assert.ok(validate(input));
+  assert.ok(validate({ action: 'redeploy', service: 'web', expectedAppliedDigest }));
+  for (const field of ['configurationName', 'service', 'expectedAppliedDigest', 'previousDeploymentId'] as const) {
+    const incomplete: Partial<typeof input> = { ...input };
+    delete incomplete[field];
+    assert.equal(validate(incomplete), false, field);
+  }
+  assert.equal(validate({ ...input, value: 'Unreviewed input' }), false);
+  assert.equal(validate({ ...input, candidateReleaseId: 'release-1' }), false);
+  assert.equal(validate({ ...input, action: 'redeploy' }), false);
+});
+
+test('only the spoke accepts a deployment grant for worker processing reports', () => {
+  const contract = readProductContract(sources);
+  const name = 'recordWorkerProcessingReport';
+  const operation = contract.operations.get(name);
+  assert.equal(operation?.installation, 'spoke');
+  assert.equal(operation?.method, 'PUT');
+  assert.deepEqual(operation?.security, ['WorkerReportGrant']);
+  assert.equal(operation?.policy.actor, 'worker');
+  assert.ok(Object.values(contract.tools).every(({ operationId }) => operationId !== name));
+
+  const report = { observedAt: '2026-12-07T12:30:00Z', ready: true, completedJobs: 0 };
+  assert.ok(validateRequestBody(contract.api, name, report).ok);
+  for (const bad of [{ ...report, appId: 'another-app' }, { ...report, completedJobs: -1 },
+    { ...report, completedJobs: 1.5 }, { ...report, observedAt: 'yesterday' }]) {
+    assert.equal(validateRequestBody(contract.api, name, bad).ok, false);
+  }
+  const env = { name: 'staging', state: 'healthy', evidence: [],
+    workerProcessing: [{ service: 'queue', freshness: 'current', report }] };
+  assert.ok(validateResponse(contract.api, 'getEnvironment', 200, env).ok);
+  const tool = contract.tools.platfolio_get_environment;
+  assert.equal(tool?.operationId, 'getEnvironment');
+  assert.match(JSON.stringify(tool?.outputSchema), /workerProcessing/);
+});
+
 test('the gate rejects a tool mounted in a different installation role', () => {
   const mcp = sources.mcp.replace(
     'operationId: getInstallation\n    installation: both',

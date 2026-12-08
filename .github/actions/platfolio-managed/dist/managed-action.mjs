@@ -40,12 +40,12 @@ var __toESM = (mod, isNodeMode, target2) => (target2 = mod != null ? __create(__
 var require_postgres_array = __commonJS({
   "node_modules/.pnpm/postgres-array@2.0.0/node_modules/postgres-array/index.js"(exports) {
     "use strict";
-    exports.parse = function(source, transform2) {
-      return new ArrayParser(source, transform2).parse();
+    exports.parse = function(source2, transform2) {
+      return new ArrayParser(source2, transform2).parse();
     };
     var ArrayParser = class _ArrayParser {
-      constructor(source, transform2) {
-        this.source = source;
+      constructor(source2, transform2) {
+        this.source = source2;
         this.transform = transform2 || identity;
         this.position = 0;
         this.entries = [];
@@ -135,10 +135,10 @@ var require_arrayParser = __commonJS({
   "node_modules/.pnpm/pg-types@2.2.0/node_modules/pg-types/lib/arrayParser.js"(exports, module) {
     var array2 = require_postgres_array();
     module.exports = {
-      create: function(source, transform2) {
+      create: function(source2, transform2) {
         return {
           parse: function() {
-            return array2.parse(source, transform2);
+            return array2.parse(source2, transform2);
           }
         };
       }
@@ -168,8 +168,8 @@ var require_postgres_date = __commonJS({
         year = bcYearToNegativeYear(year);
       }
       var month = parseInt(matches[2], 10) - 1;
-      var day = matches[3];
-      var hour = parseInt(matches[4], 10);
+      var day2 = matches[3];
+      var hour2 = parseInt(matches[4], 10);
       var minute = parseInt(matches[5], 10);
       var second = parseInt(matches[6], 10);
       var ms = matches[7];
@@ -177,7 +177,7 @@ var require_postgres_date = __commonJS({
       var date5;
       var offset = timeZoneOffset(isoDate);
       if (offset != null) {
-        date5 = new Date(Date.UTC(year, month, day, hour, minute, second, ms));
+        date5 = new Date(Date.UTC(year, month, day2, hour2, minute, second, ms));
         if (is0To99(year)) {
           date5.setUTCFullYear(year);
         }
@@ -185,7 +185,7 @@ var require_postgres_date = __commonJS({
           date5.setTime(date5.getTime() - offset);
         }
       } else {
-        date5 = new Date(year, month, day, hour, minute, second, ms);
+        date5 = new Date(year, month, day2, hour2, minute, second, ms);
         if (is0To99(year)) {
           date5.setFullYear(year);
         }
@@ -203,8 +203,8 @@ var require_postgres_date = __commonJS({
         year = bcYearToNegativeYear(year);
       }
       var month = parseInt(matches[2], 10) - 1;
-      var day = matches[3];
-      var date5 = new Date(year, month, day);
+      var day2 = matches[3];
+      var date5 = new Date(year, month, day2);
       if (is0To99(year)) {
         date5.setFullYear(year);
       }
@@ -240,10 +240,10 @@ var require_mutable = __commonJS({
     var hasOwnProperty = Object.prototype.hasOwnProperty;
     function extend2(target2) {
       for (var i = 1; i < arguments.length; i++) {
-        var source = arguments[i];
-        for (var key in source) {
-          if (hasOwnProperty.call(source, key)) {
-            target2[key] = source[key];
+        var source2 = arguments[i];
+        for (var key in source2) {
+          if (hasOwnProperty.call(source2, key)) {
+            target2[key] = source2[key];
           }
         }
       }
@@ -1622,11 +1622,11 @@ var require_pg_connection_string = __commonJS({
         config2.client_encoding = result.searchParams.get("encoding");
         return config2;
       }
-      const hostname3 = (dummyHost ? "" : result.hostname).replace(/^\[(.+)\]$/, "$1");
+      const hostname4 = (dummyHost ? "" : result.hostname).replace(/^\[(.+)\]$/, "$1");
       if (!config2.host) {
-        config2.host = decodeURIComponent(hostname3);
-      } else if (hostname3 && /^%2f/i.test(hostname3)) {
-        result.pathname = hostname3 + result.pathname;
+        config2.host = decodeURIComponent(hostname4);
+      } else if (hostname4 && /^%2f/i.test(hostname4)) {
+        result.pathname = hostname4 + result.pathname;
       }
       if (!config2.port) {
         config2.port = result.port;
@@ -1913,9 +1913,9 @@ var require_connection_parameters = __commonJS({
         if (this.client_encoding) {
           params.push("client_encoding=" + quoteParamValue(this.client_encoding));
         }
-        dns.lookup(this.host, function(err, address) {
+        dns.lookup(this.host, function(err, address2) {
           if (err) return cb(err, null);
-          params.push("hostaddr=" + quoteParamValue(address));
+          params.push("hostaddr=" + quoteParamValue(address2));
           return cb(null, params.join(" "));
         });
       }
@@ -2256,8 +2256,8 @@ var require_messages = __commonJS({
       length: 4
     };
     var DatabaseError2 = class extends Error {
-      constructor(message, length, name2) {
-        super(message);
+      constructor(message2, length, name2) {
+        super(message2);
         this.length = length;
         this.name = name2;
       }
@@ -2337,11 +2337,11 @@ var require_messages = __commonJS({
     };
     exports.BackendKeyDataMessage = BackendKeyDataMessage;
     var NotificationResponseMessage = class {
-      constructor(length, processId, channel, payload) {
+      constructor(length, processId, channel, payload2) {
         this.length = length;
         this.processId = processId;
         this.channel = channel;
-        this.payload = payload;
+        this.payload = payload2;
         this.name = "notification";
       }
     };
@@ -2372,9 +2372,9 @@ var require_messages = __commonJS({
     };
     exports.DataRowMessage = DataRowMessage;
     var NoticeMessage = class {
-      constructor(length, message) {
+      constructor(length, message2) {
         this.length = length;
-        this.message = message;
+        this.message = message2;
         this.name = "notice";
       }
     };
@@ -2665,8 +2665,8 @@ var require_serializer = __commonJS({
         /* code.copyFromChunk */
       );
     };
-    var copyFail = (message) => {
-      return cstringMessage(102, message);
+    var copyFail = (message2) => {
+      return cstringMessage(102, message2);
     };
     var codeOnlyBuffer = (code) => Buffer.from([code, 0, 0, 0, 4]);
     var flushBuffer = codeOnlyBuffer(
@@ -2801,8 +2801,8 @@ var require_parser = __commonJS({
           const length = this.buffer.readUInt32BE(offset + CODE_LENGTH);
           const fullMessageLength = CODE_LENGTH + length;
           if (fullMessageLength + offset <= bufferFullLength) {
-            const message = this.handlePacket(offset + HEADER_LENGTH, code, length, this.buffer);
-            callback(message);
+            const message2 = this.handlePacket(offset + HEADER_LENGTH, code, length, this.buffer);
+            callback(message2);
             offset += fullMessageLength;
           } else {
             break;
@@ -2847,80 +2847,80 @@ var require_parser = __commonJS({
       handlePacket(offset, code, length, bytes) {
         const { reader } = this;
         reader.setBuffer(offset, bytes);
-        let message;
+        let message2;
         switch (code) {
           case 50:
-            message = messages_1.bindComplete;
+            message2 = messages_1.bindComplete;
             break;
           case 49:
-            message = messages_1.parseComplete;
+            message2 = messages_1.parseComplete;
             break;
           case 51:
-            message = messages_1.closeComplete;
+            message2 = messages_1.closeComplete;
             break;
           case 110:
-            message = messages_1.noData;
+            message2 = messages_1.noData;
             break;
           case 115:
-            message = messages_1.portalSuspended;
+            message2 = messages_1.portalSuspended;
             break;
           case 99:
-            message = messages_1.copyDone;
+            message2 = messages_1.copyDone;
             break;
           case 87:
-            message = messages_1.replicationStart;
+            message2 = messages_1.replicationStart;
             break;
           case 73:
-            message = messages_1.emptyQuery;
+            message2 = messages_1.emptyQuery;
             break;
           case 68:
-            message = parseDataRowMessage(reader);
+            message2 = parseDataRowMessage(reader);
             break;
           case 67:
-            message = parseCommandCompleteMessage(reader);
+            message2 = parseCommandCompleteMessage(reader);
             break;
           case 90:
-            message = parseReadyForQueryMessage(reader);
+            message2 = parseReadyForQueryMessage(reader);
             break;
           case 65:
-            message = parseNotificationMessage(reader);
+            message2 = parseNotificationMessage(reader);
             break;
           case 82:
-            message = parseAuthenticationResponse(reader, length);
+            message2 = parseAuthenticationResponse(reader, length);
             break;
           case 83:
-            message = parseParameterStatusMessage(reader);
+            message2 = parseParameterStatusMessage(reader);
             break;
           case 75:
-            message = parseBackendKeyData(reader);
+            message2 = parseBackendKeyData(reader);
             break;
           case 69:
-            message = parseErrorMessage(reader, "error");
+            message2 = parseErrorMessage(reader, "error");
             break;
           case 78:
-            message = parseErrorMessage(reader, "notice");
+            message2 = parseErrorMessage(reader, "notice");
             break;
           case 84:
-            message = parseRowDescriptionMessage(reader);
+            message2 = parseRowDescriptionMessage(reader);
             break;
           case 116:
-            message = parseParameterDescriptionMessage(reader);
+            message2 = parseParameterDescriptionMessage(reader);
             break;
           case 71:
-            message = parseCopyInMessage(reader);
+            message2 = parseCopyInMessage(reader);
             break;
           case 72:
-            message = parseCopyOutMessage(reader);
+            message2 = parseCopyOutMessage(reader);
             break;
           case 100:
-            message = parseCopyData(reader, length);
+            message2 = parseCopyData(reader, length);
             break;
           default:
             return new messages_1.DatabaseError("received invalid response: " + code.toString(16), length, "error");
         }
         reader.setBuffer(0, emptyBuffer);
-        message.length = length;
-        return message;
+        message2.length = length;
+        return message2;
       }
     };
     exports.Parser = Parser;
@@ -2941,25 +2941,25 @@ var require_parser = __commonJS({
     var parseCopyMessage = (reader, messageName) => {
       const isBinary = reader.byte() !== 0;
       const columnCount = reader.int16();
-      const message = new messages_1.CopyResponse(LATEINIT_LENGTH, messageName, isBinary, columnCount);
+      const message2 = new messages_1.CopyResponse(LATEINIT_LENGTH, messageName, isBinary, columnCount);
       for (let i = 0; i < columnCount; i++) {
-        message.columnTypes[i] = reader.int16();
+        message2.columnTypes[i] = reader.int16();
       }
-      return message;
+      return message2;
     };
     var parseNotificationMessage = (reader) => {
       const processId = reader.int32();
       const channel = reader.cstring();
-      const payload = reader.cstring();
-      return new messages_1.NotificationResponseMessage(LATEINIT_LENGTH, processId, channel, payload);
+      const payload2 = reader.cstring();
+      return new messages_1.NotificationResponseMessage(LATEINIT_LENGTH, processId, channel, payload2);
     };
     var parseRowDescriptionMessage = (reader) => {
       const fieldCount = reader.int16();
-      const message = new messages_1.RowDescriptionMessage(LATEINIT_LENGTH, fieldCount);
+      const message2 = new messages_1.RowDescriptionMessage(LATEINIT_LENGTH, fieldCount);
       for (let i = 0; i < fieldCount; i++) {
-        message.fields[i] = parseField(reader);
+        message2.fields[i] = parseField(reader);
       }
-      return message;
+      return message2;
     };
     var parseField = (reader) => {
       const name2 = reader.cstring();
@@ -2973,11 +2973,11 @@ var require_parser = __commonJS({
     };
     var parseParameterDescriptionMessage = (reader) => {
       const parameterCount = reader.int16();
-      const message = new messages_1.ParameterDescriptionMessage(LATEINIT_LENGTH, parameterCount);
+      const message2 = new messages_1.ParameterDescriptionMessage(LATEINIT_LENGTH, parameterCount);
       for (let i = 0; i < parameterCount; i++) {
-        message.dataTypeIDs[i] = reader.uint32();
+        message2.dataTypeIDs[i] = reader.uint32();
       }
-      return message;
+      return message2;
     };
     var parseDataRowMessage = (reader) => {
       const fieldCount = reader.int16();
@@ -3000,7 +3000,7 @@ var require_parser = __commonJS({
     };
     var parseAuthenticationResponse = (reader, length) => {
       const code = reader.int32();
-      const message = {
+      const message2 = {
         name: "authenticationOk",
         length
       };
@@ -3008,42 +3008,42 @@ var require_parser = __commonJS({
         case 0:
           break;
         case 3:
-          if (message.length === 8) {
-            message.name = "authenticationCleartextPassword";
+          if (message2.length === 8) {
+            message2.name = "authenticationCleartextPassword";
           }
           break;
         case 5:
-          if (message.length === 12) {
-            message.name = "authenticationMD5Password";
+          if (message2.length === 12) {
+            message2.name = "authenticationMD5Password";
             const salt = reader.bytes(4);
             return new messages_1.AuthenticationMD5Password(LATEINIT_LENGTH, salt);
           }
           break;
         case 10:
           {
-            message.name = "authenticationSASL";
-            message.mechanisms = [];
+            message2.name = "authenticationSASL";
+            message2.mechanisms = [];
             let mechanism;
             do {
               mechanism = reader.cstring();
               if (mechanism) {
-                message.mechanisms.push(mechanism);
+                message2.mechanisms.push(mechanism);
               }
             } while (mechanism);
           }
           break;
         case 11:
-          message.name = "authenticationSASLContinue";
-          message.data = reader.string(length - 8);
+          message2.name = "authenticationSASLContinue";
+          message2.data = reader.string(length - 8);
           break;
         case 12:
-          message.name = "authenticationSASLFinal";
-          message.data = reader.string(length - 8);
+          message2.name = "authenticationSASLFinal";
+          message2.data = reader.string(length - 8);
           break;
         default:
           throw new Error("Unknown authenticationOk message type " + code);
       }
-      return message;
+      return message2;
     };
     var parseErrorMessage = (reader, name2) => {
       const fields = {};
@@ -3053,24 +3053,24 @@ var require_parser = __commonJS({
         fieldType = reader.string(1);
       }
       const messageValue = fields.M;
-      const message = name2 === "notice" ? new messages_1.NoticeMessage(LATEINIT_LENGTH, messageValue) : new messages_1.DatabaseError(messageValue, LATEINIT_LENGTH, name2);
-      message.severity = fields.S;
-      message.code = fields.C;
-      message.detail = fields.D;
-      message.hint = fields.H;
-      message.position = fields.P;
-      message.internalPosition = fields.p;
-      message.internalQuery = fields.q;
-      message.where = fields.W;
-      message.schema = fields.s;
-      message.table = fields.t;
-      message.column = fields.c;
-      message.dataType = fields.d;
-      message.constraint = fields.n;
-      message.file = fields.F;
-      message.line = fields.L;
-      message.routine = fields.R;
-      return message;
+      const message2 = name2 === "notice" ? new messages_1.NoticeMessage(LATEINIT_LENGTH, messageValue) : new messages_1.DatabaseError(messageValue, LATEINIT_LENGTH, name2);
+      message2.severity = fields.S;
+      message2.code = fields.C;
+      message2.detail = fields.D;
+      message2.hint = fields.H;
+      message2.position = fields.P;
+      message2.internalPosition = fields.p;
+      message2.internalQuery = fields.q;
+      message2.where = fields.W;
+      message2.schema = fields.s;
+      message2.table = fields.t;
+      message2.column = fields.c;
+      message2.dataType = fields.d;
+      message2.constraint = fields.n;
+      message2.file = fields.F;
+      message2.line = fields.L;
+      message2.routine = fields.R;
+      return message2;
     };
   }
 });
@@ -6059,10 +6059,10 @@ function cached(getter) {
 function nullish(input2) {
   return input2 === null || input2 === void 0;
 }
-function cleanRegex(source) {
-  const start = source.startsWith("^") ? 1 : 0;
-  const end = source.endsWith("$") ? source.length - 1 : source.length;
-  return source.slice(start, end);
+function cleanRegex(source2) {
+  const start = source2.startsWith("^") ? 1 : 0;
+  const end = source2.endsWith("$") ? source2.length - 1 : source2.length;
+  return source2.slice(start, end);
 }
 function floatSafeRemainder(val, step2) {
   const ratio = val / step2;
@@ -6130,28 +6130,28 @@ function putProp(target2, key, value) {
   else
     target2[key] = value;
 }
-function mirrorShape(target2, source, keys, wrap) {
-  const raw = sourceShape(source);
+function mirrorShape(target2, source2, keys, wrap) {
+  const raw = sourceShape(source2);
   for (const key of keys) {
     const desc = Object.getOwnPropertyDescriptor(raw, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
       deferProp(target2, key, () => {
-        const value = source._zod.def.shape[key];
+        const value = source2._zod.def.shape[key];
         return wrap ? wrap(value, key) : value;
       });
     } else
       putProp(target2, key, wrap ? wrap(desc.value, key) : desc.value);
   }
 }
-function mirrorProps(target2, source) {
-  for (const key of Reflect.ownKeys(source)) {
-    const desc = Object.getOwnPropertyDescriptor(source, key);
+function mirrorProps(target2, source2) {
+  for (const key of Reflect.ownKeys(source2)) {
+    const desc = Object.getOwnPropertyDescriptor(source2, key);
     if (!desc.enumerable)
       continue;
     if (desc.get)
-      deferProp(target2, key, () => source[key]);
+      deferProp(target2, key, () => source2[key]);
     else
       putProp(target2, key, desc.value);
   }
@@ -6518,8 +6518,8 @@ function prefixIssues(path2, issues) {
     return iss;
   });
 }
-function unwrapMessage(message) {
-  return typeof message === "string" ? message : message?.message;
+function unwrapMessage(message2) {
+  return typeof message2 === "string" ? message2 : message2?.message;
 }
 function sizeCaps(defChecks) {
   const caps = [];
@@ -6549,7 +6549,7 @@ function finalizeIssue(iss, ctx, config2) {
       iss.schema = iss.inst;
   }
   const schemaError = iss.schema !== iss.inst ? iss.schema?._zod.def?.error : void 0;
-  const message = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config2.customError?.(iss)) ?? unwrapMessage(config2.localeError?.(iss)) ?? "Invalid input";
+  const message2 = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config2.customError?.(iss)) ?? unwrapMessage(config2.localeError?.(iss)) ?? "Invalid input";
   const full = {};
   for (const k of Object.keys(iss)) {
     if (k === "inst" || k === "schema" || k === "continue" || k === "input" || k === "__proto__")
@@ -6557,7 +6557,7 @@ function finalizeIssue(iss, ctx, config2) {
     full[k] = iss[k];
   }
   full.path ?? (full.path = []);
-  full.message = message;
+  full.message = message2;
   if (ctx?.reportInput) {
     full.input = iss.input;
   }
@@ -7376,8 +7376,8 @@ var creditCard = /^\d(?:[ -]?\d){11,18}$/;
 var currencyCode = /^(?:AED|AFN|ALL|AMD|AOA|ARS|AUD|AWG|AZN|BAM|BBD|BDT|BHD|BIF|BMD|BND|BOB|BOV|BRL|BSD|BTN|BWP|BYN|BZD|CAD|CDF|CHE|CHF|CHW|CLF|CLP|CNY|COP|COU|CRC|CUP|CVE|CZK|DJF|DKK|DOP|DZD|EGP|ERN|ETB|EUR|FJD|FKP|GBP|GEL|GHS|GIP|GMD|GNF|GTQ|GYD|HKD|HNL|HTG|HUF|IDR|ILS|INR|IQD|IRR|ISK|JMD|JOD|JPY|KES|KGS|KHR|KMF|KPW|KRW|KWD|KYD|KZT|LAK|LBP|LKR|LRD|LSL|LYD|MAD|MDL|MGA|MKD|MMK|MNT|MOP|MRU|MUR|MVR|MWK|MXN|MXV|MYR|MZN|NAD|NGN|NIO|NOK|NPR|NZD|OMR|PAB|PEN|PGK|PHP|PKR|PLN|PYG|QAR|RON|RSD|RUB|RWF|SAR|SBD|SCR|SDG|SEK|SGD|SHP|SLE|SOS|SRD|SSP|STN|SVC|SYP|SZL|THB|TJS|TMT|TND|TOP|TRY|TTD|TWD|TZS|UAH|UGX|USD|USN|UYI|UYU|UYW|UZS|VED|VES|VND|VUV|WST|XAD|XAF|XAG|XAU|XBA|XBB|XBC|XBD|XCD|XCG|XDR|XOF|XPD|XPF|XPT|XSU|XTS|XUA|XXX|YER|ZAR|ZMW|ZWG)$/;
 var iban = /^[A-Z]{2}(?!00|01|99)\d{2}[A-Z0-9]{11,30}$/;
 var dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`;
-function anchor(source) {
-  return new RegExp(`^${source}$`);
+function anchor(source2) {
+  return new RegExp(`^${source2}$`);
 }
 var date = /* @__PURE__ */ anchor(dateSource);
 function timeSource(args) {
@@ -7439,12 +7439,12 @@ var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   inst._zod.def = def;
   (_a3 = inst._zod).onattach ?? (_a3.onattach = []);
 });
-var _whenHasSize = (payload) => {
-  const val = payload.value;
+var _whenHasSize = (payload2) => {
+  const val = payload2.value;
   return !nullish(val) && val.size !== void 0;
 };
-var _whenHasLength = (payload) => {
-  const val = payload.value;
+var _whenHasLength = (payload2) => {
+  const val = payload2.value;
   return !nullish(val) && val.length !== void 0;
 };
 var numericOriginMap = {
@@ -7455,15 +7455,15 @@ var numericOriginMap = {
 var $ZodCheckLessThan = /* @__PURE__ */ $constructor("$ZodCheckLessThan", (inst, def) => {
   $ZodCheck.init(inst, def);
   const origin = numericOriginMap[typeof def.value];
-  inst._zod.check = (payload) => {
-    if (def.inclusive ? payload.value <= def.value : payload.value < def.value) {
+  inst._zod.check = (payload2) => {
+    if (def.inclusive ? payload2.value <= def.value : payload2.value < def.value) {
       return;
     }
-    payload.issues.push({
-      origin: numericOriginMap[typeof payload.value] ?? origin,
+    payload2.issues.push({
+      origin: numericOriginMap[typeof payload2.value] ?? origin,
       code: "too_big",
       maximum: typeof def.value === "object" ? def.value.getTime() : def.value,
-      input: payload.value,
+      input: payload2.value,
       inclusive: def.inclusive,
       inst,
       continue: !def.abort
@@ -7473,15 +7473,15 @@ var $ZodCheckLessThan = /* @__PURE__ */ $constructor("$ZodCheckLessThan", (inst,
 var $ZodCheckGreaterThan = /* @__PURE__ */ $constructor("$ZodCheckGreaterThan", (inst, def) => {
   $ZodCheck.init(inst, def);
   const origin = numericOriginMap[typeof def.value];
-  inst._zod.check = (payload) => {
-    if (def.inclusive ? payload.value >= def.value : payload.value > def.value) {
+  inst._zod.check = (payload2) => {
+    if (def.inclusive ? payload2.value >= def.value : payload2.value > def.value) {
       return;
     }
-    payload.issues.push({
-      origin: numericOriginMap[typeof payload.value] ?? origin,
+    payload2.issues.push({
+      origin: numericOriginMap[typeof payload2.value] ?? origin,
       code: "too_small",
       minimum: typeof def.value === "object" ? def.value.getTime() : def.value,
-      input: payload.value,
+      input: payload2.value,
       inclusive: def.inclusive,
       inst,
       continue: !def.abort
@@ -7490,20 +7490,20 @@ var $ZodCheckGreaterThan = /* @__PURE__ */ $constructor("$ZodCheckGreaterThan", 
 });
 var $ZodCheckMultipleOf = /* @__PURE__ */ $constructor("$ZodCheckMultipleOf", (inst, def) => {
   $ZodCheck.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (typeof payload.value !== typeof def.value)
+  inst._zod.check = (payload2) => {
+    if (typeof payload2.value !== typeof def.value)
       throw new Error("Cannot mix number and bigint in multiple_of check.");
-    const isMultiple = typeof payload.value === "bigint" ? (
+    const isMultiple = typeof payload2.value === "bigint" ? (
       // `value % 0n` throws, and nothing is a multiple of zero — the number branch already fails this way via NaN
-      def.value !== BigInt(0) && payload.value % def.value === BigInt(0)
-    ) : floatSafeRemainder(payload.value, def.value) === 0;
+      def.value !== BigInt(0) && payload2.value % def.value === BigInt(0)
+    ) : floatSafeRemainder(payload2.value, def.value) === 0;
     if (isMultiple)
       return;
-    payload.issues.push({
-      origin: typeof payload.value,
+    payload2.issues.push({
+      origin: typeof payload2.value,
       code: "not_multiple_of",
       divisor: def.value,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -7515,11 +7515,11 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
   const isInt = def.format?.includes("int");
   const origin = isInt ? "int" : "number";
   const [minimum, maximum] = NUMBER_FORMAT_RANGES[def.format];
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     if (isInt) {
       if (!Number.isInteger(input2)) {
-        payload.issues.push({
+        payload2.issues.push({
           expected: origin,
           format: def.format,
           code: "invalid_type",
@@ -7531,7 +7531,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
       }
       if (!Number.isSafeInteger(input2)) {
         if (input2 > 0) {
-          payload.issues.push({
+          payload2.issues.push({
             input: input2,
             code: "too_big",
             maximum: Number.MAX_SAFE_INTEGER,
@@ -7542,7 +7542,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
             continue: !def.abort
           });
         } else {
-          payload.issues.push({
+          payload2.issues.push({
             input: input2,
             code: "too_small",
             minimum: Number.MIN_SAFE_INTEGER,
@@ -7557,7 +7557,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
       }
     }
     if (input2 < minimum) {
-      payload.issues.push({
+      payload2.issues.push({
         origin: "number",
         input: input2,
         code: "too_small",
@@ -7568,7 +7568,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
       });
     }
     if (input2 > maximum) {
-      payload.issues.push({
+      payload2.issues.push({
         origin: "number",
         input: input2,
         code: "too_big",
@@ -7583,10 +7583,10 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
 var $ZodCheckBigIntFormat = /* @__PURE__ */ $constructor("$ZodCheckBigIntFormat", (inst, def) => {
   $ZodCheck.init(inst, def);
   const [minimum, maximum] = BIGINT_FORMAT_RANGES[def.format];
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     if (input2 < minimum) {
-      payload.issues.push({
+      payload2.issues.push({
         origin: "bigint",
         input: input2,
         code: "too_small",
@@ -7597,7 +7597,7 @@ var $ZodCheckBigIntFormat = /* @__PURE__ */ $constructor("$ZodCheckBigIntFormat"
       });
     }
     if (input2 > maximum) {
-      payload.issues.push({
+      payload2.issues.push({
         origin: "bigint",
         input: input2,
         code: "too_big",
@@ -7613,12 +7613,12 @@ var $ZodCheckMaxSize = /* @__PURE__ */ $constructor("$ZodCheckMaxSize", (inst, d
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const size = input2.size;
     if (size <= def.maximum)
       return;
-    payload.issues.push({
+    payload2.issues.push({
       origin: getSizableOrigin(input2),
       code: "too_big",
       maximum: def.maximum,
@@ -7633,12 +7633,12 @@ var $ZodCheckMinSize = /* @__PURE__ */ $constructor("$ZodCheckMinSize", (inst, d
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const size = input2.size;
     if (size >= def.minimum)
       return;
-    payload.issues.push({
+    payload2.issues.push({
       origin: getSizableOrigin(input2),
       code: "too_small",
       minimum: def.minimum,
@@ -7653,18 +7653,18 @@ var $ZodCheckSizeEquals = /* @__PURE__ */ $constructor("$ZodCheckSizeEquals", (i
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const size = input2.size;
     if (size === def.size)
       return;
     const tooBig = size > def.size;
-    payload.issues.push({
+    payload2.issues.push({
       origin: getSizableOrigin(input2),
       ...tooBig ? { code: "too_big", maximum: def.size } : { code: "too_small", minimum: def.size },
       inclusive: true,
       exact: true,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -7674,14 +7674,14 @@ var $ZodCheckMaxLength = /* @__PURE__ */ $constructor("$ZodCheckMaxLength", (ins
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const units = input2.length;
     const length = typeof input2 === "string" && units > def.maximum ? codePointLength(input2) : units;
     if (length <= def.maximum)
       return;
     const origin = getLengthableOrigin(input2);
-    payload.issues.push({
+    payload2.issues.push({
       origin,
       code: "too_big",
       maximum: def.maximum,
@@ -7696,14 +7696,14 @@ var $ZodCheckMinLength = /* @__PURE__ */ $constructor("$ZodCheckMinLength", (ins
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const units = input2.length;
     const length = typeof input2 === "string" && units >= def.minimum && units < def.minimum * 2 ? codePointLength(input2) : units;
     if (length >= def.minimum)
       return;
     const origin = getLengthableOrigin(input2);
-    payload.issues.push({
+    payload2.issues.push({
       origin,
       code: "too_small",
       minimum: def.minimum,
@@ -7718,20 +7718,20 @@ var $ZodCheckLengthEquals = /* @__PURE__ */ $constructor("$ZodCheckLengthEquals"
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const units = input2.length;
     const length = typeof input2 === "string" && units >= def.length && units <= def.length * 2 ? codePointLength(input2) : units;
     if (length === def.length)
       return;
     const origin = getLengthableOrigin(input2);
     const tooBig = length > def.length;
-    payload.issues.push({
+    payload2.issues.push({
       origin,
       ...tooBig ? { code: "too_big", maximum: def.length } : { code: "too_small", minimum: def.length },
       inclusive: true,
       exact: true,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -7741,15 +7741,15 @@ var $ZodCheckStringFormat = /* @__PURE__ */ $constructor("$ZodCheckStringFormat"
   var _a3, _b;
   $ZodCheck.init(inst, def);
   if (def.pattern)
-    (_a3 = inst._zod).check ?? (_a3.check = (payload) => {
+    (_a3 = inst._zod).check ?? (_a3.check = (payload2) => {
       def.pattern.lastIndex = 0;
-      if (def.pattern.test(payload.value))
+      if (def.pattern.test(payload2.value))
         return;
-      payload.issues.push({
+      payload2.issues.push({
         origin: "string",
         code: "invalid_format",
         format: def.format,
-        input: payload.value,
+        input: payload2.value,
         ...def.pattern ? { pattern: def.pattern.toString() } : {},
         inst,
         continue: !def.abort
@@ -7761,15 +7761,15 @@ var $ZodCheckStringFormat = /* @__PURE__ */ $constructor("$ZodCheckStringFormat"
 });
 var $ZodCheckRegex = /* @__PURE__ */ $constructor("$ZodCheckRegex", (inst, def) => {
   $ZodCheckStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
+  inst._zod.check = (payload2) => {
     def.pattern.lastIndex = 0;
-    if (def.pattern.test(payload.value))
+    if (def.pattern.test(payload2.value))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "regex",
-      input: payload.value,
+      input: payload2.value,
       pattern: def.pattern.toString(),
       inst,
       continue: !def.abort
@@ -7789,15 +7789,15 @@ var $ZodCheckIncludes = /* @__PURE__ */ $constructor("$ZodCheckIncludes", (inst,
   const escapedRegex = escapeRegex(def.includes);
   const pattern = new RegExp(typeof def.position === "number" ? `^.{${def.position},}${escapedRegex}` : escapedRegex);
   def.pattern = pattern;
-  inst._zod.check = (payload) => {
-    if (payload.value.includes(def.includes, def.position))
+  inst._zod.check = (payload2) => {
+    if (payload2.value.includes(def.includes, def.position))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "includes",
       includes: def.includes,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -7807,15 +7807,15 @@ var $ZodCheckStartsWith = /* @__PURE__ */ $constructor("$ZodCheckStartsWith", (i
   $ZodCheck.init(inst, def);
   const pattern = new RegExp(`^${escapeRegex(def.prefix)}.*`);
   def.pattern ?? (def.pattern = pattern);
-  inst._zod.check = (payload) => {
-    if (payload.value.startsWith(def.prefix))
+  inst._zod.check = (payload2) => {
+    if (payload2.value.startsWith(def.prefix))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "starts_with",
       prefix: def.prefix,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -7825,36 +7825,36 @@ var $ZodCheckEndsWith = /* @__PURE__ */ $constructor("$ZodCheckEndsWith", (inst,
   $ZodCheck.init(inst, def);
   const pattern = new RegExp(`.*${escapeRegex(def.suffix)}$`);
   def.pattern ?? (def.pattern = pattern);
-  inst._zod.check = (payload) => {
-    if (payload.value.endsWith(def.suffix))
+  inst._zod.check = (payload2) => {
+    if (payload2.value.endsWith(def.suffix))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "ends_with",
       suffix: def.suffix,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
   };
 });
-function handleCheckPropertyResult(result, payload, property) {
+function handleCheckPropertyResult(result, payload2, property) {
   if (result.issues.length) {
-    payload.issues.push(...prefixIssues(property, result.issues));
+    payload2.issues.push(...prefixIssues(property, result.issues));
   }
 }
 var $ZodCheckProperty = /* @__PURE__ */ $constructor("$ZodCheckProperty", (inst, def) => {
   $ZodCheck.init(inst, def);
-  inst._zod.check = (payload) => {
+  inst._zod.check = (payload2) => {
     const result = def.schema._zod.run({
-      value: payload.value[def.property],
+      value: payload2.value[def.property],
       issues: []
     }, {});
     if (result instanceof Promise) {
-      return result.then((result2) => handleCheckPropertyResult(result2, payload, def.property));
+      return result.then((result2) => handleCheckPropertyResult(result2, payload2, def.property));
     }
-    handleCheckPropertyResult(result, payload, def.property);
+    handleCheckPropertyResult(result, payload2, def.property);
     return;
   };
 });
@@ -7864,21 +7864,21 @@ var $ZodCheckProperties = /* @__PURE__ */ $constructor("$ZodCheckProperties", (i
     yield inst;
   });
   let entries;
-  inst._zod.check = (payload) => {
-    if (payload.value == null) {
-      payload.issues.push({ expected: "object", code: "invalid_type", input: payload.value, inst });
+  inst._zod.check = (payload2) => {
+    if (payload2.value == null) {
+      payload2.issues.push({ expected: "object", code: "invalid_type", input: payload2.value, inst });
       return void 0;
     }
     entries ?? (entries = Reflect.ownKeys(def.shape).map((key) => [key, def.shape[key]]));
-    const input2 = payload.value;
+    const input2 = payload2.value;
     let proms;
     for (const [key, schema] of entries) {
       const result = schema._zod.run({ value: input2[key], issues: [] }, {});
       if (result instanceof Promise) {
         proms ?? (proms = []);
-        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload, key)));
+        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload2, key)));
       } else {
-        handleCheckPropertyResult(result, payload, key);
+        handleCheckPropertyResult(result, payload2, key);
       }
     }
     if (proms)
@@ -7889,13 +7889,13 @@ var $ZodCheckProperties = /* @__PURE__ */ $constructor("$ZodCheckProperties", (i
 var $ZodCheckMimeType = /* @__PURE__ */ $constructor("$ZodCheckMimeType", (inst, def) => {
   $ZodCheck.init(inst, def);
   const mimeSet = new Set(def.mime);
-  inst._zod.check = (payload) => {
-    if (mimeSet.has(payload.value.type))
+  inst._zod.check = (payload2) => {
+    if (mimeSet.has(payload2.value.type))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_value",
       values: def.mime,
-      input: payload.value.type,
+      input: payload2.value.type,
       inst,
       continue: !def.abort
     });
@@ -7903,8 +7903,8 @@ var $ZodCheckMimeType = /* @__PURE__ */ $constructor("$ZodCheckMimeType", (inst,
 });
 var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (inst, def) => {
   $ZodCheck.init(inst, def);
-  inst._zod.check = (payload) => {
-    payload.value = def.tx(payload.value);
+  inst._zod.check = (payload2) => {
+    payload2.value = def.tx(payload2.value);
   };
 });
 
@@ -7976,58 +7976,58 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
       inst._zod.run = inst._zod.parse;
     });
   } else {
-    const runChecks = (payload, checks2, ctx) => {
-      if (payload.memo)
-        return payload;
-      let isAborted = aborted(payload);
+    const runChecks = (payload2, checks2, ctx) => {
+      if (payload2.memo)
+        return payload2;
+      let isAborted = aborted(payload2);
       let asyncResult;
       for (const ch of checks2) {
         if (ch._zod.def.when) {
-          if (explicitlyAborted(payload))
+          if (explicitlyAborted(payload2))
             continue;
-          const shouldRun = ch._zod.def.when(payload);
+          const shouldRun = ch._zod.def.when(payload2);
           if (!shouldRun)
             continue;
         } else if (isAborted) {
           continue;
         }
-        const currLen = payload.issues.length;
-        const _ = ch._zod.check(payload);
+        const currLen = payload2.issues.length;
+        const _ = ch._zod.check(payload2);
         if (_ instanceof Promise && ctx?.async === false) {
           throw new $ZodAsyncError();
         }
         if (asyncResult || _ instanceof Promise) {
           asyncResult = (asyncResult ?? Promise.resolve()).then(async () => {
             await _;
-            const nextLen = payload.issues.length;
+            const nextLen = payload2.issues.length;
             if (nextLen === currLen)
               return;
-            attachSchema(payload.issues, currLen, inst);
+            attachSchema(payload2.issues, currLen, inst);
             if (!isAborted)
-              isAborted = aborted(payload, currLen);
+              isAborted = aborted(payload2, currLen);
           });
         } else {
-          const nextLen = payload.issues.length;
+          const nextLen = payload2.issues.length;
           if (nextLen === currLen)
             continue;
-          attachSchema(payload.issues, currLen, inst);
+          attachSchema(payload2.issues, currLen, inst);
           if (!isAborted)
-            isAborted = aborted(payload, currLen);
+            isAborted = aborted(payload2, currLen);
         }
       }
       if (asyncResult) {
         return asyncResult.then(() => {
-          return payload;
+          return payload2;
         });
       }
-      return payload;
+      return payload2;
     };
-    const handleCanaryResult = (canary, payload, ctx) => {
+    const handleCanaryResult = (canary, payload2, ctx) => {
       if (aborted(canary)) {
         canary.aborted = true;
         return canary;
       }
-      const checkResult = runChecks(payload, checks, ctx);
+      const checkResult = runChecks(payload2, checks, ctx);
       if (checkResult instanceof Promise) {
         if (ctx.async === false)
           throw new $ZodAsyncError();
@@ -8035,20 +8035,20 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
       }
       return inst._zod.parse(checkResult, ctx);
     };
-    inst._zod.run = (payload, ctx) => {
+    inst._zod.run = (payload2, ctx) => {
       if (ctx.skipChecks) {
-        return inst._zod.parse(payload, ctx);
+        return inst._zod.parse(payload2, ctx);
       }
       if (ctx.direction === "backward") {
-        const canary = inst._zod.parse({ value: payload.value, issues: [] }, { ...ctx, skipChecks: true });
+        const canary = inst._zod.parse({ value: payload2.value, issues: [] }, { ...ctx, skipChecks: true });
         if (canary instanceof Promise) {
           return canary.then((canary2) => {
-            return handleCanaryResult(canary2, payload, ctx);
+            return handleCanaryResult(canary2, payload2, ctx);
           });
         }
-        return handleCanaryResult(canary, payload, ctx);
+        return handleCanaryResult(canary, payload2, ctx);
       }
-      const result = inst._zod.parse(payload, ctx);
+      const result = inst._zod.parse(payload2, ctx);
       if (result instanceof Promise) {
         if (ctx.async === false)
           throw new $ZodAsyncError();
@@ -8090,21 +8090,21 @@ function standardProps(inst) {
 var $ZodString = /* @__PURE__ */ $constructor("$ZodString", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = def.pattern ?? anyString;
-  inst._zod.parse = (payload, _) => {
+  inst._zod.parse = (payload2, _) => {
     if (def.coerce)
       try {
-        payload.value = String(payload.value);
+        payload2.value = String(payload2.value);
       } catch (_2) {
       }
-    if (typeof payload.value === "string")
-      return payload;
-    payload.issues.push({
+    if (typeof payload2.value === "string")
+      return payload2;
+    payload2.issues.push({
       expected: "string",
       code: "invalid_type",
-      input: payload.value,
+      input: payload2.value,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodStringFormat = /* @__PURE__ */ $constructor("$ZodStringFormat", (inst, def) => {
@@ -8176,9 +8176,9 @@ var asciiTabOrNewline = /[\t\n\r]/g;
 function stripTabAndNewline(value) {
   return value.replace(asciiTabOrNewline, "");
 }
-function urlHostnameOk(url3, hostname3) {
-  hostname3.lastIndex = 0;
-  return hostname3.test(url3.hostname);
+function urlHostnameOk(url3, hostname4) {
+  hostname4.lastIndex = 0;
+  return hostname4.test(url3.hostname);
 }
 function urlProtocolOk(url3, protocol) {
   protocol.lastIndex = 0;
@@ -8186,64 +8186,64 @@ function urlProtocolOk(url3, protocol) {
 }
 var $ZodURL = /* @__PURE__ */ $constructor("$ZodURL", (inst, def) => {
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
+  inst._zod.check = (payload2) => {
     try {
-      const trimmed = payload.value.trim();
+      const trimmed = payload2.value.trim();
       const url3 = validateURL(trimmed, def);
       if (url3 === URL_BAD_FORMAT) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "invalid_format",
           format: "url",
           note: "Invalid URL format",
-          input: payload.value,
+          input: payload2.value,
           inst,
           continue: !def.abort
         });
         return;
       }
       if (url3 === URL_UNPARSEABLE) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "invalid_format",
           format: "url",
-          input: payload.value,
+          input: payload2.value,
           inst,
           continue: !def.abort
         });
         return;
       }
       if (url3 === true) {
-        payload.value = stripTabAndNewline(trimmed);
+        payload2.value = stripTabAndNewline(trimmed);
         return;
       }
       if (def.hostname && !urlHostnameOk(url3, def.hostname)) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "invalid_format",
           format: "url",
           note: "Invalid hostname",
           pattern: def.hostname.source,
-          input: payload.value,
+          input: payload2.value,
           inst,
           continue: !def.abort
         });
       }
       if (def.protocol && !urlProtocolOk(url3, def.protocol)) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "invalid_format",
           format: "url",
           note: "Invalid protocol",
           pattern: def.protocol.source,
-          input: payload.value,
+          input: payload2.value,
           inst,
           continue: !def.abort
         });
       }
-      payload.value = def.normalize ? url3.href : stripTabAndNewline(trimmed);
+      payload2.value = def.normalize ? url3.href : stripTabAndNewline(trimmed);
       return;
     } catch (_) {
-      payload.issues.push({
+      payload2.issues.push({
         code: "invalid_format",
         format: "url",
-        input: payload.value,
+        input: payload2.value,
         inst,
         continue: !def.abort
       });
@@ -8309,12 +8309,12 @@ function isValidIPv6(value) {
 var $ZodIPv6 = /* @__PURE__ */ $constructor("$ZodIPv6", (inst, def) => {
   def.pattern ?? (def.pattern = ipv6);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (!isValidIPv6(payload.value)) {
-      payload.issues.push({
+  inst._zod.check = (payload2) => {
+    if (!isValidIPv6(payload2.value)) {
+      payload2.issues.push({
         code: "invalid_format",
         format: "ipv6",
-        input: payload.value,
+        input: payload2.value,
         inst,
         continue: !def.abort
       });
@@ -8333,7 +8333,7 @@ function isValidCIDRv6(value) {
   const parts = value.split("/");
   if (parts.length !== 2)
     return false;
-  const [address, prefix] = parts;
+  const [address2, prefix] = parts;
   if (!prefix)
     return false;
   const prefixNum = Number(prefix);
@@ -8341,17 +8341,17 @@ function isValidCIDRv6(value) {
     return false;
   if (prefixNum < 0 || prefixNum > 128)
     return false;
-  return isValidIPv6(address);
+  return isValidIPv6(address2);
 }
 var $ZodCIDRv6 = /* @__PURE__ */ $constructor("$ZodCIDRv6", (inst, def) => {
   def.pattern ?? (def.pattern = cidrv6);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (!isValidCIDRv6(payload.value)) {
-      payload.issues.push({
+  inst._zod.check = (payload2) => {
+    if (!isValidCIDRv6(payload2.value)) {
+      payload2.issues.push({
         code: "invalid_format",
         format: "cidrv6",
-        input: payload.value,
+        input: payload2.value,
         inst,
         continue: !def.abort
       });
@@ -8376,13 +8376,13 @@ var base64Charset = /^[0-9a-zA-Z+/]*={0,2}$/;
 var $ZodBase64 = /* @__PURE__ */ $constructor("$ZodBase64", (inst, def) => {
   def.pattern ?? (def.pattern = base64Charset);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (isValidBase64(payload.value))
+  inst._zod.check = (payload2) => {
+    if (isValidBase64(payload2.value))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_format",
       format: "base64",
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -8399,13 +8399,13 @@ function isValidBase64URL(data) {
 var $ZodBase64URL = /* @__PURE__ */ $constructor("$ZodBase64URL", (inst, def) => {
   def.pattern ?? (def.pattern = base64urlCharset);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (isValidBase64URL(payload.value))
+  inst._zod.check = (payload2) => {
+    if (isValidBase64URL(payload2.value))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_format",
       format: "base64url",
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -8435,13 +8435,13 @@ function isValidCreditCard(input2) {
 var $ZodCreditCard = /* @__PURE__ */ $constructor("$ZodCreditCard", (inst, def) => {
   def.pattern ?? (def.pattern = creditCard);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (isValidCreditCard(payload.value))
+  inst._zod.check = (payload2) => {
+    if (isValidCreditCard(payload2.value))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_format",
       format: "credit_card",
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -8468,13 +8468,13 @@ function isValidIBAN(input2) {
 var $ZodIBAN = /* @__PURE__ */ $constructor("$ZodIBAN", (inst, def) => {
   def.pattern ?? (def.pattern = iban);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (isValidIBAN(payload.value))
+  inst._zod.check = (payload2) => {
+    if (isValidIBAN(payload2.value))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_format",
       format: "iban",
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -8502,13 +8502,13 @@ function isValidJWT(token, algorithm = null) {
 }
 var $ZodJWT = /* @__PURE__ */ $constructor("$ZodJWT", (inst, def) => {
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (isValidJWT(payload.value, def.alg))
+  inst._zod.check = (payload2) => {
+    if (isValidJWT(payload2.value, def.alg))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_format",
       format: "jwt",
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -8516,13 +8516,13 @@ var $ZodJWT = /* @__PURE__ */ $constructor("$ZodJWT", (inst, def) => {
 });
 var $ZodCustomStringFormat = /* @__PURE__ */ $constructor("$ZodCustomStringFormat", (inst, def) => {
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload) => {
-    if (def.fn(payload.value))
+  inst._zod.check = (payload2) => {
+    if (def.fn(payload2.value))
       return;
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_format",
       format: def.format,
-      input: payload.value,
+      input: payload2.value,
       inst,
       continue: !def.abort
     });
@@ -8531,25 +8531,25 @@ var $ZodCustomStringFormat = /* @__PURE__ */ $constructor("$ZodCustomStringForma
 var $ZodNumber = /* @__PURE__ */ $constructor("$ZodNumber", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = number;
-  inst._zod.parse = (payload, _ctx) => {
+  inst._zod.parse = (payload2, _ctx) => {
     if (def.coerce)
       try {
-        payload.value = Number(payload.value);
+        payload2.value = Number(payload2.value);
       } catch (_) {
       }
-    const input2 = payload.value;
+    const input2 = payload2.value;
     if (typeof input2 === "number" && !Number.isNaN(input2) && Number.isFinite(input2)) {
-      return payload;
+      return payload2;
     }
     const received = typeof input2 === "number" ? Number.isNaN(input2) ? "NaN" : !Number.isFinite(input2) ? String(input2) : void 0 : void 0;
-    payload.issues.push({
+    payload2.issues.push({
       expected: "number",
       code: "invalid_type",
       input: input2,
       inst,
       ...received ? { received } : {}
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodNumberFormat = /* @__PURE__ */ $constructor("$ZodNumberFormat", (inst, def) => {
@@ -8559,42 +8559,42 @@ var $ZodNumberFormat = /* @__PURE__ */ $constructor("$ZodNumberFormat", (inst, d
 var $ZodBoolean = /* @__PURE__ */ $constructor("$ZodBoolean", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = boolean;
-  inst._zod.parse = (payload, _ctx) => {
+  inst._zod.parse = (payload2, _ctx) => {
     if (def.coerce)
       try {
-        payload.value = Boolean(payload.value);
+        payload2.value = Boolean(payload2.value);
       } catch (_) {
       }
-    const input2 = payload.value;
+    const input2 = payload2.value;
     if (typeof input2 === "boolean")
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "boolean",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodBigInt = /* @__PURE__ */ $constructor("$ZodBigInt", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = bigint;
-  inst._zod.parse = (payload, _ctx) => {
+  inst._zod.parse = (payload2, _ctx) => {
     if (def.coerce)
       try {
-        payload.value = BigInt(payload.value);
+        payload2.value = BigInt(payload2.value);
       } catch (_) {
       }
-    if (typeof payload.value === "bigint")
-      return payload;
-    payload.issues.push({
+    if (typeof payload2.value === "bigint")
+      return payload2;
+    payload2.issues.push({
       expected: "bigint",
       code: "invalid_type",
-      input: payload.value,
+      input: payload2.value,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodBigIntFormat = /* @__PURE__ */ $constructor("$ZodBigIntFormat", (inst, def) => {
@@ -8603,110 +8603,110 @@ var $ZodBigIntFormat = /* @__PURE__ */ $constructor("$ZodBigIntFormat", (inst, d
 });
 var $ZodSymbol = /* @__PURE__ */ $constructor("$ZodSymbol", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (typeof input2 === "symbol")
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "symbol",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodUndefined = /* @__PURE__ */ $constructor("$ZodUndefined", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = _undefined;
   inst._zod.values = /* @__PURE__ */ new Set([void 0]);
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (typeof input2 === "undefined")
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "undefined",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodNull = /* @__PURE__ */ $constructor("$ZodNull", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = _null;
   inst._zod.values = /* @__PURE__ */ new Set([null]);
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (input2 === null)
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "null",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodAny = /* @__PURE__ */ $constructor("$ZodAny", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload) => payload;
+  inst._zod.parse = (payload2) => payload2;
 });
 var $ZodUnknown = /* @__PURE__ */ $constructor("$ZodUnknown", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload) => payload;
+  inst._zod.parse = (payload2) => payload2;
 });
 var $ZodNever = /* @__PURE__ */ $constructor("$ZodNever", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _ctx) => {
-    payload.issues.push({
+  inst._zod.parse = (payload2, _ctx) => {
+    payload2.issues.push({
       expected: "never",
       code: "invalid_type",
-      input: payload.value,
+      input: payload2.value,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodVoid = /* @__PURE__ */ $constructor("$ZodVoid", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (typeof input2 === "undefined")
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "void",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodDate = /* @__PURE__ */ $constructor("$ZodDate", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _ctx) => {
+  inst._zod.parse = (payload2, _ctx) => {
     if (def.coerce) {
       try {
-        payload.value = new Date(payload.value);
+        payload2.value = new Date(payload2.value);
       } catch (_err) {
       }
     }
-    const input2 = payload.value;
+    const input2 = payload2.value;
     const isDate = input2 instanceof Date;
     const isValidDate = isDate && !Number.isNaN(input2.getTime());
     if (isValidDate)
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "date",
       code: "invalid_type",
       input: input2,
       ...isDate ? { received: "Invalid Date" } : {},
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 function capSize(inst, size) {
@@ -8715,20 +8715,20 @@ function capSize(inst, size) {
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
   const parse3 = inst._zod.parse;
-  inst._zod.parse = (payload, ctx) => {
-    const n = size(payload.value);
+  inst._zod.parse = (payload2, ctx) => {
+    const n = size(payload2.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
       for (const [max, ch] of sizeCaps(inst._zod.def.checks)) {
-        if (n > max && ch._zod.def.when(payload)) {
-          const start = payload.issues.length;
-          ch._zod.check(payload);
-          payload.issues[start].continue = false;
-          attachSchema(payload.issues, start, inst);
-          return payload;
+        if (n > max && ch._zod.def.when(payload2)) {
+          const start = payload2.issues.length;
+          ch._zod.check(payload2);
+          payload2.issues[start].continue = false;
+          attachSchema(payload2.issues, start, inst);
+          return payload2;
         }
       }
     }
-    return parse3(payload, ctx);
+    return parse3(payload2, ctx);
   };
 }
 var arraySize = (input2) => Array.isArray(input2) ? input2.length : -1;
@@ -8744,18 +8744,18 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   $ZodType.init(inst, def);
   const memo2 = globalConfig.memoizer;
   memo2?.attach(inst);
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     if (!Array.isArray(input2)) {
-      payload.issues.push({
+      payload2.issues.push({
         expected: "array",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload;
+      return payload2;
     }
-    payload.value = memo2 ? memo2.alloc(inst, payload, Array(input2.length), ctx) : Array(input2.length);
+    payload2.value = memo2 ? memo2.alloc(inst, payload2, Array(input2.length), ctx) : Array(input2.length);
     const proms = [];
     const abortEarly = ctx?.abortEarly;
     for (let i = 0; i < input2.length; i++) {
@@ -8765,17 +8765,17 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
         issues: []
       }, ctx);
       if (result instanceof Promise) {
-        proms.push(result.then((result2) => handleArrayResult(result2, payload, i)));
+        proms.push(result.then((result2) => handleArrayResult(result2, payload2, i)));
       } else {
-        handleArrayResult(result, payload, i);
+        handleArrayResult(result, payload2, i);
         if (abortEarly && result.issues.length !== 0 && aborted(result))
           break;
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => payload);
+      return Promise.all(proms).then(() => payload2);
     }
-    return payload;
+    return payload2;
   };
   capSize(inst, arraySize);
 });
@@ -8832,7 +8832,7 @@ function normalizeDef(def) {
     optionalKeys: new Set(okeys)
   };
 }
-function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
+function handleCatchall(proms, input2, payload2, ctx, def, inst, abortEarly) {
   const unrecognized = [];
   const keySet = def.keySet;
   const _catchall = def.catchall._zod;
@@ -8841,10 +8841,10 @@ function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
   const optout = _catchall.optout;
   let seen = 0;
   for (const key in input2) {
-    if (abortEarly && payload.issues.length !== seen) {
-      if (aborted(payload, seen))
+    if (abortEarly && payload2.issues.length !== seen) {
+      if (aborted(payload2, seen))
         break;
-      seen = payload.issues.length;
+      seen = payload2.issues.length;
     }
     if (keySet.has(key))
       continue;
@@ -8859,13 +8859,13 @@ function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
     }
     const r = _catchall.run({ value: input2[key], issues: [] }, ctx);
     if (r instanceof Promise) {
-      proms.push(r.then((r2) => handlePropertyResult(r2, payload, key, input2, optin, optout)));
+      proms.push(r.then((r2) => handlePropertyResult(r2, payload2, key, input2, optin, optout)));
     } else {
-      handlePropertyResult(r, payload, key, input2, optin, optout);
+      handlePropertyResult(r, payload2, key, input2, optin, optout);
     }
   }
   if (unrecognized.length) {
-    payload.issues.push({
+    payload2.issues.push({
       code: "unrecognized_keys",
       keys: unrecognized,
       input: input2,
@@ -8875,9 +8875,9 @@ function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
     });
   }
   if (!proms.length)
-    return payload;
+    return payload2;
   return Promise.all(proms).then(() => {
-    return payload;
+    return payload2;
   });
 }
 var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
@@ -8885,14 +8885,14 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   const desc = Object.getOwnPropertyDescriptor(def, "shape");
   const sh = desc?.get ? desc.get.raw : def.shape ?? {};
   if (sh) {
-    const get = () => {
+    const get2 = () => {
       const newSh = { ...sh };
       Object.defineProperty(def, "shape", { value: newSh });
-      get.raw = newSh;
+      get2.raw = newSh;
       return newSh;
     };
-    get.raw = sh;
-    Object.defineProperty(def, "shape", { get });
+    get2.raw = sh;
+    Object.defineProperty(def, "shape", { get: get2 });
   }
   const _normalized = cached(() => normalizeDef(def));
   defineLazyInternal(inst, "propValues", (zod) => {
@@ -8917,28 +8917,28 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   let value;
   const memo2 = globalConfig.memoizer;
   memo2?.attach(inst);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     value ?? (value = _normalized.value);
-    const input2 = payload.value;
+    const input2 = payload2.value;
     if (!isObject2(input2)) {
-      payload.issues.push({
+      payload2.issues.push({
         expected: "object",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload;
+      return payload2;
     }
-    payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
+    payload2.value = memo2 ? memo2.alloc(inst, payload2, {}, ctx) : {};
     const proms = [];
     const shape = value.shape;
     const abortEarly = ctx?.abortEarly;
-    let seen = payload.issues.length;
+    let seen = payload2.issues.length;
     for (const key of value.allKeys) {
-      if (abortEarly && payload.issues.length !== seen) {
-        if (aborted(payload, seen))
+      if (abortEarly && payload2.issues.length !== seen) {
+        if (aborted(payload2, seen))
           break;
-        seen = payload.issues.length;
+        seen = payload2.issues.length;
       }
       if (key === "__proto__")
         continue;
@@ -8947,15 +8947,15 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
       const optout = el._zod.optout;
       const r = el._zod.run({ value: input2[key], issues: [] }, ctx);
       if (r instanceof Promise) {
-        proms.push(r.then((r2) => handlePropertyResult(r2, payload, key, input2, optin, optout)));
+        proms.push(r.then((r2) => handlePropertyResult(r2, payload2, key, input2, optin, optout)));
       } else {
-        handlePropertyResult(r, payload, key, input2, optin, optout);
+        handlePropertyResult(r, payload2, key, input2, optin, optout);
       }
     }
     if (!catchall) {
-      return proms.length ? Promise.all(proms).then(() => payload) : payload;
+      return proms.length ? Promise.all(proms).then(() => payload2) : payload2;
     }
-    return handleCatchall(proms, input2, payload, ctx, _normalized.value, inst, abortEarly === true);
+    return handleCatchall(proms, input2, payload2, ctx, _normalized.value, inst, abortEarly === true);
   };
 });
 var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) => {
@@ -8968,15 +8968,15 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id4, k) => `
-          let ${id4}_ab = false;
-          for (let i = 0; i < ${id4}.issues.length; i++) {
-            const iss = ${id4}.issues[i];
+    const prefixStr = (id10, k) => `
+          let ${id10}_ab = false;
+          for (let i = 0; i < ${id10}.issues.length; i++) {
+            const iss = ${id10}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
-            if (iss.continue !== true) ${id4}_ab = true;
+            if (iss.continue !== true) ${id10}_ab = true;
           }
-          if (${id4}_ab && ctx && ctx.abortEarly) {
+          if (${id10}_ab && ctx && ctx.abortEarly) {
             payload.value = newResult;
             return payload;
           }`;
@@ -8990,34 +8990,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key of normalized.allKeys) {
       if (key === "__proto__")
         continue;
-      const id4 = ids[key];
+      const id10 = ids[key];
       const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
       const isPresent = `${k} in input`;
       const schema = shape[key];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
-      doc.write(`const ${id4} = ${parseStr(k)};`);
+      doc.write(`const ${id10} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id4}_present` : `${id4}.value !== undefined || ${id4}_present`;
+        const assign = optin === "optional" ? `${id10}_present` : `${id10}.value !== undefined || ${id10}_present`;
         doc.write(`
-        const ${id4}_present = ${isPresent};
-        if (!${id4}.issues.length || ${id4}_present) {
-          if (${id4}.issues.length) {${prefixStr(id4, k)}
+        const ${id10}_present = ${isPresent};
+        if (!${id10}.issues.length || ${id10}_present) {
+          if (${id10}.issues.length) {${prefixStr(id10, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id4}.value;
+            newResult[${k}] = ${id10}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id4}_present = ${isPresent};
-        if (${id4}.issues.length) {${prefixStr(id4, k)}
+        const ${id10}_present = ${isPresent};
+        if (${id10}.issues.length) {${prefixStr(id10, k)}
         }
-        if (!${id4}_present && !${id4}.issues.length) {
+        if (!${id10}_present && !${id10}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -9030,22 +9030,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           }
         }
 
-        if (${id4}_present) {
-          newResult[${k}] = ${id4}.value;
+        if (${id10}_present) {
+          newResult[${k}] = ${id10}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id4}.issues.length) {${prefixStr(id4, k)}
+        if (${id10}.issues.length) {${prefixStr(id10, k)}
         }
       `);
         if (optin === "defaulted") {
-          doc.write(`newResult[${k}] = ${id4}.value;`);
+          doc.write(`newResult[${k}] = ${id10}.value;`);
         } else {
           doc.write(`
-        if (${id4}.value !== undefined || ${isPresent}) {
-          newResult[${k}] = ${id4}.value;
+        if (${id10}.value !== undefined || ${isPresent}) {
+          newResult[${k}] = ${id10}.value;
         }
       `);
         }
@@ -9062,27 +9062,27 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   const fastEnabled = jit && allowsEval2.value;
   const catchall = def.catchall;
   let value;
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     value ?? (value = _normalized.value);
-    const input2 = payload.value;
+    const input2 = payload2.value;
     if (!isObject2(input2)) {
-      payload.issues.push({
+      payload2.issues.push({
         expected: "object",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload;
+      return payload2;
     }
     if (jit && fastEnabled && ctx?.async === false && ctx.jitless !== true) {
       if (!fastpass)
         fastpass = generateFastpass(def.shape);
-      payload = fastpass(payload, ctx);
+      payload2 = fastpass(payload2, ctx);
       if (!catchall)
-        return payload;
-      return handleCatchall([], input2, payload, ctx, value, inst, ctx?.abortEarly === true);
+        return payload2;
+      return handleCatchall([], input2, payload2, ctx, value, inst, ctx?.abortEarly === true);
     }
-    return superParse(payload, ctx);
+    return superParse(payload2, ctx);
   };
 });
 function handleUnionResults(results, final, inst, ctx) {
@@ -9123,15 +9123,15 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
     return void 0;
   });
   const first = def.options.length === 1 ? def.options[0]._zod.run : null;
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (first) {
-      return first(payload, ctx);
+      return first(payload2, ctx);
     }
     let async = false;
     const results = [];
     for (const option of def.options) {
       const result = option._zod.run({
-        value: payload.value,
+        value: payload2.value,
         issues: []
       }, ctx);
       if (result instanceof Promise) {
@@ -9144,9 +9144,9 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
       }
     }
     if (!async)
-      return handleUnionResults(results, payload, inst, ctx);
+      return handleUnionResults(results, payload2, inst, ctx);
     return Promise.all(results).then((results2) => {
-      return handleUnionResults(results2, payload, inst, ctx);
+      return handleUnionResults(results2, payload2, inst, ctx);
     });
   };
 });
@@ -9183,15 +9183,15 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
   $ZodUnion.init(inst, def);
   def.inclusive = false;
   const first = def.options.length === 1 ? def.options[0]._zod.run : null;
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (first) {
-      return first(payload, ctx);
+      return first(payload2, ctx);
     }
     let async = false;
     const results = [];
     for (const option of def.options) {
       const result = option._zod.run({
-        value: payload.value,
+        value: payload2.value,
         issues: []
       }, ctx);
       if (result instanceof Promise) {
@@ -9202,9 +9202,9 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
       }
     }
     if (!async)
-      return handleExclusiveUnionResults(results, payload, inst, ctx);
+      return handleExclusiveUnionResults(results, payload2, inst, ctx);
     return Promise.all(results).then((results2) => {
-      return handleExclusiveUnionResults(results2, payload, inst, ctx);
+      return handleExclusiveUnionResults(results2, payload2, inst, ctx);
     });
   };
 });
@@ -9271,26 +9271,26 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
     }
   });
   const disc = cached(() => discriminatorMap(def));
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     if (!isObject(input2)) {
-      payload.issues.push({
+      payload2.issues.push({
         code: "invalid_type",
         expected: "object",
         input: input2,
         inst
       });
-      return payload;
+      return payload2;
     }
     const value = input2?.[def.discriminator];
     const opt = disc.value.get(value);
     if (opt && (value !== void 0 || ctx.direction !== "backward")) {
-      return opt._zod.run(payload, ctx);
+      return opt._zod.run(payload2, ctx);
     }
     if (def.unionFallback || ctx.direction === "backward") {
-      return _super(payload, ctx);
+      return _super(payload2, ctx);
     }
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_union",
       errors: [],
       note: "No matching discriminator",
@@ -9300,22 +9300,22 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
       path: [def.discriminator],
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodIntersection = /* @__PURE__ */ $constructor("$ZodIntersection", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     const left = def.left._zod.run({ value: input2, issues: [] }, ctx);
     const right = def.right._zod.run({ value: input2, issues: [] }, ctx);
     const async = left instanceof Promise || right instanceof Promise;
     if (async) {
       return Promise.all([left, right]).then(([left2, right2]) => {
-        return handleIntersectionResults(payload, left2, right2);
+        return handleIntersectionResults(payload2, left2, right2);
       });
     }
-    return handleIntersectionResults(payload, left, right);
+    return handleIntersectionResults(payload2, left, right);
   };
 });
 function mergeValues(a, b) {
@@ -9422,24 +9422,24 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
   const items = def.items;
   const memo2 = globalConfig.memoizer;
   memo2?.attach(inst);
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     if (!Array.isArray(input2)) {
-      payload.issues.push({
+      payload2.issues.push({
         input: input2,
         inst,
         expected: "tuple",
         code: "invalid_type"
       });
-      return payload;
+      return payload2;
     }
-    payload.value = memo2 ? memo2.alloc(inst, payload, [], ctx) : [];
+    payload2.value = memo2 ? memo2.alloc(inst, payload2, [], ctx) : [];
     const proms = [];
     const optinStart = getTupleOptStart(items, "optin");
     const optoutStart = getTupleOptStart(items, "optout");
     if (!def.rest) {
       if (input2.length < optinStart) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "too_small",
           minimum: optinStart,
           inclusive: true,
@@ -9447,10 +9447,10 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
           inst,
           origin: "array"
         });
-        return payload;
+        return payload2;
       }
       if (input2.length > items.length) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "too_big",
           maximum: items.length,
           inclusive: true,
@@ -9478,26 +9478,26 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
     if (def.rest && !itemAborted) {
       let i = items.length - 1;
       const rest = input2.slice(items.length);
-      let seen = payload.issues.length;
+      let seen = payload2.issues.length;
       for (const el of rest) {
-        if (abortEarly && payload.issues.length !== seen) {
-          if (aborted(payload, seen))
+        if (abortEarly && payload2.issues.length !== seen) {
+          if (aborted(payload2, seen))
             break;
-          seen = payload.issues.length;
+          seen = payload2.issues.length;
         }
         i++;
         const result = def.rest._zod.run({ value: el, issues: [] }, ctx);
         if (result instanceof Promise) {
-          proms.push(result.then((r) => handleTupleResult(r, payload, i)));
+          proms.push(result.then((r) => handleTupleResult(r, payload2, i)));
         } else {
-          handleTupleResult(result, payload, i);
+          handleTupleResult(result, payload2, i);
         }
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items, input2, optoutStart));
+      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload2, items, input2, optoutStart));
     }
-    return handleTupleResults(itemResults, payload, items, input2, optoutStart);
+    return handleTupleResults(itemResults, payload2, items, input2, optoutStart);
   };
 });
 function getTupleOptStart(items, key) {
@@ -9544,21 +9544,21 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
   $ZodType.init(inst, def);
   const memo2 = globalConfig.memoizer;
   memo2?.attach(inst);
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     if (!isPlainObject(input2)) {
-      payload.issues.push({
+      payload2.issues.push({
         expected: "record",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload;
+      return payload2;
     }
     const proms = [];
     const values = def.keyType._zod.values;
     if (values && !def.partial) {
-      payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
+      payload2.value = memo2 ? memo2.alloc(inst, payload2, {}, ctx) : {};
       const recordKeys = /* @__PURE__ */ new Set();
       for (const key of values) {
         if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
@@ -9570,7 +9570,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
             throw new Error("Async schemas not supported in object keys currently");
           }
           if (keyResult.issues.length) {
-            payload.issues.push({
+            payload2.issues.push({
               code: "invalid_key",
               origin: "record",
               issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
@@ -9587,15 +9587,15 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
           if (result instanceof Promise) {
             proms.push(result.then((result2) => {
               if (result2.issues.length) {
-                payload.issues.push(...prefixIssues(key, result2.issues));
+                payload2.issues.push(...prefixIssues(key, result2.issues));
               }
-              payload.value[outKey] = result2.value;
+              payload2.value[outKey] = result2.value;
             }));
           } else {
             if (result.issues.length) {
-              payload.issues.push(...prefixIssues(key, result.issues));
+              payload2.issues.push(...prefixIssues(key, result.issues));
             }
-            payload.value[outKey] = result.value;
+            payload2.value[outKey] = result.value;
           }
         }
       }
@@ -9605,7 +9605,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
           if (def.mode === "loose") {
             if (key === "__proto__")
               continue;
-            payload.value[key] = input2[key];
+            payload2.value[key] = input2[key];
           } else {
             unrecognized = unrecognized ?? [];
             unrecognized.push(key);
@@ -9613,7 +9613,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         }
       }
       if (unrecognized && unrecognized.length > 0) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "unrecognized_keys",
           input: input2,
           inst,
@@ -9622,7 +9622,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         });
       }
     } else {
-      payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
+      payload2.value = memo2 ? memo2.alloc(inst, payload2, {}, ctx) : {};
       let unrecognized;
       for (const key of Reflect.ownKeys(input2)) {
         if (key === "__proto__")
@@ -9645,12 +9645,12 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         }
         if (keyResult.issues.length) {
           if (def.mode === "loose") {
-            payload.value[key] = input2[key];
+            payload2.value[key] = input2[key];
           } else if (values) {
             unrecognized = unrecognized ?? [];
             unrecognized.push(key);
           } else {
-            payload.issues.push({
+            payload2.issues.push({
               code: "invalid_key",
               origin: "record",
               issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
@@ -9668,19 +9668,19 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         if (result instanceof Promise) {
           proms.push(result.then((result2) => {
             if (result2.issues.length) {
-              payload.issues.push(...prefixIssues(key, result2.issues));
+              payload2.issues.push(...prefixIssues(key, result2.issues));
             }
-            payload.value[outKey] = result2.value;
+            payload2.value[outKey] = result2.value;
           }));
         } else {
           if (result.issues.length) {
-            payload.issues.push(...prefixIssues(key, result.issues));
+            payload2.issues.push(...prefixIssues(key, result.issues));
           }
-          payload.value[outKey] = result.value;
+          payload2.value[outKey] = result.value;
         }
       }
       if (unrecognized && unrecognized.length > 0) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "unrecognized_keys",
           input: input2,
           inst,
@@ -9690,49 +9690,49 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => payload);
+      return Promise.all(proms).then(() => payload2);
     }
-    return payload;
+    return payload2;
   };
 });
 var $ZodMap = /* @__PURE__ */ $constructor("$ZodMap", (inst, def) => {
   $ZodType.init(inst, def);
   const memo2 = globalConfig.memoizer;
   memo2?.attach(inst);
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     if (!(input2 instanceof Map)) {
-      payload.issues.push({
+      payload2.issues.push({
         expected: "map",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload;
+      return payload2;
     }
     const proms = [];
-    payload.value = memo2 ? memo2.alloc(inst, payload, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
+    payload2.value = memo2 ? memo2.alloc(inst, payload2, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
     const abortEarly = ctx?.abortEarly;
-    let seen = payload.issues.length;
+    let seen = payload2.issues.length;
     for (const [key, value] of input2) {
-      if (abortEarly && payload.issues.length !== seen) {
-        if (aborted(payload, seen))
+      if (abortEarly && payload2.issues.length !== seen) {
+        if (aborted(payload2, seen))
           break;
-        seen = payload.issues.length;
+        seen = payload2.issues.length;
       }
       const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
       const valueResult = def.valueType._zod.run({ value, issues: [] }, ctx);
       if (keyResult instanceof Promise || valueResult instanceof Promise) {
         proms.push(Promise.all([keyResult, valueResult]).then(([keyResult2, valueResult2]) => {
-          handleMapResult(keyResult2, valueResult2, payload, key, input2, inst, ctx);
+          handleMapResult(keyResult2, valueResult2, payload2, key, input2, inst, ctx);
         }));
       } else {
-        handleMapResult(keyResult, valueResult, payload, key, input2, inst, ctx);
+        handleMapResult(keyResult, valueResult, payload2, key, input2, inst, ctx);
       }
     }
     if (proms.length)
-      return Promise.all(proms).then(() => payload);
-    return payload;
+      return Promise.all(proms).then(() => payload2);
+    return payload2;
   };
   capSize(inst, mapSize);
 });
@@ -9770,36 +9770,36 @@ var $ZodSet = /* @__PURE__ */ $constructor("$ZodSet", (inst, def) => {
   $ZodType.init(inst, def);
   const memo2 = globalConfig.memoizer;
   memo2?.attach(inst);
-  inst._zod.parse = (payload, ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, ctx) => {
+    const input2 = payload2.value;
     if (!(input2 instanceof Set)) {
-      payload.issues.push({
+      payload2.issues.push({
         input: input2,
         inst,
         expected: "set",
         code: "invalid_type"
       });
-      return payload;
+      return payload2;
     }
     const proms = [];
-    payload.value = memo2 ? memo2.alloc(inst, payload, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
+    payload2.value = memo2 ? memo2.alloc(inst, payload2, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
     const abortEarly = ctx?.abortEarly;
-    let seen = payload.issues.length;
+    let seen = payload2.issues.length;
     for (const item of input2) {
-      if (abortEarly && payload.issues.length !== seen) {
-        if (aborted(payload, seen))
+      if (abortEarly && payload2.issues.length !== seen) {
+        if (aborted(payload2, seen))
           break;
-        seen = payload.issues.length;
+        seen = payload2.issues.length;
       }
       const result = def.valueType._zod.run({ value: item, issues: [] }, ctx);
       if (result instanceof Promise) {
-        proms.push(result.then((result2) => handleSetResult(result2, payload)));
+        proms.push(result.then((result2) => handleSetResult(result2, payload2)));
       } else
-        handleSetResult(result, payload);
+        handleSetResult(result, payload2);
     }
     if (proms.length)
-      return Promise.all(proms).then(() => payload);
-    return payload;
+      return Promise.all(proms).then(() => payload2);
+    return payload2;
   };
   capSize(inst, setSize);
 });
@@ -9818,18 +9818,18 @@ var $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
     const patternValues = getEnumValues(zod.def.entries).filter((k) => propertyKeyTypes.has(typeof k));
     return new RegExp(patternValues.length ? `^(${patternValues.map((o) => escapeRegex(o.toString())).join("|")})$` : "^[^\\s\\S]$");
   });
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (valuesSet.has(input2)) {
-      return payload;
+      return payload2;
     }
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_value",
       values,
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
@@ -9840,61 +9840,61 @@ var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
     const vals = zod.def.values;
     return new RegExp(vals.length ? `^(${vals.map((o) => typeof o === "string" ? escapeRegex(o) : o ? escapeRegex(o.toString()) : String(o)).join("|")})$` : "^[^\\s\\S]$");
   });
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (values.has(input2)) {
-      return payload;
+      return payload2;
     }
-    payload.issues.push({
+    payload2.issues.push({
       code: "invalid_value",
       values: def.values,
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodFile = /* @__PURE__ */ $constructor("$ZodFile", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _ctx) => {
-    const input2 = payload.value;
+  inst._zod.parse = (payload2, _ctx) => {
+    const input2 = payload2.value;
     if (input2 instanceof File)
-      return payload;
-    payload.issues.push({
+      return payload2;
+    payload2.issues.push({
       expected: "file",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload;
+    return payload2;
   };
 });
 var $ZodTransform = /* @__PURE__ */ $constructor("$ZodTransform", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.optin = "optional";
   globalConfig.memoizer?.guard(inst);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
       throw new $ZodEncodeError(inst.constructor.name);
     }
-    const _out = def.transform(payload.value, payload);
+    const _out = def.transform(payload2.value, payload2);
     if (ctx.async) {
       const output2 = _out instanceof Promise ? _out : Promise.resolve(_out);
       return output2.then((output3) => {
-        payload.value = output3;
-        return payload;
+        payload2.value = output3;
+        return payload2;
       });
     }
     if (_out instanceof Promise) {
       throw new $ZodAsyncError();
     }
-    payload.value = _out;
-    return payload;
+    payload2.value = _out;
+    return payload2;
   };
 });
-function handleOptionalResult(payload, result) {
-  payload.value = result.issues.length ? void 0 : result.value;
-  return payload;
+function handleOptionalResult(payload2, result) {
+  payload2.value = result.issues.length ? void 0 : result.value;
+  return payload2;
 }
 var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
   $ZodType.init(inst, def);
@@ -9908,24 +9908,24 @@ var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
     const pattern = zod.def.innerType._zod.pattern;
     return pattern ? new RegExp(`^(${cleanRegex(pattern.source)})?$`) : void 0;
   });
-  inst._zod.parse = (payload, ctx) => {
-    if (payload.value === void 0) {
+  inst._zod.parse = (payload2, ctx) => {
+    if (payload2.value === void 0) {
       if (def.innerType._zod.optin !== "defaulted")
-        return payload;
-      const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
+        return payload2;
+      const result = def.innerType._zod.run({ value: payload2.value, issues: [] }, ctx);
       if (result instanceof Promise)
-        return result.then((result2) => handleOptionalResult(payload, result2));
-      return handleOptionalResult(payload, result);
+        return result.then((result2) => handleOptionalResult(payload2, result2));
+      return handleOptionalResult(payload2, result);
     }
-    return def.innerType._zod.run(payload, ctx);
+    return def.innerType._zod.run(payload2, ctx);
   };
 });
 var $ZodExactOptional = /* @__PURE__ */ $constructor("$ZodExactOptional", (inst, def) => {
   $ZodOptional.init(inst, def);
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
   defineLazyInternal(inst, "pattern", (zod) => zod.def.innerType._zod.pattern);
-  inst._zod.parse = (payload, ctx) => {
-    return def.innerType._zod.run(payload, ctx);
+  inst._zod.parse = (payload2, ctx) => {
+    return def.innerType._zod.run(payload2, ctx);
   };
 });
 var $ZodNullable = /* @__PURE__ */ $constructor("$ZodNullable", (inst, def) => {
@@ -9939,49 +9939,49 @@ var $ZodNullable = /* @__PURE__ */ $constructor("$ZodNullable", (inst, def) => {
   defineLazyInternal(inst, "values", (zod) => {
     return zod.def.innerType._zod.values ? /* @__PURE__ */ new Set([...zod.def.innerType._zod.values, null]) : void 0;
   });
-  inst._zod.parse = (payload, ctx) => {
-    if (payload.value === null)
-      return payload;
-    return def.innerType._zod.run(payload, ctx);
+  inst._zod.parse = (payload2, ctx) => {
+    if (payload2.value === null)
+      return payload2;
+    return def.innerType._zod.run(payload2, ctx);
   };
 });
 var $ZodDefault = /* @__PURE__ */ $constructor("$ZodDefault", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.optin = "defaulted";
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload, ctx);
+      return def.innerType._zod.run(payload2, ctx);
     }
-    if (payload.value === void 0) {
-      payload.value = def.defaultValue;
-      return payload;
+    if (payload2.value === void 0) {
+      payload2.value = def.defaultValue;
+      return payload2;
     }
-    const result = def.innerType._zod.run(payload, ctx);
+    const result = def.innerType._zod.run(payload2, ctx);
     if (result instanceof Promise) {
       return result.then((result2) => handleDefaultResult(result2, def));
     }
     return handleDefaultResult(result, def);
   };
 });
-function handleDefaultResult(payload, def) {
-  if (payload.value === void 0) {
-    payload.value = def.defaultValue;
+function handleDefaultResult(payload2, def) {
+  if (payload2.value === void 0) {
+    payload2.value = def.defaultValue;
   }
-  return payload;
+  return payload2;
 }
 var $ZodPrefault = /* @__PURE__ */ $constructor("$ZodPrefault", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.optin = "defaulted";
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload, ctx);
+      return def.innerType._zod.run(payload2, ctx);
     }
-    if (payload.value === void 0) {
-      payload.value = def.defaultValue;
+    if (payload2.value === void 0) {
+      payload2.value = def.defaultValue;
     }
-    return def.innerType._zod.run(payload, ctx);
+    return def.innerType._zod.run(payload2, ctx);
   };
 });
 var $ZodNonOptional = /* @__PURE__ */ $constructor("$ZodNonOptional", (inst, def) => {
@@ -9990,88 +9990,88 @@ var $ZodNonOptional = /* @__PURE__ */ $constructor("$ZodNonOptional", (inst, def
     const v = zod.def.innerType._zod.values;
     return v ? new Set([...v].filter((x) => x !== void 0)) : void 0;
   });
-  inst._zod.parse = (payload, ctx) => {
-    const result = def.innerType._zod.run(payload, ctx);
+  inst._zod.parse = (payload2, ctx) => {
+    const result = def.innerType._zod.run(payload2, ctx);
     if (result instanceof Promise) {
       return result.then((result2) => handleNonOptionalResult(result2, inst));
     }
     return handleNonOptionalResult(result, inst);
   };
 });
-function handleNonOptionalResult(payload, inst) {
-  if (!payload.issues.length && payload.value === void 0) {
-    payload.issues.push({
+function handleNonOptionalResult(payload2, inst) {
+  if (!payload2.issues.length && payload2.value === void 0) {
+    payload2.issues.push({
       code: "invalid_type",
       expected: "nonoptional",
-      input: payload.value,
+      input: payload2.value,
       inst
     });
   }
-  return payload;
+  return payload2;
 }
 var $ZodSuccess = /* @__PURE__ */ $constructor("$ZodSuccess", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
       throw new $ZodEncodeError("ZodSuccess");
     }
-    const result = def.innerType._zod.run(payload, ctx);
+    const result = def.innerType._zod.run(payload2, ctx);
     if (result instanceof Promise) {
       return result.then((result2) => {
-        payload.value = result2.issues.length === 0;
-        return payload;
+        payload2.value = result2.issues.length === 0;
+        return payload2;
       });
     }
-    payload.value = result.issues.length === 0;
-    return payload;
+    payload2.value = result.issues.length === 0;
+    return payload2;
   };
 });
-function handleCatchResult(payload, result, def, ctx) {
+function handleCatchResult(payload2, result, def, ctx) {
   if (!result.issues.length) {
-    payload.value = result.value;
+    payload2.value = result.value;
     if (result.memo)
-      payload.memo = true;
-    return payload;
+      payload2.memo = true;
+    return payload2;
   }
-  payload.value = def.catchValue({
+  payload2.value = def.catchValue({
     ...result,
-    value: payload.value,
+    value: payload2.value,
     error: {
       issues: result.issues.map((iss) => finalizeIssue(iss, ctx, config()))
     },
-    input: payload.value
+    input: payload2.value
   });
-  return payload;
+  return payload2;
 }
 var $ZodCatch = /* @__PURE__ */ $constructor("$ZodCatch", (inst, def) => {
   $ZodType.init(inst, def);
   defineLazyInternal(inst, "optin", (zod) => zod.def.innerType._zod.optin === "defaulted" ? "defaulted" : "optional");
   defineLazyInternal(inst, "optout", (zod) => zod.def.innerType._zod.optout);
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload, ctx);
+      return def.innerType._zod.run(payload2, ctx);
     }
-    const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
+    const result = def.innerType._zod.run({ value: payload2.value, issues: [] }, ctx);
     if (result instanceof Promise) {
-      return result.then((result2) => handleCatchResult(payload, result2, def, ctx));
+      return result.then((result2) => handleCatchResult(payload2, result2, def, ctx));
     }
-    return handleCatchResult(payload, result, def, ctx);
+    return handleCatchResult(payload2, result, def, ctx);
   };
 });
 var $ZodNaN = /* @__PURE__ */ $constructor("$ZodNaN", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _ctx) => {
-    if (typeof payload.value !== "number" || !Number.isNaN(payload.value)) {
-      payload.issues.push({
-        input: payload.value,
+  inst._zod.parse = (payload2, _ctx) => {
+    if (typeof payload2.value !== "number" || !Number.isNaN(payload2.value)) {
+      payload2.issues.push({
+        input: payload2.value,
         inst,
         expected: "nan",
         code: "invalid_type"
       });
-      return payload;
+      return payload2;
     }
-    return payload;
+    return payload2;
   };
 });
 var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
@@ -10080,15 +10080,15 @@ var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
   defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
   defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
   defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
-      const right = def.out._zod.run(payload, ctx);
+      const right = def.out._zod.run(payload2, ctx);
       if (right instanceof Promise) {
         return right.then((right2) => handlePipeResult(right2, def.in, ctx));
       }
       return handlePipeResult(right, def.in, ctx);
     }
-    const left = def.in._zod.run(payload, ctx);
+    const left = def.in._zod.run(payload2, ctx);
     if (left instanceof Promise) {
       return left.then((left2) => handlePipeResult(left2, def.out, ctx));
     }
@@ -10108,16 +10108,16 @@ var $ZodCodec = /* @__PURE__ */ $constructor("$ZodCodec", (inst, def) => {
   defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
   defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
   defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     const direction = ctx.direction || "forward";
     if (direction === "forward") {
-      const left = def.in._zod.run(payload, ctx);
+      const left = def.in._zod.run(payload2, ctx);
       if (left instanceof Promise) {
         return left.then((left2) => handleCodecAResult(left2, def, ctx));
       }
       return handleCodecAResult(left, def, ctx);
     } else {
-      const right = def.out._zod.run(payload, ctx);
+      const right = def.out._zod.run(payload2, ctx);
       if (right instanceof Promise) {
         return right.then((right2) => handleCodecAResult(right2, def, ctx));
       }
@@ -10161,21 +10161,21 @@ var $ZodReadonly = /* @__PURE__ */ $constructor("$ZodReadonly", (inst, def) => {
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
   defineLazyInternal(inst, "optin", (zod) => zod.def.innerType?._zod?.optin);
   defineLazyInternal(inst, "optout", (zod) => zod.def.innerType?._zod?.optout);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload, ctx);
+      return def.innerType._zod.run(payload2, ctx);
     }
-    const result = def.innerType._zod.run(payload, ctx);
+    const result = def.innerType._zod.run(payload2, ctx);
     if (result instanceof Promise) {
       return result.then(handleReadonlyResult);
     }
     return handleReadonlyResult(result);
   };
 });
-function handleReadonlyResult(payload) {
-  if (!payload.memo)
-    payload.value = Object.freeze(payload.value);
-  return payload;
+function handleReadonlyResult(payload2) {
+  if (!payload2.memo)
+    payload2.value = Object.freeze(payload2.value);
+  return payload2;
 }
 function leafPattern(schema) {
   const def = schema._zod.def;
@@ -10228,11 +10228,11 @@ var $ZodTemplateLiteral = /* @__PURE__ */ $constructor("$ZodTemplateLiteral", (i
   const regexParts = [];
   for (const part of def.parts) {
     if (typeof part === "object" && part !== null) {
-      const source = partPattern(part);
-      if (!source) {
+      const source2 = partPattern(part);
+      if (!source2) {
         throw new Error(`Invalid template literal part, no pattern found: ${[...part._zod.traits].shift()}`);
       }
-      regexParts.push(cleanRegex(source));
+      regexParts.push(cleanRegex(source2));
     } else if (part === null || primitiveTypes.has(typeof part)) {
       regexParts.push(escapeRegex(`${part}`));
     } else {
@@ -10240,28 +10240,28 @@ var $ZodTemplateLiteral = /* @__PURE__ */ $constructor("$ZodTemplateLiteral", (i
     }
   }
   inst._zod.pattern = new RegExp(`^${regexParts.join("")}$`);
-  inst._zod.parse = (payload, _ctx) => {
-    if (typeof payload.value !== "string") {
-      payload.issues.push({
-        input: payload.value,
+  inst._zod.parse = (payload2, _ctx) => {
+    if (typeof payload2.value !== "string") {
+      payload2.issues.push({
+        input: payload2.value,
         inst,
         expected: "string",
         code: "invalid_type"
       });
-      return payload;
+      return payload2;
     }
     inst._zod.pattern.lastIndex = 0;
-    if (!inst._zod.pattern.test(payload.value)) {
-      payload.issues.push({
-        input: payload.value,
+    if (!inst._zod.pattern.test(payload2.value)) {
+      payload2.issues.push({
+        input: payload2.value,
         inst,
         code: "invalid_format",
         format: def.format ?? "template_literal",
         pattern: inst._zod.pattern.source
       });
-      return payload;
+      return payload2;
     }
-    return payload;
+    return payload2;
   };
 });
 var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
@@ -10294,23 +10294,23 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
       return result;
     }, "_zod", { value: inst._zod, enumerable: false });
   };
-  inst._zod.parse = (payload, _ctx) => {
-    if (typeof payload.value !== "function") {
-      payload.issues.push({
+  inst._zod.parse = (payload2, _ctx) => {
+    if (typeof payload2.value !== "function") {
+      payload2.issues.push({
         code: "invalid_type",
         expected: "function",
-        input: payload.value,
+        input: payload2.value,
         inst
       });
-      return payload;
+      return payload2;
     }
     const hasPromiseOutput = inst._def.output && inst._def.output._zod.def.type === "promise";
     if (hasPromiseOutput) {
-      payload.value = inst.implementAsync(payload.value);
+      payload2.value = inst.implementAsync(payload2.value);
     } else {
-      payload.value = inst.implement(payload.value);
+      payload2.value = inst.implement(payload2.value);
     }
-    return payload;
+    return payload2;
   };
   inst.input = (...args) => {
     const F = inst.constructor;
@@ -10343,8 +10343,8 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
 });
 var $ZodPromise = /* @__PURE__ */ $constructor("$ZodPromise", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, ctx) => {
-    return Promise.resolve(payload.value).then((inner) => def.innerType._zod.run({ value: inner, issues: [] }, ctx));
+  inst._zod.parse = (payload2, ctx) => {
+    return Promise.resolve(payload2.value).then((inner) => def.innerType._zod.run({ value: inner, issues: [] }, ctx));
   };
 });
 var $ZodLazy = /* @__PURE__ */ $constructor("$ZodLazy", (inst, def) => {
@@ -10359,28 +10359,28 @@ var $ZodLazy = /* @__PURE__ */ $constructor("$ZodLazy", (inst, def) => {
   defineLazyInternal(inst, "propValues", (zod) => zod.innerType?._zod?.propValues);
   defineLazyInternal(inst, "optin", (zod) => zod.innerType?._zod?.optin ?? void 0);
   defineLazyInternal(inst, "optout", (zod) => zod.innerType?._zod?.optout ?? void 0);
-  inst._zod.parse = (payload, ctx) => {
+  inst._zod.parse = (payload2, ctx) => {
     const inner = inst._zod.innerType;
-    return inner._zod.run(payload, ctx);
+    return inner._zod.run(payload2, ctx);
   };
 });
 var $ZodCustom = /* @__PURE__ */ $constructor("$ZodCustom", (inst, def) => {
   $ZodCheck.init(inst, def);
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload, _) => {
-    return payload;
+  inst._zod.parse = (payload2, _) => {
+    return payload2;
   };
-  inst._zod.check = (payload) => {
-    const input2 = payload.value;
+  inst._zod.check = (payload2) => {
+    const input2 = payload2.value;
     const r = def.fn(input2);
     if (r instanceof Promise) {
-      return r.then((r2) => handleRefineResult(r2, payload, input2, inst));
+      return r.then((r2) => handleRefineResult(r2, payload2, input2, inst));
     }
-    handleRefineResult(r, payload, input2, inst);
+    handleRefineResult(r, payload2, input2, inst);
     return;
   };
 });
-function handleRefineResult(result, payload, input2, inst) {
+function handleRefineResult(result, payload2, input2, inst) {
   if (!result) {
     const _iss = {
       code: "custom",
@@ -10394,7 +10394,7 @@ function handleRefineResult(result, payload, input2, inst) {
     };
     if (inst._zod.def.params)
       _iss.params = inst._zod.def.params;
-    payload.issues.push(issue(_iss));
+    payload2.issues.push(issue(_iss));
   }
 }
 
@@ -10425,7 +10425,7 @@ function isRecursive(inst, stack, resolve) {
     return PROVEN;
   stack.add(inst);
   let result = NONE;
-  const check2 = (child) => {
+  const check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
       const answer = isRecursive(child, stack, resolve);
       if (answer > result)
@@ -10454,32 +10454,32 @@ function isRecursive(inst, stack, resolve) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
-      check2(def.catchall);
+      check3(def.catchall);
       break;
     }
     case "array":
-      check2(def.element);
+      check3(def.element);
       break;
     case "tuple":
       for (const el of def.items)
-        check2(el);
-      check2(def.rest);
+        check3(el);
+      check3(def.rest);
       break;
     case "record":
     case "map":
-      check2(def.keyType);
-      check2(def.valueType);
+      check3(def.keyType);
+      check3(def.valueType);
       break;
     case "set":
-      check2(def.valueType);
+      check3(def.valueType);
       break;
     case "union":
       for (const el of def.options)
-        check2(el);
+        check3(el);
       break;
     case "intersection":
-      check2(def.left);
-      check2(def.right);
+      check3(def.left);
+      check3(def.right);
       break;
     case "optional":
     case "nullable":
@@ -10490,15 +10490,15 @@ function isRecursive(inst, stack, resolve) {
     case "nonoptional":
     case "promise":
     case "success":
-      check2(def.innerType);
+      check3(def.innerType);
       break;
     case "pipe":
-      check2(def.in);
-      check2(def.out);
+      check3(def.in);
+      check3(def.out);
       break;
     case "function":
-      check2(def.input);
-      check2(def.output);
+      check3(def.input);
+      check3(def.output);
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
@@ -10539,10 +10539,10 @@ function isRecursive(inst, stack, resolve) {
         if (!value || typeof value !== "object")
           continue;
         if (value._zod)
-          check2(value);
+          check3(value);
         else if (Array.isArray(value))
           for (const el of value)
-            check2(el);
+            check3(el);
       }
     }
   }
@@ -10568,13 +10568,13 @@ function bucketFor(state, inst) {
 var handoff;
 var open = [];
 var memo = {
-  alloc(_inst, payload, empty2) {
+  alloc(_inst, payload2, empty2) {
     const bucket = handoff;
     if (!bucket)
       return empty2;
     handoff = void 0;
     const entry = { value: empty2, issues: null };
-    bucket.set(payload.value, entry);
+    bucket.set(payload2.value, entry);
     open.push(entry);
     return empty2;
   },
@@ -10583,10 +10583,10 @@ var memo = {
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
     inst._zod.deferred.push(() => {
       const base = inst._zod.parse;
-      const wrapped = (payload, ctx) => {
-        if (ctx.direction !== "backward" && isBackEdge(ctx, payload.value))
+      const wrapped = (payload2, ctx) => {
+        if (ctx.direction !== "backward" && isBackEdge(ctx, payload2.value))
           throw new $ZodCyclicError();
-        return base(payload, ctx);
+        return base(payload2, ctx);
       };
       inst._zod.parse = wrapped;
       if (inst._zod.run === base)
@@ -10602,23 +10602,23 @@ var memo = {
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
     inst._zod.deferred.push(() => {
       const base = inst._zod.parse;
-      const wrapped = (payload, ctx) => {
+      const wrapped = (payload2, ctx) => {
         if (isRecursiveInst === void 0) {
           const walked = isRecursive(inst, /* @__PURE__ */ new Set(), false);
           if (walked === NONE) {
             inst._zod.parse = base;
             if (inst._zod.run === wrapped)
               inst._zod.run = base;
-            return base(payload, ctx);
+            return base(payload2, ctx);
           }
           if (walked === PROVEN || rechecked)
             isRecursiveInst = true;
           else
             rechecked = true;
         }
-        const input2 = payload.value;
+        const input2 = payload2.value;
         if (!isRef(input2))
-          return base(payload, ctx);
+          return base(payload2, ctx);
         let state = ctx[STATE];
         if (!state) {
           state = { buckets: /* @__PURE__ */ new WeakMap(), backEdges: void 0 };
@@ -10634,20 +10634,20 @@ var memo = {
         }
         const hit = bucket.get(input2);
         if (hit) {
-          payload.value = hit.value;
+          payload2.value = hit.value;
           if (hit.issues) {
             if (hit.issues.length)
-              payload.issues.push(...cloneIssues(hit.issues));
+              payload2.issues.push(...cloneIssues(hit.issues));
           } else {
-            payload.memo = true;
+            payload2.memo = true;
             state.backEdges ?? (state.backEdges = /* @__PURE__ */ new WeakSet());
             state.backEdges.add(hit.value);
           }
-          return payload;
+          return payload2;
         }
         handoff = bucket;
         const depth = open.length;
-        const result = base(payload, ctx);
+        const result = base(payload2, ctx);
         handoff = void 0;
         const entry = open.length > depth ? open.pop() : void 0;
         if (result instanceof Promise) {
@@ -18296,8 +18296,8 @@ var globalRegistry = globalThis.__zod_globalRegistry;
 var INVALID = Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
-  constructor(message = "z.compile does not support async refinements, transforms, or checks") {
-    super(message);
+  constructor(message2 = "z.compile does not support async refinements, transforms, or checks") {
+    super(message2);
     this.name = "ZodCompileAsyncError";
   }
 };
@@ -18334,21 +18334,21 @@ function withParser(schema, parser) {
   const clone2 = clone(schema);
   const liveRun = schema._zod.run;
   const originalRun = liveRun.__originalRun ?? liveRun;
-  const wrapped = (payload, ctx) => {
+  const wrapped = (payload2, ctx) => {
     if (ctx?.async || ctx?.direction === "backward" || ctx?.skipChecks || ctx?.[FALLBACK_FLAG]) {
-      return originalRun(payload, ctx);
+      return originalRun(payload2, ctx);
     }
-    if (ctx && isBackEdge(ctx, payload.value)) {
-      return originalRun(payload, ctx);
+    if (ctx && isBackEdge(ctx, payload2.value)) {
+      return originalRun(payload2, ctx);
     }
-    const out = parser(payload.value);
+    const out = parser(payload2.value);
     if (out !== INVALID) {
-      payload.value = out;
-      return payload;
+      payload2.value = out;
+      return payload2;
     }
     if (ctx)
       ctx[FALLBACK_FLAG] = true;
-    return originalRun(payload, ctx);
+    return originalRun(payload2, ctx);
   };
   wrapped.__originalRun = originalRun;
   clone2._zod.bag.fallbackRun = originalRun;
@@ -18358,9 +18358,9 @@ function withParser(schema, parser) {
     installCompiledUserMethods(clone2, schema, parser);
   return clone2;
 }
-function installCompiledUserMethods(target2, source, parser) {
+function installCompiledUserMethods(target2, source2, parser) {
   const targetAny = target2;
-  const sourceAny = source;
+  const sourceAny = source2;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
     targetAny.safeParse = (data, params) => {
@@ -18488,8 +18488,8 @@ function generateChecks(doc, ctx, schema, accessor) {
   if (!schemaChecks || schemaChecks.length === 0)
     return accessor;
   let currentAccessor = accessor;
-  for (const check2 of schemaChecks) {
-    const def = check2._zod.def;
+  for (const check3 of schemaChecks) {
+    const def = check3._zod.def;
     if (def.when && !WHEN_DEFAULTED_CHECKS.has(def.check)) {
       throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
     }
@@ -18537,7 +18537,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         currentAccessor = generateStringFormatCheck(doc, ctx, def, currentAccessor);
         break;
       case "custom":
-        currentAccessor = generateCustomRefineCheck(doc, ctx, check2, currentAccessor);
+        currentAccessor = generateCustomRefineCheck(doc, ctx, check3, currentAccessor);
         break;
       case "bigint_format":
         generateBigIntFormatCheck(doc, def, currentAccessor);
@@ -18553,7 +18553,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         break;
       case "overwrite": {
         const newAccessor = newVar(ctx);
-        generateOverwriteCheck(doc, ctx, check2, currentAccessor, newAccessor);
+        generateOverwriteCheck(doc, ctx, check3, currentAccessor, newAccessor);
         currentAccessor = newAccessor;
         break;
       }
@@ -18676,8 +18676,8 @@ function generatePropertyCheck(doc, ctx, def, accessor) {
   const propAccessor = `${accessor}[${JSON.stringify(def.property)}]`;
   generateCheck(doc, ctx, def.schema, propAccessor);
 }
-function generateOverwriteCheck(doc, ctx, check2, currentAccessor, newAccessor) {
-  const tx = check2._zod.def.tx;
+function generateOverwriteCheck(doc, ctx, check3, currentAccessor, newAccessor) {
+  const tx = check3._zod.def.tx;
   if (!tx) {
     throw new ZodCompileUnsupportedError("overwrite check without a transform function");
   }
@@ -18693,8 +18693,8 @@ function throwAsync() {
 function pushIssue(issue2) {
   this.issues.push(issue2);
 }
-function generateCustomRefineCheck(doc, ctx, check2, accessor) {
-  const def = check2._zod.def;
+function generateCustomRefineCheck(doc, ctx, check3, accessor) {
+  const def = check3._zod.def;
   if (def.fn) {
     if (isAsyncFunction(def.fn)) {
       throw new ZodCompileAsyncError("z.compile: async .refine() predicates are not supported");
@@ -18707,11 +18707,11 @@ function generateCustomRefineCheck(doc, ctx, check2, accessor) {
     doc.write(`if (!${resVar}) return INVALID;`);
     return accessor;
   }
-  if (check2._zod.check) {
-    if (isAsyncFunction(check2._zod.check)) {
+  if (check3._zod.check) {
+    if (isAsyncFunction(check3._zod.check)) {
       throw new ZodCompileAsyncError("z.compile: async .superRefine() / check functions are not supported");
     }
-    const checkFn = check2._zod.check;
+    const checkFn = check3._zod.check;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
       const result = checkFn(fakePayload);
@@ -19333,8 +19333,8 @@ function generateNullableCheck(doc, ctx, schema, accessor, buildsValue = true) {
   return outputVar;
 }
 function generateSizeGate(doc, schema, size) {
-  for (const [max, check2] of sizeCaps(schema._zod.def.checks)) {
-    doc.write(`if (${size} > ${numericOperand(max, check2._zod.def.check)}) return INVALID;`);
+  for (const [max, check3] of sizeCaps(schema._zod.def.checks)) {
+    doc.write(`if (${size} > ${numericOperand(max, check3._zod.def.check)}) return INVALID;`);
   }
 }
 function generateArrayCheck(doc, ctx, schema, accessor, buildsValue = true) {
@@ -20835,23 +20835,23 @@ function _refine(Class2, fn, _params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _superRefine(fn, params) {
-  const ch = /* @__PURE__ */ _check((payload) => {
-    payload.addIssue = (issue2) => {
+  const ch = /* @__PURE__ */ _check((payload2) => {
+    payload2.addIssue = (issue2) => {
       if (typeof issue2 === "string") {
-        payload.issues.push(issue(issue2, payload.value, ch._zod.def));
+        payload2.issues.push(issue(issue2, payload2.value, ch._zod.def));
       } else {
         const _issue = issue2;
         if (_issue.fatal)
           _issue.continue = false;
         _issue.code ?? (_issue.code = "custom");
         if (!("input" in _issue))
-          _issue.input = payload.value;
+          _issue.input = payload2.value;
         _issue.inst ?? (_issue.inst = ch);
         _issue.continue ?? (_issue.continue = !ch._zod.def.abort);
-        payload.issues.push(issue(_issue));
+        payload2.issues.push(issue(_issue));
       }
     };
-    return fn(payload.value, payload);
+    return fn(payload2.value, payload2);
   }, params);
   return ch;
 }
@@ -20910,7 +20910,7 @@ function _stringbool(Classes, _params) {
     type: "pipe",
     in: stringSchema,
     out: booleanSchema,
-    transform: (input2, payload) => {
+    transform: (input2, payload2) => {
       let data = input2;
       if (params.case !== "sensitive")
         data = data.toLowerCase();
@@ -20919,11 +20919,11 @@ function _stringbool(Classes, _params) {
       } else if (falsySet.has(data)) {
         return false;
       } else {
-        payload.issues.push({
+        payload2.issues.push({
           code: "invalid_value",
           expected: "stringbool",
           values: [...truthySet, ...falsySet],
-          input: payload.value,
+          input: payload2.value,
           inst: codec2,
           continue: false
         });
@@ -20963,10 +20963,10 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target2, ...sources) {
-  for (const source of sources) {
-    for (const key of Reflect.ownKeys(source)) {
-      if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-        assignProp(target2, key, source[key]);
+  for (const source2 of sources) {
+    for (const key of Reflect.ownKeys(source2)) {
+      if (Object.prototype.propertyIsEnumerable.call(source2, key)) {
+        assignProp(target2, key, source2[key]);
       }
     }
   }
@@ -20997,12 +20997,12 @@ function initializeContext(params) {
     external: params?.external ?? void 0
   };
 }
-function handleUnrepresentable(schema, ctx, json2, params, message) {
-  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message }) : ctx.unrepresentable;
+function handleUnrepresentable(schema, ctx, json2, params, message2) {
+  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message: message2 }) : ctx.unrepresentable;
   if (result === "any")
     return false;
   if (result === void 0 || result === "throw")
-    throw new Error(message);
+    throw new Error(message2);
   Object.assign(json2, result);
   return true;
 }
@@ -21073,26 +21073,26 @@ function extractDefs(ctx, schema) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id4 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id4) {
-      const existing = idToSchema.get(id4);
+    const id10 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id10) {
+      const existing = idToSchema.get(id10);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id4}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id10}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id4, entry[0]);
+      idToSchema.set(id10, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id5) => id5);
+      const uriGenerator = ctx.external.uri ?? ((id11) => id11);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id4 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id4;
-      return { defId: id4, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id4)}` };
+      const id10 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id10;
+      return { defId: id10, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id10)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -21140,8 +21140,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id4 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id4) {
+    const id10 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id10) {
       extractToDef(entry);
       continue;
     }
@@ -21374,10 +21374,10 @@ function finalize(ctx, schema) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id4 = ctx.external.registry.get(schema)?.id;
-    if (!id4)
+    const id10 = ctx.external.registry.get(schema)?.id;
+    if (!id10)
       throw new Error("Schema is missing an `id` property");
-    result.$id = ctx.external.uri(id4);
+    result.$id = ctx.external.uri(id10);
   }
   assignProps(result, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
@@ -21983,7 +21983,7 @@ function stringifyKeyNames(bySchema, json2, visited) {
   const values = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json2;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id4, ...rest } = json2;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id10, ...rest } = json2;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -22634,8 +22634,8 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
     reg.add(this, meta3);
     return this;
   },
-  refine(check2, params) {
-    return this.check(refine(check2, params));
+  refine(check3, params) {
+    return this.check(refine(check3, params));
   },
   superRefine(refinement, params) {
     return this.check(superRefine(refinement, params));
@@ -23735,33 +23735,33 @@ var ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
   $ZodTransform.init(inst, def);
   ZodType.init(inst, def);
   inst._zod.processJSONSchema = (ctx, json2, params) => transformProcessor(inst, ctx, json2, params);
-  inst._zod.parse = (payload, _ctx) => {
+  inst._zod.parse = (payload2, _ctx) => {
     if (_ctx.direction === "backward") {
       throw new $ZodEncodeError(inst.constructor.name);
     }
-    payload.addIssue = (issue2) => {
+    payload2.addIssue = (issue2) => {
       if (typeof issue2 === "string") {
-        payload.issues.push(util_exports.issue(issue2, payload.value, def));
+        payload2.issues.push(util_exports.issue(issue2, payload2.value, def));
       } else {
         const _issue = issue2;
         if (_issue.fatal)
           _issue.continue = false;
         _issue.code ?? (_issue.code = "custom");
         if (!("input" in _issue))
-          _issue.input = payload.value;
+          _issue.input = payload2.value;
         _issue.inst ?? (_issue.inst = inst);
-        payload.issues.push(util_exports.issue(_issue));
+        payload2.issues.push(util_exports.issue(_issue));
       }
     };
-    const output2 = def.transform(payload.value, payload);
+    const output2 = def.transform(payload2.value, payload2);
     if (output2 instanceof Promise) {
       return output2.then((output3) => {
-        payload.value = output3;
-        return payload;
+        payload2.value = output3;
+        return payload2;
       });
     }
-    payload.value = output2;
-    return payload;
+    payload2.value = output2;
+    return payload2;
   };
 });
 function transform(fn) {
@@ -24029,12 +24029,12 @@ function _instanceof(cls, params = {}) {
     ...util_exports.normalizeParams(params)
   });
   inst._zod.bag.Class = cls;
-  inst._zod.check = (payload) => {
-    if (!(payload.value instanceof cls)) {
-      payload.issues.push({
+  inst._zod.check = (payload2) => {
+    if (!(payload2.value instanceof cls)) {
+      payload2.issues.push({
         code: "invalid_type",
         expected: cls.name,
-        input: payload.value,
+        input: payload2.value,
         inst,
         path: [...inst._zod.def.path ?? []]
       });
@@ -24227,13 +24227,13 @@ function resolveRef(ref, ctx) {
   throw new Error(`Reference not found: ${ref}`);
 }
 function checkObjectGuards(objectSchema, guards) {
-  const guard = z.transform((value) => value).check((payload) => {
-    const value = payload.value;
+  const guard = z.transform((value) => value).check((payload2) => {
+    const value = payload2.value;
     if (typeof value !== "object" || value === null || Array.isArray(value))
       return;
     const keys = Object.getOwnPropertyNames(value);
     if (guards.minProperties !== void 0 && keys.length < guards.minProperties) {
-      payload.issues.push({
+      payload2.issues.push({
         origin: "object",
         code: "too_small",
         minimum: guards.minProperties,
@@ -24245,7 +24245,7 @@ function checkObjectGuards(objectSchema, guards) {
       });
     }
     if (guards.maxProperties !== void 0 && keys.length > guards.maxProperties) {
-      payload.issues.push({
+      payload2.issues.push({
         origin: "object",
         code: "too_big",
         maximum: guards.maxProperties,
@@ -24261,7 +24261,7 @@ function checkObjectGuards(objectSchema, guards) {
         const result = guards.keySchema.safeParse(key);
         if (result.success)
           continue;
-        payload.issues.push({
+        payload2.issues.push({
           code: "invalid_key",
           origin: "record",
           issues: result.error.issues,
@@ -24356,8 +24356,8 @@ function plural(n) {
   return n === 1 ? "element" : "elements";
 }
 function checkArrayGuards(arraySchema, guards) {
-  const guard = z.transform((value) => value).check((payload) => {
-    const items = payload.value;
+  const guard = z.transform((value) => value).check((payload2) => {
+    const items = payload2.value;
     if (!Array.isArray(items))
       return;
     if (guards.uniqueItems === true) {
@@ -24371,7 +24371,7 @@ function checkArrayGuards(arraySchema, guards) {
           firstSeen.set(key, i);
           continue;
         }
-        payload.issues.push({
+        payload2.issues.push({
           code: "custom",
           message: `Array items must be unique: element at index ${i} duplicates the one at index ${first}`,
           input: items,
@@ -24389,7 +24389,7 @@ function checkArrayGuards(arraySchema, guards) {
           break;
       }
       if (matches < minContains) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "custom",
           message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches}`,
           input: items,
@@ -24397,7 +24397,7 @@ function checkArrayGuards(arraySchema, guards) {
         });
       }
       if (guards.maxContains !== void 0 && matches > guards.maxContains) {
-        payload.issues.push({
+        payload2.issues.push({
           code: "custom",
           message: `Array must contain at most ${guards.maxContains} matching ${plural(guards.maxContains)}`,
           input: items,
@@ -24640,11 +24640,11 @@ function convertBaseSchema(schema, ctx) {
           const propertyKeys = Object.keys(shape);
           const patterns = patternKeys.map((p) => new RegExp(p));
           const basePatternSchema = zodSchema;
-          zodSchema = zodSchema.check((payload) => {
-            if (!isPlainObject(payload.value))
+          zodSchema = zodSchema.check((payload2) => {
+            if (!isPlainObject(payload2.value))
               return;
             const unrecognized = [];
-            for (const key of Object.keys(payload.value)) {
+            for (const key of Object.keys(payload2.value)) {
               if (propertyKeys.includes(key))
                 continue;
               if (patterns.some((regex) => regex.test(key)))
@@ -24652,10 +24652,10 @@ function convertBaseSchema(schema, ctx) {
               unrecognized.push(key);
             }
             if (unrecognized.length) {
-              payload.issues.push({
+              payload2.issues.push({
                 code: "unrecognized_keys",
                 keys: unrecognized,
-                input: payload.value,
+                input: payload2.value,
                 inst: basePatternSchema
               });
             }
@@ -24876,21 +24876,21 @@ function visit(schema, fnOrHandlers) {
       case "object": {
         const oldShape = def.shape;
         const keys = Object.keys(oldShape);
-        let changed = false;
+        let changed2 = false;
         const newShape = {};
         for (const k of keys) {
           const mapped = run(oldShape[k]);
           if (mapped !== oldShape[k])
-            changed = true;
+            changed2 = true;
           newShape[k] = mapped;
         }
         let newCatchall = def.catchall;
         if (def.catchall) {
           newCatchall = run(def.catchall);
           if (newCatchall !== def.catchall)
-            changed = true;
+            changed2 = true;
         }
-        return changed ? clone(s, { ...def, shape: newShape, catchall: newCatchall }) : s;
+        return changed2 ? clone(s, { ...def, shape: newShape, catchall: newCatchall }) : s;
       }
       case "array": {
         const mapped = run(def.element);
@@ -24898,21 +24898,21 @@ function visit(schema, fnOrHandlers) {
       }
       case "tuple": {
         const oldItems = def.items;
-        let changed = false;
+        let changed2 = false;
         const newItems = [];
         for (const item of oldItems) {
           const mapped = run(item);
           if (mapped !== item)
-            changed = true;
+            changed2 = true;
           newItems.push(mapped);
         }
         let newRest = def.rest;
         if (def.rest) {
           newRest = run(def.rest);
           if (newRest !== def.rest)
-            changed = true;
+            changed2 = true;
         }
-        return changed ? clone(s, { ...def, items: newItems, rest: newRest }) : s;
+        return changed2 ? clone(s, { ...def, items: newItems, rest: newRest }) : s;
       }
       case "record":
       case "map": {
@@ -24926,15 +24926,15 @@ function visit(schema, fnOrHandlers) {
       }
       case "union": {
         const oldOptions = def.options;
-        let changed = false;
+        let changed2 = false;
         const newOptions = [];
         for (const opt of oldOptions) {
           const mapped = run(opt);
           if (mapped !== opt)
-            changed = true;
+            changed2 = true;
           newOptions.push(mapped);
         }
-        return changed ? clone(s, { ...def, options: newOptions }) : s;
+        return changed2 ? clone(s, { ...def, options: newOptions }) : s;
       }
       case "intersection": {
         const newLeft = run(def.left);
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "23.2.0";
+var CONTRACT_VERSION = "46.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25162,8 +25162,8 @@ var EnvironmentPlanSchema = external_exports.object({
     retention: external_exports.enum(["instance", "survive"]).optional()
   })).optional()
 });
-function existingVolumeSelections(environment2) {
-  return (environment2.volumes ?? []).flatMap(({ existingVolumeId, service, mountPath }) => existingVolumeId ? [{ resourceId: existingVolumeId, service, mountPath }] : []);
+function existingVolumeSelections(environment3) {
+  return (environment3.volumes ?? []).flatMap(({ existingVolumeId, service: service2, mountPath }) => existingVolumeId ? [{ resourceId: existingVolumeId, service: service2, mountPath }] : []);
 }
 var InfraPlanSchema = external_exports.object({
   instanceId: NameSchema,
@@ -25216,12 +25216,21 @@ var ServiceStateSchema = external_exports.object({
   image: external_exports.string().min(1),
   numReplicas: external_exports.number().int().min(0)
 });
+var HostingPlacementSchema = external_exports.strictObject({
+  workspaceId: external_exports.string().min(1).max(160),
+  workspaceName: external_exports.string().trim().min(1).max(120),
+  projectName: external_exports.string().trim().min(1).max(120)
+});
 var StateSnapshotSchema = external_exports.object({
   instanceId: NameSchema,
   projectExternalId: external_exports.string().min(1),
+  placement: HostingPlacementSchema.optional(),
   capturedAt: external_exports.string().min(1),
   services: external_exports.array(ServiceStateSchema),
-  domains: external_exports.array(DomainStateSchema),
+  domains: external_exports.array(DomainStateSchema.extend({
+    /** The provider environment that serves this address, when observed. */
+    environment: NameSchema.optional()
+  })),
   /** Provider-native ceilings the tenant is billed against; for display, never for billing. */
   ceilings: external_exports.array(external_exports.object({ name: NameSchema, cpu: external_exports.number(), memoryMB: external_exports.number() }))
 });
@@ -25330,17 +25339,17 @@ function planIssues(plan) {
       issues.push({ path: ["environments", env.name, "databases", name2], code: "duplicate-database", message: `database "${name2}" is declared more than once in "${env.name}"` });
     }
     const databases = new Set(env.databases.map((d) => d.name));
-    for (const service of env.services) {
-      if (service.port === void 0 && service.healthPath) {
+    for (const service2 of env.services) {
+      if (service2.port === void 0 && service2.healthPath) {
         issues.push({
-          path: ["environments", env.name, "services", service.name, "healthPath"],
+          path: ["environments", env.name, "services", service2.name, "healthPath"],
           code: "health-port-required",
           message: "An HTTP health check needs a declared container port."
         });
       }
-      for (const reference of service.references ?? []) {
+      for (const reference of service2.references ?? []) {
         if (!databases.has(reference.database)) {
-          issues.push({ path: ["environments", env.name, "services", service.name, "references", reference.variable], code: "unknown-database", message: `references database "${reference.database}" is not declared by "${env.name}"` });
+          issues.push({ path: ["environments", env.name, "services", service2.name, "references", reference.variable], code: "unknown-database", message: `references database "${reference.database}" is not declared by "${env.name}"` });
         }
       }
     }
@@ -25350,10 +25359,10 @@ function planIssues(plan) {
       }
     }
     for (const d of env.domains) {
-      const service = services.get(d.service);
-      if (!service) {
+      const service2 = services.get(d.service);
+      if (!service2) {
         issues.push({ path: ["environments", env.name, "domains", d.host], code: "unknown-service", message: `domain targets service "${d.service}" which is not in environment "${env.name}"` });
-      } else if (service.port === void 0) {
+      } else if (service2.port === void 0) {
         issues.push({
           path: ["environments", env.name, "domains", d.host],
           code: "domain-port-mismatch",
@@ -25371,6 +25380,12 @@ function planIssues(plan) {
   }
   return issues;
 }
+
+// packages/contracts/src/notification-schedule.ts
+var easternDate = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric" });
+var easternOffset = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "shortOffset", hour: "numeric" });
+var hour = 36e5;
+var day = 24 * hour;
 
 // packages/contracts/src/attestation.ts
 var DispatchIntentSchema = external_exports.object({
@@ -25646,11 +25661,12 @@ var HttpRailwayTransport = class {
     else headers2["Authorization"] = `Bearer ${args.credential.token}`;
     let response;
     try {
+      const timeout = AbortSignal.timeout(this.requestTimeoutMs);
       response = await this.fetchImpl(this.endpoint, {
         method: "POST",
         headers: headers2,
         body: JSON.stringify({ query: args.query, ...args.variables ? { variables: args.variables } : {} }),
-        signal: AbortSignal.timeout(this.requestTimeoutMs)
+        signal: args.signal ? AbortSignal.any([timeout, args.signal]) : timeout
       });
     } catch (error62) {
       throw new Error(`railway transport: ${args.operation} failed to reach the API (${error62.name}: ${error62.message.slice(0, 120)})`);
@@ -25679,36 +25695,36 @@ var MintingRailwayCredentials = class {
   async workspace() {
     return this.workspaceCredential;
   }
-  async forEnvironment(projectId, environment2) {
-    const key = `${projectId}:${environment2}`;
+  async forEnvironment(projectId, environment3) {
+    const key = `${projectId}:${environment3}`;
     const existing = this.cache.get(key);
     if (existing) return { kind: "project", token: existing };
-    const environmentId = await this.environmentId(projectId, environment2);
+    const environmentId = await this.environmentId(projectId, environment3);
     const data = await this.transport.graphql({
       operation: "projectTokenCreate",
       credential: this.workspaceCredential,
       query: "mutation ($input: ProjectTokenCreateInput!) { projectTokenCreate(input: $input) }",
       // String!, no selection
-      variables: { input: { projectId, environmentId, name: `${this.tokenName}-${environment2}` } }
+      variables: { input: { projectId, environmentId, name: `${this.tokenName}-${environment3}` } }
     });
     this.cache.set(key, data.projectTokenCreate);
-    this.mintedNames.push(`${this.tokenName}-${environment2}`);
+    this.mintedNames.push(`${this.tokenName}-${environment3}`);
     return { kind: "project", token: data.projectTokenCreate };
   }
   /** Revoke what we minted. Called on the failure path so a run does not leave live credentials behind. */
   async revokeAll() {
     for (const [key, token] of this.cache) {
       void token;
-      const [projectId, environment2] = key.split(":");
+      const [projectId, environment3] = key.split(":");
       try {
-        const environmentId = await this.environmentId(projectId, environment2);
+        const environmentId = await this.environmentId(projectId, environment3);
         const listing = await this.transport.graphql({
           operation: "projectTokens",
           credential: this.workspaceCredential,
           query: "query ($projectId: String!) { projectTokens(projectId: $projectId) { edges { node { id name environmentId } } } }",
           variables: { projectId }
         });
-        const mine = listing.projectTokens.edges.filter((e) => e.node.environmentId === environmentId && e.node.name === `${this.tokenName}-${environment2}`);
+        const mine = listing.projectTokens.edges.filter((e) => e.node.environmentId === environmentId && e.node.name === `${this.tokenName}-${environment3}`);
         for (const edge of mine) {
           await this.transport.graphql({
             operation: "projectTokenDelete",
@@ -25722,18 +25738,22 @@ var MintingRailwayCredentials = class {
       this.cache.delete(key);
     }
   }
-  async environmentId(projectId, environment2) {
+  async environmentId(projectId, environment3) {
     const data = await this.transport.graphql({
       operation: "project",
       credential: this.workspaceCredential,
       query: "query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }",
       variables: { projectId }
     });
-    const found = data.project.environments.edges.find((e) => e.node.name === environment2);
-    if (!found) throw new Error(`railway: project "${projectId}" has no environment "${environment2}"`);
+    const found = data.project.environments.edges.find((e) => e.node.name === environment3);
+    if (!found) throw new Error(`railway: project "${projectId}" has no environment "${environment3}"`);
     return found.node.id;
   }
 };
+
+// packages/contracts/src/railway-provider.ts
+import { createHash as createHash2 } from "node:crypto";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
 // packages/contracts/src/railway-template.ts
 async function readRailwayTemplate({ transport, credential }, code) {
@@ -25756,6 +25776,13 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 }
 
 // packages/contracts/src/railway-domains.ts
+function customHostname(value) {
+  const host = value.trim().toLowerCase();
+  if (host.length > 253 || /(?:^|\.)railway\.(?:app|internal)$/.test(host)) return;
+  const labels = host.split(".");
+  if (labels.length < 2 || !/[a-z]/.test(labels.at(-1) ?? "") || !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return;
+  return host;
+}
 function dnsRecordName(fqdn, zone) {
   const name2 = fqdn.replace(/\.$/, "");
   if (name2 === zone) return "@";
@@ -25809,10 +25836,104 @@ function readRailwayCustomDomain(domain4) {
     certificateStatus: certificate === "CERTIFICATE_STATUS_TYPE_VALID" ? "issued" : failed ? "failed" : "pending"
   };
 }
+function railwayServiceDomains({ transport, credential }, scope, label) {
+  async function list() {
+    const { environment: environment3 } = await transport.graphql({
+      operation: `${label} custom domain status`,
+      credential,
+      query: "query($projectId:String!,$environmentId:String!){environment(projectId:$projectId,id:$environmentId){serviceInstances(first:100){edges{node{serviceId domains{customDomains{id domain status{verified certificateStatus verificationDnsHost verificationToken dnsRecords{fqdn hostlabel zone recordType requiredValue currentValue status purpose}}}}}} pageInfo{hasNextPage}}}}",
+      variables: { projectId: scope.projectId, environmentId: scope.environmentId }
+    });
+    const instances = environment3.serviceInstances;
+    if (instances.pageInfo?.hasNextPage) throw new Error("Railway did not return the entire verified environment");
+    const selected = instances.edges.find(({ node: node2 }) => node2.serviceId === scope.serviceId);
+    if (!selected) throw new Error("Railway did not return the approved service");
+    return selected.node.domains.customDomains;
+  }
+  async function attach(host, port, beforeWrite) {
+    const domains = await list();
+    const existing = domains.find(({ domain: domain4 }) => domain4 === host);
+    if (existing) return { outcome: "attached", domain: existing };
+    if (label !== "app" && domains.length > 0) return { outcome: "conflict" };
+    await beforeWrite();
+    const accepted = await transport.graphql({
+      operation: `attach ${label} custom domain`,
+      credential,
+      query: "mutation($input:CustomDomainCreateInput!){customDomainCreate(input:$input){id domain}}",
+      variables: { input: { ...scope, domain: host, targetPort: port } }
+    }).then(({ customDomainCreate }) => customDomainCreate.domain === host, () => false);
+    const attached = (await list()).find(({ domain: domain4 }) => domain4 === host);
+    if (!attached && !accepted) return { outcome: "not-available" };
+    if (!attached) throw new Error("Railway did not confirm the requested domain");
+    return { outcome: "attached", domain: attached };
+  }
+  async function detach(host, beforeWrite, expectedId) {
+    const existing = (await list()).find(({ domain: domain4 }) => domain4 === host);
+    if (!existing) return { outcome: "detached" };
+    if (!existing.id || expectedId && existing.id !== expectedId) throw new Error("The custom domain changed after review");
+    await beforeWrite();
+    await transport.graphql({
+      operation: `detach ${label} custom domain`,
+      credential,
+      query: "mutation($id:String!){customDomainDelete(id:$id)}",
+      variables: { id: existing.id }
+    }).catch(() => void 0);
+    if ((await list()).some(({ domain: domain4 }) => domain4 === host)) throw new Error("Railway still reports the domain");
+    return { outcome: "detached" };
+  }
+  return { list, attach, detach };
+}
+
+// packages/contracts/src/railway-app-domains.ts
+import { get } from "node:https";
+var railwayIngress = (value) => /^[a-z0-9-]+\.up\.railway\.app$/.test(value);
+function probeEndpoint(ingress, hostname4, path2 = "/") {
+  return new Promise((resolve) => {
+    get("https://" + ingress + path2, {
+      servername: hostname4,
+      headers: { host: hostname4 },
+      signal: AbortSignal.timeout(3500),
+      agent: false
+    }, (response) => {
+      response.destroy();
+      resolve(Boolean(response.statusCode && response.statusCode >= 200 && response.statusCode < 300));
+    }).once("error", () => resolve(false));
+  });
+}
+async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint, certificate = "pending") {
+  const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: { url: "https://" + ingress, https: certificate === "issued" ? "ready" : certificate } } : {} });
+  if (command2.action === "health") {
+    if (!ingress || !railwayIngress(ingress) || !await verifyDeployment()) return result("changed");
+    if (certificate !== "issued") return result("unconfirmed");
+    const passing = await probe(ingress, ingress, command2.path);
+    if (!await verifyDeployment()) return result("changed");
+    return { ...result("observed"), endpoint: passing ? "verified" : "failed" };
+  }
+  if (command2.action !== "list") {
+    if (customHostname(command2.hostname) !== command2.hostname || !await verifyDeployment()) return result("changed");
+    const guard = async () => {
+      if (!await verifyDeployment()) throw new Error("The reviewed Railway deployment changed");
+    };
+    try {
+      const change = command2.action === "attach" ? await driver.attach(command2.hostname, port, guard) : await driver.detach(command2.hostname, guard, command2.domainId);
+      if (change.outcome === "not-available") return result("not-available");
+      if (change.outcome === "conflict") return result("changed");
+    } catch {
+      return result("unconfirmed");
+    }
+  }
+  const live = await verifyDeployment();
+  const domains = await Promise.all((await driver.list()).filter(({ id: id10, domain: domain4 }) => id10 && customHostname(domain4) === domain4).slice(0, 100).map(async (raw) => {
+    const domain4 = readRailwayCustomDomain(raw);
+    const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" ? "pending" : live && ingress && railwayIngress(ingress) && await probe(ingress, domain4.host) ? "verified" : "failed";
+    return { ...domain4, id: raw.id, endpoint };
+  }));
+  return result("observed", domains);
+}
 
 // packages/contracts/src/managed-action.ts
-function parseDispatchIntent(source) {
-  return DispatchIntentSchema.parse(source);
+function parseDispatchIntent(source2) {
+  return DispatchIntentSchema.parse(source2);
 }
 function staleIntent(input2) {
   const fetched = normalizeHash(input2.fetchedPlanHash);
@@ -25862,8 +25983,8 @@ function attestationFromApply(input2) {
     finishedAt: input2.finishedAt
   });
 }
-function normalizeHash(digest5) {
-  return digest5.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
+function normalizeHash(digest6) {
+  return digest6.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
 }
 function redactCredentialShaped(text2) {
   return text2.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
@@ -25888,6 +26009,15 @@ async function writeRailwayVariable({ transport, credential }, input2) {
   });
   if (result.variableUpsert !== true) throw new Error("Railway refused the configuration write");
 }
+async function writeRailwayServiceVariables({ transport, credential }, placement, variables) {
+  const result = await transport.graphql({
+    operation: "variableCollectionUpsert",
+    credential,
+    query: "mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
+    variables: { input: { ...placement, variables, replace: false, skipDeploys: true } }
+  });
+  if (result.variableCollectionUpsert !== true) throw new Error("Railway refused the service configuration");
+}
 async function deployRailwayService({ transport, credential }, placement) {
   const result = await transport.graphql({
     operation: "serviceInstanceDeploy",
@@ -25908,7 +26038,137 @@ async function createRailwayServiceDomain({ transport, credential }, placement, 
   return result.serviceDomainCreate.domain;
 }
 
+// packages/contracts/src/worker-report-grant.ts
+var workerReportPath = "/api/v2/worker/processing-report";
+var reportNames = ["WORKER_REPORT_URL", "WORKER_REPORT_TOKEN"];
+var serviceName = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
+var assignmentSchema = external_exports.tuple([external_exports.uuid(), serviceName]);
+var WorkerReportDeliverySchema = external_exports.strictObject({
+  deploymentId: external_exports.uuid(),
+  installationId: external_exports.string().min(1).max(160),
+  environment: external_exports.enum(["staging", "production"]),
+  services: serviceName.array().min(1).max(100),
+  endpoint: external_exports.url().max(512).refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url3 = new URL(value);
+    return value === url3.origin + workerReportPath && (url3.protocol === "https:" || url3.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url3.hostname));
+  })
+});
+function reportableWorkerServices(environment3) {
+  const publicServices = new Set(environment3.domains.map(({ service: service2 }) => service2));
+  return environment3.services.filter((service2) => service2.port === void 0 && !publicServices.has(service2.name) && !reportNames.some((name2) => service2.env.some((entry) => entry.name === name2) || service2.secrets.some((entry) => entry.name === name2) || service2.references?.some((entry) => entry.variable === name2))).map(({ name: name2 }) => name2);
+}
+
+// packages/contracts/src/service-binding-peer.ts
+var id = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var publicKey = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
+var clientSecretInput = "OIDC_CLIENT_SECRET";
+function bindingCallback(raw) {
+  try {
+    const url3 = new URL(raw);
+    if ((url3.protocol === "https:" && !url3.port || url3.protocol === "http:" && url3.hostname === "127.0.0.1") && !url3.username && !url3.password && !url3.search && !url3.hash && url3.pathname === "/auth/callback" && url3.href === raw) return url3;
+  } catch {
+  }
+}
+var ServiceBindingAccessSchema = external_exports.strictObject({
+  callback: external_exports.string().max(1024).refine((raw) => Boolean(bindingCallback(raw))),
+  publicKey
+});
+var ServiceBindingApiOriginSchema = external_exports.string().max(512).refine((raw) => {
+  const url3 = URL.parse(raw);
+  return Boolean(url3 && url3.origin === raw && (url3.protocol === "https:" && !url3.port || url3.protocol === "http:" && url3.hostname === "127.0.0.1"));
+});
+var ServiceBindingPeerIntentSchema = external_exports.strictObject({
+  action: external_exports.enum(["check", "place", "revoke"]),
+  approvalId: id,
+  consumerInstallationId: id,
+  callback: ServiceBindingAccessSchema.shape.callback,
+  expiresAt: external_exports.iso.datetime({ offset: true })
+});
+var ServiceBindingPeerResultSchema = external_exports.strictObject({
+  state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
+  clientId: id.optional(),
+  credentialEnvelope: external_exports.string().min(64).max(16384).regex(/^[A-Za-z0-9_-]+$/).optional()
+});
+var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
+var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
+  state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired", "retired", "restored", "irreversible"]),
+  observedAt: external_exports.iso.datetime({ offset: true }).optional(),
+  expiresAt: external_exports.iso.datetime({ offset: true })
+}).refine(({ state, expiresAt, observedAt }) => state === "expired" || state === "irreversible" || observedAt !== void 0 && (state === "retired" || state === "restored" || Date.parse(observedAt) <= Date.parse(expiresAt)));
+var activeIdentityInputs = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
+var successorIdentityInputs = ["OIDC_SUCCESSOR_CLIENT", "OIDC_SUCCESSOR_CHECK"];
+var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
+  providerApiOrigin: ServiceBindingApiOriginSchema,
+  action: ServiceBindingPeerIntentSchema.shape.action,
+  approvalId: id,
+  installationId: id,
+  requestId: id,
+  operationKey: external_exports.string().min(16).max(160),
+  callback: ServiceBindingAccessSchema.shape.callback,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024),
+  environment: external_exports.enum(["production", "staging"])
+});
+var ServiceBindingProviderCommandSchema = external_exports.strictObject({
+  action: ServiceBindingPeerIntentSchema.shape.action,
+  teamId: id,
+  bindingId: id,
+  requestId: id,
+  approvalId: id,
+  providerAppId: id,
+  providerEnvironment: external_exports.enum(["production", "staging"]),
+  consumerEnvironment: external_exports.enum(["production", "staging"]),
+  approvedAt: external_exports.iso.datetime({ offset: true }),
+  callback: ServiceBindingAccessSchema.shape.callback,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024),
+  recipient: external_exports.strictObject({ id, algorithm: external_exports.literal("x25519-sealed-box-v1"), publicKey })
+});
+var realmProviderScope = external_exports.strictObject({
+  teamId: id,
+  appId: external_exports.uuid(),
+  environment: ServiceBindingProviderCommandSchema.shape.providerEnvironment,
+  deploymentId: external_exports.uuid(),
+  origin: ServiceBindingApiOriginSchema,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024)
+});
+var ServiceIdentityProviderCommandSchema = external_exports.discriminatedUnion("action", [
+  realmProviderScope.extend({ action: external_exports.literal("read") }),
+  realmProviderScope.extend({
+    action: external_exports.literal("configure"),
+    realm: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+    requestKey: external_exports.string().regex(/^[\x21-\x7e]{16,160}$/),
+    encryptedHandoff: external_exports.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
+  })
+]);
+var ServiceRealmCredentialSchema = external_exports.strictObject({
+  clientId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+  clientSecret: external_exports.string().min(24).max(180)
+});
+var ServiceBindingCredentialSchema = external_exports.strictObject({
+  requestId: id,
+  approvalId: id,
+  callback: ServiceBindingAccessSchema.shape.callback,
+  configuration: external_exports.strictObject({
+    OIDC_ISSUER: external_exports.url({ protocol: /^https?$/ }).max(1024),
+    OIDC_JWKS_URI: external_exports.url({ protocol: /^https?$/ }).max(1024),
+    OIDC_CLIENT_ID: id,
+    OIDC_REDIRECT_URI: ServiceBindingAccessSchema.shape.callback,
+    [clientSecretInput]: external_exports.string().min(1).max(1024)
+  })
+});
+
 // packages/contracts/src/railway-project.ts
+async function readRailwayProjectPlacement({ transport, credential }, projectId, workspaceId) {
+  const { project } = await transport.graphql({
+    operation: "project.placement",
+    credential,
+    signal: AbortSignal.timeout(3e3),
+    query: "query DeploymentPlacement($id: String!) { project(id: $id) { id name workspaceId workspace { id name } } }",
+    variables: { id: projectId }
+  });
+  if (project?.id !== projectId || project.workspaceId !== workspaceId || project.workspace?.id !== workspaceId) return;
+  return HostingPlacementSchema.safeParse({ workspaceId, workspaceName: project.workspace.name, projectName: project.name }).data;
+}
 async function createRailwayProject({ transport, credential }, input2) {
   const data = await transport.graphql({
     operation: "projectCreate",
@@ -25930,6 +26190,8 @@ async function createRailwayEnvironment({ transport, credential }, projectId, na
 }
 async function listRailwayProjects({ transport, credential }, workspaceId) {
   const projects = [];
+  const seen = /* @__PURE__ */ new Set();
+  const cursors = /* @__PURE__ */ new Set();
   let after = null;
   do {
     const data = await transport.graphql({
@@ -25938,10 +26200,20 @@ async function listRailwayProjects({ transport, credential }, workspaceId) {
       query: "query ($workspaceId: String!, $after: String) { projects(workspaceId: $workspaceId, first: 100, after: $after) { edges { node { id name description workspaceId environments { edges { node { id name } } } } } pageInfo { hasNextPage endCursor } } }",
       variables: { workspaceId, after }
     });
-    projects.push(...data.projects.edges.map(({ node: node2 }) => node2));
+    if (!Array.isArray(data.projects?.edges) || typeof data.projects.pageInfo?.hasNextPage !== "boolean") {
+      throw new Error("Could not verify the full Railway workspace");
+    }
+    for (const { node: node2 } of data.projects.edges) {
+      if (!node2?.id || node2.workspaceId !== null && node2.workspaceId !== workspaceId || seen.has(node2.id)) {
+        throw new Error("Could not verify the full Railway workspace");
+      }
+      seen.add(node2.id);
+      projects.push(node2);
+    }
     if (!data.projects.pageInfo.hasNextPage) return projects;
     const cursor = data.projects.pageInfo.endCursor;
-    if (!cursor || cursor === after) throw new Error("Could not verify the full Railway workspace");
+    if (!cursor || cursors.has(cursor)) throw new Error("Could not verify the full Railway workspace");
+    cursors.add(cursor);
     after = cursor;
   } while (after);
   return projects;
@@ -25949,18 +26221,27 @@ async function listRailwayProjects({ transport, credential }, workspaceId) {
 
 // packages/contracts/src/railway-removal.ts
 import { setTimeout as delay } from "node:timers/promises";
+async function requestRailwayVolumeDeletion(transport, credential, volumeId) {
+  const result = await transport.graphql({
+    operation: "volumeDelete",
+    credential,
+    query: "mutation ($volumeId: String!) { volumeDelete(volumeId: $volumeId) }",
+    variables: { volumeId }
+  }).catch(() => void 0);
+  return result?.volumeDelete === true;
+}
 var stopped = /* @__PURE__ */ new Set(["FAILED", "CRASHED", "REMOVED", "SKIPPED"]);
 var wipeReadbackDelays = [0, 1e3, 2e3, 3e3, 4e3, 5e3, 5e3, 5e3, 5e3];
 async function stopRailwayDeployments(input2) {
   const { transport, credential, read, sleep } = input2;
   const initial = await read();
-  const ids = new Set(initial.filter(({ status }) => !stopped.has(status) && status !== "REMOVING").map(({ id: id4 }) => id4));
-  for (const id4 of ids) {
+  const ids = new Set(initial.filter(({ status }) => !stopped.has(status) && status !== "REMOVING").map(({ id: id10 }) => id10));
+  for (const id10 of ids) {
     await transport.graphql({
       operation: "deploymentRemove",
       credential,
       query: "mutation ($id: String!) { deploymentRemove(id: $id) }",
-      variables: { id: id4 }
+      variables: { id: id10 }
     }).catch(() => void 0);
   }
   for (let attempt = 0; attempt < input2.attempts; attempt++) {
@@ -26014,6 +26295,9 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
   } while (after);
   return ids.sort();
 }
+
+// packages/contracts/src/railway-retained-lifecycle.ts
+import { isDeepStrictEqual } from "node:util";
 
 // packages/contracts/src/marketplace-release.ts
 import { createHash } from "node:crypto";
@@ -26089,7 +26373,7 @@ var MarketplacePlatformReleaseSchema = external_exports.object({
   offer: MarketplaceBundleSchema.shape.offer.optional()
 }).strict();
 var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit({ descriptorDigest: true, offer: true }).refine(
-  ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
+  ({ source: source2, bundle }) => Boolean(source2) !== Boolean(bundle),
   "Use one pinned source or one release bundle"
 );
 function marketplacePlatformDescriptorDigest(descriptor) {
@@ -26369,10 +26653,10 @@ var MarketplaceInstallRecordSchema = external_exports.object({
   instance: InstanceSchema,
   verified: VerifiedMarketplaceInstallSchema
 }).strict().refine(({ instance, verified: { receipt, plan } }) => {
-  const { source, bundle } = receipt.release;
-  if (instance.state !== "pending" || instance.template !== receipt.release.platformId || Boolean(source) === Boolean(bundle) || instance.templateRef?.commitSha !== source?.revision) return false;
-  if (receipt.variant === "starter-template") return Boolean(source) && !plan && instance.desiredPlanHash === void 0;
-  return plan !== void 0 && instance.templateRef?.repo === source?.repo && plan.instanceId === instance.id && plan.teamId === instance.teamId && plan.provider === instance.provider && instance.desiredPlanHash === plan.planHash;
+  const { source: source2, bundle } = receipt.release;
+  if (instance.state !== "pending" || instance.template !== receipt.release.platformId || Boolean(source2) === Boolean(bundle) || instance.templateRef?.commitSha !== source2?.revision) return false;
+  if (receipt.variant === "starter-template") return Boolean(source2) && !plan && instance.desiredPlanHash === void 0;
+  return plan !== void 0 && instance.templateRef?.repo === source2?.repo && plan.instanceId === instance.id && plan.teamId === instance.teamId && plan.provider === instance.provider && instance.desiredPlanHash === plan.planHash;
 }, { message: "The verified release and plan must belong to the new instance" });
 
 // packages/contracts/src/installation-provider.ts
@@ -26449,6 +26733,9 @@ var StagingMarketplaceReleaseSchema = external_exports.object({
   }).strict().optional()
 }).strict();
 var releaseSwitchBlockers = {
+  "rollback-changed": "The selected environment changed since its last verified deployment.",
+  "rollback-unhealthy": "The restored images have not passed health checks.",
+  "rollback-recovery-required": "Verify the current data schema or select a compatible recovery checkpoint in Lifecycle.",
   "existing-volume-changed": "A selected disk no longer owns its reviewed mount. Check the original attachment before retrying.",
   "staging-unhealthy": "Staging has not passed the health check. Check the app and verify the saved operation again.",
   "staging-changed": "Staging no longer runs the verified deployment. Verify the release in staging again before promotion.",
@@ -26532,7 +26819,8 @@ var recoveryBlockers = {
   "recovery-image-unavailable": "The spoke registry could not verify the exact retained image. Check its manifests and layers before recording a checkpoint.",
   "recovery-backup-unavailable": "Railway could not confirm this backup and its matching replacement volume. Review the restore in Railway.",
   "recovery-data-mismatch": "The application did not return the expected data and schema. Inspect the restored database and retry verification.",
-  "recovery-writers-running": "Stop the staging app deployments in Railway before restoring the volume. Then retry verification."
+  "recovery-writers-running": "Stop the staging app deployments in Railway before restoring the volume. Then retry verification.",
+  "recovery-approval-required": "Approve the reviewed staging backup replacement in Railway, then check again."
 };
 var MarketplaceRecoveryBlocked = class extends Error {
   code;
@@ -26542,13 +26830,263 @@ var MarketplaceRecoveryBlocked = class extends Error {
   }
 };
 
+// packages/contracts/src/app-recovery.ts
+var id2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+var AppRestoreCheckpointSchema = MarketplaceRecoveryCheckpointSchema.extend({ pin: MarketplaceReleasePinSchema });
+var AppBackupPlacementSchema = external_exports.strictObject({
+  scope: external_exports.string().min(1).max(200),
+  serviceId: id2,
+  volumeId: id2,
+  volumeInstanceId: id2,
+  mountPath: external_exports.string().startsWith("/").max(512)
+});
+var BackupScheduleKindSchema = external_exports.enum(["DAILY", "WEEKLY", "MONTHLY"]);
+var BackupScheduleSchema = external_exports.strictObject({
+  kind: BackupScheduleKindSchema,
+  id: id2,
+  retentionSeconds: external_exports.number().int().positive().optional()
+});
+var BackupScheduleChangeSchema = external_exports.strictObject({
+  volume: AppBackupPlacementSchema,
+  kind: BackupScheduleKindSchema,
+  removeId: id2.optional()
+});
+var BackupScheduleResultSchema = external_exports.strictObject({
+  schedules: BackupScheduleSchema.array().max(10),
+  createdId: id2.optional()
+});
+var placements = external_exports.array(AppBackupPlacementSchema).max(100);
+var AppBackupInventorySchema = external_exports.strictObject({
+  projectId: id2,
+  environmentId: id2,
+  volumes: external_exports.array(AppBackupPlacementSchema.extend({ schedules: BackupScheduleSchema.array().max(10) })).max(100),
+  uncovered: external_exports.string().min(1).max(200).array().max(100)
+});
+var PreparedAppCheckpointSchema = AppBackupInventorySchema.extend({ data: MarketplaceRecoveryProbeSchema.optional() });
+var AppCheckpointIntentSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  environmentId: id2,
+  volumes: placements.min(1),
+  mode: external_exports.enum(["submit", "verify"]),
+  data: MarketplaceRecoveryProbeSchema.optional()
+});
+var AppCheckpointResultSchema = external_exports.strictObject({
+  projectId: id2,
+  environmentId: id2,
+  volumes: external_exports.array(AppBackupPlacementSchema.extend({ backup: MarketplaceRecoveryBackupSchema.optional() })).max(100),
+  data: MarketplaceRecoveryProbeSchema.optional()
+});
+var ScheduledAppBackupInventorySchema = AppBackupInventorySchema.extend({
+  volumes: external_exports.array(AppBackupPlacementSchema.extend({
+    schedules: BackupScheduleSchema.array().max(10),
+    backups: MarketplaceRecoveryBackupSchema.extend({ scheduleId: id2 }).array().max(50)
+  })).max(100)
+});
+function appBackupScopes(environment3) {
+  return [
+    ...environment3.databases.map(({ name: name2 }) => ({ scope: name2, service: name2 })),
+    ...(environment3.volumes ?? []).map(({ name: name2, service: service2, mountPath, existingVolumeId }) => ({
+      scope: service2 + "." + name2,
+      service: service2,
+      mountPath,
+      ...existingVolumeId ? { existingVolumeId } : {}
+    }))
+  ];
+}
+
+// packages/contracts/src/railway-retained-lifecycle.ts
+var id3 = external_exports.string().min(1).max(160);
+var imageReference = external_exports.string().max(600).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*(?:@sha256:[a-f0-9]{64})?$/);
+var RailwayRetainedPlacementSchema = external_exports.strictObject({
+  projectId: id3,
+  environmentId: id3,
+  workloads: external_exports.array(external_exports.strictObject({
+    name: id3,
+    serviceId: id3,
+    instanceId: id3,
+    sourceImage: imageReference,
+    image: imageReference,
+    deploymentId: id3
+  }).refine(({ sourceImage, image: image2 }) => image2.includes("@") && (sourceImage.includes("@") ? sourceImage === image2 : image2.startsWith(sourceImage + "@")))).min(1).max(100),
+  volumes: external_exports.array(external_exports.strictObject({
+    id: id3,
+    volumeId: id3,
+    serviceId: id3,
+    mountPath: external_exports.string().startsWith("/").max(500)
+  })).max(100)
+});
+var starting = /* @__PURE__ */ new Set(["deploying", "pending", "building", "awaiting-approval"]);
+var changed = () => new Error("The reviewed workload or storage placement changed");
+function readRetainedPlacement(input2) {
+  const { projectId, environmentId, pin: pin2, recipe, idFor, instances, volumes, saved } = input2;
+  const names = [...recipe.databases, ...recipe.services].map(({ name: name2 }) => name2);
+  if (names.length !== instances.size || pin2.services.length !== recipe.services.length || recipe.buckets.length || saved && (saved.projectId !== projectId || saved.environmentId !== environmentId)) throw changed();
+  const workloads = names.map((name2) => {
+    const serviceId = idFor(name2);
+    const found = serviceId && instances.get(serviceId);
+    const expected = saved?.workloads.find((row) => row.name === name2);
+    const service2 = recipe.services.find((row) => row.name === name2);
+    const pinned = pin2.services.find((row) => row.name === name2);
+    if (!serviceId || !found || found.hasRepository || !found.image || found.image === "unknown" || service2 && (!pinned || service2.digest !== pinned.digest || found.image !== service2.image + "@" + pinned.digest)) {
+      throw changed();
+    }
+    if (saved) {
+      if (!expected || expected.serviceId !== serviceId || ![expected.image, expected.sourceImage].includes(found.image) || expected.instanceId !== found.instanceId || pinned && expected.deploymentId !== pinned.deploymentId || found.observedDeployment?.id === expected.deploymentId && !expected.image.endsWith("@" + found.observedDeployment.digest)) throw changed();
+      return expected;
+    }
+    const observed = found.observedDeployment;
+    if (found.status !== "live" || !found.deploymentId || !observed || observed.id !== found.deploymentId || pinned && (observed.id !== pinned.deploymentId || observed.digest !== pinned.digest) || found.image.includes("@") && !found.image.endsWith("@" + observed.digest)) {
+      throw changed();
+    }
+    const image2 = found.image.split("@")[0] + "@" + observed.digest;
+    return { name: name2, serviceId, instanceId: found.instanceId, sourceImage: found.image, image: image2, deploymentId: found.deploymentId };
+  });
+  const placements2 = volumes.map(({ id: id10, volumeId, serviceId, mountPath, isPendingDeletion }) => {
+    if (!id10 || !serviceId || !mountPath || isPendingDeletion || !workloads.some((row) => row.serviceId === serviceId)) throw changed();
+    return { id: id10, volumeId, serviceId, mountPath };
+  }).sort((left, right) => left.id.localeCompare(right.id));
+  for (const declared of appBackupScopes(recipe)) {
+    const matches = placements2.filter(({ serviceId, mountPath, volumeId }) => serviceId === idFor(declared.service) && (!("mountPath" in declared) || mountPath === declared.mountPath) && (!("existingVolumeId" in declared) || volumeId === declared.existingVolumeId));
+    if (matches.length !== 1) throw changed();
+  }
+  if (saved && (!isDeepStrictEqual(workloads, saved.workloads) || !isDeepStrictEqual(placements2, saved.volumes))) throw changed();
+  return RailwayRetainedPlacementSchema.parse({ projectId, environmentId, workloads, volumes: placements2 });
+}
+async function resumeRailwayWorkloads(input2) {
+  const { saved, recipe, instances, sleep, deploy, read, healthy, interval, deadline } = input2;
+  requireRetainedState(saved, instances);
+  for (const row of saved.workloads) {
+    const service2 = recipe.services.find(({ name: name2 }) => name2 === row.name);
+    const digest6 = row.image.slice(row.image.lastIndexOf("@") + 1);
+    let seen = instances.get(row.serviceId);
+    if (seen?.deploymentsStopped) await deploy(row.serviceId);
+    for (; ; ) {
+      seen = await read(row.serviceId) ?? void 0;
+      if (!seen || seen.instanceId !== row.instanceId || seen.image !== row.image || seen.hasRepository) throw changed();
+      if (seen.status === "live" && seen.deploymentId && seen.deploymentId !== row.deploymentId && seen.observedDeployment?.digest === digest6 && await healthy(seen, service2?.healthPath)) break;
+      if (Date.now() >= deadline || !starting.has(seen.status) && seen.status !== "live") {
+        throw new Error("Railway did not verify a healthy new deployment on the saved release");
+      }
+      await sleep(interval);
+    }
+  }
+}
+function requireRetainedState(saved, instances, beforeStart = false) {
+  for (const row of saved.workloads) {
+    const current = instances.get(row.serviceId);
+    if (!current || !current.deploymentsStopped && (beforeStart || !current.deploymentId || current.deploymentId === row.deploymentId || !starting.has(current.status) && current.status !== "live")) throw changed();
+  }
+}
+
+// packages/contracts/src/railway-environment-removal.ts
+var id4 = external_exports.string().min(1).max(160);
+var RailwayEnvironmentRemovalSchema = external_exports.strictObject({
+  placement: RailwayRetainedPlacementSchema,
+  hostnames: external_exports.array(external_exports.string().min(1).max(253)).max(100)
+});
+var RailwayEnvironmentRemovalResultSchema = external_exports.strictObject({
+  projectId: id4,
+  environmentId: id4,
+  workloadsRemaining: external_exports.array(id4).max(100),
+  volumesRemaining: external_exports.array(id4).max(100),
+  volumesPendingDeletion: external_exports.array(id4).max(100)
+});
+function scopedRemovalEvidence(saved, inventory) {
+  const { placement, hostnames } = saved;
+  const invalid = () => new Error("The reviewed Railway removal scope changed or could not be verified");
+  if (inventory.projectId !== placement.projectId || inventory.environmentId !== placement.environmentId || placement.workloads.some(({ serviceId }) => inventory.otherWorkloads.has(serviceId)) || placement.volumes.some(({ volumeId }) => inventory.otherVolumes.has(volumeId))) throw invalid();
+  for (const [id10, workload] of inventory.workloads) {
+    const expected = placement.workloads.find(({ serviceId }) => serviceId === id10);
+    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository || ![expected.sourceImage, expected.image].includes(workload.image) || workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped) || workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
+  }
+  for (const volume of inventory.volumes) {
+    const expected = placement.volumes.find(({ volumeId }) => volumeId === volume.volumeId);
+    if (!expected || expected.id !== volume.id || expected.serviceId !== volume.serviceId || expected.mountPath !== volume.mountPath || !inventory.projectVolumes.has(volume.volumeId)) throw invalid();
+  }
+  if (placement.volumes.some(({ volumeId }) => inventory.projectVolumes.has(volumeId) && !inventory.volumes.some((volume) => volume.volumeId === volumeId))) throw invalid();
+  return RailwayEnvironmentRemovalResultSchema.parse({
+    projectId: placement.projectId,
+    environmentId: placement.environmentId,
+    workloadsRemaining: [...inventory.workloads.keys()],
+    volumesRemaining: inventory.volumes.filter(({ isPendingDeletion }) => !isPendingDeletion).map(({ volumeId }) => volumeId),
+    volumesPendingDeletion: inventory.volumes.filter(({ isPendingDeletion }) => isPendingDeletion).map(({ volumeId }) => volumeId)
+  });
+}
+
+// packages/contracts/src/railway-backups.ts
+async function namedBackups({ transport, credential }, volumeInstanceId) {
+  const { volumeInstanceBackupList } = await transport.graphql({
+    operation: "volumeInstanceBackupList",
+    credential,
+    query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id name createdAt expiresAt scheduleId } }",
+    variables: { volumeInstanceId }
+  });
+  return volumeInstanceBackupList.map(({ name: name2, id: id10, createdAt, expiresAt, scheduleId }) => ({
+    ...scheduleId ? { scheduleId } : {},
+    name: name2,
+    ...MarketplaceRecoveryBackupSchema.parse({ id: id10, createdAt, ...expiresAt ? { expiresAt } : {} })
+  }));
+}
+async function railwayVolumeBackups(connection, volumeInstanceId) {
+  return (await namedBackups(connection, volumeInstanceId)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ name: _name, scheduleId: _scheduleId, ...backup }) => backup);
+}
+async function railwayScheduledBackups(connection, volumeInstanceId) {
+  return (await namedBackups(connection, volumeInstanceId)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).flatMap(({ name: _name, scheduleId, ...backup }) => scheduleId ? [{ ...backup, scheduleId }] : []).slice(0, 50);
+}
+async function railwayBackupSchedules({ transport, credential }, volumeInstanceId) {
+  const { volumeInstanceBackupScheduleList } = await transport.graphql({
+    operation: "volumeInstanceBackupScheduleList",
+    credential,
+    query: "query ($volumeInstanceId: String!) { volumeInstanceBackupScheduleList(volumeInstanceId: $volumeInstanceId) { id kind retentionSeconds } }",
+    variables: { volumeInstanceId }
+  });
+  return BackupScheduleSchema.array().max(10).parse(volumeInstanceBackupScheduleList.map(({ id: id10, kind, retentionSeconds }) => ({ id: id10, kind, ...retentionSeconds === null ? {} : { retentionSeconds } })));
+}
+async function reconcileRailwayBackupSchedule(connection, volumeInstanceId, kind, removeId) {
+  const schedules = await railwayBackupSchedules(connection, volumeInstanceId);
+  const current = schedules.find((entry) => entry.kind === kind);
+  if (removeId ? current?.id !== removeId : current) return { schedules };
+  const { transport, credential } = connection;
+  const kinds = removeId ? schedules.filter(({ id: id10 }) => id10 !== removeId).map((entry) => entry.kind) : [...schedules.map((entry) => entry.kind), kind];
+  const updated = await transport.graphql({
+    operation: "volumeInstanceBackupScheduleUpdate",
+    credential,
+    query: "mutation ($volumeInstanceId: String!, $kinds: [VolumeInstanceBackupScheduleKind!]!) { volumeInstanceBackupScheduleUpdate(volumeInstanceId: $volumeInstanceId, kinds: $kinds) }",
+    variables: { volumeInstanceId, kinds }
+  }).catch(() => void 0);
+  const observed = await railwayBackupSchedules(connection, volumeInstanceId);
+  const createdId = !removeId && updated?.volumeInstanceBackupScheduleUpdate === true ? observed.find((entry) => entry.kind === kind)?.id : void 0;
+  return { schedules: observed, ...createdId ? { createdId } : {} };
+}
+async function railwayCheckpointBackup(connection, volume, checkpoint) {
+  const { volumeInstanceId } = volume;
+  const name2 = "platfolio-checkpoint-" + checkpoint.id;
+  async function read() {
+    const list = (await namedBackups(connection, volumeInstanceId)).filter((entry) => entry.name === name2);
+    if (list.length > 1) throw new Error("Railway returned duplicate checkpoint names");
+    const row = list[0];
+    if (!row || row.expiresAt && Date.parse(row.expiresAt) <= Date.now()) return;
+    const { name: _name, scheduleId: _scheduleId, ...backup } = row;
+    return backup;
+  }
+  const existing = await read();
+  if (existing || checkpoint.mode === "verify") return existing;
+  await connection.transport.graphql({
+    operation: "volumeInstanceBackupCreate",
+    credential: connection.credential,
+    query: "mutation ($volumeInstanceId: String!, $name: String!) { volumeInstanceBackupCreate(volumeInstanceId: $volumeInstanceId, name: $name) { workflowId } }",
+    variables: { volumeInstanceId, name: name2 }
+  }).catch(() => void 0);
+  return read();
+}
+
 // packages/contracts/src/railway-provider.ts
 var MARKER = "platfolio:plan=";
-function physicalServiceName(logical, environment2) {
-  return `${logical}-${environment2.toLowerCase()}`;
+function physicalServiceName(logical, environment3) {
+  return `${logical}-${environment3.toLowerCase()}`;
 }
-function physicalNames(environment2, logicalNames) {
-  return new Map(logicalNames.map((name2) => [name2, physicalServiceName(name2, environment2)]));
+function physicalNames(environment3, logicalNames) {
+  return new Map(logicalNames.map((name2) => [name2, physicalServiceName(name2, environment3)]));
 }
 var STATUS_MAP = {
   SUCCESS: "live",
@@ -26567,17 +27105,17 @@ var STATUS_MAP = {
   SKIPPED: "removed"
 };
 var PRIVATE_CAPABLE_REGISTRIES = ["ghcr.io", "quay.io", "mcr.microsoft.com", "public.ecr.aws"];
-function registryPullHint(image) {
-  const host = image.split("/")[0] ?? "";
+function registryPullHint(image2) {
+  const host = image2.split("/")[0] ?? "";
   if (!host.includes(".") && !host.includes("localhost")) return void 0;
   if (!PRIVATE_CAPABLE_REGISTRIES.some((known) => host === known || host.endsWith(`.${known}`))) return void 0;
-  return `"${image}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
+  return `"${image2}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
 }
 var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
-function matchingVolume(inventory, serviceId, mountPath, resourceId) {
+function matchingVolume(inventory, serviceId, mountPath, resourceId2) {
   const matches = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
   const [candidate] = matches;
-  if (matches.length === 1 && candidate && !candidate.isPendingDeletion && (!resourceId || candidate.volumeId === resourceId)) return candidate;
+  if (matches.length === 1 && candidate && !candidate.isPendingDeletion && (!resourceId2 || candidate.volumeId === resourceId2)) return candidate;
 }
 var RailwayInfraProvider = class {
   // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
@@ -26586,6 +27124,7 @@ var RailwayInfraProvider = class {
   contract = CONTRACT_VERSION;
   credentials;
   initialSecret;
+  workerReportVariables;
   deployAfterResources;
   transport;
   workspaceId;
@@ -26605,6 +27144,7 @@ var RailwayInfraProvider = class {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
     this.workspaceId = options.workspaceId;
@@ -26641,10 +27181,10 @@ var RailwayInfraProvider = class {
       issues.push({ path: ["provider"], code: "unknown-provider", message: `railway provider asked to plan for "${plan.provider}"` });
     }
     for (const env of parsed.data.environments) {
-      for (const service of env.services) {
-        const lastSlash = service.image.lastIndexOf("/");
-        if (!service.image.slice(lastSlash + 1).includes(":")) {
-          issues.push({ path: ["environments", env.name, "services", service.name, "image"], code: "image-tag-missing", message: `Railway needs "repo:tag@digest"; "${service.image}" has no tag and will hang` });
+      for (const service2 of env.services) {
+        const lastSlash = service2.image.lastIndexOf("/");
+        if (!service2.image.slice(lastSlash + 1).includes(":")) {
+          issues.push({ path: ["environments", env.name, "services", service2.name, "image"], code: "image-tag-missing", message: `Railway needs "repo:tag@digest"; "${service2.image}" has no tag and will hang` });
         }
       }
       if (env.name.length > 64) issues.push({ path: ["environments", env.name], code: "provider-name-limit", message: "environment names are limited to 64 characters" });
@@ -26678,14 +27218,14 @@ var RailwayInfraProvider = class {
     const name2 = this.projectName(plan);
     const existing = await this.findProject(name2);
     const workspaceCredential = await this.credentials.workspace();
-    const pinned = plan.environments.flatMap((environment2) => {
-      const selections = existingVolumeSelections(environment2);
-      return selections.length ? [{ name: environment2.name, selections }] : [];
+    const pinned = plan.environments.flatMap((environment3) => {
+      const selections = existingVolumeSelections(environment3);
+      return selections.length ? [{ name: environment3.name, selections }] : [];
     });
     if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0;
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.workerReportVariables) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
     await this.writeMarker(projectId, plan.planHash, workspaceCredential);
@@ -26712,23 +27252,25 @@ var RailwayInfraProvider = class {
         message: coverage.covered ? "This plan was applied but an expected service is unhealthy. Resuming deployment." : `this plan's marker is present but ${String(coverage.missing.length)} declared thing(s) are absent in the provider (${coverage.missing.slice(0, 6).join("; ")}); resuming the apply rather than reporting success`
       });
     }
-    for (const environment2 of parsed.data.environments) {
-      const environmentId = await this.ensureEnvironment(projectId, environment2.name, workspaceCredential);
-      const token = await this.credentials.forEnvironment(projectId, environment2.name);
+    for (const environment3 of parsed.data.environments) {
+      const environmentId = await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
+      const token = await this.credentials.forEnvironment(projectId, environment3.name);
+      const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment3) : []);
+      const deferSource = Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
       const physical = physicalNames(
-        environment2.name,
-        [...environment2.services.map((s) => s.name), ...environment2.databases.map((d) => d.name)]
+        environment3.name,
+        [...environment3.services.map((s) => s.name), ...environment3.databases.map((d) => d.name)]
       );
       const previousFailures = failures.length;
-      const deployService = async (service, name3, serviceId) => {
+      const deployService = async (service2, name3, serviceId) => {
         const deployed = await this.deploy(serviceId, environmentId, token, failures);
         const outcome = deployed ? await this.awaitDeployment(projectId, environmentId, serviceId, token, failures, notes) : { status: "pending", instanceId: serviceId };
         if (outcome.status !== "live") {
-          const hint = registryPullHint(service.image);
+          const hint = registryPullHint(service2.image);
           if (hint) {
-            notes.push({ step: `services.${service.name}`, code: "image-pull-authorization-hint", message: hint });
+            notes.push({ step: `services.${service2.name}`, code: "image-pull-authorization-hint", message: hint });
           }
         }
         services.push({
@@ -26736,18 +27278,18 @@ var RailwayInfraProvider = class {
           // report what the provider calls the service. Reporting the plan's logical name here would give one
           // service two identities depending on which method produced the row.
           name: name3,
-          environment: environment2.name,
+          environment: environment3.name,
           externalId: outcome.instanceId,
           status: outcome.status,
-          image: `${service.image}@${service.digest}`,
-          numReplicas: service.replicas
+          image: `${service2.image}@${service2.digest}`,
+          numReplicas: service2.replicas
         });
       };
-      for (const service of environment2.services) {
-        const name3 = physical.get(service.name) ?? service.name;
+      for (const service2 of environment3.services) {
+        const name3 = physical.get(service2.name) ?? service2.name;
         let known = projectServices.find((s) => s.name === name3);
         if (!known) {
-          const legacy = await this.renameLegacyRow(projectId, environmentId, environment2.name, service.name, name3, projectServices, placed, workspaceCredential, notes, failures);
+          const legacy = await this.renameLegacyRow(projectId, environmentId, environment3.name, service2.name, name3, projectServices, placed, workspaceCredential, notes, failures);
           if (legacy.blocked) continue;
           known = legacy.row ? { id: legacy.row.id, name: name3 } : void 0;
         }
@@ -26755,29 +27297,32 @@ var RailwayInfraProvider = class {
         if (known && !placedHere) {
           if (await this.reclaimUnplacedService(projectId, environmentId, known, workspaceCredential)) {
             notes.push({
-              step: `services.${name3}@${environment2.name}`,
+              step: `services.${name3}@${environment3.name}`,
               code: "service-row-reclaimed",
-              message: `"${name3}" existed in the project with no instance in any environment; the row was deleted so "${environment2.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`
+              message: `"${name3}" existed in the project with no instance in any environment; the row was deleted so "${environment3.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`
             });
             known = void 0;
             placedHere = false;
           } else {
             failures.push({
-              step: `services.${service.name}@${environment2.name}`,
+              step: `services.${service2.name}@${environment3.name}`,
               code: "instance-missing-in-environment",
-              message: `"${service.name}" resolves to "${known.name}" in "${environment2.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
+              message: `"${service2.name}" resolves to "${known.name}" in "${environment3.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
             });
             continue;
           }
         }
-        const serviceId = await this.ensureService(projectId, environmentId, service, name3, known, placedHere, token, notes);
-        serviceIds.set(`${environment2.name}/${service.name}`, serviceId);
-        for (const entry of service.env) {
+        const serviceId = await this.ensureService(projectId, environmentId, service2, name3, known, placedHere, token, notes, deferSource);
+        serviceIds.set(`${environment3.name}/${service2.name}`, serviceId);
+        for (const entry of service2.env) {
           if (entry.literal === void 0) continue;
           await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
         }
-        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment2.name, failures, token);
-        if (service.limits) {
+        await this.ensureSecrets(projectId, environmentId, serviceId, service2, environment3.name, failures, token);
+        if (reporting.has(service2.name) && !placed.get(serviceId)?.domainHosts.length) {
+          await this.placeWorkerReport(projectId, environmentId, serviceId, environment3.name, service2.name, token);
+        }
+        if (service2.limits) {
           try {
             await this.transport.graphql({
               operation: "serviceInstanceLimitsUpdate",
@@ -26786,36 +27331,41 @@ var RailwayInfraProvider = class {
               // Introspected 2026-11-08: the input is { environmentId, serviceId, memoryGB, vCPUs }. An
               // earlier draft guessed memoryMegabytes/cpuCount, which would have failed on the first live
               // call; a plan states MB and cores, so the conversion happens here.
-              variables: { input: { environmentId, serviceId, memoryGB: service.limits.memoryMB / 1024, vCPUs: service.limits.cpu } }
+              variables: { input: { environmentId, serviceId, memoryGB: service2.limits.memoryMB / 1024, vCPUs: service2.limits.cpu } }
             });
           } catch (error62) {
-            failures.push({ step: `services.${service.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
+            failures.push({ step: `services.${service2.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service2.limits.cpu} / ${service2.limits.memoryMB}MB and this is not enforced` });
           }
         }
-        if (deployAfterResources && serviceId !== known?.id) {
-          await this.updateService(serviceId, environmentId, service, token);
+        if (deployAfterResources && !deferSource && serviceId !== known?.id) {
+          await this.updateService(serviceId, environmentId, service2, token);
         }
-        if (!deployAfterResources) await deployService(service, name3, serviceId);
+        if (!deployAfterResources) await deployService(service2, name3, serviceId);
       }
-      for (const database of environment2.databases) {
-        await this.provisionDatabase(projectId, environmentId, environment2.name, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
+      for (const database of environment3.databases) {
+        await this.provisionDatabase(projectId, environmentId, environment3.name, database, environment3, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
       }
-      for (const volume of environment2.volumes ?? []) {
-        await this.provisionVolume(projectId, environmentId, volume, environment2.name, serviceIds, workspaceCredential, failures, notes);
+      for (const volume of environment3.volumes ?? []) {
+        await this.provisionVolume(projectId, environmentId, volume, environment3.name, serviceIds, workspaceCredential, failures, notes);
       }
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
-        for (const service of environment2.services) {
-          const serviceId = serviceIds.get(`${environment2.name}/${service.name}`);
-          if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
+        if (deferSource) {
+          for (const service2 of environment3.services) {
+            await this.updateService(serviceIds.get(`${environment3.name}/${service2.name}`), environmentId, service2, token);
+          }
+        }
+        for (const service2 of environment3.services) {
+          const serviceId = serviceIds.get(`${environment3.name}/${service2.name}`);
+          if (serviceId) await deployService(service2, physical.get(service2.name) ?? service2.name, serviceId);
         }
       }
-      for (const domain4 of environment2.domains) {
-        const targetServiceId = serviceIds.get(`${environment2.name}/${domain4.service}`);
+      for (const domain4 of environment3.domains) {
+        const targetServiceId = serviceIds.get(`${environment3.name}/${domain4.service}`);
         const domainServiceName = physical.get(domain4.service) ?? domain4.service;
-        const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment2.name);
+        const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment3.name);
         if (!target2 || !targetServiceId) {
-          failures.push({ step: `domains.${domain4.host}`, code: "unknown-service", message: `domain targets "${domain4.service}", which this plan does not define in "${environment2.name}"` });
+          failures.push({ step: `domains.${domain4.host}`, code: "unknown-service", message: `domain targets "${domain4.service}", which this plan does not define in "${environment3.name}"` });
           continue;
         }
         const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
@@ -26831,7 +27381,7 @@ var RailwayInfraProvider = class {
           targetService: domainServiceName
         });
       }
-      for (const bucket of environment2.buckets) {
+      for (const bucket of environment3.buckets) {
         try {
           const created = await this.transport.graphql({
             operation: "bucketCreate",
@@ -26860,12 +27410,22 @@ var RailwayInfraProvider = class {
     };
   }
   async readState(instanceId) {
+    return this.readProjectState(instanceId, false);
+  }
+  async readDeploymentState(instanceId) {
+    return this.readProjectState(instanceId, true);
+  }
+  async readProjectState(instanceId, includePlacement) {
     const project = await this.findProject(this.projectName({ instanceId })) ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
     if (!project) throw new HostingProjectNotFound(instanceId);
-    const state = await this.snapshot(project.id);
+    const [state, placement] = await Promise.all([
+      this.snapshot(project.id),
+      includePlacement ? this.credentials.workspace().then((credential) => readRailwayProjectPlacement({ transport: this.transport, credential }, project.id, this.workspaceId)).catch(() => void 0) : void 0
+    ]);
     return {
       instanceId,
       projectExternalId: project.id,
+      ...placement ? { placement } : {},
       capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
       services: state.services,
       domains: state.domains,
@@ -26877,31 +27437,31 @@ var RailwayInfraProvider = class {
   async switchStagingImages(instanceId, previous, candidate) {
     return this.switchBoundStagingImages(instanceId, previous, candidate, {});
   }
-  async recoveryPlacement(instanceId, projectId, database) {
+  async recoveryPlacement(instanceId, projectId, database, environmentName) {
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== projectId || !this.ownsBoundProject(project)) {
       throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     }
     const workspace = await this.credentials.workspace();
-    const environment2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === "staging");
-    if (!environment2) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
-    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const environment3 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === environmentName);
+    if (!environment3) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const credential = await this.credentials.forEnvironment(project.id, environment3.name);
     const services = await this.listServices(project.id, workspace);
-    const placed = await this.environmentInstances(project.id, environment2.id, credential);
-    const stages = new Map(services.flatMap(({ id: id4, name: name2 }) => {
-      const instance = placed.get(id4);
+    const placed = await this.environmentInstances(project.id, environment3.id, credential);
+    const stages = new Map(services.flatMap(({ id: id10, name: name2 }) => {
+      const instance = placed.get(id10);
       return instance ? [[name2, instance]] : [];
     }));
-    const databaseService = services.find(({ id: id4, name: name2 }) => name2 === physicalServiceName(database, environment2.name) && placed.get(id4)?.status === "live");
+    const databaseService = services.find(({ id: id10, name: name2 }) => name2 === physicalServiceName(database, environment3.name) && placed.get(id10)?.status === "live");
     if (!databaseService) throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
     const inventory = await this.transport.graphql({
       operation: "environment.recoveryVolumes",
       credential,
       query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { id serviceId volumeId mountPath isPendingDeletion } } pageInfo { hasNextPage } } } }",
-      variables: { projectId: project.id, environmentId: environment2.id }
+      variables: { projectId: project.id, environmentId: environment3.id }
     });
     const attachments = inventory.environment?.volumeInstances;
-    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error("Railway did not return the full staging volume inventory");
+    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error("Railway did not return the full volume inventory");
     const volumes = attachments.edges.map(({ node: node2 }) => node2).filter(({ serviceId }) => serviceId !== null);
     const [volume] = volumes;
     if (!volume || volumes.length !== 1 || volume.serviceId !== databaseService.id || volume.isPendingDeletion) {
@@ -26909,7 +27469,7 @@ var RailwayInfraProvider = class {
     }
     return { credential, stages, target: {
       projectId: project.id,
-      environmentId: environment2.id,
+      environmentId: environment3.id,
       database,
       databaseServiceId: databaseService.id,
       volumeId: volume.volumeId,
@@ -26917,42 +27477,51 @@ var RailwayInfraProvider = class {
       mountPath: volume.mountPath
     } };
   }
-  async recoveryBackups(volumeInstanceId, credential) {
-    const data = await this.transport.graphql({
-      operation: "volumeInstanceBackupList",
-      credential,
-      query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }",
-      variables: { volumeInstanceId }
-    });
-    return data.volumeInstanceBackupList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ id: id4, createdAt, expiresAt }) => ({ id: id4, createdAt, ...expiresAt ? { expiresAt } : {} }));
+  recoveryBackups(volumeInstanceId, credential) {
+    return railwayVolumeBackups({ transport: this.transport, credential }, volumeInstanceId);
   }
   async readStagingRecoveryInventory(instanceId, pin2, database, images) {
     if (pin2.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
-    const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin2.projectId, database);
-    if (!pin2.services.every(({ name: name2, digest: digest5, deploymentId }) => {
-      const service = stages.get(physicalServiceName(name2, "staging"));
-      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest5 && service.observedDeployment.id === deploymentId;
+    const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin2.projectId, database, pin2.environment);
+    if (!pin2.services.every(({ name: name2, digest: digest6, deploymentId }) => {
+      const service2 = stages.get(physicalServiceName(name2, "staging"));
+      return service2?.status === "live" && service2.image === images.get(name2) && service2.observedDeployment?.digest === digest6 && service2.observedDeployment.id === deploymentId;
     })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
   }
-  async verifyStagingRestoreVolume(instanceId, checkpoint, sourceVolumeInstanceId) {
+  async verifyRestoreVolume(instanceId, checkpoint, sourceVolumeInstanceId, reviewed = false, safetyBackup) {
     const before = checkpoint.target;
-    const { target: target2, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database);
-    if (before.environmentId !== target2.environmentId || before.databaseServiceId !== target2.databaseServiceId || before.mountPath !== target2.mountPath || sourceVolumeInstanceId === target2.volumeInstanceId) {
+    const { target: target2, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database, checkpoint.pin.environment);
+    if (before.environmentId !== target2.environmentId || before.databaseServiceId !== target2.databaseServiceId || before.mountPath !== target2.mountPath || reviewed && sourceVolumeInstanceId && sourceVolumeInstanceId !== before.volumeInstanceId) {
       throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
     }
     const now = Date.now();
-    const matches = (backup) => Date.parse(backup.createdAt) === Date.parse(checkpoint.backup.createdAt) && (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
+    const matches = (backup, expected = checkpoint.backup) => Date.parse(backup.createdAt) === Date.parse(expected.createdAt) && (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
     const original = await this.recoveryBackups(before.volumeInstanceId, credential);
+    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup))) {
+      throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    }
+    if (safetyBackup && !original.some((backup) => backup.id === safetyBackup.id && matches(backup, safetyBackup))) {
+      throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    }
+    if (sourceVolumeInstanceId === target2.volumeInstanceId) {
+      throw new MarketplaceRecoveryBlocked(reviewed ? "recovery-approval-required" : "recovery-backup-unavailable");
+    }
+    if (reviewed && (sourceVolumeInstanceId ? target2.volumeId === before.volumeId : target2.volumeId !== before.volumeId)) {
+      throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    }
     const restored = target2.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target2.volumeInstanceId, credential);
-    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup)) || restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    if (restored.filter((backup) => matches(backup)).length !== 1) throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
     return target2.volumeInstanceId;
   }
-  async readStagingRecoveryProbe(snapshot, input2) {
+  readStagingRecoveryProbe(snapshot, input2) {
+    return this.readRecoveryProbe(snapshot, input2, "staging");
+  }
+  async readRecoveryProbe(snapshot, input2, environment3) {
     const probe = MarketplaceRecoveryDeclarationSchema.parse(input2);
-    const name2 = physicalServiceName(probe.service, "staging");
+    const name2 = physicalServiceName(probe.service, environment3);
     const host = snapshot.domains.find((domain4) => domain4.targetService === name2 && domain4.certificateStatus === "issued" && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4.host))?.host;
-    if (!host || !snapshot.services.some((service) => service.name === name2 && service.environment === "staging" && service.status === "live")) {
+    if (!host || !snapshot.services.some((service2) => service2.name === name2 && service2.environment === environment3 && service2.status === "live")) {
       throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
     }
     try {
@@ -26997,12 +27566,18 @@ var RailwayInfraProvider = class {
       ...readOnly ? { readOnly } : {}
     });
   }
-  async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables) {
-    if (previous.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, { recovery: true });
+  async switchRecoveredImages(instanceId, previous, candidate, bindingVariables, mode) {
+    return this.switchReleaseImages(
+      instanceId,
+      previous,
+      candidate,
+      bindingVariables,
+      void 0,
+      mode === "inspect" ? { recovery: true, readOnly: "check" } : { recovery: true, beforeRecoveryWrite: mode.beforeWrite }
+    );
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}, options = {}) {
-    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest5 }) => staged.services.some((service) => service.name === name2 && service.digest === digest5))) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest6 }) => staged.services.some((service2) => service2.name === name2 && service2.digest === digest6))) {
       throw new ReleaseSwitchBlocked("staging-changed");
     }
     return this.switchReleaseImages(
@@ -27014,8 +27589,105 @@ var RailwayInfraProvider = class {
       options
     );
   }
-  async releaseHealthy(service, healthPath) {
-    const host = service.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
+  async readRollbackVolumes(instanceId, pin2) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin2.projectId || !this.ownsBoundProject(project)) throw new ReleaseSwitchBlocked("rollback-changed");
+    const credential = await this.credentials.workspace();
+    const environment3 = (await this.environments(project.id, credential)).find(({ name: name2 }) => name2 === pin2.environment);
+    if (!environment3) throw new ReleaseSwitchBlocked("rollback-changed");
+    try {
+      const placements2 = await this.volumeInstances(project.id, environment3.id, credential);
+      if (placements2.some(({ isPendingDeletion }) => isPendingDeletion)) throw new Error("Storage is scheduled for deletion");
+      return placements2.map(({ volumeId, serviceId, mountPath }) => createHash2("sha256").update(JSON.stringify([volumeId, serviceId, mountPath])).digest("hex")).sort();
+    } catch {
+      throw new ReleaseSwitchBlocked("existing-volume-changed");
+    }
+  }
+  async appBackupPlacement(instanceId, pin2, recipe) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin2.projectId || !this.ownsBoundProject(project) || recipe.name !== pin2.environment || !isDeepStrictEqual2(
+      pin2.services.map(({ name: name2, digest: digest6 }) => name2 + ":" + digest6).sort(),
+      recipe.services.map(({ name: name2, digest: digest6 }) => name2 + ":" + digest6).sort()
+    )) {
+      throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    }
+    const workspace = await this.credentials.workspace();
+    const environment3 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === pin2.environment);
+    if (!environment3) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const credential = await this.credentials.forEnvironment(project.id, environment3.name);
+    const [instances, services, attachments] = await Promise.all([
+      this.environmentInstances(project.id, environment3.id, credential),
+      this.listServices(project.id, workspace),
+      this.volumeInstances(project.id, environment3.id, credential)
+    ]);
+    const serviceId = (name2) => services.find((entry) => entry.name === physicalServiceName(name2, environment3.name))?.id;
+    for (const wanted of pin2.services) {
+      const actual = instances.get(serviceId(wanted.name) ?? "");
+      if (actual?.status !== "live" || actual.observedDeployment?.id !== wanted.deploymentId || actual.observedDeployment.digest !== wanted.digest || !actual.image.endsWith("@" + wanted.digest)) {
+        throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+      }
+    }
+    const volumes = [];
+    const uncovered = recipe.buckets.map(({ name: name2 }) => "Bucket " + name2);
+    for (const declared of appBackupScopes(recipe)) {
+      const owner2 = serviceId(declared.service);
+      const candidates = owner2 ? attachments.filter(({ serviceId: serviceId2, mountPath }) => serviceId2 === owner2 && (!("mountPath" in declared) || mountPath === declared.mountPath)) : [];
+      const [match] = candidates;
+      const parsed = AppBackupPlacementSchema.safeParse({
+        scope: declared.scope,
+        serviceId: owner2,
+        volumeId: match?.volumeId,
+        volumeInstanceId: match?.id,
+        mountPath: match?.mountPath
+      });
+      if (candidates.length !== 1 || !match || match.isPendingDeletion || !parsed.success || "existingVolumeId" in declared && declared.existingVolumeId !== match.volumeId || volumes.some(({ volumeId }) => volumeId === match.volumeId)) {
+        uncovered.push(declared.scope);
+      } else volumes.push(parsed.data);
+    }
+    if (attachments.some(({ serviceId: serviceId2, volumeId }) => serviceId2 && !volumes.some((volume) => volume.volumeId === volumeId))) {
+      uncovered.push("Additional attached storage");
+    }
+    return { connection: { transport: this.transport, credential }, projectId: project.id, environmentId: environment3.id, volumes, uncovered };
+  }
+  async readAppBackupInventory(instanceId, pin2, recipe, scheduled = false) {
+    const { connection, volumes, ...scope } = await this.appBackupPlacement(instanceId, pin2, recipe);
+    const result = { ...scope, volumes: await Promise.all(volumes.map(async (volume) => ({
+      ...volume,
+      schedules: await railwayBackupSchedules(connection, volume.volumeInstanceId),
+      ...scheduled ? { backups: await railwayScheduledBackups(connection, volume.volumeInstanceId) } : {}
+    }))) };
+    return scheduled ? ScheduledAppBackupInventorySchema.parse(result) : AppBackupInventorySchema.parse(result);
+  }
+  async configureAppBackupSchedule(instanceId, pin2, recipe, { volume: target2, kind, removeId }) {
+    const { connection, volumes } = await this.appBackupPlacement(instanceId, pin2, recipe);
+    if (!volumes.some((volume) => isDeepStrictEqual2(volume, target2))) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    return reconcileRailwayBackupSchedule(connection, target2.volumeInstanceId, kind, removeId);
+  }
+  async captureAppCheckpoint(instanceId, pin2, recipe, input2) {
+    const { connection, volumes, projectId, environmentId } = await this.appBackupPlacement(instanceId, pin2, recipe);
+    if (input2.environmentId !== environmentId || !input2.volumes.length || new Set(input2.volumes.map(({ volumeInstanceId }) => volumeInstanceId)).size !== input2.volumes.length || !input2.volumes.every((target2) => volumes.some((volume) => isDeepStrictEqual2(volume, target2)))) {
+      throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    }
+    const captured = await Promise.all(input2.volumes.map(async (volume) => {
+      const backup = await railwayCheckpointBackup(connection, volume, input2);
+      return { ...volume, ...backup ? { backup } : {} };
+    }));
+    if (captured.every(({ backup }) => backup)) {
+      const checked = await this.appBackupPlacement(instanceId, pin2, recipe);
+      if (checked.environmentId !== environmentId || !input2.volumes.every((target2) => checked.volumes.some((volume) => isDeepStrictEqual2(volume, target2)))) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    }
+    return AppCheckpointResultSchema.parse({ projectId, environmentId, volumes: captured });
+  }
+  switchRollbackImages(instanceId, previous, candidate, readOnly) {
+    return this.switchReleaseImages(instanceId, previous, candidate, {}, void 0, {
+      rollback: true,
+      strictPrevious: true,
+      reuseUnchanged: true,
+      ...readOnly ? { readOnly } : {}
+    });
+  }
+  async releaseHealthy(service2, healthPath) {
+    const host = service2.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
     if (!host) return true;
     if (!healthPath) return false;
     const origin = "https://" + host;
@@ -27029,69 +27701,258 @@ var RailwayInfraProvider = class {
       return false;
     }
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false } = {}) {
+  async reviewRetainedEnvironment(instanceId, pin2, recipe) {
+    return (await this.inspectRetainedEnvironment(instanceId, pin2, recipe)).placement;
+  }
+  async retainedEnvironmentScope(instanceId, pin2) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin2.projectId || !this.ownsBoundProject(project)) {
+      throw new Error("The reviewed Railway project or environment changed");
+    }
+    const workspace = await this.credentials.workspace();
+    const environments = await this.environments(project.id, workspace, true);
+    const environment3 = environments.find(({ name: name2 }) => name2 === pin2.environment);
+    if (!environment3) throw new Error("The reviewed Railway environment is unavailable");
+    const credential = await this.credentials.forEnvironment(project.id, environment3.name);
+    return { project, environment: environment3, workspace, credential };
+  }
+  async inspectRetainedEnvironment(instanceId, pin2, recipe, saved) {
+    if (recipe.name !== pin2.environment) throw new Error("The reviewed Railway environment changed");
+    const scope = await this.retainedEnvironmentScope(instanceId, pin2);
+    const { project, environment: environment3, workspace, credential } = scope;
+    const [inventory, instances, volumes] = await Promise.all([
+      this.listServices(project.id, workspace),
+      this.environmentInstances(project.id, environment3.id, credential, true),
+      this.volumeInstances(project.id, environment3.id, credential)
+    ]);
+    const idFor = (name2) => inventory.find((entry) => entry.name === physicalServiceName(name2, environment3.name))?.id;
+    const placement = readRetainedPlacement({
+      projectId: project.id,
+      environmentId: environment3.id,
+      pin: pin2,
+      recipe,
+      idFor,
+      instances,
+      volumes,
+      ...saved ? { saved } : {}
+    });
+    return { ...scope, placement, instances };
+  }
+  async reviewEnvironmentRemoval(instanceId, pin2, recipe, stopped2) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin2, recipe, stopped2);
+    const { placement, instances } = scope;
+    const reviewed = RailwayEnvironmentRemovalSchema.parse({
+      placement,
+      hostnames: [...new Set([...instances.values()].flatMap(({ domainHosts }) => domainHosts))].sort()
+    });
+    const inventory = await this.readEnvironmentRemoval(scope);
+    const evidence2 = scopedRemovalEvidence(reviewed, inventory);
+    if (evidence2.workloadsRemaining.length !== placement.workloads.length || evidence2.volumesRemaining.length !== placement.volumes.length) {
+      throw new Error("The reviewed Railway removal scope changed");
+    }
+    return reviewed;
+  }
+  async removeAppEnvironment(instanceId, pin2, reviewed) {
+    const scope = await this.retainedEnvironmentScope(instanceId, pin2);
+    const { project, environment: environment3, workspace, credential } = scope;
+    const read = () => this.readEnvironmentRemoval(scope);
+    let inventory = await read();
+    let evidence2 = scopedRemovalEvidence(reviewed, inventory);
+    const locked = reviewed.placement;
+    if (evidence2.workloadsRemaining.length) {
+      const workloads = locked.workloads.filter(({ serviceId }) => inventory.workloads.has(serviceId));
+      await stopRailwayDeployments({
+        transport: this.transport,
+        credential,
+        sleep: this.sleep,
+        read: () => this.readRemovableDeployments(project.id, environment3.id, credential, { ...locked, workloads }),
+        attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
+        intervalMs: this.pollIntervalMs
+      });
+    }
+    for (const volume of locked.volumes) {
+      inventory = await read();
+      evidence2 = scopedRemovalEvidence(reviewed, inventory);
+      if (evidence2.volumesRemaining.includes(volume.volumeId)) {
+        if ([...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
+          throw new Error("A reviewed workload is still running");
+        }
+        await requestRailwayVolumeDeletion(this.transport, workspace, volume.volumeId);
+      }
+    }
+    for (const workload of [...locked.workloads].reverse()) {
+      inventory = await read();
+      evidence2 = scopedRemovalEvidence(reviewed, inventory);
+      if (!evidence2.workloadsRemaining.includes(workload.serviceId) || inventory.volumes.some(({ serviceId }) => serviceId === workload.serviceId)) continue;
+      if (!inventory.workloads.get(workload.serviceId)?.deploymentsStopped) throw new Error("The reviewed workload is still running");
+      await this.deleteServiceWithRetry(environment3, { id: workload.serviceId, name: workload.name }, workspace).catch(() => void 0);
+    }
+    return scopedRemovalEvidence(reviewed, await read());
+  }
+  async readEnvironmentRemoval(scope) {
+    const { project, environment: environment3, workspace, credential } = scope;
+    const environments = await this.environments(project.id, workspace, true);
+    if (!environments.some(({ id: id10, name: name2 }) => id10 === environment3.id && name2 === environment3.name)) {
+      throw new Error("The reviewed Railway environment changed");
+    }
+    const [workloads, volumes, allVolumes, siblings] = await Promise.all([
+      this.environmentInstances(project.id, environment3.id, credential, true),
+      this.volumeInstances(project.id, environment3.id, credential),
+      this.listVolumes(project.id, workspace),
+      Promise.all(environments.filter(({ id: id10 }) => id10 !== environment3.id).map(async ({ id: id10, name: name2 }) => {
+        const token = await this.credentials.forEnvironment(project.id, name2);
+        return Promise.all([this.environmentInstances(project.id, id10, token, true), this.volumeInstances(project.id, id10, token)]);
+      }))
+    ]);
+    return {
+      projectId: project.id,
+      environmentId: environment3.id,
+      workloads,
+      volumes,
+      projectVolumes: new Set(allVolumes.map(({ id: id10 }) => id10)),
+      otherWorkloads: new Set(siblings.flatMap(([instances]) => [...instances.keys()])),
+      otherVolumes: new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId)))
+    };
+  }
+  async stopRetainedEnvironment(instanceId, pin2, recipe, saved) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
+    await stopRailwayDeployments({
+      transport: this.transport,
+      credential: scope.credential,
+      sleep: this.sleep,
+      read: () => this.readRemovableDeployments(saved.projectId, saved.environmentId, scope.credential, saved),
+      attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
+      intervalMs: this.pollIntervalMs
+    });
+    return (await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved)).placement;
+  }
+  async inspectResume(instanceId, pin2, recipe, saved, bindingVariables) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
+    for (const service2 of recipe.services) {
+      const required2 = [
+        ...service2.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
+        ...service2.secrets.map(({ name: name2 }) => name2),
+        ...(service2.references ?? []).map(({ variable }) => variable),
+        ...bindingVariables[service2.name] ?? []
+      ];
+      const row = saved.workloads.find(({ name: name2 }) => name2 === service2.name);
+      if (!required2.length) continue;
+      const configured = await this.configVariableNames(saved.projectId, saved.environmentId, row.serviceId, true);
+      if (required2.some((name2) => !configured.includes(name2))) throw new Error("The saved environment is missing required configuration");
+    }
+    return scope;
+  }
+  async reviewRetainedResume(instanceId, pin2, recipe, saved, bindingVariables) {
+    const scope = await this.inspectResume(instanceId, pin2, recipe, saved, bindingVariables);
+    requireRetainedState(saved, scope.instances, true);
+    return scope.placement;
+  }
+  async resumeRetainedEnvironment(instanceId, pin2, recipe, saved, bindingVariables = {}) {
+    const { credential, instances } = await this.inspectResume(instanceId, pin2, recipe, saved, bindingVariables);
+    await resumeRailwayWorkloads({
+      saved,
+      instances,
+      recipe,
+      sleep: this.sleep,
+      deadline: Date.now() + this.deployTimeoutMs,
+      interval: this.pollIntervalMs,
+      read: (id10) => this.instanceStatus(saved.projectId, saved.environmentId, id10, credential),
+      healthy: (seen, path2) => this.releaseHealthy(seen, path2),
+      deploy: async (serviceId) => {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
+        const row = saved.workloads.find((entry) => entry.serviceId === serviceId);
+        const current = await this.instanceStatus(saved.projectId, saved.environmentId, serviceId, credential);
+        if (!current?.deploymentsStopped || current.instanceId !== row.instanceId || ![row.image, row.sourceImage].includes(current.image) || current.hasRepository) throw new Error("The reviewed workload changed before startup");
+        const access = { transport: this.transport, credential };
+        const placement = { environmentId: saved.environmentId, serviceId };
+        const registryCredentials = this.registryCredentials?.(row.image);
+        if (registryCredentials || current.image !== row.image) {
+          await configureRailwayService(access, placement, {
+            ...registryCredentials ? { registryCredentials } : {},
+            ...current.image !== row.image ? { source: { image: row.image } } : {}
+          });
+        }
+        if (!current.domainHosts.length) {
+          await this.placeWorkerReport(saved.projectId, saved.environmentId, serviceId, pin2.environment, row.name, credential);
+        }
+        this.deploymentsUsed += 1;
+        await deployRailwayService(access, placement);
+      }
+    });
+    await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
+    return this.readDeploymentState(instanceId);
+  }
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
     const environmentName = previous.environment;
-    const unhealthy = () => new ReleaseSwitchBlocked(staging ? "production-unhealthy" : "staging-unhealthy");
-    const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
+    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : staging || recovery && environmentName === "production" ? "production-unhealthy" : "staging-unhealthy");
+    const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
-      throw staging || strictPrevious ? changed() : new Error("The verified staging project no longer matches.");
+      throw staging || strictPrevious ? changed2() : new Error("The verified staging project no longer matches.");
     }
     const workspace = await this.credentials.workspace();
     const environments = await this.environments(project.id, workspace);
-    const environment2 = environments.find(({ name: name2 }) => name2 === environmentName);
-    if (!environment2) throw changed();
-    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
-    const placed = await this.environmentInstances(project.id, environment2.id, credential);
+    const environment3 = environments.find(({ name: name2 }) => name2 === environmentName);
+    if (!environment3) throw changed2();
+    const credential = await this.credentials.forEnvironment(project.id, environment3.name);
+    const placed = await this.environmentInstances(project.id, environment3.id, credential);
     const services = await this.listServices(project.id, workspace);
     const jobs = previous.services.map((old) => {
-      const id4 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment2.name))?.id;
-      const service = candidate.find(({ name: name2 }) => name2 === old.name);
-      const image = service && service.image + "@" + service.digest;
-      const observed = id4 && placed.get(id4);
-      const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id4 || !image || !service || !observed) throw changed();
+      const id10 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment3.name))?.id;
+      const service2 = candidate.find(({ name: name2 }) => name2 === old.name);
+      const image2 = service2 && service2.image + "@" + service2.digest;
+      const observed = id10 && placed.get(id10);
+      const registryCredentials = image2 && this.registryCredentials?.(image2);
+      if (!id10 || !image2 || !service2 || !observed) throw changed2();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
-      const unchanged = reuseUnchanged && expected && service.digest === old.digest && observed.image === image;
-      if (!registryCredentials && !readOnly && !unchanged) throw changed();
+      const unchanged = reuseUnchanged && expected && service2.digest === old.digest && observed.image === image2;
+      if (!registryCredentials && !readOnly && !unchanged) throw changed2();
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
-      const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
-      if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
+      const replay = observed.image === image2 && (deploying || observed.observedDeployment?.digest === service2.digest && observed.observedDeployment.id !== old.deploymentId);
+      if (recovery && (!replay || readOnly === "check") && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || readOnly !== "check" && observed.image === image2))) {
         throw new MarketplaceRecoveryBlocked("recovery-writers-running");
       }
-      if (!recovery && !expected && (strictPrevious && readOnly !== "verify" || observed.image !== image)) throw changed();
-      const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
+      if (!recovery && !expected && (strictPrevious && readOnly !== "verify" || observed.image !== image2)) throw changed2();
+      const bound = Object.hasOwn(bindingVariables, service2.name) ? bindingVariables[service2.name] : [];
       const required2 = [
-        ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
-        ...service.secrets.map(({ name: name2 }) => name2),
-        ...(service.references ?? []).map(({ variable }) => variable),
+        ...service2.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
+        ...service2.secrets.map(({ name: name2 }) => name2),
+        ...(service2.references ?? []).map(({ variable }) => variable),
         ...bound
       ];
-      return { id: id4, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
+      return { id: id10, image: image2, name: service2.name, digest: service2.digest, healthPath: service2.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
-      const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
+      const configured = await this.configVariableNames(project.id, environment3.id, job.id, true);
       if (job.required.some((name2) => !configured.includes(name2))) {
-        throw staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
+        throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
       }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
+    const verifyStoppedWriter = async (job, expectedImage) => {
+      await beforeRecoveryWrite?.();
+      const current = await this.instanceStatus(project.id, environment3.id, job.id, credential);
+      if (!current || current.instanceId !== job.observed.instanceId || current.image !== expectedImage || current.hasRepository) {
+        throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+      }
+      if (!current.deploymentsStopped) throw new MarketplaceRecoveryBlocked("recovery-writers-running");
+    };
     if (staging) {
       const stagedEnvironment = environments.find(({ name: name2 }) => name2 === "staging");
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
       const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
       const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
-      for (const { name: name2, digest: digest5, deploymentId } of staging.pin.services) {
-        const id4 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
-        const observed = id4 && observations.get(id4);
-        const definition = staging.services.find((service) => service.name === name2);
-        if (!observed || !definition || observed.image !== definition.image + "@" + digest5 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest5 || !await this.releaseHealthy(observed, definition.healthPath)) {
+      for (const { name: name2, digest: digest6, deploymentId } of staging.pin.services) {
+        const id10 = services.find((service2) => service2.name === physicalServiceName(name2, "staging"))?.id;
+        const observed = id10 && observations.get(id10);
+        const definition = staging.services.find((service2) => service2.name === name2);
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest6 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest6 || !await this.releaseHealthy(observed, definition.healthPath)) {
           throw new ReleaseSwitchBlocked("staging-changed");
         }
         if (Object.hasOwn(staging.bindingVariables, name2)) {
-          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id4, true);
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id10, true);
           if (staging.bindingVariables[name2].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
         }
       }
@@ -27104,31 +27965,36 @@ var RailwayInfraProvider = class {
           }
         }
       }
-      return this.readState(instanceId);
+      return readOnly === "verify" ? this.readDeploymentState(instanceId) : this.readState(instanceId);
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if ((staging || reuseUnchanged) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
+        if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
-      const placement = { environmentId: environment2.id, serviceId: job.id };
+      const placement = { environmentId: environment3.id, serviceId: job.id };
       let observed = job.observed;
       if (job.observed.image !== job.image) {
+        if (recovery) await verifyStoppedWriter(job, job.observed.image);
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image },
           registryCredentials: job.registryCredentials
         });
-        observed = await this.instanceStatus(project.id, environment2.id, job.id, credential) ?? observed;
+        observed = await this.instanceStatus(project.id, environment3.id, job.id, credential) ?? observed;
       }
       if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || recovery && observed.deploymentsStopped)) {
+        if (recovery) await verifyStoppedWriter(job, job.image);
         if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
+        if (!observed.domainHosts.length) {
+          await this.placeWorkerReport(project.id, environment3.id, job.id, environment3.name, job.name, credential);
+        }
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
       }
       for (; ; ) {
-        const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
+        const seen = await this.instanceStatus(project.id, environment3.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if ((staging || reuseUnchanged) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
+          if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
@@ -27137,7 +28003,7 @@ var RailwayInfraProvider = class {
         await this.sleep(this.pollIntervalMs);
       }
     }
-    return this.readState(instanceId);
+    return this.readDeploymentState(instanceId);
   }
   async deleteInstance(instanceId, options) {
     const data = options && "data" in options ? options.data : options?.retainMounts?.length ? "keep" : "wipe";
@@ -27149,24 +28015,24 @@ var RailwayInfraProvider = class {
     }
     const environments = await this.environments(project.id, credential);
     const volumes = await this.listVolumes(project.id, credential);
-    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id4 }) => id4 === project.id);
+    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id10 }) => id10 === project.id);
     if (data === "keep") {
       try {
-        const placements2 = () => Promise.all(environments.map(({ id: id4 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id4)));
-        const keptPlacements = await placements2();
-        for (const environment2 of environments) {
-          const token = await this.credentials.forEnvironment(project.id, environment2.name);
+        const placements3 = () => Promise.all(environments.map(({ id: id10 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id10)));
+        const keptPlacements = await placements3();
+        for (const environment3 of environments) {
+          const token = await this.credentials.forEnvironment(project.id, environment3.name);
           await stopRailwayDeployments({
             transport: this.transport,
             credential: token,
             sleep: this.sleep,
-            read: () => this.readRemovableDeployments(project.id, environment2.id, token),
+            read: () => this.readRemovableDeployments(project.id, environment3.id, token),
             attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
             intervalMs: this.pollIntervalMs
           });
         }
-        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id4 }) => id4));
-        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id4 }) => stillPresent.has(id4)) || JSON.stringify(await placements2()) !== JSON.stringify(keptPlacements)) {
+        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id10 }) => id10));
+        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id10 }) => stillPresent.has(id10)) || JSON.stringify(await placements3()) !== JSON.stringify(keptPlacements)) {
           throw new Error("Railway storage changed while stopping workloads");
         }
         await this.writeMarker(project.id, "none", credential);
@@ -27179,31 +28045,25 @@ var RailwayInfraProvider = class {
     }
     if (data !== "wipe") throw new Error("Unknown storage removal option");
     const services = await this.listServices(project.id, credential);
-    const placements = (await Promise.all(environments.map(async (environment2) => {
-      const token = await this.credentials.forEnvironment(project.id, environment2.name);
-      const placed = await this.environmentInstances(project.id, environment2.id, token);
-      return services.filter((service) => placed.has(service.id)).map((service) => ({ environment: environment2, service }));
+    const placements2 = (await Promise.all(environments.map(async (environment3) => {
+      const token = await this.credentials.forEnvironment(project.id, environment3.name);
+      const placed = await this.environmentInstances(project.id, environment3.id, token);
+      return services.filter((service2) => placed.has(service2.id)).map((service2) => ({ environment: environment3, service: service2 }));
     }))).flat();
     const expected = [
       ...volumes.map(({ name: name2 }) => `volume:${name2}`),
       ...(await this.buckets(project.id, credential)).map((name2) => `bucket:${name2}`),
-      ...placements.map(({ environment: environment2, service }) => `service:${environment2.name}/${service.name}`)
+      ...placements2.map(({ environment: environment3, service: service2 }) => `service:${environment3.name}/${service2.name}`)
     ];
     const accepted = [];
     const failures = [];
     for (const volume of volumes) {
-      const deleted = await this.transport.graphql({
-        operation: "volumeDelete",
-        credential,
-        query: "mutation ($volumeId: String!) { volumeDelete(volumeId: $volumeId) }",
-        variables: { volumeId: volume.id }
-      }).catch(() => void 0);
-      if (deleted?.volumeDelete === true) accepted.push(`volume:${volume.name}`);
+      if (await requestRailwayVolumeDeletion(this.transport, credential, volume.id)) accepted.push(`volume:${volume.name}`);
     }
-    for (const { environment: environment2, service } of placements) {
-      const step2 = `service:${environment2.name}/${service.name}`;
+    for (const { environment: environment3, service: service2 } of placements2) {
+      const step2 = `service:${environment3.name}/${service2.name}`;
       try {
-        await this.deleteServiceWithRetry(environment2, service, credential);
+        await this.deleteServiceWithRetry(environment3, service2, credential);
         accepted.push(step2);
       } catch (error62) {
         failures.push({ step: step2, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
@@ -27224,24 +28084,35 @@ var RailwayInfraProvider = class {
       ...failures.length ? { failures } : {}
     };
   }
-  async readRemovableDeployments(projectId, environmentId, credential) {
+  async readRemovableDeployments(projectId, environmentId, credential, retained) {
     let after = null;
     const deployments = [];
+    const checked = /* @__PURE__ */ new Set();
     do {
       const data = await this.transport.graphql({
         operation: "environment.removableDeployments",
         credential,
-        query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100, after: $after) { edges { node { source { repo } latestDeployment { id status } activeDeployments { id status } } } pageInfo { hasNextPage endCursor } } } }",
+        query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100, after: $after) { edges { node { id serviceId source { repo image } latestDeployment { id status } activeDeployments { id status } } } pageInfo { hasNextPage endCursor } } } }",
         variables: { projectId, environmentId, after }
       });
       const page = data.environment?.serviceInstances;
       if (!page) throw new Error("Railway did not return a service inventory");
       for (const { node: node2 } of page.edges) {
         if (node2.source?.repo) throw new Error("Disconnect automatic repository deployment before stopping the app");
-        deployments.push(...node2.activeDeployments);
-        if (node2.latestDeployment) deployments.push(node2.latestDeployment);
+        const active = [...node2.activeDeployments, ...node2.latestDeployment ? [node2.latestDeployment] : []];
+        if (retained) {
+          const expected = retained.workloads.find(({ serviceId }) => serviceId === node2.serviceId);
+          if (!expected || checked.has(node2.serviceId) || expected.instanceId !== node2.id || expected.sourceImage !== node2.source?.image || active.some(({ id: id10 }) => id10 !== expected.deploymentId)) {
+            throw new Error("Railway workloads changed after the stop was reviewed");
+          }
+          checked.add(node2.serviceId);
+        }
+        deployments.push(...active);
       }
-      if (!page.pageInfo.hasNextPage) return deployments;
+      if (!page.pageInfo.hasNextPage) {
+        if (retained && checked.size !== retained.workloads.length) throw new Error("The reviewed workload inventory is incomplete");
+        return deployments;
+      }
       if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error("Incomplete Railway service inventory");
       after = page.pageInfo.endCursor;
     } while (after);
@@ -27302,35 +28173,56 @@ var RailwayInfraProvider = class {
     const refresh = stampBefore === void 0 || stampAfter === void 0 ? "unknown" : stampAfter !== stampBefore ? "redeployed" : "unchanged";
     return { ok: true, verified: present, refresh };
   }
-  /** The private worker calls this with a retained Marketplace install and its exact consumer callback. */
+  /** Verify or configure identity on the approved image and exact application callback. */
   async configureIdentityClient(input2) {
-    const names = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
+    await this.placeIdentity(input2);
+  }
+  async observeIdentityClient(input2) {
+    return this.placeIdentity({ ...input2, verifyOnly: true });
+  }
+  async configureIdentitySuccessor(input2) {
+    if (!input2.checkOnly && !input2.verifyOnly && (!input2.variables || !input2.expectedDeploymentId)) {
+      throw new Error("Review the hosted deployment before placing a successor");
+    }
+    return this.placeIdentity(input2, "activate" in input2 && input2.activate ? "activate" : "prepare");
+  }
+  async placeIdentity(input2, successor) {
+    const names = successor === "activate" ? [...activeIdentityInputs, ...successorIdentityInputs] : successor === "prepare" ? successorIdentityInputs : activeIdentityInputs;
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
-    if (!this.project || this.project.instanceId !== input2.instanceId || !project || project.description !== this.projectDescription(input2.planHash)) throw new Error("Apply the pinned plan before changing identity configuration");
+    if (!this.project || this.project.instanceId !== input2.instanceId || !project || !this.ownsBoundProject(project) || (input2.projectId ? project.id !== input2.projectId : project.description !== this.projectDescription(input2.planHash))) {
+      throw new Error("Apply the pinned plan before changing identity configuration");
+    }
     const workspace = await this.credentials.workspace();
-    const environment2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
-    const service = environment2 && await this.serviceInEnvironment(project.id, environment2, "web", workspace);
-    if (!environment2 || !service) throw new Error("The pinned web service is missing from this environment");
-    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
-    const active = await this.instanceStatus(project.id, environment2.id, service.id, credential);
-    const callback = new URL(input2.callback);
-    if (!active || active.image !== input2.image || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
+    const environment3 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
+    const service2 = environment3 && await this.serviceInEnvironment(project.id, environment3, "web", workspace);
+    if (!environment3 || !service2) throw new Error("The pinned web service is missing from this environment");
+    const credential = await this.credentials.forEnvironment(project.id, environment3.name);
+    const active = await this.instanceStatus(project.id, environment3.id, service2.id, credential);
+    const callback = bindingCallback(input2.callback);
+    const digest6 = input2.image.split("@").at(-1);
+    if (active?.status !== "live" || active.image !== input2.image || !active.observedDeployment || active.observedDeployment.digest !== digest6 || !callback || callback.protocol !== "https:" || !active.domainHosts.includes(callback.hostname) || input2.expectedDeploymentId && input2.expectedDeploymentId !== active.observedDeployment.id) {
       throw new Error("The running image or callback does not match the pinned deployment");
     }
-    if (input2.checkOnly) return;
-    if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
-    const scope = { projectId: project.id, environmentId: environment2.id, serviceId: service.id };
+    const scope = { projectId: project.id, environmentId: environment3.id, serviceId: service2.id };
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
+    if (successor) {
+      const present2 = await readNames();
+      if (!["OIDC_APP_ACCOUNTS", ...activeIdentityInputs].every((name2) => present2.includes(name2))) {
+        throw new Error("Configure the live application account policy before preparing a successor");
+      }
+    }
+    if (input2.checkOnly) return active.observedDeployment.id;
+    if (input2.verifyOnly) {
+      const present2 = await readNames();
+      if (!names.every((name2) => present2.includes(name2))) throw new Error("Railway could not verify the bound identity inputs");
+      return active.observedDeployment.id;
+    }
+    if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
-      if (!names.slice(0, 4).every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
-      const result2 = await this.transport.graphql({
-        operation: "variableCollectionUpsert",
-        credential,
-        query: "mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
-        variables: { input: { ...scope, variables: input2.variables, replace: false, skipDeploys: true } }
-      });
-      if (result2.variableCollectionUpsert !== true) throw new Error("Railway refused the identity placement");
+      const required2 = successor ? names : activeIdentityInputs.slice(0, 4);
+      if (!required2.every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || successor !== "prepare" && input2.variables.OIDC_REDIRECT_URI !== input2.callback || successor === "activate" && input2.variables.OIDC_SUCCESSOR_CLIENT !== "{}") throw new Error("Invalid OIDC placement");
+      await writeRailwayServiceVariables({ transport: this.transport, credential }, scope, input2.variables);
     } else {
       const existing = await readNames();
       for (const name2 of names.filter((key) => existing.includes(key))) {
@@ -27351,9 +28243,10 @@ var RailwayInfraProvider = class {
     if (!result.verified) throw new Error("Railway did not verify a new web deployment");
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
-    if (settled.status !== "live" || observed?.image !== input2.image) {
+    if (settled.status !== "live" || observed?.image !== input2.image || !observed.observedDeployment || observed.observedDeployment.digest !== digest6 || successor && observed.observedDeployment.id === active.observedDeployment.id) {
       throw new Error("The pinned web deployment did not become healthy");
     }
+    return observed.observedDeployment.id;
   }
   async secretPresence(input2) {
     const out = {};
@@ -27378,6 +28271,70 @@ var RailwayInfraProvider = class {
     for (const n of input2.names) out[n] = set2.has(n) ? "set" : "missing";
     return out;
   }
+  async appDomains(instanceId, { projectId, environment: environment3, service: service2, command: command2 }) {
+    if (instanceId !== this.project?.instanceId) return;
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (project?.id !== projectId) return;
+    const workspace = await this.credentials.workspace();
+    const selected = (await this.environments(projectId, workspace)).find(({ name: name2 }) => name2 === environment3);
+    const placed = selected && await this.serviceInEnvironment(projectId, selected, service2.service, workspace);
+    if (!selected || !placed) return;
+    const credential = await this.credentials.forEnvironment(projectId, environment3);
+    const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
+    const active = await read();
+    const ingress = active?.domainHosts.find(railwayIngress);
+    const verify = async () => {
+      const current = await read();
+      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment?.id === service2.deploymentId && current.observedDeployment.digest === service2.digest);
+    };
+    const domains = railwayServiceDomains(
+      { transport: this.transport, credential },
+      { projectId, environmentId: selected.id, serviceId: placed.id },
+      "app"
+    );
+    return observeRailwayAppDomains(
+      domains,
+      command2,
+      service2.port,
+      ingress,
+      verify,
+      void 0,
+      ingress ? active?.domainStates[ingress]?.certificateStatus : void 0
+    );
+  }
+  async appSecretConfiguration(input2) {
+    if (!this.project || this.project.instanceId !== input2.instanceId || input2.value !== void 0 && input2.secrets.length !== 1) return;
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (!project || (input2.projectId ? input2.projectId !== project.id : project.description !== this.projectDescription(input2.planHash))) return;
+    const workspace = await this.credentials.workspace();
+    const target2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
+    if (!target2) return;
+    const placements2 = /* @__PURE__ */ new Map();
+    for (const service2 of new Set(input2.secrets.flatMap(({ services }) => services))) {
+      const configured = await this.serviceInEnvironment(project.id, target2, service2, workspace);
+      if (!configured) return;
+      placements2.set(service2, configured.id);
+    }
+    if (input2.value !== void 0) {
+      const credential = await this.credentials.forEnvironment(project.id, target2.name);
+      const [secret] = input2.secrets;
+      for (const service2 of secret.services) {
+        try {
+          await this.upsertVariable(project.id, target2.id, placements2.get(service2), secret.name, input2.value, credential, true);
+        } catch {
+          return [{ name: secret.name, status: "unverifiable" }];
+        }
+      }
+    }
+    const names = /* @__PURE__ */ new Map();
+    for (const [service2, id10] of placements2) {
+      names.set(service2, await this.configVariableNames(project.id, target2.id, id10, true, true).catch(() => void 0));
+    }
+    return input2.secrets.map(({ name: name2, services }) => ({
+      name: name2,
+      status: services.some((service2) => names.get(service2) === void 0) ? "unverifiable" : services.every((service2) => names.get(service2)?.includes(name2)) ? "set" : "missing"
+    }));
+  }
   /**
    * Redeploy one service, or every service in one environment, on an operator's decision.
    *
@@ -27398,7 +28355,7 @@ var RailwayInfraProvider = class {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input2, expectedImage, expectedDeploymentId) {
+  async redeploy(input2, expectedImage, expectedDeploymentId, configuration) {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!project) {
       return {
@@ -27409,6 +28366,9 @@ var RailwayInfraProvider = class {
         budgetSkipped: [],
         verified: false
       };
+    }
+    if (configuration && (!this.project || project.id !== configuration.projectId || !input2.service || !expectedImage || !expectedDeploymentId)) {
+      throw new Error("The configuration target changed after review");
     }
     const workspace = await this.credentials.workspace();
     const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
@@ -27467,6 +28427,25 @@ var RailwayInfraProvider = class {
           });
         }
       }
+      if (configuration) {
+        const serviceStillApplied = async () => {
+          const current = await this.instanceStatus(project.id, env.id, serviceId, token);
+          return current?.status === "live" && current.image === expectedImage && current.observedDeployment?.id === expectedDeploymentId;
+        };
+        if (!await serviceStillApplied()) throw new Error("The deployed service changed after review");
+        try {
+          await this.upsertVariable(project.id, env.id, serviceId, configuration.name, configuration.value, token, true);
+        } catch {
+          throw new Error("Railway refused the reviewed public setting");
+        }
+        const names = await this.configVariableNames(project.id, env.id, serviceId, true, true);
+        if (!names.includes(configuration.name) || !await serviceStillApplied()) {
+          throw new Error("Railway did not confirm the setting on the reviewed deployment");
+        }
+      }
+      if (input2.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
+        await this.placeWorkerReport(project.id, env.id, serviceId, env.name, input2.service, token);
+      }
       this.deploymentsUsed += 1;
       services.push(label);
       await deployRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId });
@@ -27483,7 +28462,16 @@ var RailwayInfraProvider = class {
       }
     }
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
-    return { instanceId: input2.instanceId, environment: input2.environment, services, refused, budgetSkipped, verified };
+    const configurationDeploymentId = configuration && verified ? after.get(wanted[0]) : void 0;
+    return {
+      instanceId: input2.instanceId,
+      environment: input2.environment,
+      services,
+      refused,
+      budgetSkipped,
+      verified,
+      ...configurationDeploymentId ? { configurationDeploymentId } : {}
+    };
   }
   /**
    * `serviceId -> latest deployment id`, for the redeploy read-back.
@@ -27521,14 +28509,14 @@ var RailwayInfraProvider = class {
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
     return project;
   }
-  async findProjectById(id4) {
+  async findProjectById(id10) {
     const credential = await this.credentials.workspace();
     try {
       const data = await this.transport.graphql({
         operation: "project",
         credential,
         query: "query ($id: String!) { project(id: $id) { id name description } }",
-        variables: { id: id4 }
+        variables: { id: id10 }
       });
       return this.toProject(data.project ?? null);
     } catch {
@@ -27548,14 +28536,19 @@ var RailwayInfraProvider = class {
       description: this.projectDescription("none")
     });
   }
-  async environments(projectId, credential) {
+  async environments(projectId, credential, requireComplete = false) {
     const data = await this.transport.graphql({
       operation: "project.environments",
       credential,
-      query: "query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }",
+      query: "query ($projectId: String!) { project(id: $projectId) { environments(first: 100) { edges { node { id name } } pageInfo { hasNextPage } } } }",
       variables: { projectId }
     });
-    return data.project.environments.edges.map((e) => e.node);
+    const page = data.project.environments;
+    const environments = page.edges.map(({ node: node2 }) => node2);
+    if (requireComplete && (page.pageInfo?.hasNextPage !== false || environments.some(({ id: id10, name: name2 }) => !id10 || !name2) || new Set(environments.map(({ id: id10 }) => id10)).size !== environments.length || new Set(environments.map(({ name: name2 }) => name2)).size !== environments.length)) {
+      throw new Error("Railway environment inventory is incomplete");
+    }
+    return environments;
   }
   /**
    * Create one environment, empty. It arrives with NO services: every resource in it is provisioned from this
@@ -27567,11 +28560,11 @@ var RailwayInfraProvider = class {
    * passing suite). `skipInitialDeploys` stays on: the tenant's daily deploy ceiling is shared and finite, and
    * nothing here is a decision to deploy.
    */
-  async ensureEnvironment(projectId, environment2, credential) {
+  async ensureEnvironment(projectId, environment3, credential) {
     const found = await this.environments(projectId, credential);
-    const existing = found.find((e) => e.name === environment2);
+    const existing = found.find((e) => e.name === environment3);
     if (existing) return existing.id;
-    return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment2)).id;
+    return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment3)).id;
   }
   async listServices(projectId, credential) {
     const cred = credential ?? await this.credentials.workspace();
@@ -27640,13 +28633,13 @@ var RailwayInfraProvider = class {
    * secret ends up on the wrong service while the report says it landed on the right one. Run the apply first;
    * it renames the row, and delivery then resolves.
    */
-  async serviceInEnvironment(projectId, environment2, logical, workspaceCredential) {
+  async serviceInEnvironment(projectId, environment3, logical, workspaceCredential) {
     const [projectServices, token] = await Promise.all([
       this.listServices(projectId, workspaceCredential),
-      this.credentials.forEnvironment(projectId, environment2.name)
+      this.credentials.forEnvironment(projectId, environment3.name)
     ]);
-    const placed = await this.environmentInstances(projectId, environment2.id, token);
-    const name2 = physicalServiceName(logical, environment2.name);
+    const placed = await this.environmentInstances(projectId, environment3.id, token);
+    const name2 = physicalServiceName(logical, environment3.name);
     const row = projectServices.find((s) => s.name === name2);
     return row && placed.has(row.id) ? row : void 0;
   }
@@ -27760,25 +28753,26 @@ var RailwayInfraProvider = class {
    * against an environment with no instance there returns true and changes nothing (measured in E25), so an
    * update is never a way to place one.
    */
-  async ensureService(projectId, environmentId, service, physicalName, known, placedHere, token, notes) {
-    if (!known || !placedHere) return this.createService(projectId, environmentId, service, physicalName, token);
+  async ensureService(projectId, environmentId, service2, physicalName, known, placedHere, token, notes, deferSource) {
+    if (!known || !placedHere) return this.createService(projectId, environmentId, deferSource ? void 0 : service2, physicalName, token);
+    if (deferSource) return known.id;
     try {
-      await this.updateService(known.id, environmentId, service, token);
+      await this.updateService(known.id, environmentId, service2, token);
       return known.id;
     } catch (error62) {
-      const message = error62.message;
-      if (!/NOT_FOUND|no instance/i.test(message)) throw error62;
+      const message2 = error62.message;
+      if (!/NOT_FOUND|no instance/i.test(message2)) throw error62;
       notes.push({
         step: `services.${physicalName}@${environmentId}`,
         code: "instance-created-by-fallback",
         message: "serviceInstanceUpdate reported no instance for this environment although the placement read said otherwise; the service was created in it instead"
       });
-      return this.createService(projectId, environmentId, service, physicalName, token);
+      return this.createService(projectId, environmentId, service2, physicalName, token);
     }
   }
-  async createService(projectId, environmentId, service, physicalName, credential) {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
+  async createService(projectId, environmentId, service2, physicalName, credential) {
+    const image2 = service2 && `${service2.image}@${service2.digest}`;
+    const registryCredentials = image2 && this.registryCredentials?.(image2);
     const data = await this.transport.graphql({
       operation: "serviceCreate",
       credential,
@@ -27791,7 +28785,7 @@ var RailwayInfraProvider = class {
           // Measured: a workspace grant is refused here. The environment-scoped token is required. Measured
           // differently, and just as load-bearing: a name the project already holds is refused outright, which
           // is why this call gets the resolved name and never the plan's (D57).
-          source: { image },
+          ...image2 ? { source: { image: image2 } } : {},
           ...registryCredentials ? { registryCredentials } : {}
         }
       }
@@ -27801,17 +28795,17 @@ var RailwayInfraProvider = class {
     });
     return data.serviceCreate.id;
   }
-  async updateService(serviceId, environmentId, service, credential) {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
+  async updateService(serviceId, environmentId, service2, credential) {
+    const image2 = `${service2.image}@${service2.digest}`;
+    const registryCredentials = this.registryCredentials?.(image2);
     const input2 = {
-      numReplicas: service.replicas,
-      ...service.healthPath ? { healthcheckPath: service.healthPath } : {},
-      source: { image },
+      numReplicas: service2.replicas,
+      ...service2.healthPath ? { healthcheckPath: service2.healthPath } : {},
+      source: { image: image2 },
       ...registryCredentials ? { registryCredentials } : {}
     };
-    if (service.command) input2.startCommand = service.command;
-    if (service.preDeployCommand) input2.preDeployCommand = service.preDeployCommand;
+    if (service2.command) input2.startCommand = service2.command;
+    if (service2.preDeployCommand) input2.preDeployCommand = service2.preDeployCommand;
     await configureRailwayService({ transport: this.transport, credential }, { environmentId, serviceId }, input2).catch((error62) => {
       if (registryCredentials) throw new Error("Railway refused the private registry grant. Check private registry access on this workspace.");
       throw error62;
@@ -27819,6 +28813,17 @@ var RailwayInfraProvider = class {
   }
   upsertVariable(projectId, environmentId, serviceId, name2, value, credential, skipDeploys = true) {
     return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, serviceId, name: name2, value, skipDeploys });
+  }
+  async placeWorkerReport(projectId, environmentId, serviceId, environment3, service2, credential) {
+    const variables = this.workerReportVariables?.(environment3, service2);
+    if (!variables) return;
+    try {
+      await writeRailwayServiceVariables({ transport: this.transport, credential }, { projectId, environmentId, serviceId }, variables);
+      const names = await this.configVariableNames(projectId, environmentId, serviceId, true, true);
+      if (Object.keys(variables).every((name2) => names.includes(name2))) return;
+    } catch {
+    }
+    throw new Error("Railway did not confirm the scoped worker report configuration.");
   }
   upsertSharedVariable(projectId, environmentId, name2, value, credential, skipDeploys = true) {
     return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, name: name2, value, skipDeploys });
@@ -27850,20 +28855,20 @@ var RailwayInfraProvider = class {
    * put the value in our memory for no reason, and that is the difference between a claim we can keep and
    * one we cannot.
    */
-  async ensureSecrets(projectId, environmentId, serviceId, service, envName, failures, token) {
-    if (service.secrets.length === 0) return;
+  async ensureSecrets(projectId, environmentId, serviceId, service2, envName, failures, token) {
+    if (service2.secrets.length === 0) return;
     const present = new Set(await this.configVariableNames(projectId, environmentId, serviceId));
-    for (const secret of service.secrets) {
+    for (const secret of service2.secrets) {
       if (secret.source === "platfolio-held") {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }
       if (!present.has(secret.name)) {
-        const initial = this.initialSecret?.({ environment: envName, service: service.name, name: secret.name });
+        const initial = this.initialSecret?.({ environment: envName, service: service2.name, name: secret.name });
         if (initial && secret.source === "preserve") {
           try {
             await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
           } catch {
-            throw new Error(`Railway rejected the initial value for ${envName}/${service.name}.${secret.name}`);
+            throw new Error(`Railway rejected the initial value for ${envName}/${service2.name}.${secret.name}`);
           }
           if ((await this.configVariableNames(projectId, environmentId, serviceId)).includes(secret.name)) continue;
         }
@@ -27871,14 +28876,14 @@ var RailwayInfraProvider = class {
           // The environment belongs in the step: with two environments this failure was reported twice under an
           // identical step, which tells a tenant nothing about where to set the value (found by the
           // manifest->plan->provider chain test in #84).
-          step: `environments.${envName}.services.${service.name}.secrets.${secret.name}`,
+          step: `environments.${envName}.services.${service2.name}.secrets.${secret.name}`,
           code: "secret-unavailable",
           message: `no variable named "${secret.name}" exists in this environment (source "${secret.source}"); the deploy is not healthy until the tenant supplies it`
         });
       }
     }
   }
-  async configVariableNames(projectId, environmentId, serviceId, requireConfig = false) {
+  async configVariableNames(projectId, environmentId, serviceId, requireConfig = false, requireRedaction = false) {
     const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
     const data = await this.transport.graphql({
       operation: "environment.config",
@@ -27889,7 +28894,11 @@ var RailwayInfraProvider = class {
     if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
       throw new Error("Railway did not return the scoped service configuration");
     }
-    return Object.keys(data.environment?.config?.services?.[serviceId]?.variables ?? {});
+    const variables = data.environment?.config?.services?.[serviceId]?.variables ?? {};
+    if (requireRedaction && Object.values(variables).some((entry) => typeof entry !== "object" || entry === null || !("value" in entry) || entry.value !== null)) {
+      throw new Error("Railway did not return redacted variable metadata");
+    }
+    return Object.keys(variables);
   }
   async environmentName(projectId, environmentId) {
     const credential = await this.credentials.workspace();
@@ -27934,28 +28943,37 @@ var RailwayInfraProvider = class {
    * reject. Instances hang off `Environment`, so one query per environment serves every service in it,
    * keyed by service id.
    */
-  async environmentInstances(projectId, environmentId, credential) {
+  async environmentInstances(projectId, environmentId, credential, requireComplete = false) {
     const data = await this.transport.graphql({
       operation: "environment.serviceInstances",
       credential,
       // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
       // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }",
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { id serviceId numReplicas source { image repo } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } pageInfo { hasNextPage } } } }",
       variables: { projectId, environmentId }
     });
+    const page = data.environment?.serviceInstances;
+    if (requireComplete && (!Array.isArray(page?.edges) || page.pageInfo?.hasNextPage !== false)) {
+      throw new Error("Railway service placement inventory is incomplete");
+    }
     const out = /* @__PURE__ */ new Map();
-    for (const edge of data.environment?.serviceInstances?.edges ?? []) {
+    for (const edge of page?.edges ?? []) {
       const node2 = edge.node;
       const serviceId = typeof node2.serviceId === "string" ? node2.serviceId : "";
+      if (requireComplete && (!serviceId || out.has(serviceId) || typeof node2.id !== "string" || !Array.isArray(node2.activeDeployments))) {
+        throw new Error("Railway returned incomplete service placement details");
+      }
       if (!serviceId) continue;
       const deployment = node2.latestDeployment;
       const active = node2.activeDeployments;
       const deployedDigest = deployment?.meta?.imageDigest;
-      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id4, status }) => id4 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
-      const source = node2.source;
+      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id10, status }) => id10 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
+      const source2 = node2.source;
       const domains = node2.domains;
       out.set(serviceId, {
         instanceId: typeof node2.id === "string" ? node2.id : serviceId,
+        ...deployment?.id ? { deploymentId: deployment.id } : {},
+        hasRepository: Boolean(source2?.repo),
         rawStatus: typeof deployment?.status === "string" ? deployment.status : void 0,
         // After removal, Railway clears latestDeployment even though the source image remains configured.
         deploymentsStopped: active?.length === 0 && (deployment === null || deployment?.status === "REMOVED" || deployment?.status === "SUCCESS"),
@@ -27970,7 +28988,7 @@ var RailwayInfraProvider = class {
           const running = active === void 0 ? true : active.some((a) => a.status === "SUCCESS");
           return mapped === "live" && !running ? "stopped" : mapped;
         })(),
-        image: source?.image ?? "unknown",
+        image: source2?.image ?? "unknown",
         ...observedDeployment ? { observedDeployment } : {},
         numReplicas: typeof node2.numReplicas === "number" ? node2.numReplicas : 0,
         ...(() => {
@@ -28037,15 +29055,15 @@ var RailwayInfraProvider = class {
     const services = await this.listServices(projectId, credential);
     const out = [];
     const domains = [];
-    for (const environment2 of environments) {
-      const token = await this.credentials.forEnvironment(projectId, environment2.name).catch(() => credential);
-      const instances = await this.environmentInstances(projectId, environment2.id, token);
-      for (const service of services) {
-        const info = instances.get(service.id);
+    for (const environment3 of environments) {
+      const token = await this.credentials.forEnvironment(projectId, environment3.name).catch(() => credential);
+      const instances = await this.environmentInstances(projectId, environment3.id, token);
+      for (const service2 of services) {
+        const info = instances.get(service2.id);
         if (!info) continue;
         out.push({
-          name: service.name,
-          environment: environment2.name,
+          name: service2.name,
+          environment: environment3.name,
           externalId: info.instanceId,
           status: info.status,
           ...info.rawStatus === void 0 ? {} : { rawStatus: info.rawStatus },
@@ -28060,7 +29078,8 @@ var RailwayInfraProvider = class {
             dnsStatus: state?.dnsStatus ?? "pending",
             certificateStatus: state?.certificateStatus ?? "pending",
             ...info.domainRecords[host] ? { records: info.domainRecords[host] } : {},
-            targetService: service.name
+            targetService: service2.name,
+            environment: environment3.name
           });
         }
       }
@@ -28078,9 +29097,9 @@ var RailwayInfraProvider = class {
     if (!projectId) throw new Error("retryCertificate needs a project resolved by a prior readState or applyPlan");
     const credential = await this.credentials.workspace();
     const environments = await this.environments(projectId, credential);
-    for (const environment2 of environments) {
-      const token = await this.credentials.forEnvironment(projectId, environment2.name).catch(() => credential);
-      const instances = await this.environmentInstances(projectId, environment2.id, token);
+    for (const environment3 of environments) {
+      const token = await this.credentials.forEnvironment(projectId, environment3.name).catch(() => credential);
+      const instances = await this.environmentInstances(projectId, environment3.id, token);
       const attached = [...instances.values()].some((info) => Object.values(info.domainIds).includes(domainId));
       if (!attached) continue;
       await this.transport.graphql({
@@ -28113,7 +29132,7 @@ var RailwayInfraProvider = class {
    * The name matters more than it looks: this is the service whose DSN ends up inside every referencing
    * service, and a database shared between two environments is two environments writing one dataset.
    */
-  async provisionDatabase(projectId, environmentId, envName, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
+  async provisionDatabase(projectId, environmentId, envName, database, environment3, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
     const step2 = `databases.${database.name}@${envName}`;
     const databaseName = physical.get(database.name) ?? database.name;
     const templateCode = this.databaseTemplates[database.kind];
@@ -28151,7 +29170,7 @@ var RailwayInfraProvider = class {
             }
           }
         }
-        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step2, renamedFrom);
+        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment3, serviceIds, token, failures, notes, step2, renamedFrom);
         return;
       }
       if (await this.reclaimUnplacedService(projectId, environmentId, existing, workspaceForLookup)) {
@@ -28224,7 +29243,7 @@ var RailwayInfraProvider = class {
         failures.push({ step: step2, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of success` });
         return;
       }
-      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step2);
+      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment3, serviceIds, token, failures, notes, step2);
     } catch (error62) {
       failures.push({ step: step2, code: "database-provision-failed", message: error62.message.slice(0, 240) });
     }
@@ -28244,19 +29263,19 @@ var RailwayInfraProvider = class {
    * database by name, which is the same leak the duplicated environment had, arrived at by a different route
    * (D57).
    */
-  async wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
+  async wireReferences(projectId, environmentId, database, databaseName, envName, environment3, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
     const rewritten = [];
-    for (const service of environment2.services) {
-      for (const reference of service.references ?? []) {
+    for (const service2 of environment3.services) {
+      for (const reference of service2.references ?? []) {
         if (reference.database !== database.name) continue;
-        const target2 = serviceIds.get(`${envName}/${service.name}`);
+        const target2 = serviceIds.get(`${envName}/${service2.name}`);
         if (!target2) continue;
         const output2 = reference.output ?? "DATABASE_URL";
         const sourceId = serviceIds.get(`${envName}/${database.name}`);
         const available = sourceId ? await this.configVariableNames(projectId, environmentId, sourceId) : [];
         if (sourceId && available.length > 0 && !available.includes(output2)) {
           failures.push({
-            step: `references.${service.name}.${reference.variable}`,
+            step: `references.${service2.name}.${reference.variable}`,
             code: "reference-output-missing",
             message: `database "${database.name}" (service "${databaseName}") exposes no variable named "${output2}"; available: ${[...new Set(available)].sort().slice(0, 12).join(", ")} (names only -- values are redacted by the provider)`
           });
@@ -28264,14 +29283,14 @@ var RailwayInfraProvider = class {
         }
         if (!sourceId || available.length === 0) {
           notes.push({
-            step: `references.${service.name}.${reference.variable}`,
+            step: `references.${service2.name}.${reference.variable}`,
             code: "reference-output-unverified",
             message: `the database service's variable list could not be read, so "${output2}" was written without checking it exists`
           });
         }
         const expression = `\${{${databaseName}.${output2}}}`;
         await this.upsertVariable(projectId, environmentId, target2, reference.variable, expression, credential);
-        rewritten.push({ service: service.name, variable: reference.variable, expression });
+        rewritten.push({ service: service2.name, variable: reference.variable, expression });
       }
     }
     if (renamedFrom !== void 0 && rewritten.length > 0) {
@@ -28284,24 +29303,24 @@ var RailwayInfraProvider = class {
       });
     }
   }
-  async verifyExistingVolumes(instanceId, environment2, selections) {
-    const options = await this.listExistingVolumes(instanceId, environment2, selections);
-    return Boolean(options && selections.every(({ service, mountPath, resourceId }) => options.some((option) => option.service === service && option.mountPath === mountPath && option.resourceId === resourceId)));
+  async verifyExistingVolumes(instanceId, environment3, selections) {
+    const options = await this.listExistingVolumes(instanceId, environment3, selections);
+    return Boolean(options && selections.every(({ service: service2, mountPath, resourceId: resourceId2 }) => options.some((option) => option.service === service2 && option.mountPath === mountPath && option.resourceId === resourceId2)));
   }
-  async listExistingVolumes(instanceId, environment2, mounts) {
+  async listExistingVolumes(instanceId, environment3, mounts) {
     if (!mounts.length || this.project?.instanceId !== instanceId) return;
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || !this.ownsBoundProject(project)) return;
     const credential = await this.credentials.workspace();
     const [environments, services] = await Promise.all([this.environments(project.id, credential), this.listServices(project.id, credential)]);
-    const placed = environments.find(({ name: name2 }) => name2 === environment2);
+    const placed = environments.find(({ name: name2 }) => name2 === environment3);
     if (!placed) return;
     const inventory = await this.volumeInstances(project.id, placed.id, credential);
-    return mounts.flatMap(({ service, mountPath }) => {
-      const owner2 = services.find(({ name: name2 }) => name2 === physicalServiceName(service, environment2));
+    return mounts.flatMap(({ service: service2, mountPath }) => {
+      const owner2 = services.find(({ name: name2 }) => name2 === physicalServiceName(service2, environment3));
       const attached = owner2 && matchingVolume(inventory, owner2.id, mountPath);
       return attached ? [{
-        service,
+        service: service2,
         mountPath,
         resourceId: attached.volumeId,
         ...attached.volume?.name && attached.volume.name.length <= 120 ? { displayName: attached.volume.name } : {}
@@ -28311,12 +29330,12 @@ var RailwayInfraProvider = class {
   async volumeSelectionsMatch(projectId, requested, credential) {
     const [environments, services] = await Promise.all([this.environments(projectId, credential), this.listServices(projectId, credential)]);
     for (const { name: name2, selections } of requested) {
-      const environment2 = environments.find((row) => row.name === name2);
-      if (!environment2) return false;
-      const mounted = await this.volumeInstances(projectId, environment2.id, credential);
-      if (!selections.every(({ resourceId, service, mountPath }) => {
-        const owner2 = services.find((row) => row.name === physicalServiceName(service, name2));
-        return owner2 && matchingVolume(mounted, owner2.id, mountPath, resourceId);
+      const environment3 = environments.find((row) => row.name === name2);
+      if (!environment3) return false;
+      const mounted = await this.volumeInstances(projectId, environment3.id, credential);
+      if (!selections.every(({ resourceId: resourceId2, service: service2, mountPath }) => {
+        const owner2 = services.find((row) => row.name === physicalServiceName(service2, name2));
+        return owner2 && matchingVolume(mounted, owner2.id, mountPath, resourceId2);
       })) return false;
     }
     return true;
@@ -28348,7 +29367,7 @@ var RailwayInfraProvider = class {
     const survivors = atMount.filter((entry) => entry.volume?.name === expectedName);
     try {
       const survivor = survivors[0];
-      const knownOwners = new Set(atMount.length ? (await this.listServices(projectId, credential)).map(({ id: id4 }) => id4) : []);
+      const knownOwners = new Set(atMount.length ? (await this.listServices(projectId, credential)).map(({ id: id10 }) => id10) : []);
       const unclaimed = atMount.filter(({ serviceId: serviceId2 }) => !serviceId2 || !knownOwners.has(serviceId2));
       if (survivor ? survivors.length !== 1 || survivor.isPendingDeletion || !unclaimed.includes(survivor) : unclaimed.length > 0) {
         failures.push({ step: step2, code: "volume-attachment-conflict", message: "The retained disk has an active owner, a pending deletion, or an ambiguous identity. Review the volume in Railway." });
@@ -28388,7 +29407,7 @@ var RailwayInfraProvider = class {
    * deleted inside the window. One retry with a short pause keeps the surface honest -- if both attempts
    * fail, the reason still lands in DeleteResult.failures rather than in an empty catch.
    */
-  async deleteServiceWithRetry(environment2, service, credential) {
+  async deleteServiceWithRetry(environment3, service2, credential) {
     let lastError;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -28396,7 +29415,7 @@ var RailwayInfraProvider = class {
           operation: "serviceDelete",
           credential,
           query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
-          variables: { environmentId: environment2.id, id: service.id }
+          variables: { environmentId: environment3.id, id: service2.id }
         });
         if (result.serviceDelete !== true) throw new Error("Railway refused serviceDelete");
         return;
@@ -28436,7 +29455,7 @@ var RailwayInfraProvider = class {
       const data = await this.transport.graphql({
         operation: "environment.volumeInstances",
         credential,
-        query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50, after: $after) { edges { node { serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage endCursor } } } }",
+        query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50, after: $after) { edges { node { id serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage endCursor } } } }",
         variables: { projectId, environmentId, after }
       });
       const page = data.environment?.volumeInstances;
@@ -28455,6 +29474,8 @@ var RailwayInfraProvider = class {
   async listVolumes(projectId, credential) {
     const volumes = [];
     let after = null;
+    const cursors = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
     do {
       const data = await this.transport.graphql({
         operation: "project.volumes",
@@ -28463,11 +29484,18 @@ var RailwayInfraProvider = class {
         variables: { projectId, after }
       });
       const page = data.project?.volumes;
-      if (!page) throw new Error("Railway project volume inventory is unavailable");
-      volumes.push(...page.edges.map(({ node: node2 }) => ({ id: node2.id, name: node2.name ?? node2.id })));
+      if (!Array.isArray(page?.edges) || typeof page.pageInfo?.hasNextPage !== "boolean") {
+        throw new Error("Railway project volume inventory is incomplete");
+      }
+      for (const { node: node2 } of page.edges) {
+        if (!node2?.id || seen.has(node2.id)) throw new Error("Railway project volume inventory is incomplete");
+        seen.add(node2.id);
+        volumes.push({ id: node2.id, name: node2.name ?? node2.id });
+      }
       if (!page.pageInfo.hasNextPage) return volumes;
       const cursor = page.pageInfo.endCursor;
-      if (!cursor || cursor === after) throw new Error("Incomplete Railway volume inventory");
+      if (!cursor || cursors.has(cursor)) throw new Error("Railway project volume inventory is incomplete");
+      cursors.add(cursor);
       after = cursor;
     } while (after);
     return volumes;
@@ -28497,46 +29525,46 @@ var RailwayInfraProvider = class {
     const missing = [];
     const listed = await this.environments(projectId, workspaceCredential);
     const projectServices = await this.listServices(projectId, workspaceCredential);
-    for (const environment2 of environments) {
-      const env = listed.find((e) => e.name === environment2.name);
+    for (const environment3 of environments) {
+      const env = listed.find((e) => e.name === environment3.name);
       if (!env) {
-        missing.push(`environment "${environment2.name}"`);
+        missing.push(`environment "${environment3.name}"`);
         continue;
       }
       const token = await this.credentials.forEnvironment(projectId, env.name);
       const placed = await this.environmentInstances(projectId, env.id, token);
       const physical = physicalNames(
-        environment2.name,
-        [...environment2.services.map((s) => s.name), ...environment2.databases.map((d) => d.name)]
+        environment3.name,
+        [...environment3.services.map((s) => s.name), ...environment3.databases.map((d) => d.name)]
       );
       for (const kind of ["service", "database"]) {
-        const declared = kind === "service" ? environment2.services : environment2.databases;
+        const declared = kind === "service" ? environment3.services : environment3.databases;
         for (const resource of declared) {
           const name2 = physical.get(resource.name) ?? resource.name;
           const known = projectServices.find((s) => s.name === name2);
-          if (!known) missing.push(`${kind} "${name2}" (project level) for "${environment2.name}"`);
-          else if (!placed.has(known.id)) missing.push(`${kind} "${name2}" is not placed in "${environment2.name}"`);
+          if (!known) missing.push(`${kind} "${name2}" (project level) for "${environment3.name}"`);
+          else if (!placed.has(known.id)) missing.push(`${kind} "${name2}" is not placed in "${environment3.name}"`);
         }
       }
-      if (environment2.volumes?.length) {
+      if (environment3.volumes?.length) {
         const attachments = await this.volumeInstances(projectId, env.id, workspaceCredential).catch(() => []);
-        for (const volume of environment2.volumes) {
+        for (const volume of environment3.volumes) {
           const owner2 = projectServices.find(({ name: name2 }) => name2 === physical.get(volume.service));
           if (!owner2 || !matchingVolume(attachments, owner2.id, volume.mountPath, volume.existingVolumeId)) {
-            missing.push(`volume "${volume.name}" in "${environment2.name}"`);
+            missing.push(`volume "${volume.name}" in "${environment3.name}"`);
           }
         }
       }
-      for (const domain4 of environment2.domains ?? []) {
+      for (const domain4 of environment3.domains ?? []) {
         const assigned = /\.up\.railway\.app$/.test(domain4.host);
         if (assigned) {
           const target2 = projectServices.find((s) => s.name === (physical.get(domain4.service) ?? domain4.service));
           const info = target2 ? placed.get(target2.id) : void 0;
-          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain4.service}" in "${environment2.name}" (plan asserted the generated host "${domain4.host}")`);
+          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain4.service}" in "${environment3.name}" (plan asserted the generated host "${domain4.host}")`);
           continue;
         }
         const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain4.host));
-        if (!bound) missing.push(`domain "${domain4.host}" in "${environment2.name}"`);
+        if (!bound) missing.push(`domain "${domain4.host}" in "${environment3.name}"`);
       }
     }
     return { covered: missing.length === 0, missing };
@@ -28667,7 +29695,7 @@ var IdentityConfigSchema = external_exports.object({
 }).strict();
 
 // packages/contracts/src/spoke-acquisition.ts
-var id = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var id5 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var slug = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 var digest = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var artifact = external_exports.strictObject({
@@ -28684,18 +29712,18 @@ var pin = external_exports.discriminatedUnion("kind", [
     composeDigest: digest,
     images: external_exports.array(artifact).max(100).optional()
   }),
-  external_exports.strictObject({ kind: external_exports.literal("release"), digest, releaseId: id, recipeDigest: digest, images: external_exports.array(artifact).max(100).optional() })
+  external_exports.strictObject({ kind: external_exports.literal("release"), digest, releaseId: id5, recipeDigest: digest, images: external_exports.array(artifact).max(100).optional() })
 ]);
 var SpokeAcquiredReleaseSchema = external_exports.strictObject({
   receipt: external_exports.strictObject({
-    id,
-    teamId: id,
-    releaseId: id,
+    id: id5,
+    teamId: id5,
+    releaseId: id5,
     acquiredAt: external_exports.iso.datetime(),
     pin,
     platformTitle: external_exports.string().trim().min(1).max(140).optional(),
     version: external_exports.string().min(1).max(80).optional(),
-    orderId: id.optional(),
+    orderId: id5.optional(),
     coverageUntil: external_exports.iso.datetime().optional()
   }),
   acquisition: MarketplaceAcquisitionReceiptSchema
@@ -28705,24 +29733,83 @@ var SpokeAcquiredReleaseSchema = external_exports.strictObject({
   return receipt.pin.kind === "source" ? descriptor.source?.revision === receipt.pin.sourceCommit : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;
 }, { message: "Receipt and descriptor must identify the same verified release" });
 var SpokeAcquisitionRequestSchema = external_exports.strictObject({
-  teamId: id,
-  personId: id,
+  teamId: id5,
+  personId: id5,
   requestDigest: digest,
-  releaseId: id,
-  orderId: id.optional()
+  releaseId: id5,
+  orderId: id5.optional()
+});
+
+// packages/contracts/src/app-deployment.ts
+var AppDeploymentServiceSchema = external_exports.strictObject({
+  service: external_exports.string().min(1),
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  deploymentId: external_exports.string().min(1).max(160)
+});
+var AppDeploymentDatabaseSchema = external_exports.strictObject({
+  ...EnvironmentPlanSchema.shape.databases.element.shape,
+  instanceId: external_exports.string().min(1).max(160),
+  observedAt: external_exports.iso.datetime()
+});
+var AppDeploymentRecordSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1).max(160),
+  actorId: external_exports.string().min(1).max(160),
+  appId: external_exports.uuid(),
+  environment: external_exports.string().min(1).max(63),
+  action: external_exports.enum(["deploy", "redeploy", "apply_configuration", "stage_release", "promote_release", "rollback_images", "restore", "stop_keep_data", "resume", "remove"]),
+  state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
+  createdAt: external_exports.iso.datetime(),
+  updatedAt: external_exports.iso.datetime(),
+  revision: external_exports.number().int().min(0),
+  attempts: external_exports.number().int().min(0),
+  projectId: external_exports.string().min(1).max(160).optional(),
+  placement: HostingPlacementSchema.optional(),
+  providerHostname: external_exports.string().max(253).refine(railwayIngress).optional(),
+  previous: external_exports.uuid().optional(),
+  restoredVolume: external_exports.string().min(1).max(128).optional(),
+  configurationDeploymentId: external_exports.string().min(1).max(160).optional(),
+  removal: RailwayEnvironmentRemovalResultSchema.optional(),
+  observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  /** Preserve worker grant lineage for services that kept the same provider deployment. */
+  workerReportAssignments: external_exports.record(external_exports.string().min(1).max(128), external_exports.uuid()).optional(),
+  managedDatabases: AppDeploymentDatabaseSchema.array().max(100).optional(),
+  reason: external_exports.enum([
+    "settings_changed",
+    "connection_changed",
+    "unconfirmed",
+    "runtime",
+    "secret_required",
+    "pin_changed",
+    "registry",
+    "volume_changed",
+    "staging_changed",
+    "staging_unhealthy",
+    "production_configuration",
+    "production_unhealthy",
+    "rollback_unhealthy",
+    "recovery_required",
+    "restore_approval",
+    "restore_writers",
+    "restore_data",
+    "restore_volume",
+    "removal_dependants",
+    "removal_pending"
+  ]).optional()
 });
 
 // packages/contracts/src/app-environment.ts
-var id2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var id6 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var namedInput = external_exports.string().min(1).max(128);
+var nonsecretValue = external_exports.strictObject({ name: namedInput, value: external_exports.string().min(1).max(4096) });
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
-var serviceName = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
+var serviceName2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
 var AppHostingMappingsSchema = external_exports.strictObject({
   definitionDigest: digest2,
-  connectionId: id2.optional(),
+  connectionId: id6.optional(),
   services: external_exports.array(external_exports.strictObject({
-    service: serviceName,
+    service: serviceName2,
     runtime,
     exposure: external_exports.enum(["private", "https"]),
     containerPort: external_exports.number().int().min(1).max(65535).optional(),
@@ -28731,22 +29818,31 @@ var AppHostingMappingsSchema = external_exports.strictObject({
       external_exports.strictObject({
         input: namedInput,
         source: external_exports.literal("resource"),
-        service: serviceName,
+        service: serviceName2,
         output: external_exports.enum(["connection_url", "host", "port"])
       })
     ])).max(100),
     volumes: external_exports.array(external_exports.union([
-      external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("new") }),
-      external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("existing"), resourceId: id2 })
+      external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("new") }),
+      external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("existing"), resourceId: id6 })
     ])).max(100)
   })).max(100)
 });
 var AppEnvironmentDraftSchema = external_exports.strictObject({
-  teamId: id2,
+  teamId: id6,
   appId: external_exports.uuid(),
   name: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: external_exports.string().min(1).max(180),
-  mappings: AppHostingMappingsSchema
+  mappings: AppHostingMappingsSchema,
+  nonsecretValues: external_exports.array(nonsecretValue).max(100).optional(),
+  secretPlacements: external_exports.array(external_exports.strictObject({
+    name: namedInput,
+    key: external_exports.string().length(64),
+    requestHash: external_exports.string().length(64),
+    requestedAt: external_exports.iso.datetime(),
+    confirmedAt: external_exports.iso.datetime().optional(),
+    previousDeployments: AppDeploymentServiceSchema.pick({ service: true, deploymentId: true }).array().max(100)
+  })).max(100).optional()
 });
 
 // packages/contracts/src/github-connection.ts
@@ -28852,42 +29948,6 @@ var AppDraftSchema = external_exports.object({
     recipeDigest: digest3
   }).optional()
 }).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), "Provide one source definition");
-
-// packages/contracts/src/app-deployment.ts
-var AppDeploymentServiceSchema = external_exports.strictObject({
-  service: external_exports.string().min(1),
-  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
-  deploymentId: external_exports.string().min(1).max(160)
-});
-var AppDeploymentRecordSchema = external_exports.strictObject({
-  id: external_exports.uuid(),
-  teamId: external_exports.string().min(1).max(160),
-  actorId: external_exports.string().min(1).max(160),
-  appId: external_exports.uuid(),
-  environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release"]),
-  state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
-  createdAt: external_exports.iso.datetime(),
-  updatedAt: external_exports.iso.datetime(),
-  revision: external_exports.number().int().min(0),
-  attempts: external_exports.number().int().min(0),
-  projectId: external_exports.string().min(1).max(160).optional(),
-  previous: external_exports.uuid().optional(),
-  observed: AppDeploymentServiceSchema.array().max(100).optional(),
-  reason: external_exports.enum([
-    "settings_changed",
-    "connection_changed",
-    "unconfirmed",
-    "runtime",
-    "pin_changed",
-    "registry",
-    "volume_changed",
-    "staging_changed",
-    "staging_unhealthy",
-    "production_configuration",
-    "production_unhealthy"
-  ]).optional()
-});
 
 // packages/contracts/src/github-build.ts
 var GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true }).extend({
@@ -29431,7 +30491,10 @@ var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("s
 var domain2 = HostedCustomDomainSchema.extend({
   id: external_exports.string().min(1).max(160),
   observedAt: external_exports.iso.datetime(),
-  endpoint: external_exports.enum(["pending", "verified", "failed"])
+  endpoint: external_exports.enum(["pending", "verified", "failed"]),
+  identityManaged: external_exports.boolean().optional(),
+  identityConfigured: external_exports.boolean().optional(),
+  identityVerified: external_exports.boolean().optional()
 }).strict();
 var installationEnvironment2 = InstallationLaunchInputSchema.shape.environments.element;
 var safeId = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_/-]+$/);
@@ -29479,6 +30542,217 @@ var InstallationJournalSchema = external_exports.object({
   leaseUntil: external_exports.iso.datetime()
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
+// packages/contracts/src/app-domain.ts
+var hostname3 = external_exports.string().min(1).max(253);
+var resourceId = external_exports.string().min(1).max(160);
+var AppDomainCommandSchema = external_exports.discriminatedUnion("action", [
+  external_exports.strictObject({ action: external_exports.literal("list") }),
+  external_exports.strictObject({ action: external_exports.literal("health"), path: external_exports.string().min(1).max(256).regex(/^\/(?!\/)[^\u0000-\u0020\u007f#\\]*$/) }),
+  external_exports.strictObject({ action: external_exports.literal("attach"), hostname: hostname3 }),
+  external_exports.strictObject({ action: external_exports.literal("detach"), hostname: hostname3, domainId: resourceId })
+]);
+var AppDomainServiceSchema = AppDeploymentServiceSchema.extend({
+  port: external_exports.number().int().min(1).max(65535)
+});
+var AppDomainOutcomeSchema = external_exports.enum(["observed", "not-available", "changed", "unconfirmed"]);
+var ObservedAppDomainsSchema = external_exports.strictObject({
+  outcome: AppDomainOutcomeSchema,
+  domains: HostedCustomDomainSchema.extend({
+    id: resourceId,
+    endpoint: external_exports.enum(["pending", "verified", "failed"])
+  }).array().max(100),
+  observedAt: external_exports.iso.datetime(),
+  address: external_exports.strictObject({ url: external_exports.url().startsWith("https://"), https: external_exports.enum(["pending", "ready", "failed"]) }).optional(),
+  endpoint: external_exports.enum(["verified", "failed"]).optional()
+});
+var AppDomainExecutionSchema = external_exports.strictObject({
+  outcome: AppDomainOutcomeSchema,
+  observedAt: external_exports.iso.datetime()
+});
+
+// packages/contracts/src/app-health.ts
+var AppHealthExecutionSchema = external_exports.strictObject({
+  result: external_exports.enum(["verified", "failed", "changed", "unconfirmed"]),
+  observedAt: external_exports.iso.datetime(),
+  sampledAt: external_exports.iso.datetime().optional()
+});
+
+// packages/contracts/src/app-access-authority.ts
+var keyPattern = /^[A-Za-z0-9_-]{43}$/;
+var AppAccessRoleSchema = external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100);
+var AppAccessModeSchema = external_exports.enum(["closed", "invite_only", "public"]);
+var roles = external_exports.array(AppAccessRoleSchema).max(50).refine((values) => new Set(values).size === values.length);
+var AppAccessReadSchema = external_exports.strictObject({
+  action: external_exports.literal("read"),
+  nonce: external_exports.string().regex(keyPattern),
+  expiresAt: external_exports.iso.datetime()
+});
+var AppAccessGrantIntentSchema = external_exports.discriminatedUnion("action", [
+  external_exports.strictObject({ action: external_exports.literal("list"), after: external_exports.uuid().optional(), limit: external_exports.number().int().min(1).max(25) }),
+  external_exports.strictObject({
+    action: external_exports.literal("invite"),
+    idempotencyKey: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~:-]{15,159}$/),
+    address: external_exports.email().max(254),
+    role: AppAccessRoleSchema
+  }),
+  external_exports.strictObject({ action: external_exports.literal("claim_delivery"), id: external_exports.uuid(), attempt: external_exports.uuid() }),
+  external_exports.strictObject({ action: external_exports.literal("record_delivery"), id: external_exports.uuid(), attempt: external_exports.uuid(), delivery: external_exports.enum(["sent", "failed"]) }),
+  external_exports.strictObject({ action: external_exports.literal("inspect_grant"), id: external_exports.uuid() }),
+  external_exports.strictObject({ action: external_exports.literal("revoke_grant"), id: external_exports.uuid(), revision: external_exports.uuid(), operationId: external_exports.uuid(), approvedUntil: external_exports.iso.datetime() }),
+  external_exports.strictObject({ action: external_exports.literal("inspect_enrollment") }),
+  external_exports.strictObject({
+    action: external_exports.literal("change_enrollment"),
+    mode: AppAccessModeSchema,
+    defaultRole: AppAccessRoleSchema.optional(),
+    revision: external_exports.uuid(),
+    operationId: external_exports.uuid(),
+    approvedUntil: external_exports.iso.datetime()
+  })
+]);
+var AppAccessGrantSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  address: external_exports.email().max(254),
+  role: AppAccessRoleSchema,
+  status: external_exports.enum(["pending", "active", "expired", "revoked"]),
+  delivery: external_exports.enum(["queued", "sent", "failed", "unknown"]),
+  expiresAt: external_exports.iso.datetime()
+});
+var AppAccessGrantPageSchema = external_exports.strictObject({ items: external_exports.array(AppAccessGrantSchema).max(25), nextCursor: external_exports.uuid().optional() });
+var AppAccessInviteResultSchema = external_exports.strictObject({ grant: AppAccessGrantSchema });
+var AppAccessDeliveryClaimSchema = AppAccessInviteResultSchema.extend({ claimed: external_exports.boolean() });
+var AppAccessGrantObservationSchema = AppAccessInviteResultSchema.extend({ revision: external_exports.uuid(), revocationId: external_exports.uuid().optional() });
+var AppAccessGrantInspectionSchema = AppAccessGrantObservationSchema.extend({ hostingDeploymentId: external_exports.string().min(1).max(160) });
+var AppAccessGrantErrorSchema = external_exports.strictObject({ error: external_exports.enum(["invalid", "conflict", "unsupported", "not_found"]) });
+var AppAccessExecutionSchema = external_exports.discriminatedUnion("state", [
+  external_exports.strictObject({ state: external_exports.literal("started"), startedAt: external_exports.iso.datetime() }),
+  external_exports.strictObject({ state: external_exports.literal("verified"), startedAt: external_exports.iso.datetime(), observedAt: external_exports.iso.datetime() }),
+  external_exports.strictObject({
+    state: external_exports.literal("blocked"),
+    startedAt: external_exports.iso.datetime(),
+    observedAt: external_exports.iso.datetime(),
+    reason: external_exports.enum(["grant_changed", "policy_changed", "registration_unsupported", "deployment_changed", "approval_expired"])
+  })
+]);
+var AppAccessAuthorityStateSchema = external_exports.strictObject({
+  mode: AppAccessModeSchema,
+  roles,
+  enrollment: external_exports.enum(["unsupported", "unverified", "verified"]),
+  defaultRole: AppAccessRoleSchema.optional()
+}).refine(({ mode, defaultRole, roles: choices }) => (mode !== "public" || defaultRole !== void 0) && (!defaultRole || choices.includes(defaultRole)));
+var AppAccessEnrollmentObservationSchema = external_exports.strictObject({
+  policy: AppAccessAuthorityStateSchema,
+  revision: external_exports.uuid(),
+  operationId: external_exports.uuid().optional(),
+  admission: external_exports.literal("verified_email_scoped_role")
+});
+var AppAccessEnrollmentInspectionSchema = AppAccessEnrollmentObservationSchema.extend({
+  hostingDeploymentId: external_exports.string().min(1).max(160),
+  issuerSupportsRegistration: external_exports.boolean(),
+  clientId: external_exports.string().min(1).max(256),
+  callback: external_exports.url()
+});
+var AppAccessWorkerReadSchema = external_exports.discriminatedUnion("state", [
+  external_exports.strictObject({ state: external_exports.literal("unsupported"), issuer: external_exports.url() }),
+  external_exports.strictObject({ state: external_exports.literal("observed"), issuer: external_exports.url(), policy: AppAccessAuthorityStateSchema })
+]);
+
+// packages/contracts/src/worker-processing.ts
+var WorkerProcessingReportSchema = external_exports.strictObject({
+  observedAt: external_exports.iso.datetime(),
+  ready: external_exports.boolean(),
+  completedJobs: external_exports.number().int().nonnegative()
+});
+
+// packages/contracts/src/team-activity.ts
+var environment2 = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
+var teamActivityDetail = external_exports.strictObject({
+  recordId: external_exports.uuid(),
+  appId: external_exports.uuid().optional(),
+  environment: environment2.optional(),
+  change: AppDeploymentRecordSchema.shape.action.optional()
+});
+var reviewScope = external_exports.object({ kind: external_exports.string().optional(), plan: external_exports.object({ scope: external_exports.object({
+  appId: external_exports.uuid().optional(),
+  environment: environment2.optional()
+}) }).optional() });
+
+// packages/contracts/src/service-drafts.ts
+var ServiceDraftInputSchema = external_exports.strictObject({
+  name: external_exports.string().min(1).max(120),
+  version: external_exports.string().min(1).max(64),
+  capability: external_exports.string().min(1).max(120),
+  audience: external_exports.enum(["workspace", "allowed_teams", "public"]),
+  availability: external_exports.enum(["deploy_release", "connect_running", "independent"]),
+  allowedHubTeamIds: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).array().max(100).optional(),
+  publicDescription: external_exports.string().min(1).max(2e3).optional()
+});
+
+// packages/contracts/src/service-advertisements.ts
+var identifier2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescription: true }).extend({
+  serviceId: identifier2,
+  description: external_exports.string().min(1).max(2e3),
+  audience: external_exports.enum(["public", "allowed_teams"]),
+  availability: external_exports.enum(["connect_running", "deploy_release"]),
+  releaseId: identifier2.optional()
+}).refine(({ audience, allowedHubTeamIds, availability, releaseId }) => audience === "allowed_teams" === Boolean(allowedHubTeamIds?.length) && availability === "deploy_release" === Boolean(releaseId));
+
+// packages/contracts/src/service-relay-crypto.ts
+var id7 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var ServiceConsumerScopeSchema = external_exports.strictObject({ installationId: id7, teamId: id7, appId: id7, environment: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
+var ServiceRequestPayloadSchema = external_exports.strictObject({
+  purpose: external_exports.literal("request"),
+  consumer: ServiceConsumerScopeSchema,
+  appName: external_exports.string().min(1).max(120),
+  teamName: external_exports.string().min(1).max(120),
+  workspaceName: external_exports.string().min(1).max(100).optional(),
+  bindingAccess: ServiceBindingAccessSchema.optional()
+});
+var ServiceDecisionPayloadSchema = external_exports.strictObject({
+  purpose: external_exports.literal("decision"),
+  consumer: ServiceConsumerScopeSchema,
+  decision: external_exports.enum(["approve", "deny"]),
+  note: external_exports.string().min(1).max(500).optional(),
+  providerApiOrigin: ServiceBindingApiOriginSchema.optional()
+});
+var payload = external_exports.discriminatedUnion("purpose", [ServiceRequestPayloadSchema, ServiceDecisionPayloadSchema]);
+var message = external_exports.strictObject({ context: external_exports.string().max(3e3), payload });
+var ServiceRelayKeySchema = external_exports.strictObject({ id: id7, algorithm: external_exports.literal("x25519-sealed-box-v1"), publicKey: external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+var ServiceRelayEnvelopeSchema = external_exports.strictObject({
+  purpose: external_exports.enum(["request", "decision"]),
+  requestId: id7,
+  serviceId: id7,
+  contractVersion: external_exports.string().min(1).max(64),
+  recipientInstallationId: id7,
+  recipientKeyId: id7,
+  expiresAt: external_exports.iso.datetime({ offset: true }),
+  ciphertext: external_exports.string().min(64).max(32768).regex(/^[A-Za-z0-9_-]+$/)
+});
+var ServiceRelayReceiptSchema = external_exports.strictObject({ id: id7, acceptedAt: external_exports.iso.datetime({ offset: true }) });
+var ServiceRelayMessageSchema = ServiceRelayReceiptSchema.extend({ senderInstallationId: id7, senderKey: ServiceRelayKeySchema, envelope: ServiceRelayEnvelopeSchema });
+var ServiceRelayMessagePageSchema = external_exports.strictObject({
+  items: ServiceRelayMessageSchema.array().max(100),
+  nextCursor: external_exports.string().max(2048).optional()
+});
+var ServiceRelayTargetSchema = external_exports.strictObject({ serviceId: id7, contractVersion: external_exports.string().min(1).max(64), installationId: id7, key: ServiceRelayKeySchema });
+var ServiceRelayPrepareSchema = external_exports.strictObject({
+  id: id7,
+  requestId: id7,
+  serviceId: id7,
+  contractVersion: external_exports.string().min(1).max(64),
+  payload,
+  bindingCallback: ServiceBindingAccessSchema.shape.callback.optional(),
+  recipient: external_exports.strictObject({ installationId: id7, key: ServiceRelayKeySchema }).optional()
+});
+var PreparedServiceRelaySchema = external_exports.strictObject({ id: id7, senderKeyId: id7, envelope: ServiceRelayEnvelopeSchema });
+var ReceivedServiceRelaySchema = ServiceRelayMessageSchema.omit({ envelope: true }).extend({
+  route: ServiceRelayEnvelopeSchema.omit({ ciphertext: true }),
+  payload
+});
+var ReceivedServiceRelayPageSchema = external_exports.strictObject({ items: ReceivedServiceRelaySchema.array().max(100), nextCursor: external_exports.string().max(2048).optional() });
+var ServiceRelayPollSchema = external_exports.strictObject({ limit: external_exports.number().int().min(1).max(100).optional(), cursor: external_exports.string().min(1).max(2048).optional() });
+var ServiceRelayAckSchema = external_exports.strictObject({ id: id7 });
+
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact3 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -29491,6 +30765,7 @@ var HostingTargetSchema = external_exports.object({
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
   workspaceId: external_exports.string().min(1).max(128).optional(),
+  workerReport: WorkerReportDeliverySchema.optional(),
   artifact: artifact3.optional(),
   build: external_exports.strictObject({
     id: external_exports.uuid(),
@@ -29498,6 +30773,27 @@ var HostingTargetSchema = external_exports.object({
     images: SpokeVerifiedBuildSchema.shape.artifacts
   }).optional()
 }).strict();
+var IdentityHostingTargetSchema = HostingTargetSchema.extend({
+  provider: external_exports.literal("railway"),
+  image: external_exports.string().min(1).max(512),
+  planHash: external_exports.string().min(1).max(128),
+  projectId: external_exports.string().min(1).max(160).optional()
+});
+var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
+  target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
+});
+var AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
+var AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({
+  intent: AppAccessGrantIntentSchema,
+  expectedHostingDeploymentId: external_exports.string().min(1).max(160).optional()
+});
+var ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
+  mode: external_exports.enum(["stage", "observe", "activate", "retire", "restore"]),
+  planId: external_exports.uuid(),
+  deploymentId: external_exports.uuid(),
+  preparationPlanId: external_exports.uuid().optional(),
+  previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true })
+}).strict().refine((value) => value.requestId !== value.previous.requestId && (value.mode === "stage" || value.mode === "observe" ? !value.preparationPlanId : value.preparationPlanId && value.preparationPlanId !== value.planId));
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
 var target = external_exports.object({ projectId: external_exports.string().min(1), deploymentId: external_exports.string().min(1) }).strict();
@@ -29509,15 +30805,91 @@ var boundEnvironment = external_exports.object({
   environment: external_exports.string().min(1).max(64),
   service: external_exports.string().min(1).max(64).optional()
 }).strict();
+var AppSecretEnvelopeSchema = external_exports.string().max(65536).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/);
+var appSecretTarget = external_exports.strictObject({
+  target: HostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128) }),
+  environment: external_exports.enum(["production", "staging"]),
+  planHash: external_exports.string().min(1).max(160),
+  projectId: external_exports.string().min(1).max(160).optional()
+});
+var appSecretName = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+var appSecretDeclaration = external_exports.strictObject({
+  name: appSecretName,
+  services: external_exports.array(external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)).min(1).max(100)
+});
+var AppSecretPresenceSchema = external_exports.array(external_exports.strictObject({
+  name: appSecretName,
+  status: external_exports.enum(["set", "missing", "unverifiable"])
+})).max(100);
+var appDomainTarget = appSecretTarget.omit({ planHash: true }).extend({
+  projectId: external_exports.string().min(1).max(160),
+  service: AppDomainServiceSchema,
+  command: AppDomainCommandSchema
+});
 var volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 var HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: external_exports.string().min(1).max(120).optional()
 }).array().max(100);
+var reviewedConfiguration = external_exports.strictObject({
+  projectId: external_exports.string().min(1).max(160),
+  name: external_exports.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/),
+  value: external_exports.string().min(1).max(4096)
+});
 var ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
-  checkOnly: external_exports.literal(true).optional()
+  checkOnly: external_exports.literal(true).optional(),
+  configuration: reviewedConfiguration.optional()
+}).refine(({ configuration, service: service2 }) => !configuration || Boolean(service2));
+var ReviewedRedeployResultSchema = external_exports.union([
+  external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]),
+  external_exports.strictObject({ configurationDeploymentId: external_exports.string().min(1).max(160) })
+]);
+var rollbackWitness = external_exports.strictObject({
+  volumes: external_exports.array(external_exports.string().min(1).max(160)).max(100),
+  recordDigest: external_exports.string().regex(/^[a-f0-9]{64}$/).optional()
 });
-var ReviewedRedeployResultSchema = external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]);
+var ReviewedImageRollbackSchema = external_exports.strictObject({
+  target: HostingTargetSchema,
+  plan: InfraPlanSchema,
+  previous: ImageSwitchPinSchema,
+  probe: MarketplaceRecoveryDeclarationSchema.optional(),
+  witness: rollbackWitness.optional(),
+  readOnly: external_exports.enum(["check", "verify"]).optional()
+}).refine(({ witness, readOnly }) => readOnly === "check" || witness !== void 0);
+var ImageRollbackResultSchema = external_exports.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
+var appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: ImageSwitchPinSchema };
+var RetainedLifecycleCommandSchema = external_exports.discriminatedUnion("mode", [
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("review_stop") }),
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("stop"), saved: RailwayRetainedPlacementSchema }),
+  external_exports.strictObject({
+    ...appBackupInput,
+    mode: external_exports.literal("review_resume"),
+    saved: RailwayRetainedPlacementSchema,
+    bindingVariables: external_exports.record(appSecretName, external_exports.array(appSecretName).max(100))
+  }),
+  external_exports.strictObject({
+    ...appBackupInput,
+    mode: external_exports.literal("resume"),
+    saved: RailwayRetainedPlacementSchema,
+    bindingVariables: external_exports.record(appSecretName, external_exports.array(appSecretName).max(100))
+  })
+]);
+var EnvironmentRemovalCommandSchema = external_exports.discriminatedUnion("mode", [
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("review_remove"), stopped: RailwayRetainedPlacementSchema.optional() }),
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("remove"), removal: RailwayEnvironmentRemovalSchema })
+]);
+var AppBackupCommandSchema = external_exports.discriminatedUnion("mode", [
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("inventory") }),
+  BackupScheduleChangeSchema.extend({ ...appBackupInput, mode: external_exports.literal("schedule") }),
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("scheduled") }),
+  external_exports.strictObject({ ...appBackupInput, mode: external_exports.literal("prepare"), probe: MarketplaceRecoveryDeclarationSchema.optional() }),
+  external_exports.strictObject({
+    ...appBackupInput,
+    mode: external_exports.literal("checkpoint"),
+    checkpoint: AppCheckpointIntentSchema,
+    probe: MarketplaceRecoveryDeclarationSchema.optional()
+  })
+]);
 var command = (action, body) => external_exports.object({ action: external_exports.literal(action), body }).strict();
 var PrivateRegistryKeyInputSchema = external_exports.object({ label: external_exports.string().trim().min(1).max(80) }).strict();
 var PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: external_exports.uuid(), createdAt: external_exports.iso.datetime() });
@@ -29569,12 +30941,34 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-platform-releases", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command("marketplace-purchase-options", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command("marketplace-product-browse", external_exports.strictObject({
-    path: external_exports.string().regex(/^\/platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?$/),
+    path: external_exports.string().regex(/^\/(?:system|platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?)$/),
     query: external_exports.partialRecord(
       external_exports.enum(["q", "kind", "publisher", "topic", "technology", "price", "sort", "cursor", "limit"]),
       external_exports.union([external_exports.string().max(2048), external_exports.number().int()])
     )
   })),
+  command("marketplace-shared-services", external_exports.strictObject({
+    serviceId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
+    capability: external_exports.string().min(1).max(120).optional(),
+    contractVersion: external_exports.string().min(1).max(64).optional(),
+    limit: external_exports.number().int().min(1).max(100).optional(),
+    cursor: external_exports.string().min(1).max(2048).optional()
+  })),
+  command("marketplace-publish-service", external_exports.strictObject({
+    hubTeamId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    requestKey: external_exports.uuid(),
+    advertisement: ServiceAdvertisementSchema
+  })),
+  command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
+  command("service-binding-provider", ServiceBindingProviderCommandSchema),
+  command("service-binding-consumer", ServiceBindingConsumerCommandSchema),
+  command("read-app-access-authority", AppAccessWorkerCommandSchema),
+  command("app-access-grants", AppAccessGrantsWorkerSchema),
+  command("service-binding-successor", ServiceBindingSuccessorCommandSchema),
+  command("service-identity-provider", ServiceIdentityProviderCommandSchema),
+  command("marketplace-send-service-message", PreparedServiceRelaySchema),
+  command("marketplace-read-service-messages", ServiceRelayPollSchema),
+  command("marketplace-acknowledge-service-message", ServiceRelayAckSchema),
   command("marketplace-product-acquire", external_exports.strictObject({
     releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     orderId: external_exports.uuid().optional(),
@@ -29644,6 +31038,13 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     mounts: volumeMount.array().min(1).max(100)
   })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command("hosting-app-domains", appDomainTarget),
+  command("hosting-secret-presence", appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
+  command("hosting-secret-place", appSecretTarget.extend({
+    secret: appSecretDeclaration,
+    requestKey: external_exports.string().min(1).max(160),
+    envelope: AppSecretEnvelopeSchema
+  })),
   command("hosting-staging-release", external_exports.object({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,
@@ -29661,6 +31062,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command("hosting-rollback-images", ReviewedImageRollbackSchema),
+  command("hosting-app-backups", AppBackupCommandSchema),
   command("hosting-stage-build", external_exports.strictObject({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,
@@ -29687,14 +31090,19 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     target: HostingTargetSchema,
     plan: InfraPlanSchema,
     previous: MarketplaceReleasePinSchema,
-    checkpoint: MarketplaceRecoveryCheckpointSchema,
+    checkpoint: AppRestoreCheckpointSchema,
     probe: MarketplaceRecoveryDeclarationSchema,
+    fallback: external_exports.strictObject({ id: external_exports.uuid(), backup: AppRestoreCheckpointSchema.shape.backup, artifact: artifact3 }).optional(),
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
-    sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional()
+    sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
+    reviewStep: external_exports.enum(["prepare", "inspect", "apply"]).optional(),
+    replacementVolumeId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional()
   }).strict()),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment),
-  command("hosting-redeploy-reviewed", ReviewedRedeploySchema)
+  command("hosting-redeploy-reviewed", ReviewedRedeploySchema),
+  command("hosting-retained-lifecycle", RetainedLifecycleCommandSchema),
+  command("hosting-environment-removal", EnvironmentRemovalCommandSchema)
 ]);
 var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
   external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),
@@ -29712,12 +31120,12 @@ var PrivateRegistryReleaseStatusSchema = external_exports.discriminatedUnion("st
 ]);
 
 // packages/contracts/src/shared-identity-execution.ts
-var id3 = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
+var id8 = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
 var IdentityEnvironmentSchema = external_exports.enum(["production", "staging"]);
 var IdentityClientTargetSchema = external_exports.object({
-  teamId: id3,
-  consumerInstanceId: id3,
-  providerInstanceId: id3,
+  teamId: id8,
+  consumerInstanceId: id8,
+  providerInstanceId: id8,
   environment: IdentityEnvironmentSchema,
   providerEnvironment: IdentityEnvironmentSchema,
   boundAt: external_exports.iso.datetime(),
@@ -29744,8 +31152,131 @@ var IdentityClientRequestSchema = external_exports.object({
 );
 var IdentityClientPlacementSchema = external_exports.object({
   state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
-  clientId: id3.optional()
+  clientId: id8.optional()
 }).strict();
+
+// packages/contracts/src/app-checkpoint-journal.ts
+var address = { teamId: external_exports.string().min(1).max(128), appId: external_exports.uuid(), environment: external_exports.enum(["production", "staging"]) };
+var AppCheckpointJobSchema = external_exports.strictObject({
+  ...address,
+  id: external_exports.uuid(),
+  actorId: external_exports.string().min(1).max(128),
+  requestKey: external_exports.string().min(1).max(180),
+  requestDigest: external_exports.string().length(64),
+  deploymentId: external_exports.uuid(),
+  scopes: external_exports.string().min(1).max(200).array().max(100),
+  retryKey: external_exports.string().min(1).max(180).optional(),
+  createdAt: external_exports.iso.datetime(),
+  updatedAt: external_exports.iso.datetime(),
+  revision: external_exports.number().int().nonnegative(),
+  state: external_exports.enum(["queued", "checking", "succeeded", "uncertain", "failed"]),
+  reason: external_exports.enum(["pin", "provider", "artifact", "storage", "data", "unconfirmed"]).optional(),
+  nextCheckAt: external_exports.iso.datetime(),
+  expiresAt: external_exports.iso.datetime(),
+  prepared: AppCheckpointIntentSchema.omit({ id: true, mode: true }).optional(),
+  result: AppCheckpointResultSchema.optional()
+});
+
+// packages/contracts/src/handover-evidence.ts
+var id9 = external_exports.string().min(1).max(160);
+var digest5 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var service = external_exports.string().min(1).max(128);
+var check2 = external_exports.enum(["confirmed", "not_applicable"]);
+var imageDigest = external_exports.strictObject({ service, digest: digest5 });
+var ociReference = external_exports.string().max(512).refine((value) => {
+  const match = /^([a-z0-9][a-z0-9.-]*(?::[0-9]+)?)\/(.+)@(sha256:[a-f0-9]{64})$/.exec(value);
+  return Boolean(match && RegistryRepositorySchema.safeParse(match[2]).success);
+});
+var image = imageDigest.extend({ sourceReference: ociReference.optional() }).refine(
+  ({ digest: digest6, sourceReference }) => !sourceReference || sourceReference.endsWith("@" + digest6)
+);
+var source = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({ kind: external_exports.literal("source"), commit: external_exports.string().regex(/^[a-f0-9]{40,64}$/) }),
+  external_exports.strictObject({ kind: external_exports.literal("release"), platformId: id9, releaseId: id9, version: id9 })
+]);
+var HandoverDetailsSchema = external_exports.strictObject({
+  recipientId: id9,
+  destination: external_exports.string().trim().min(1).max(160),
+  source,
+  images: image.array().min(1).max(100),
+  restorePointId: external_exports.uuid().optional(),
+  cutoff: external_exports.iso.datetime().optional()
+}).refine(({ images, source: source2 }) => new Set(images.map((image2) => image2.service)).size === images.length && images.every(({ sourceReference }) => Boolean(sourceReference) === (source2.kind === "source")));
+var HandoverDocumentNameSchema = external_exports.enum([
+  "compose.yaml",
+  "hosting.json",
+  "inputs.json",
+  "backup.json",
+  "dns.json",
+  "publisher-hosting.yaml"
+]);
+var HandoverDocumentsSchema = external_exports.strictObject({
+  name: HandoverDocumentNameSchema,
+  text: external_exports.string().max(1048576)
+}).array().min(5).max(6).refine((documents) => {
+  const names = new Set(documents.map(({ name: name2 }) => name2));
+  return documents.length === names.size && HandoverDocumentNameSchema.options.slice(0, 5).every((name2) => names.has(name2));
+});
+var HandoverSelectionSchema = external_exports.strictObject({
+  kind: external_exports.literal("registry-handover"),
+  installationId: id9,
+  appId: external_exports.uuid(),
+  environment: external_exports.enum(["production", "staging"]),
+  details: HandoverDetailsSchema,
+  deploymentId: external_exports.uuid(),
+  deploymentRevision: external_exports.number().int().nonnegative(),
+  appliedDigest: digest5,
+  documentsDigest: digest5
+});
+var HandoverVerificationSchema = external_exports.strictObject({
+  digest: digest5,
+  destination: external_exports.string().trim().min(1).max(160),
+  checks: external_exports.strictObject({ images: imageDigest.array().min(1).max(100), health: external_exports.literal(true), data: check2, identity: check2, dependencies: check2 })
+});
+var HandoverRecordedSchema = HandoverVerificationSchema.extend({ recipientId: id9, recordedAt: external_exports.iso.datetime() });
+
+// packages/contracts/src/service-relay.ts
+var maxLifetime = 24 * 60 * 60 * 1e3;
+
+// packages/contracts/src/team-backup-policy.ts
+var TeamBackupPolicySchema = external_exports.strictObject({
+  enabled: external_exports.boolean(),
+  cadenceMinutes: external_exports.number().int().min(1).max(10080),
+  retentionDays: external_exports.number().int().min(1).max(3650),
+  coverage: external_exports.uuid().array().max(100),
+  storageConnectionId: external_exports.string().min(1).max(128).optional()
+});
+var ManagedBackupScheduleSchema = external_exports.strictObject({
+  appId: external_exports.uuid(),
+  environment: external_exports.enum(["production", "staging"]),
+  volume: AppBackupPlacementSchema,
+  kind: BackupScheduleKindSchema,
+  id: external_exports.string().min(1).max(128)
+});
+var gapSchema = external_exports.strictObject({
+  code: external_exports.enum(["precondition_failed", "provider_unavailable", "artifact_verification_failed"]),
+  message: external_exports.string().min(1).max(1e3),
+  resource: external_exports.uuid().optional()
+});
+var TeamBackupPolicyReportSchema = external_exports.strictObject({
+  coverage: external_exports.string().min(1).max(200).array().max(100),
+  gaps: gapSchema.array().max(100),
+  lastVerifiedAt: external_exports.iso.datetime().optional(),
+  potentialDataLossSince: external_exports.iso.datetime().optional()
+});
+var TeamBackupPolicyChangeSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  actorId: external_exports.string().min(1).max(128),
+  teamId: external_exports.string().min(1).max(128),
+  requestKey: external_exports.string().min(1).max(180),
+  requestDigest: external_exports.string().length(64),
+  revision: external_exports.number().int().positive(),
+  createdAt: external_exports.iso.datetime(),
+  nextCheckAt: external_exports.iso.datetime(),
+  policy: TeamBackupPolicySchema,
+  managed: ManagedBackupScheduleSchema.array(),
+  report: TeamBackupPolicyReportSchema.optional()
+});
 
 // packages/contracts/src/migrations.ts
 import path from "node:path";
@@ -29841,23 +31372,23 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
   const registered = /* @__PURE__ */ new Map();
   for (const implementation of providers) {
     const info = CapabilityInfoSchema.parse(implementation.describe());
-    const id4 = HostingProviderIdSchema.parse(info.provider);
-    if (registered.has(id4)) throw new Error(`${CONTRACT_NAME}: provider "${id4}" is registered twice`);
+    const id10 = HostingProviderIdSchema.parse(info.provider);
+    if (registered.has(id10)) throw new Error(`${CONTRACT_NAME}: provider "${id10}" is registered twice`);
     if (!satisfiesRange(info.contract, requiredRange)) {
-      throw new Error(`${CONTRACT_NAME}: provider "${id4}" at ${info.contract} does not satisfy required range "${requiredRange}"`);
+      throw new Error(`${CONTRACT_NAME}: provider "${id10}" at ${info.contract} does not satisfy required range "${requiredRange}"`);
     }
     for (const operation of info.operations) {
       if (typeof implementation[operation] !== "function") {
-        throw new Error(`${CONTRACT_NAME}: provider "${id4}" advertises "${operation}" without implementing it`);
+        throw new Error(`${CONTRACT_NAME}: provider "${id10}" advertises "${operation}" without implementing it`);
       }
     }
-    registered.set(id4, implementation);
+    registered.set(id10, implementation);
   }
   return {
-    get: (id4) => registered.get(id4),
-    require(id4) {
-      const provider2 = registered.get(id4);
-      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id4}" is not configured`);
+    get: (id10) => registered.get(id10),
+    require(id10) {
+      const provider2 = registered.get(id10);
+      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id10}" is not configured`);
       return provider2;
     }
   };
@@ -29895,7 +31426,7 @@ var AgentDefinitionSchema = external_exports.object({
   sources: external_exports.array(external_exports.object({ name, filter: name.optional() }).strict()).min(1).max(6),
   tools: external_exports.array(tool).min(1).max(40)
 }).strict().refine((value) => new Set(value.tools).size === value.tools.length, "Choose each tool once").refine(
-  (value) => new Set(value.sources.map((source) => source.name + "/" + (source.filter ?? ""))).size === value.sources.length,
+  (value) => new Set(value.sources.map((source2) => source2.name + "/" + (source2.filter ?? ""))).size === value.sources.length,
   "Choose each source and filter once"
 );
 var AgentConfigurationSchema = external_exports.object({
@@ -29927,21 +31458,21 @@ var AgentConfigurationViewSchema = AgentConfigurationInputSchema.extend({
 // apps/managed-action/src/runner.ts
 var RELEASE = { version: process.env.PLATFOLIO_ACTION_VERSION ?? "0.0.0-dev", commitSha: process.env.PLATFOLIO_ACTION_SHA ?? "0".repeat(40), imageDigest: `sha256:${"0".repeat(64)}` };
 function readIntent(env) {
-  const get = (name2) => {
+  const get2 = (name2) => {
     const value = env[`INPUT_${name2.toUpperCase()}`]?.trim();
     if (!value) throw new Error(`managed action: required input ${name2} is missing`);
     return value;
   };
   return parseDispatchIntent({
-    instanceId: get("instance_id"),
+    instanceId: get2("instance_id"),
     // teamId is not needed to execute a dispatch and is not sent, so the action carries no tenant identity
     // beyond the instance it was told to act on.
     teamId: env.PLATFOLIO_TEAM_ID ?? "tenant",
-    dispatchId: get("dispatch_id"),
-    nonce: get("nonce"),
-    planHash: get("plan_hash").replace(/^sha256:/, ""),
-    action: get("action"),
-    environment: get("environment"),
+    dispatchId: get2("dispatch_id"),
+    nonce: get2("nonce"),
+    planHash: get2("plan_hash").replace(/^sha256:/, ""),
+    action: get2("action"),
+    environment: get2("environment"),
     issuedAt: env.PLATFOLIO_ISSUED_AT ?? new Date(Date.now() - 6e4).toISOString(),
     expiresAt: env.PLATFOLIO_EXPIRES_AT ?? new Date(Date.now() + 15 * 6e4).toISOString()
   });
@@ -29976,7 +31507,7 @@ async function runManagedAction(deps) {
   try {
     fetched = await deps.fetchDispatch(intent);
   } catch (error62) {
-    const message = redactCredentialShaped(error62.message).slice(0, 200);
+    const message2 = redactCredentialShaped(error62.message).slice(0, 200);
     const refusal = attestationFromApply({
       intent,
       appliedPlanHash: intent.planHash,
@@ -29990,11 +31521,11 @@ async function runManagedAction(deps) {
         noop: true,
         services: [],
         domains: [],
-        failures: [{ step: "plan", code: "plan-fetch-failed", message }]
+        failures: [{ step: "plan", code: "plan-fetch-failed", message: message2 }]
       }
     });
     deps.setOutput("outcome", refusal.result);
-    deps.log(`refused: the plan could not be read (${message})`);
+    deps.log(`refused: the plan could not be read (${message2})`);
     await deps.postAttestation(refusal);
     return { status: refusal.result, attestation: refusal };
   }
@@ -30006,7 +31537,7 @@ async function runManagedAction(deps) {
     return { status: stale.result, attestation: stale };
   }
   const result = await deps.applyPlan(fetched.plan, intent);
-  const changed = result.services.filter((s) => s.status === "live").map((s) => `${s.environment ?? intent.environment}/${s.name}`);
+  const changed2 = result.services.filter((s) => s.status === "live").map((s) => `${s.environment ?? intent.environment}/${s.name}`);
   const attestation = attestationFromApply({
     intent,
     appliedPlanHash: result.planHash || fetched.planHash,
@@ -30016,8 +31547,8 @@ async function runManagedAction(deps) {
     finishedAt: new Date(deps.now()).toISOString()
   });
   deps.setOutput("outcome", attestation.result);
-  deps.setOutput("changed", String(changed.length));
-  deps.log(`outcome: ${attestation.result} (${String(changed.length)} live, ${String(result.failures.length)} failures, ${String(attestation.durationMs)}ms)`);
+  deps.setOutput("changed", String(changed2.length));
+  deps.log(`outcome: ${attestation.result} (${String(changed2.length)} live, ${String(result.failures.length)} failures, ${String(attestation.durationMs)}ms)`);
   await deps.postAttestation(attestation);
   return { status: attestation.result, attestation };
 }

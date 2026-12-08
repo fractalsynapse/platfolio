@@ -101,6 +101,13 @@ export async function saveDisposableRetainedPullKey(page: Page) {
   await page.getByText('Show retained image references', { exact: true }).click();
   const reference = await page.getByRole('list', { name: 'Retained image references' }).locator('code').textContent();
   expect(reference).toMatch(/@sha256:[a-f0-9]{64}$/);
+  await expect(page.getByRole('button', { name: 'Copy image reference for web' })).toBeVisible();
+  const receipt = page.url();
+  await page.getByRole('link', { name: 'Docker and Podman instructions' }).click();
+  await expect(page.getByText(/^docker pull /)).toBeVisible();
+  await expect(page.getByText(/^podman pull /)).toBeVisible();
+  await page.goto(receipt);
+  await page.getByText('Show retained image references', { exact: true }).click();
   await page.getByRole('link', { name: 'Create pull key' }).click();
   await expect(page.getByRole('combobox', { name: 'Access', exact: true })).toHaveValue('pull');
   await page.getByRole('button', { name: 'Create key', exact: true }).click();

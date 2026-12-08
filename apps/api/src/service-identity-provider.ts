@@ -1,0 +1,61 @@
+import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
+import { readBoundedBody } from '@platfolio/api-contract/avatars';
+import type { ProductContract } from '@platfolio/api-contract/product';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { customerLaunch } from '@platfolio/control-plane';
+import { identityProviderTarget } from '@platfolio/deployments/identity-provider-target';
+import type { KernelContext } from '@platfolio/kernel';
+import { bindOperatorReader } from './operator-reader.ts';
+import { bindProtectedOperation } from './protected-operation.ts';
+
+export function bindIdentityProviderSetup(contract: ProductContract, context: KernelContext, installationId: string, worker: ReturnType<typeof customerLaunch>) {
+  const { store } = context;
+  const controlPlaneIssuer = context.identity.config.issuer;
+  const read = 'getIdentityProviderSetup';
+  const configure = 'configureIdentityProvider';
+  const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
+    teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });
+  type Address = ReturnType<typeof address>;
+  type SetupBody = components['schemas']['IdentityProviderSetupWrite'];
+  async function resolve(scope: Address) {
+    if (scope.teamId !== worker.teamId) return { status: 404 } as const;
+    const member = await store.getTeamMember(scope.teamId, scope.personId);
+    if (!member.ok) return { status: 404 } as const;
+    if (member.value.role !== 'owner') return { status: 403 } as const;
+    return identityProviderTarget(store, scope);
+  }
+  const unavailable = { status: 503, reason: 'Check that the workspace can reach Keycloak and Vault, then retry.' } as const;
+  const conflict = { status: 409, reason: 'The provider deployment or request changed. Reopen Shared Identity setup and try again.' } as const;
+  function present(operation: string, result: Awaited<ReturnType<typeof worker.call>>) {
+    if (result.ok && validateResponse(contract.api, operation, 200, result.body).ok) return { status: 200, body: result.body as object } as const;
+    if (result.status === 422) return { status: 422, reason: 'Verify the application realm and use a confidential Keycloak service account with client management only.' } as const;
+    return result.status === 409 ? conflict : unavailable;
+  }
+  const reader = bindOperatorReader(contract, context, read, async (id, { path }, operator) => {
+    if (operator?.claims.clientId !== 'platfolio-web') return { status: 403 };
+    const selected = await resolve(address(id, path));
+    if (selected.status !== 200) return selected;
+    if (!('target' in selected)) return { status: 200, body: { state: selected.state } };
+    const checked = await worker.call('service-identity-provider', { action: 'read', ...selected.target, controlPlaneIssuer });
+    return checked.ok ? present(read, checked) : unavailable;
+  });
+  return [
+    { ...reader, method: reader.operation.method },
+    bindProtectedOperation(contract, context, configure, async ({ operator, path, body, headers }) => {
+      const scope = address(operator.person.id, path);
+      const input = body as SetupBody;
+      return await store.withAppDeploymentExecution(scope.appId, async () => {
+        const selected = await resolve(scope);
+        if (selected.status !== 200) return selected;
+        if (!('target' in selected) || selected.target.deploymentId !== input.deploymentId) return conflict;
+        return present(configure, await worker.call('service-identity-provider', { action: 'configure', ...selected.target, controlPlaneIssuer,
+          realm: input.realm, encryptedHandoff: input.encryptedHandoff, requestKey: headers.get('Idempotency-Key')! }));
+      }) ?? conflict;
+    }, async (request) => {
+      const bytes = await readBoundedBody(request.body, 12_288);
+      if (!bytes) return null;
+      const body: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      return validateRequestBody(contract.api, configure, body).ok ? body : null;
+    }),
+  ];
+}

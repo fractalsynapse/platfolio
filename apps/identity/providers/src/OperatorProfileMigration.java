@@ -36,8 +36,9 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
     private static final String SESSION_MIGRATION = "platfolio.operatorSession";
     private static final int VERSION = 2;
     private boolean migrate;
+    private boolean privateInstallation;
 
-    public record Policy(String apiClientId, String apiRole, String webClientId, String accountClientId,
+    public record Policy(String apiClientId, String apiRole, String webClientId, String callbackPath, String accountClientId,
             String accountRole, ProtocolMapperRepresentation apiScope,
             List<ProtocolMapperRepresentation> accountMappers, UPAttribute displayName, UPAttribute avatar,
             int sessionSeconds) {}
@@ -50,6 +51,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
     @Override
     public void init(Config.Scope config) {
         migrate = config.getBoolean("migrate", false);
+        privateInstallation = config.getBoolean("private-installation", false);
     }
 
     @Override
@@ -95,7 +97,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         }
     }
 
-    private static boolean repair(KeycloakSession session, Policy policy) {
+    private boolean repair(KeycloakSession session, Policy policy) {
         RealmModel realm = session.realms().getRealmByName(REALM);
         if (realm == null) throw new IllegalStateException("Platfolio operator realm is missing");
         session.getContext().setRealm(realm);
@@ -113,6 +115,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         applyLoginTheme(realm);
         applyLoginTheme(session.realms().getRealmByName(Config.getAdminRealm()));
         applyDeploymentPolicy(realm, provider, operator, selfService);
+        if (privateInstallation) PrivateBrowserOrigins.apply(web, policy.callbackPath());
         applySessionMigration(realm, policy.sessionSeconds());
         if (realm.getAttribute(MIGRATION, 0) >= VERSION) return false;
 

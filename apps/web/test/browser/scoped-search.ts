@@ -1,0 +1,64 @@
+import { expect, type Page, type TestInfo } from '@playwright/test';
+
+export async function verifyScopedSearch(page: Page, info: TestInfo) {
+  const evidence = page.url();
+  const team = new URL(evidence).pathname.split('/').slice(0, 4).join('/');
+  await page.goto(team);
+  const dialog = page.getByRole('dialog', { name: 'Search or go to' });
+  const trigger = page.getByRole('button', { name: 'Search or go to' });
+  // Hydration must have attached the workspace shortcut before testing it.
+  await expect(page.locator('astro-island[component-export="default"]').filter({ has: trigger })).not.toHaveAttribute('ssr', '');
+  await page.keyboard.press('/');
+  const query = dialog.getByRole('textbox');
+  const scope = dialog.getByRole('combobox', { name: 'Search in' });
+  await expect(query).toBeFocused();
+  await expect(scope).toHaveValue('team');
+  await expect(dialog.getByRole('region', { name: 'Go to' }).getByRole('link')).toHaveAttribute('href', team);
+  await query.fill('Starter Web OCI');
+  const deployment = dialog.getByRole('region', { name: 'Deployments' }).getByRole('link');
+  await expect(deployment).toHaveAttribute('href', evidence);
+  await page.screenshot({ path: info.outputPath('scoped-search-wide-light.jpg') });
+  await query.press('ArrowDown');
+  await expect(dialog.getByRole('region', { name: 'Apps' }).getByRole('link')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(deployment).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(evidence);
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await expect(query).toHaveValue('Starter Web OCI');
+  await expect(scope).toHaveValue('team');
+  await query.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
+  await page.goto('/dashboard');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await trigger.click();
+  await expect(scope).toHaveValue('installation');
+  const unavailable = '**/dashboard/search.json?*';
+  await page.route(unavailable, (route) => route.fulfill({ status: 503 }));
+  await query.fill('Starter Web OCI');
+  await expect(dialog.getByRole('status')).toContainText('Search is unavailable');
+  await expect(query).toHaveValue('Starter Web OCI');
+  await expect(scope).toHaveValue('installation');
+  await page.screenshot({ path: info.outputPath('scoped-search-compact-dark-retry.jpg') });
+  await page.unroute(unavailable);
+  await dialog.getByRole('button', { name: 'Retry search' }).click();
+  await expect(deployment).toBeVisible();
+  await query.fill('no matching deployment or app');
+  await expect(dialog.getByRole('status')).toContainText('No results in this scope');
+  await scope.selectOption('marketplace');
+  await query.fill('Starter Web OCI');
+  const listing = dialog.getByRole('region', { name: 'Marketplace platforms' }).getByRole('link', { name: /Starter Web OCI/ });
+  await expect(listing).toBeVisible();
+  const address = new URL((await listing.getAttribute('href'))!);
+  expect(address.origin).toBe(process.env.PLAYWRIGHT_MARKETPLACE_HUB);
+  expect(address.pathname).toMatch(/^\/marketplace\/[^/]+$/);
+  await page.screenshot({ path: info.outputPath('scoped-search-compact-dark-marketplace.jpg') });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(evidence);
+}

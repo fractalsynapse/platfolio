@@ -252,12 +252,22 @@ export const ServiceStateSchema = z.object({
   numReplicas: z.number().int().min(0),
 });
 
+export const HostingPlacementSchema = z.strictObject({
+  workspaceId: z.string().min(1).max(160),
+  workspaceName: z.string().trim().min(1).max(120),
+  projectName: z.string().trim().min(1).max(120),
+});
+
 export const StateSnapshotSchema = z.object({
   instanceId: NameSchema,
   projectExternalId: z.string().min(1),
+  placement: HostingPlacementSchema.optional(),
   capturedAt: z.string().min(1),
   services: z.array(ServiceStateSchema),
-  domains: z.array(DomainStateSchema),
+  domains: z.array(DomainStateSchema.extend({
+    /** The provider environment that serves this address, when observed. */
+    environment: NameSchema.optional(),
+  })),
   /** Provider-native ceilings the tenant is billed against; for display, never for billing. */
   ceilings: z.array(z.object({ name: NameSchema, cpu: z.number(), memoryMB: z.number() })),
 });

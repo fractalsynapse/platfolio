@@ -34,6 +34,15 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       const team = await context.store.getTeam(owner.teamId);
       if (!team.ok) return { status: 404 };
       destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/new`;
+    } else if (input.continuation.startsWith('removal-review-')) {
+      const id = input.continuation.slice('removal-review-'.length);
+      const saved = await context.store.readWorkspaceReview(id, owner.personId);
+      const review = saved?.document as { kind?: string; target?: { workspaceId: string } } | undefined;
+      if (saved?.teamId !== owner.teamId || review?.kind !== 'workspace-removal' || !review.target?.workspaceId || saved.operation) {
+        return { status: 404 };
+      }
+      resource = review.target.workspaceId;
+      destination = '/dashboard/changes/' + encodeURIComponent(id);
     } else if (input.continuation.startsWith('resume-')) {
       const id = input.continuation.slice('resume-'.length);
       const saved = await context.store.readWorkspaceReview(id, owner.personId);

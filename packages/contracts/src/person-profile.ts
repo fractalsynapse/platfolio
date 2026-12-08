@@ -26,4 +26,5 @@ export interface ProfileAvatar {
   image: Uint8Array;
 }
 
+export const ineligibleSharedFollows = 'Select only eligible platforms you follow.';
 export const staleProfile = 'Your profile changed. Refresh before saving again.';

@@ -9,6 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "spoke:recovery": "tsx scripts/spoke-recovery.ts",
     "lock:check": "tsx scripts/check-lockfile.ts",
     "install:check": "pnpm install --frozen-lockfile --prefer-offline",
     "check": "tsx scripts/check-project.ts && pnpm run environment:registry",

@@ -65,11 +65,12 @@ export type InventoryEntry = z.infer<typeof InventoryEntrySchema>;
 export interface ParsedInventory { entries: InventoryEntry[]; issues: Issue[] }
 
 /** A key name that is secret-shaped, or a default that looks like a credential, is a refusal. */
-function credentialShaped(name: string, value?: string): boolean {
+export function inventoryValueLooksSensitive(name: string, value?: string): boolean {
   if (looksLikeCredential(name)) return true;
   if (!value) return false;
   // High-entropy strings and known prefixes never belong in a plain value, even if the key is innocent.
-  return /^(?:[A-Za-z0-9+/]{32,}={0,2}|AKIA[0-9A-Z]{16}|sk_(?:live|test)_[0-9A-Za-z]{16,}|ghp_[0-9A-Za-z]{20,}|sha256:[0-9a-f]{40,})/.test(value.trim());
+  return /^(?:[A-Za-z0-9+/]{32,}={0,2}|AKIA[0-9A-Z]{16}|sk_(?:live|test)_[0-9A-Za-z]{16,}|ghp_[0-9A-Za-z]{20,}|sha256:[0-9a-f]{40,}|Bearer\s|-----BEGIN )/i.test(value.trim()) ||
+    /^[a-z][a-z0-9+.-]*:\/\/[^\s/@]+:[^\s/@]+@/i.test(value.trim());
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -177,7 +178,7 @@ export function validateInventory(entries: InventoryEntry[], manifest: Manifest)
     }
     seen.add(entry.name.toUpperCase());
 
-    if (entry.kind === 'value' && credentialShaped(entry.name, entry.default)) {
+    if (entry.kind === 'value' && inventoryValueLooksSensitive(entry.name, entry.default)) {
       issues.push({ path: entry.name, code: 'inventory-credential-in-value', message: 'looks like a credential; declare it as kind: secret so it is never stored in a repository (D33)' });
     }
     for (const env of entry.environments ?? []) {

@@ -1,0 +1,45 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+import { deploymentPin } from './app-overview.ts';
+
+interface Props {
+  plan: components['schemas']['Plan'];
+  target: string;
+}
+const { plan, target } = Astro.props;
+const resume = plan.action === 'resume';
+const [change, consequence, ...storage] = plan.changes;
+---
+<div class="workspace-notice"><strong>{resume ? 'Restart with retained storage' : 'Stop workloads and keep data'}</strong>
+  <p>{change}</p></div>
+<div class="workspace-launch-layout">
+  <section>
+    <h2>Saved target and storage</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Environment</dt><dd>{target}</dd></div>
+      <div><dt>Hosting connection</dt><dd>Railway</dd></div>
+      <div><dt>Saved release</dt><dd>{plan.proposed ? deploymentPin(plan.proposed) : 'Unavailable'}</dd></div>
+      {storage.length > 0 && <div><dt>Retained volumes</dt><dd><ul>{storage.map((mount) => <li>{mount}</li>)}</ul></dd></div>}
+    </WorkspaceFacts>
+    {plan.proposed && <details><summary>Show saved image digests</summary>
+      <ul class="workspace-wrap-code">{plan.services?.filter(({ imageDigest }) => imageDigest).map(({ service, imageDigest }) =>
+        <li>{service} <code>{imageDigest}</code></li>)}</ul>
+    </details>}
+  </section>
+  <section>
+    <h2>{resume ? 'Readiness before restart' : 'What stays in place'}</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Project and storage</dt><dd>{consequence}</dd></div>
+      <div><dt>{resume ? 'Storage, saved images, and required settings' : 'Workload and storage inventory'}</dt>
+        <dd><StatusChip tone={plan.blockers.length ? 'attention' : 'success'}>{plan.blockers.length ? 'Needs attention' : 'Verified'}</StatusChip></dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+<style>
+  .workspace-notice p { margin: .25rem 0 0; }
+  .workspace-notice { margin-block-end: 1rem; }
+  ul { padding-inline-start: 1.1rem; margin: 0; }
+  details { margin-block: .75rem; }
+</style>

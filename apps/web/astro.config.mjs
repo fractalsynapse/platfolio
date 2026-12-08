@@ -4,7 +4,7 @@ import react from '@astrojs/react';
 
 export default defineConfig({
   output: 'server',
-  // The runtime checks unsafe methods against the configured installation origin.
+  // The runtime checks unsafe methods against the exact origin serving the request.
   security: { checkOrigin: false },
   devToolbar: { enabled: false },
   adapter: node({ mode: 'standalone' }),

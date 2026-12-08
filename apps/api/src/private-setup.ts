@@ -29,13 +29,13 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     return member.ok && member.value.role === 'owner';
   };
 
-  async function vault(actorId?: string): Promise<VaultStatus> {
+  async function vault(actorId?: string, showWorkerKey = Boolean(actorId)): Promise<VaultStatus> {
     const result = await worker.call('setup', { vaultOnly: true });
     const value = result.ok ? result.body as { openBao?: string; openBaoAutoUnseal?: string; workerKey?: string } | null : undefined;
     const observed = value?.openBao;
     const state = observed === 'uninitialized' || observed === 'sealed' || observed === 'ready' ? observed : 'degraded';
     const initialized = actorId ? await context.store.latestSetupOperation(actorId, 'initialize_vault') : undefined;
-    const workerPublicKey = actorId && value?.workerKey;
+    const workerPublicKey = showWorkerKey && value?.workerKey;
     return { state, autoUnseal: value?.openBaoAutoUnseal === 'configured', ...(workerPublicKey ? { workerPublicKey } : {}),
       ...(value?.openBaoAutoUnseal === 'migration-required' ? { evidence: { source: 'worker', freshness: 'current', result: 'pending', reference: 'seal-migration' } } : {}),
       ...(initialized ? { recovery: { rel: 'download', href: new URL(contract.base + '/setup/vault/recovery/' + initialized.id, apiOrigin).href } } : {}) };
@@ -116,7 +116,9 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
   });
   const readVault = bindProtectedOperation(contract, context, 'getVault', async ({ operator }) => {
     if (operator.claims.issuer !== config.issuer) return { status: 403 };
-    return { status: 200, body: await vault(await localOwner(operator) ? operator.person.id : undefined) };
+    const member = await context.store.getTeamMember(teamId, operator.person.id);
+    const ownsVault = member.ok && member.value.role === 'owner';
+    return { status: 200, body: await vault(ownsVault && operator.claims.subject === owner ? operator.person.id : undefined, ownsVault) };
   });
   const recover = bindProtectedOperation(contract, context, 'runVaultRecovery', async ({ operator, body, headers }) => {
     if (!await localOwner(operator)) return { status: 403 };

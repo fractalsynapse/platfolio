@@ -1,6 +1,6 @@
 ---
 import Public from '../../layouts/Public.astro';
-import { articles, helpGroups } from '../../features/public/docs-content.ts';
+import { articles, helpGroups } from '@platfolio/catalog/help';
 
 const slug = Astro.params.article ?? '';
 const article = Object.hasOwn(articles, slug) ? articles[slug] : undefined;

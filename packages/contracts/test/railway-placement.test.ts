@@ -854,11 +854,41 @@ test('identity delivery and revocation only change the approved web service and 
   await assert.rejects(provider.configureIdentityClient({ ...scope, planHash: 'wrong', variables }), /pinned plan/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, image: IMAGE, variables }), /running image/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, callback: 'https://elsewhere.example.test/auth/callback', variables }), /callback/);
+  await assert.rejects(provider.configureIdentityClient({ ...scope, projectId: 'other-project', checkOnly: true }), /pinned plan/);
   await assert.rejects(provider.configureIdentityClient({ ...scope, variables: { ...variables, DATABASE_URL: 'wrong' } }), /Invalid OIDC/);
   assert.equal(mock.operations.filter((operation) => operation.startsWith('variableCollectionUpsert')).length, 0);
-  await provider.configureIdentityClient({ ...scope, variables });
+  const projectId = [...mock.projects.values()][0]!.id;
+  // A sibling deployment can update the shared project marker without changing this environment's pin.
+  await provider.configureIdentityClient({ ...scope, projectId, planHash: 'previous-plan', checkOnly: true });
+  await provider.configureIdentityClient({ ...scope, projectId, planHash: 'previous-plan', variables });
+  await provider.configureIdentityClient({ ...scope, projectId, verifyOnly: true });
   assert.ok(Object.keys(variables).every((key) => staging.variables.has(key)));
   assert.ok(mock.writtenVariables.filter(({ name }) => name.startsWith('OIDC_')).every(({ skipDeploys }) => skipDeploys));
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, checkOnly: true }), /application account policy/);
+  staging.variables.add('OIDC_APP_ACCOUNTS');
+  const previous = await provider.configureIdentitySuccessor({ ...scope, checkOnly: true });
+  const candidate = { OIDC_SUCCESSOR_CLIENT: 'private-test-client', OIDC_SUCCESSOR_CHECK: 'private-test-challenge' };
+  const writesBefore = mock.writtenVariables.length;
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, variables: candidate, expectedDeploymentId: 'stale-placement' }), /pinned deployment/);
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, variables: { ...candidate, ...variables }, expectedDeploymentId: previous }), /Invalid OIDC/);
+  assert.equal(mock.writtenVariables.length, writesBefore);
+  const staged = await provider.configureIdentitySuccessor({ ...scope, variables: candidate, expectedDeploymentId: previous });
+  assert.notEqual(staged, previous);
+  assert.equal(await provider.configureIdentitySuccessor({ ...scope, verifyOnly: true }), staged);
+  assert.ok(Object.keys({ ...variables, ...candidate }).every((key) => staging.variables.has(key)));
+  assert.ok(Object.keys(candidate).every((key) => !production.variables.has(key)));
+  assert.deepEqual(mock.writtenVariables.slice(writesBefore).map(({ name }) => name).sort(), Object.keys(candidate).sort());
+  const activation = { ...variables, OIDC_CLIENT_ID: 'fixture-next', OIDC_CLIENT_SECRET: 'issued-for-successor',
+    OIDC_SUCCESSOR_CHECK: 'private-active-challenge', OIDC_SUCCESSOR_CLIENT: '{}' };
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, activate: true, variables: activation, expectedDeploymentId: previous }), /pinned deployment/);
+  await assert.rejects(provider.configureIdentitySuccessor({ ...scope, activate: true,
+    variables: { ...activation, OIDC_SUCCESSOR_CLIENT: 'still-staging' }, expectedDeploymentId: staged }), /Invalid OIDC/);
+  const switchAt = mock.writtenVariables.length;
+  const activated = await provider.configureIdentitySuccessor({ ...scope, activate: true, variables: activation, expectedDeploymentId: staged });
+  assert.notEqual(activated, staged);
+  assert.deepEqual(mock.writtenVariables.slice(switchAt).map(({ name }) => name).sort(), Object.keys(activation).sort());
+  assert.ok(mock.writtenVariables.slice(switchAt).every(({ skipDeploys }) => skipDeploys));
+  assert.ok(Object.keys(candidate).every((key) => !production.variables.has(key)));
   await provider.configureIdentityClient(scope);
   assert.ok(Object.keys(variables).every((key) => !staging.variables.has(key)));
   assert.ok(staging.variables.has('DATABASE_URL'));

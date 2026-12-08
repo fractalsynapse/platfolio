@@ -3,10 +3,19 @@ import { ManagedRegistryKeyInputSchema, RegistryUpstreamAttachSchema, SpokeBuild
 import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
+import { AppDomainCommandSchema, AppDomainServiceSchema } from './app-domain.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
-import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
+import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema, StateSnapshotSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
+import { AppCheckpointIntentSchema, AppRestoreCheckpointSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
+import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
+import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.ts';
+import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
+import { ServiceAdvertisementSchema } from './service-advertisements.ts';
+import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
+import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
+import { AppAccessGrantIntentSchema } from './app-access-authority.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -21,11 +30,31 @@ export const HostingTargetSchema = z.object({
   teamId: z.string().min(1).max(128),
   provider: HostingProviderIdSchema,
   workspaceId: z.string().min(1).max(128).optional(),
+  workerReport: WorkerReportDeliverySchema.optional(),
   artifact: artifact.optional(),
   build: z.strictObject({ id: z.uuid(), environment: z.enum(['staging', 'production']),
     images: SpokeVerifiedBuildSchema.shape.artifacts }).optional(),
 }).strict();
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;
+export const IdentityHostingTargetSchema = HostingTargetSchema.extend({
+  provider: z.literal('railway'), image: z.string().min(1).max(512), planHash: z.string().min(1).max(128), projectId: z.string().min(1).max(160).optional(),
+});
+export type IdentityHostingTarget = z.infer<typeof IdentityHostingTargetSchema>;
+export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
+  target: IdentityHostingTargetSchema.extend({ workspaceId: z.string().min(1).max(128), projectId: z.string().min(1).max(160) }),
+});
+export type ServiceBindingConsumerCommand = z.infer<typeof ServiceBindingConsumerCommandSchema>;
+export const AppAccessWorkerCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).strict();
+export type AppAccessWorkerCommand = z.infer<typeof AppAccessWorkerCommandSchema>;
+export const AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({ intent: AppAccessGrantIntentSchema,
+  expectedHostingDeploymentId: z.string().min(1).max(160).optional() });
+export type AppAccessGrantsWorker = z.infer<typeof AppAccessGrantsWorkerSchema>;
+export const ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
+  mode: z.enum(['stage', 'observe', 'activate', 'retire', 'restore']), planId: z.uuid(), deploymentId: z.uuid(), preparationPlanId: z.uuid().optional(),
+  previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true }),
+}).strict().refine((value) => value.requestId !== value.previous.requestId &&
+  (value.mode === 'stage' || value.mode === 'observe' ? !value.preparationPlanId : value.preparationPlanId && value.preparationPlanId !== value.planId));
+export type ServiceBindingSuccessorCommand = z.infer<typeof ServiceBindingSuccessorCommandSchema>;
 
 const selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 const empty = z.object({}).strict().optional();
@@ -39,17 +68,83 @@ const boundEnvironment = z.object({
   environment: z.string().min(1).max(64),
   service: z.string().min(1).max(64).optional(),
 }).strict();
+export const AppSecretEnvelopeSchema = z.string().max(65536)
+  .regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/);
+const appSecretTarget = z.strictObject({
+  target: HostingTargetSchema.extend({ workspaceId: z.string().min(1).max(128) }),
+  environment: z.enum(['production', 'staging']),
+  planHash: z.string().min(1).max(160),
+  projectId: z.string().min(1).max(160).optional(),
+});
+const appSecretName = z.string().min(1).max(128).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+const appSecretDeclaration = z.strictObject({
+  name: appSecretName,
+  services: z.array(z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)).min(1).max(100),
+});
+export const AppSecretPresenceSchema = z.array(z.strictObject({
+  name: appSecretName, status: z.enum(['set', 'missing', 'unverifiable']),
+})).max(100);
+export type AppSecretTarget = z.infer<typeof appSecretTarget>;
+const appDomainTarget = appSecretTarget.omit({ planHash: true }).extend({
+  projectId: z.string().min(1).max(160), service: AppDomainServiceSchema, command: AppDomainCommandSchema,
+});
+export type AppDomainTarget = z.infer<typeof appDomainTarget>;
 const volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: z.string().min(1).max(120).optional(),
 }).array().max(100);
+const reviewedConfiguration = z.strictObject({ projectId: z.string().min(1).max(160),
+  name: z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/), value: z.string().min(1).max(4096) });
+export type ReviewedConfigurationWrite = z.infer<typeof reviewedConfiguration>;
 export const ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   checkOnly: z.literal(true).optional(),
-});
-export const ReviewedRedeployResultSchema = z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']);
+  configuration: reviewedConfiguration.optional(),
+}).refine(({ configuration, service }) => !configuration || Boolean(service));
+export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']),
+  z.strictObject({ configurationDeploymentId: z.string().min(1).max(160) })]);
 export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
 export type ReviewedRedeployResult = z.infer<typeof ReviewedRedeployResultSchema>;
+
+const rollbackWitness = z.strictObject({
+  volumes: z.array(z.string().min(1).max(160)).max(100),
+  recordDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+});
+export const ReviewedImageRollbackSchema = z.strictObject({
+  target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
+  probe: MarketplaceRecoveryDeclarationSchema.optional(), witness: rollbackWitness.optional(),
+  readOnly: z.enum(['check', 'verify']).optional(),
+}).refine(({ witness, readOnly }) => readOnly === 'check' || witness !== undefined);
+export const ImageRollbackResultSchema = z.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
+export type ReviewedImageRollback = z.infer<typeof ReviewedImageRollbackSchema>;
+export type ImageRollbackResult = z.infer<typeof ImageRollbackResultSchema>;
+
+const appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: ImageSwitchPinSchema };
+export const RetainedLifecycleCommandSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...appBackupInput, mode: z.literal('review_stop') }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('stop'), saved: RailwayRetainedPlacementSchema }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('review_resume'), saved: RailwayRetainedPlacementSchema,
+    bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('resume'), saved: RailwayRetainedPlacementSchema,
+    bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }),
+]);
+export type RetainedLifecycleCommand = z.infer<typeof RetainedLifecycleCommandSchema>;
+
+export const EnvironmentRemovalCommandSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...appBackupInput, mode: z.literal('review_remove'), stopped: RailwayRetainedPlacementSchema.optional() }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('remove'), removal: RailwayEnvironmentRemovalSchema }),
+]);
+export type EnvironmentRemovalCommand = z.infer<typeof EnvironmentRemovalCommandSchema>;
+
+export const AppBackupCommandSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...appBackupInput, mode: z.literal('inventory') }),
+  BackupScheduleChangeSchema.extend({ ...appBackupInput, mode: z.literal('schedule') }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('scheduled') }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('prepare'), probe: MarketplaceRecoveryDeclarationSchema.optional() }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('checkpoint'), checkpoint: AppCheckpointIntentSchema,
+    probe: MarketplaceRecoveryDeclarationSchema.optional() }),
+]);
+export type AppBackupCommand = z.infer<typeof AppBackupCommandSchema>;
 
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
@@ -100,10 +195,29 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-product-browse', z.strictObject({
-    path: z.string().regex(/^\/platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?$/),
+    path: z.string().regex(/^\/(?:system|platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?)$/),
     query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit']),
       z.union([z.string().max(2048), z.number().int()])),
   })),
+  command('marketplace-shared-services', z.strictObject({
+    serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
+    capability: z.string().min(1).max(120).optional(), contractVersion: z.string().min(1).max(64).optional(),
+    limit: z.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(2048).optional(),
+  })),
+  command('marketplace-publish-service', z.strictObject({
+    hubTeamId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    requestKey: z.uuid(), advertisement: ServiceAdvertisementSchema,
+  })),
+  command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
+  command('service-binding-provider', ServiceBindingProviderCommandSchema),
+  command('service-binding-consumer', ServiceBindingConsumerCommandSchema),
+  command('read-app-access-authority', AppAccessWorkerCommandSchema),
+  command('app-access-grants', AppAccessGrantsWorkerSchema),
+  command('service-binding-successor', ServiceBindingSuccessorCommandSchema),
+  command('service-identity-provider', ServiceIdentityProviderCommandSchema),
+  command('marketplace-send-service-message', PreparedServiceRelaySchema),
+  command('marketplace-read-service-messages', ServiceRelayPollSchema),
+  command('marketplace-acknowledge-service-message', ServiceRelayAckSchema),
   command('marketplace-product-acquire', z.strictObject({
     releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     orderId: z.uuid().optional(), requestKey: z.string().min(16).max(160),
@@ -169,6 +283,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     mounts: volumeMount.array().min(1).max(100),
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command('hosting-app-domains', appDomainTarget),
+  command('hosting-secret-presence', appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
+  command('hosting-secret-place', appSecretTarget.extend({
+    secret: appSecretDeclaration, requestKey: z.string().min(1).max(160), envelope: AppSecretEnvelopeSchema,
+  })),
   command('hosting-staging-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
@@ -182,6 +301,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command('hosting-rollback-images', ReviewedImageRollbackSchema),
+  command('hosting-app-backups', AppBackupCommandSchema),
   command('hosting-stage-build', z.strictObject({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
     readOnly: z.enum(['check', 'verify']).optional(),
@@ -200,13 +321,18 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   }).strict()),
   command('hosting-recovery-apply', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
-    checkpoint: MarketplaceRecoveryCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
+    checkpoint: AppRestoreCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
+    fallback: z.strictObject({ id: z.uuid(), backup: AppRestoreCheckpointSchema.shape.backup, artifact }).optional(),
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
+    reviewStep: z.enum(['prepare', 'inspect', 'apply']).optional(),
+    replacementVolumeId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
   }).strict()),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
   command('hosting-redeploy-reviewed', ReviewedRedeploySchema),
+  command('hosting-retained-lifecycle', RetainedLifecycleCommandSchema),
+  command('hosting-environment-removal', EnvironmentRemovalCommandSchema),
 ]);
 
 export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [

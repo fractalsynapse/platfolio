@@ -1,14 +1,12 @@
-import { keycloakEmails } from '@platfolio/accounts/email';
+import { keycloakEmails, operatorEmailSource } from '@platfolio/accounts/email';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindProtectedOperation } from './protected-operation.ts';
 
 export function accountEmailRoutes(contract: ProductContract, context: KernelContext, settings: { issuer: string; jwksUri?: string }) {
-  const { issuer, jwksUri } = settings;
-  const backchannel = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(issuer).hostname) && jwksUri
-    ? new URL(jwksUri).origin : undefined;
-  const emails = keycloakEmails({ issuer, ...(backchannel ? { backchannel } : {}) });
+  const { issuer } = settings;
+  const emails = keycloakEmails(operatorEmailSource(settings));
   const register = (name: string, run: (input: Parameters<Parameters<typeof bindProtectedOperation>[3]>[0], owner: string,
     credential: string) => ReturnType<typeof emails.list>) =>
     bindProtectedOperation(contract, context, name, (input) => {

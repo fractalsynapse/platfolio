@@ -1,4 +1,9 @@
 export * from './infra.ts';
+export { nextNotificationDigest } from './notification-schedule.ts';
+export { notificationDueAt, notificationEmailId, type NotificationMailLease, type NotificationRecipientDirectory } from './notification-delivery.ts';
+export { notificationKinds, notificationRequest, notificationRevision,
+  type NotificationRuleInput, type NotificationSettingsChange, type PersonalRule } from './personal-notifications.ts';
+export { inboxRequestKey, matchingInboxRule, type AvailabilityObservation, type InboxItem, type NotificationInbox } from './notification-inbox.ts';
 export * from './conformance.ts';
 export { FakeInfraProvider, type FakeOptions } from './fake-provider.ts';
 export * from './attestation.ts';
@@ -59,6 +64,7 @@ export {
 } from './identity-conformance.ts';
 export type { HubSignInTrust, Person, TeamMember } from './persistence.ts';
 export { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
+export { ineligibleSharedFollows } from './person-profile.ts';
 export { initialTeamPresentation, lastOwnerRequired, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 export {
@@ -237,3 +243,12 @@ export {
   type FeedbackCredit,
 } from './proposal-delivery.ts';
 export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './proposal-delivery.ts';
+
+export { ReviewedImageRollbackSchema, ImageRollbackResultSchema, type ReviewedImageRollback, type ImageRollbackResult } from './customer-hosting-commands.ts';
+export { AppBackupCommandSchema, type AppBackupCommand } from './customer-hosting-commands.ts';
+export { RetainedLifecycleCommandSchema, type RetainedLifecycleCommand } from './customer-hosting-commands.ts';
+export { EnvironmentRemovalCommandSchema, type EnvironmentRemovalCommand } from './customer-hosting-commands.ts';
+export { RailwayRetainedPlacementSchema, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
+export { RailwayEnvironmentRemovalSchema, RailwayEnvironmentRemovalResultSchema, type RailwayEnvironmentRemoval,
+  type RailwayEnvironmentRemovalResult } from './railway-environment-removal.ts';
+export * from './app-recovery.ts';

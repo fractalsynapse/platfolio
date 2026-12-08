@@ -1,7 +1,7 @@
 import { validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { teamDirectory } from '@platfolio/teams';
+import { teamActivity, teamDirectory } from '@platfolio/teams';
 import type { KernelContext } from '@platfolio/kernel';
 import { identifyOperator } from './operator.ts';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -11,8 +11,9 @@ import { declaredParameters, operationPath, type Groups } from './public-operati
 
 type TeamCreate = components['schemas']['TeamCreate'];
 
-export function bindTeamOperations(contract: ProductContract, context: KernelContext) {
+export function bindTeamOperations(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string) {
   const teams = teamDirectory(context.store);
+  const activity = teamActivity(context.store, installationId, siteOrigin);
   const reads = {
     listTeams: (personId: string, { query }: Groups) => teams.list(personId, {
       ...(typeof query.limit === 'number' ? { limit: query.limit } : {}),
@@ -20,6 +21,14 @@ export function bindTeamOperations(contract: ProductContract, context: KernelCon
     }),
     resolveTeam: (personId: string, { path }: Groups) => teams.get(personId, { slug: String(path.teamSlug) }),
     getTeam: (personId: string, { path }: Groups) => teams.get(personId, { id: String(path.teamId) }),
+    async listActivity(personId: string, { path, query }: Groups) {
+      const body = await activity(personId, String(path.teamId), {
+        ...(typeof query.limit === 'number' ? { limit: query.limit } : {}),
+        ...(typeof query.cursor === 'string' ? { cursor: query.cursor } : {}),
+        ...(typeof query.type === 'string' ? { type: query.type } : {}),
+      });
+      return body ? { status: 200 as const, body } : { status: 404 as const };
+    },
   };
   const { api, base } = contract;
   const routes = Object.entries(reads).map(([name, read]) => bindOperatorReader(contract, context, name, read));

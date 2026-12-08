@@ -1,0 +1,40 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceRemovalTarget from './WorkspaceRemovalTarget.astro';
+interface Props { plan: components['schemas']['Plan']; operation: components['schemas']['Operation']; name: string }
+const { plan, operation, name } = Astro.props;
+const ready = operation.state === 'succeeded';
+const submitted = operation.evidence.some(({ reference }) => reference === 'Remove the hosting project and its storage');
+const steps = [
+  { title: 'Confirm the approved target', detail: name + ' · Production', status: 'Confirmed', verified: true },
+  { title: 'Submit project removal', detail: 'The hub checks the original Railway project before submitting removal.',
+    status: ready ? 'Complete' : submitted ? 'Awaiting verification' : 'Pending', verified: ready },
+  { title: 'Check original project inventory', detail: 'Verify the hosting project is gone from the original Railway workspace.',
+    status: ready ? 'Absent' : 'Pending', verified: ready },
+  { title: 'Record the result', detail: 'Save the retired workspace and operation history.',
+    status: ready ? 'Recorded' : 'Pending', verified: ready },
+];
+---
+{ready && <p class="workspace-notice removal-confirmed"><strong>Railway confirmed the project is absent</strong>
+  <br />The hub saved the removal record and retired marketplace access for this workspace.</p>}
+<div class="workspace-launch-layout">
+  <section aria-labelledby="workspace-removal-progress">
+    <h2 id="workspace-removal-progress">Removal progress</h2>
+    <ul class="panel workspace-list removal-steps" aria-labelledby="workspace-removal-progress">
+      {steps.map(({ title, detail, status, verified }) => <li>
+        <div><strong>{title}</strong><p>{detail}</p></div>
+        <StatusChip tone={verified ? 'success' : 'neutral'}>{status}</StatusChip>
+      </li>)}
+    </ul>
+  </section>
+  <WorkspaceRemovalTarget {plan} {name} heading="Removal target" />
+</div>
+<style>
+  h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
+  .removal-confirmed { background: var(--success-bg); color: var(--success); margin-block-end: 1.1rem; }
+  .removal-steps li { align-items: flex-start; justify-content: space-between; }
+  .removal-steps li > div { min-width: 0; overflow-wrap: anywhere; }
+  .removal-steps li > :global(.status-chip) { flex-shrink: 0; }
+  .removal-steps p { color: var(--muted); margin: 0; }
+</style>

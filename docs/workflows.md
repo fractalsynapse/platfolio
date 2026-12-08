@@ -128,6 +128,8 @@ A spoke owner selects an exact free or covered release and sees which team is ac
 
 Choose the app name and target environment. Reuse a compatible authorized hosting connection or guide the owner to connect a supported provider at this step. The spoke verifies the provider workspace or project and the grant it will use. Show the source or release pin, planned services, public exposure, dependencies, and required configuration before applying. Help the owner fill missing inputs or connect a shared service, then return to the same plan. The customer runner or provider integration applies the approved plan. On the result, show the deployed version and provider observation, then the app's health or worker readiness. Offer an **Open app** action when the app has a reachable UI. For a background worker, show how to confirm it started and is processing as expected. **Done when** the intended environment is verified against the selected pin and its service checks. [Launch and app verification](design/18-hub-and-private-installations.md#hosted-starter-launch)
 
+A reporting worker sends readiness and a completed-job count to its own spoke over an outbound connection. Its grant can write reports only for the exact deployed service. The environment shows when the app reported those facts and keeps the hosting provider’s observation separate. An idle worker can be ready with zero jobs completed. The owner can select **Check processing** to record the current result and return to the same environment. Missing or overdue reports leave processing unconfirmed. The check uses the worker’s outbound report, so the worker stays private. [Worker report contract](openapi.yaml#L8612)
+
 ## 4. Operate a portfolio day to day
 
 ### Find the app or issue that needs attention
@@ -141,6 +143,8 @@ Start from the failed or pending operation. Show the expected and observed revis
 ### Configure secrets and domains
 
 From the chosen environment, list required input names, where they will be placed, and whether their presence is verified. Accept a value only through the approved spoke-side placement path. Show that delivery succeeded and tell the operator if the change needs a restart or redeploy. Offer custom domains for every web-accessible platform, including private Platfolio. From the app environment or the spoke's setup and management flow, choose the web endpoint and attach the hostname. Show copyable DNS type, name, and value with instructions for the owner's DNS provider. Show DNS recognition, HTTPS issuance, and endpoint verification separately. For a spoke, also verify affected sign-in and callback flows. Keep the working address available during verification where the provider supports it. Preview the affected endpoint and dependencies before detaching it. **Done when** the named service is healthy and the chosen hostname serves the intended application over HTTPS. [DNS workflow](design/12-domains-and-dns.md#the-flow) · [Configuration ownership](design/13-compose-first-and-execution.md)
+
+When Railway has verified some of the DNS records, preserve each record’s status and direct the operator to the remaining records that need attention. Ownership verification and certificate issuance can still be pending after the routing record verifies. [App Domains mockups](design-index.md#app-domains) · [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
 
 ### Change application-specific settings
 
@@ -174,6 +178,8 @@ Use the same team roster for invitations, current roles, and removal. Show the a
 
 The service owner chooses what the service provides in a named environment. This can be an endpoint, identity issuer, supported credential binding, or a task that runs independently. Review the contract and who may discover or consume it. Let the owner share with selected teams or intentionally publish a broadly discoverable offer. For cross-spoke discovery, the hub carries the approved service description, compatibility, and access terms. The provider spoke keeps its private endpoints, credentials, and consumer records. Scope outputs and access to the specific environment. **Done when** the intended audience can discover the offer and the provider can inspect authorized consumers and their dependency state. Revoke unused sharing to stop future bindings. Existing consumers follow their own migration or removal workflow. [Shared service model](design/21-shared-services-phase-two.md) · [Service bindings](design/17-object-model.md)
 
+When offering Shared Identity, open its environment’s **Dependencies** and set up the Keycloak application realm before approving consumer access. Use a confidential OpenID Connect client with **Service accounts roles** enabled. Turn off Standard flow, Implicit flow, Direct access grants, and Full Scope Allowed. Add `realm-management` → `manage-clients` to both the client’s role scope and the service account’s assigned roles. In the pinned Shared Identity release, attach the `kc-admin-api` client scope for the Admin API audience. Platfolio verifies the deployed HTTPS issuer and the grant before the private worker saves it to Vault. A failed credential update preserves the previous verified configuration. [Provider setup](design-index.md#approved-provider-setup-contract) · [Keycloak service accounts](https://www.keycloak.org/docs/latest/server_admin/index.html#_service_accounts)
+
 ### Discover a shared service offered by another spoke
 
 From a consumer's dependency setup, find compatible services shared within the workspace, offered by authorized teams, or published in the marketplace. Show publisher, contract version, intended use, eligibility, and known connectivity requirements. Distinguish connecting to a running service from deploying a separate instance of a shared-service release. Let the consumer proceed if access is already granted or request it from the provider when approval is needed. Resume at the consumer's installation, team, app, and environment once access is granted. Test reachability and compatibility before declaring the service ready. **Done when** the consumer finds an eligible service and can continue directly to binding without exchanging secret values or switching to the publisher's workspace. Cross-spoke discovery and binding need hosted acceptance. [Shared service model](design/21-shared-services-phase-two.md)
@@ -185,6 +191,8 @@ Start from the consuming app and environment. Select a compatible service and re
 ### Replace, revoke, or retire a shared service
 
 Before changing a provider, show its consuming apps and environments. Give the operator a list of consumers to move, verify the successor against those consumers, then remove old bindings and revoke the credentials they used. Recheck the consumer after revocation and confirm requests using the retired credentials fail. Block provider removal while a required consumer still depends on it. For coordinated updates, verify the service dependencies first and record each consuming environment's result as it moves. Automated fleet-wide rollout orchestration needs separate review. **Done when** the new path is verified and the retired credential or service can no longer be used from the old path. [Service lifecycle](design/21-shared-services-phase-two.md)
+
+An owner can still review and revoke an approved binding when the marketplace is unreachable or disconnected. The spoke worker uses its saved peer signing key to reach the provider directly. It records completion after the provider revokes the client and the consumer's credential is removed. A renewed enrollment for the same workspace retains the peer keys so that existing approvals can be reconciled. Catalog access and new requests require the current hub grant.
 
 ### Enable optional hub sign-in and link an account
 
@@ -204,9 +212,35 @@ The developer or coding agent starts in the app's repository, runs the same Comp
 
 At setup, offer **Use the included Platfolio registry** as a checkbox with a **Connect an existing registry** alternative. For the included option, Platfolio provisions and configures the registry for that spoke, verifies that its worker and hosting provider can reach it, and handles ordinary credential wiring automatically. If a team brings a registry, connect and verify it once on the spoke, then reuse it for eligible workloads. Show the active registry and any blocked readiness check. When CI or an operator needs direct access, issue revocable credentials scoped to the relevant image repository and action. Give operators standard Docker and Podman instructions, digest references, sync status, and controls to rotate or revoke keys. Private builds stay in the spoke's selected registry until explicit publication. **Done when** a clean client and the approved provider can pull the intended digest with separate scoped credentials, and a revoked or unrelated key is denied. [Private registry](design/22-maintained-releases-phase-three.md#integrated-private-registry) · [Spoke-owned publication](design/22-maintained-releases-phase-three.md#spoke-owned-images-and-publication)
 
+#### Pull a retained image with Docker or Podman
+
+1. In the private workspace, open **Marketplace → Acquisitions**, choose the exact release, and open **Delivery and recovery**. If the release is not available offline yet, choose **Sync to spoke registry** and wait for **Ready to deploy**.
+2. Open **Show retained image references**. Copy the complete registry, repository, and `@sha256:…` reference for the service you need. A multi-service release lists each image separately.
+3. Select **Create pull key** beside that image, or ask a workspace owner to create a short-lived **Pull only** key scoped to that repository. Save the issued username and token. Platfolio shows the token once.
+
+Use the spoke registry host shown under **Connections → Container registry**. Replace the placeholder host, username, and image reference with the values from your private workspace. Enter the token at the password prompt.
+
+```sh
+registry='registry.example.com'
+registry_user='your-registry-username'
+image="$registry/path/to/image@sha256:replace-with-the-recorded-digest"
+
+docker login --username "$registry_user" "$registry"
+docker pull "$image"
+```
+
+For Podman, use the same values.
+
+```sh
+podman login --username "$registry_user" "$registry"
+podman pull "$image"
+```
+
+Run the pull for each needed image. Use `docker logout "$registry"` or `podman logout "$registry"` to remove credentials from that client. Revoke temporary keys under **Container registry → Access keys** when their work is complete. [Docker login](https://docs.docker.com/reference/cli/docker/login/) · [Docker pull](https://docs.docker.com/reference/cli/docker/image/pull/) · [Podman login](https://docs.podman.io/en/latest/markdown/podman-login.1.html) · [Podman pull](https://docs.podman.io/en/latest/markdown/podman-pull.1.html)
+
 ### Sync or retain an acquired release
 
-From the saved acquisition, request a verified spoke-owned copy of the recipe and image set. Show whether the source is the hub, a public upstream, an approved private upstream, or an existing local copy. Resume an interrupted transfer from verified content and keep the receipt bound to the original release. Show **Pulls from upstream** separately from **Available offline**. A proxy-only release still depends on the upstream. A customer-supplied private upstream and delegated pulls require verified provider support wherever the configured path is offered. **Done when** a fresh pull from the retained copy resolves the exact original digest and the app is ready to recover without the hub. [Upstream delivery](design/22-maintained-releases-phase-three.md#upstream-registry-delivery)
+When a private workspace acquires a published release, it uses its scoped acquisition to pull OCI content through the hub registry. It verifies the recipe and image digests and retains the images in its own registry. The hosting provider pulls those exact images from the destination spoke’s registry using its deployment credential. Operators can inspect the same retained references and [pull them with Docker or Podman](#pull-a-retained-image-with-docker-or-podman). Show whether the source is the hub, a public upstream, an approved private upstream, or an existing local copy. Resume an interrupted transfer from verified content and keep the receipt bound to the original release. Show **Pulls from upstream** separately from **Available offline**. A proxy-only release still depends on the upstream. A customer-supplied private upstream and delegated pulls require verified provider support wherever the configured path is offered. **Done when** a fresh pull from the retained copy resolves the exact original digest and the app is ready to recover without the hub. [Upstream delivery](design/22-maintained-releases-phase-three.md#upstream-registry-delivery)
 
 ### Review a newer release and stage it
 
@@ -228,7 +262,7 @@ Guide the owner through backup setup when a spoke or stateful app first needs pr
 
 ### Restore a checkpoint with the hub offline
 
-The owner selects a verified restore point and its compatible release, schema, and retained images. Show the timestamp, target, data that could be lost, and when to pause writes. Offer an on-demand checkpoint before a risky change and rehearse recovery on an approved target. In the verified staging path, the owner approves provider volume replacement, then Platfolio reads back the replacement and cold-deploys the retained images. Check application data and process health before recording the restored pin. A missing image, unverified backup, or different recovery target blocks apply and preserves the record for retry. **Done when** the expected data and release are verified even with the hub unavailable. A full spoke restore and stateful production recovery need their own acceptance, including access to backup records and recovery materials if the spoke itself is down. [Checkpoint and offline restore](design/22-maintained-releases-phase-three.md)
+The owner selects a verified restore point and its compatible release, schema, and retained images. Show the timestamp, target, data that could be lost, and when to pause writes. For production, require a newer checkpoint of the currently applied release on the same storage and show it in the review. The owner approves provider volume replacement, then Platfolio reads back the replacement and cold-deploys the retained images. Check application data and process health before recording the restored pin. A missing image, unverified backup, or different recovery target blocks apply and preserves the record for retry. **Done when** the expected data and release are verified even with the hub unavailable. Hosted recovery needs its own acceptance, including access to backup records and recovery materials if the spoke itself is down. [Checkpoint and offline restore](design/22-maintained-releases-phase-three.md)
 
 ### Stop an app and resume from retained storage
 
@@ -236,7 +270,7 @@ An app owner reviews **Keep data** with the app, provider target, affected envir
 
 ### Export or move an app to another operator or provider
 
-Gather the reviewed Compose recipe, platform settings, source or image pins, public DNS instructions, secret inventory by name, and customer-owned backup references. Show anything the operator must restore or reauthorize at the destination. Verify a standalone run or an approved target before switching public traffic or revoking the old connection. Keep the source bound until the owner can verify data, identity, and app health at the destination. The portable inputs exist in the delivery design. A guided cross-provider move with one-click export and cutover is still a design target. **Done when** the team can run the app independently and identify which Platfolio and provider grants can be retired. [Leaving and handover](design/06-billing-and-lifecycle.md)
+Gather the reviewed Compose recipe, platform settings, source revision or exact OCI pull references, public DNS instructions, secret inventory by name, and customer-owned backup references. For a published OCI release, the destination spoke acquires and verifies the same release from the hub registry, retains it in its own private registry, and deploys from there. For an unpublished OCI app, use an explicitly authorized pull from the source spoke’s registry and verify the destination’s copy before deployment. Operators use standard registry clients to pull by digest. Show anything the operator must restore or reauthorize at the destination. Verify a standalone run or an approved target before switching public traffic or revoking the old connection. Keep the source bound until the owner can verify data, identity, and app health at the destination. The portable inputs exist in the delivery design. A guided cross-provider move with one-click export and cutover is still a design target. **Done when** the team can run the app independently and identify which Platfolio and provider grants can be retired. [Leaving and handover](design/06-billing-and-lifecycle.md)
 
 ### Permanently remove an app or private installation
 

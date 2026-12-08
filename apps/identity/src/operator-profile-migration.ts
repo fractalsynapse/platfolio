@@ -1,4 +1,4 @@
-import { API_CLIENT_ID, REQUIRED_SCOPE, WEB_CLIENT_ID } from './browser-auth-policy.ts';
+import { API_CLIENT_ID, CALLBACK_PATH, REQUIRED_SCOPE, WEB_CLIENT_ID } from './browser-auth-policy.ts';
 import { accountProfileMappers, browserClientMappers, keycloakAccountClient, keycloakManageOwnAccount } from '../../../scripts/keycloak-browser-client.ts';
 import { operatorDisplayName, operatorAvatar } from './operator-profile.ts';
 import { operatorSessionSeconds } from './operator-session.ts';
@@ -10,6 +10,7 @@ process.stdout.write(JSON.stringify({
   apiClientId: API_CLIENT_ID,
   apiRole: REQUIRED_SCOPE,
   webClientId: WEB_CLIENT_ID,
+  callbackPath: CALLBACK_PATH,
   accountClientId: keycloakAccountClient,
   accountRole: keycloakManageOwnAccount,
   apiScope,

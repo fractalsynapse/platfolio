@@ -91,6 +91,18 @@ test('the overlay pins tag AND digest, because a bare digest is accepted and nev
   assert.match(text, /do not edit by hand/);
 });
 
+test('the handover overlay keeps dependencies between pinned workloads', () => {
+  const pin = { image: 'ghcr.io/acme/demo', tag: '1.0.0', digest: 'sha256:' + DIGEST_PIN };
+  const service = 'services:\n  web:\n    image: nginx\n';
+  const dependencies = '  worker:\n    image: postgres\n  dev-db:\n    image: postgres\n';
+  const render = (dependsOn: string) =>
+    renderProdOverlay(service + dependsOn + dependencies, { web: pin, worker: pin }, { includeOnlyPinned: true });
+  const mapping = render('    depends_on:\n      worker: { condition: service_healthy }\n      dev-db: { condition: service_started }\n');
+  assert.match(mapping, /depends_on: !override \{"worker":\{"condition":"service_healthy"\}\}/);
+  const sequence = render('    depends_on: [worker, dev-db]\n');
+  assert.match(sequence, /depends_on: !override \["worker"\]/);
+});
+
 test('fields that cannot be honoured are refused by name, not dropped', () => {
   const withBad = BASE.replace('    expose: ["8080"]', '    expose: ["8080"]\n    env_file: [.env]\n    privileged: true\n    network_mode: host');
   const got = parseCompose([withBad, overlay()]);

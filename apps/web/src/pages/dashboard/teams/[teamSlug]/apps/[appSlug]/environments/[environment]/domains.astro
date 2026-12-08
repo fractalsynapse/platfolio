@@ -1,0 +1,132 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
+import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import DomainRecords from '../../../../../../../../features/deployment/DomainRecords.astro';
+import AppDomainStatus from '../../../../../../../../features/deployment/AppDomainStatus.astro';
+import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
+import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../../../server/app.ts';
+import { productClient } from '../../../../../../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
+
+const scope = await readAppPage(Astro);
+const name = Astro.params.environment;
+if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const path = { teamId: team.id, appId: app.id, environment: name };
+const routes = appRoutes(team.slug, app.slug);
+const environment = routes.environment(name);
+const page = environment + '/domains';
+const owner = team.role === 'owner';
+const [system, appEnvironment, mapping] = await Promise.all([
+  client.GET('/system'),
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }),
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', { params: { path } }),
+]).catch(() => []);
+if (appEnvironment?.response.status === 404) return Astro.rewrite('/404');
+if (!appEnvironment?.data || !system?.data) return sessionUnavailable();
+const enabled = system.data.capabilities.includes('custom_domains');
+const cursor = Astro.url.searchParams.get('cursor');
+const domains = enabled ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {
+  params: { path, query: { ...(cursor ? { cursor } : {}) } },
+}).catch(() => null) : null;
+const services = mapping?.data?.mappings.services.filter(({ exposure }) => exposure === 'https') ?? [];
+const addresses = domains?.data?.providerAddresses ?? [];
+const attached = domains?.data?.items ?? [];
+const canAdd = enabled && owner && Boolean(domains && domains.data && appEnvironment.data.applied && services.length);
+let adding = canAdd && Astro.url.searchParams.has('add');
+let hostname = '';
+let service = services[0]?.service ?? '';
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (!owner || !enabled || Astro.locals.identity.state !== 'authenticated') return Astro.rewrite('/404');
+  const request = await Astro.request.formData().catch(() => null);
+  const action = request?.get('action');
+  hostname = String(request?.get('hostname') ?? '');
+  service = String(request?.get('service') ?? '');
+  const domainId = String(request?.get('domainId') ?? '');
+  const params = { path, header: { 'Idempotency-Key': String(request?.get('key') ?? '') } };
+  const writer = productClient(Astro.request, Astro.locals.identity.access, 20000);
+  if (action === 'attach' || action === 'detach') {
+    const result = await writer.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/domain-plans', {
+      params, body: { action, hostname, service, ...(action === 'detach' ? { currentDomainId: domainId } : {}) },
+    }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+    adding = action === 'attach';
+    error = result?.error?.detail ?? 'Platfolio couldn’t prepare the domain review.';
+  } else if (action === 'probe') {
+    const result = await writer.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/domain-probes', {
+      params, body: { domainId },
+    }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t check the domain.';
+  }
+}
+const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', failed: 'Check failed' } as const;
+const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', failed: 'danger' } as const;
+---
+<Workspace title="Domains" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
+    / <a href={environment}>{environmentName(name)}</a> / <span aria-current="page">Domains</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
+  <EnvironmentNavigation path={environment} lifecycle={team.role === 'owner'} />
+  {!adding && attached.length === 1 && <AppDomainStatus domain={attached[0]!} {owner} />}
+  <div class="workspace-launch-layout app-domain-layout">
+    <section aria-labelledby="custom-domains">
+      <h2 id="custom-domains">{!adding && attached.length === 1 ? 'DNS records' : 'Custom domains'}</h2>
+      {error && <p class="workspace-error" role="alert">{error}</p>}
+      {!enabled && <p>Custom domains are disabled in this workspace.</p>}
+      {enabled && (!domains || !domains.data) && <p class="workspace-error" role="status">The workspace couldn’t read the domains.
+        <a href={page}>Check again</a> or <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections'}>check the Railway connection</a>.</p>}
+      {!adding && attached.map((domain) => <section class="workspace-block domain-records-block">
+          {attached.length > 1 && <AppDomainStatus {domain} {owner} />}
+          <DomainRecords records={domain.records} prefix={domain.id} hostname={domain.hostname} />
+          {owner && <button form={'app-domain-action-' + domain.id} type="submit" class="button secondary" name="action" value="detach">Review removal</button>}
+        </section>)}
+      {adding && <form class="panel workspace-form domain-form" method="post">
+        <h3>Add custom domain</h3>
+        <input type="hidden" name="key" value={randomUUID()} />
+        <label for="app-hostname">Hostname</label>
+        <input id="app-hostname" name="hostname" value={hostname} placeholder="app.example.com" maxlength="253" required />
+        <p class="muted">Enter a hostname in a DNS zone you manage.</p>
+        <label for="domain-service">Service</label>
+        <select id="domain-service" name="service" required>{services.map((choice) =>
+          <option value={choice.service} selected={service === choice.service}>{choice.service}</option>)}</select>
+        <p>Railway provides the records after the domain is attached.</p>
+        <div class="workspace-actions">
+          <button class="button primary" type="submit" name="action" value="attach">Review domain</button>
+          <a href={page}>Cancel</a>
+        </div>
+      </form>}
+      {canAdd && !adding && (attached.length ? <a href={page + '?add=1'}>Add custom domain</a> :
+        <section class="panel workspace-highlight">
+          <h3>Use your own hostname</h3><p>Platfolio will show the records to create at your DNS provider.</p>
+          <a class="button primary" href={page + '?add=1'}>Add custom domain</a>
+        </section>)}
+      {enabled && domains && domains.data && !canAdd && !domains.data.items.length &&
+        <p>{appEnvironment.data.applied ? 'An owner can add a hostname to a deployed public service.' : 'Deploy this environment before adding a custom domain.'}</p>}
+      {domains && domains.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(domains.data.nextCursor)}>Next page</a>}
+    </section>
+    <aside aria-labelledby="railway-address">
+      <h2 id="railway-address">Current Railway address</h2>
+      {addresses.length ? addresses.map(({ url, service, https, observedAt }) => <WorkspaceFacts stacked>
+        <div><dt>Railway address</dt><dd><a href={url}>{new URL(url).host}</a></dd></div>
+        <div><dt>Service</dt><dd>{service}</dd></div>
+        <div><dt>HTTPS</dt><dd><StatusChip tone={stateTone[https]}>{https === 'ready' ? 'Verified' : stateLabel[https]}</StatusChip>
+          <small class="muted"> Checked <ObservationTime value={observedAt} /></small></dd></div>
+      </WorkspaceFacts>) : <p>Awaiting provider evidence.</p>}
+    </aside>
+  </div>
+</Workspace>
+
+<style>
+  .domain-form { padding: .9rem; }
+  .domain-records-block button { margin-top: .7rem; }
+  @container (min-width: 46rem) {
+    .app-domain-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .415fr); }
+  }
+</style>

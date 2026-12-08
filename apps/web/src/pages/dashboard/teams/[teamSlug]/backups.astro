@@ -1,0 +1,126 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../features/account/WorkspaceFacts.astro';
+import StatusChip from '../../../../features/account/StatusChip.astro';
+import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
+import { appRoutes, backupCadence, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
+import { readProductCollection } from '../../../../server/collection.ts';
+import { installationRole } from '../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../server/session.ts';
+import { readTeamPage } from '../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const href = base + '/backups';
+const path = { teamId: team.id };
+const status = await client.GET('/teams/{teamId}/backups', { params: { path } }).catch(() => null);
+if ([404, 405].includes(status?.response.status ?? 0)) return Astro.rewrite('/404');
+const revision = status?.response.headers.get('ETag');
+if (!status?.data || !revision) return sessionUnavailable();
+const { policy, coverage, gaps, lastVerifiedAt, potentialDataLossSince } = status.data;
+const editing = Astro.request.method === 'POST' || Astro.url.searchParams.get('edit') === '1';
+const apps = await readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
+  params: { path, query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+}));
+if (!apps) return sessionUnavailable();
+apps.sort((a, b) => a.displayName.localeCompare(b.displayName));
+let draft = policy;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const text = (key: string) => String(form?.get(key) ?? '');
+  const selected = form?.getAll('app').map(String) ?? [];
+  draft = { ...policy, enabled: text('enabled') === 'yes', cadenceMinutes: Number(text('cadence')), retentionDays: Number(text('retention')),
+    coverage: text('coverage') === 'selected' ? selected : [] };
+  if (text('coverage') === 'selected' && !selected.length) {
+    error = 'Select at least one app, or choose all apps.';
+    Astro.response.status = 422;
+  } else {
+    const saved = await client.PUT('/teams/{teamId}/backups/policy', { params: { path, header: {
+      'If-Match': text('revision'), 'Idempotency-Key': text('requestKey'),
+    } }, body: draft }).catch(() => null);
+    if (saved?.data) return redirect('/dashboard/operations/' + encodeURIComponent(saved.data.id));
+    Astro.response.status = saved?.response.status ?? 503;
+    error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t save the backup policy.';
+  }
+}
+const appEnvironments = apps.flatMap((app) => app.environments.map((environment) => ({ app, environment })));
+const results = editing ? [] : await Promise.all(appEnvironments.map(async ({ app, environment }) => ({
+  label: app.displayName + ' · ' + environmentName(environment),
+  href: appRoutes(team.slug, app.slug).environment(environment) + '/lifecycle',
+  result: await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points', {
+    params: { path: { ...path, appId: app.id, environment }, query: { limit: 1 } },
+  }).catch(() => null),
+})));
+const points = results.flatMap(({ label, href, result }) => result?.data?.items[0] ? [{ label, href, point: result.data.items[0] }] : []);
+const incomplete = results.some(({ result }) => !result?.data);
+const cadence = backupCadence(policy.cadenceMinutes);
+---
+<Workspace title="Backups and restore points" {team} {teams}>
+  <WorkspaceHeading title="Backups and restore points" description="Review coverage and recovery evidence for this team.">
+    {!editing && <a class="button primary" href={href + '?edit=1'}>Edit backup policy</a>}
+  </WorkspaceHeading>
+  {editing ? <section class="workspace-block">
+    <h2>Backup policy</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <form class="workspace-form" method="post" action={href + '?edit=1'}>
+      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label class="workspace-checkbox"><input type="checkbox" name="enabled" value="yes" checked={draft.enabled} /> Enable scheduled backups</label>
+      <label>Maximum time between backups (minutes) <input name="cadence" type="number" min="1" max="10080" required value={draft.cadenceMinutes} /></label>
+      <label>Minimum retention (days) <input name="retention" type="number" min="1" max="3650" required value={draft.retentionDays} /></label>
+      <p>Railway retains daily backups for 6 days and weekly backups for 27 days. Coverage shows where the provider can meet your settings.</p>
+      <label>Apps <select name="coverage"><option value="all" selected={!draft.coverage.length}>All apps</option>
+        <option value="selected" selected={draft.coverage.length > 0}>Selected apps</option></select></label>
+      {apps.length > 0 && <fieldset><legend>Choose apps for selected coverage</legend>
+        {apps.map((app) => <label class="workspace-checkbox"><input type="checkbox" name="app" value={app.id} checked={draft.coverage.includes(app.id)} />{app.displayName}</label>)}
+      </fieldset>}
+      <div class="workspace-actions"><button class="button primary" type="submit">Save backup policy</button><a href={href}>Cancel</a></div>
+    </form>
+  </section> : <>
+    <section class="workspace-block workspace-full">
+      <h2>Backup policy</h2>
+      <WorkspaceFacts>
+        <div><dt>Schedule</dt><dd>{policy.enabled ? cadence : 'Off'}</dd></div>
+        <div><dt>Retention</dt><dd>{policy.retentionDays} days</dd></div>
+        <div><dt>Latest verified backup</dt><dd>{lastVerifiedAt ? <ObservationTime value={lastVerifiedAt} /> : 'None verified'}</dd></div>
+        <div><dt>Coverage</dt><dd>{coverage.length ? <ul class="backup-coverage">{coverage.map((item) => <li>{item}</li>)}</ul> : 'No continuous coverage verified'}</dd></div>
+        {potentialDataLossSince && <div><dt>Potential data loss since</dt><dd><ObservationTime value={potentialDataLossSince} /></dd></div>}
+      </WorkspaceFacts>
+    </section>
+    {gaps.length > 0 && <section class="workspace-block workspace-full"><h2>Coverage gaps</h2><ul class="workspace-error">{gaps.map(({ message }) => <li>{message}</li>)}</ul></section>}
+    <section class="workspace-block workspace-full">
+      <h2>Restore points</h2>
+      {incomplete && <p role="status">Some environments could not be checked. Refresh to try again.</p>}
+      {points.length ? <ul class="panel backup-points">
+        {points.map(({ label, href, point }) => <li>
+          <span class="backup-icon" aria-hidden="true">↶</span>
+          <div><strong>{label}</strong><small><ObservationTime value={point.capturedAt} />{point.pin && ' · ' + deploymentPin(point.pin)}</small></div>
+          <div class="backup-point-status"><StatusChip tone={point.status === 'verified' ? 'success' : 'attention'}>{point.status[0]!.toUpperCase() + point.status.slice(1)}</StatusChip></div>
+          <a class="button secondary" href={href}>View restore points</a>
+        </li>)}
+      </ul> : <p>No restore points found. Open an app’s Lifecycle to create a checkpoint.</p>}
+    </section>
+  </>}
+</Workspace>
+
+<style>
+  .backup-coverage, .backup-points { margin: 0; padding: 0; list-style: none; }
+  .backup-points li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .5rem .75rem; padding: .75rem; }
+  .backup-points li + li { border-top: 1px solid var(--line); }
+  .backup-points small { display: block; color: var(--muted); }
+  .backup-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius); background: var(--selected); color: var(--link); }
+  .workspace-error { padding-inline: 2rem 1rem; }
+  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem; }
+  @container (width < 34rem) {
+    .backup-points li { grid-template-columns: auto minmax(0, 1fr); }
+    .backup-icon { align-self: start; }
+    .backup-point-status, .backup-points .button { grid-column: 2; justify-self: start; }
+  }
+</style>

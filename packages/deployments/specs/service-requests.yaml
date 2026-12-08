@@ -1,0 +1,74 @@
+contract: platfolio.service-requests
+scope: [ installation, team, app, environment ]
+request:
+  input: ../../../docs/openapi.yaml#/components/schemas/BindingRequest
+  projection: ../../../docs/openapi.yaml#/components/schemas/Binding
+  author: consumer_team_owner
+  route: [ service_id, contract_version, recipient_installation, recipient_key ]
+  retry:
+    keyScope: [ installation, consumer_team, consumer_actor ]
+    sameIntent: original_request
+    changedIntent: conflict
+provider:
+  projection: ../../../docs/openapi.yaml#/components/schemas/ServiceRequest
+  decisionInput: ../../../docs/openapi.yaml#/components/schemas/BindingDecision
+  actor: interactive_provider_team_owner
+  target: exact_published_running_service_environment
+  recheckForApproval: [ successful_deployment, no_removal_fence, no_retirement_fence ]
+  serializeDecision: app_deployment_execution_lock
+  retry:
+    sameDecision: original_decision
+    changedDecision: conflict
+relay:
+  keyCustody: spoke_vault
+  envelope: ../../../docs/openapi.yaml#/components/schemas/ServiceRelayEnvelope
+  storeOutgoingBeforeSend: true
+  retry: same_persisted_envelope
+  acknowledge: after_scoped_receipt_persists
+  authority: active_marketplace_enrollments
+  credentials: excluded
+evidence:
+  acceptance: hub_receipt
+  approval: authenticated_provider_decision
+  readiness: separate_verified_connectivity_and_credential_placement
+peerPlacement:
+  intent: ../../../docs/openapi.yaml#/components/schemas/ServiceBindingPeerIntent
+  result: ../../../docs/openapi.yaml#/components/schemas/ServiceBindingPeerResult
+  provider: exact_running_approved_environment
+  proof: consumer_worker_ed25519
+  signedScope: [ provider_origin, request_id, approval_id, consumer_installation, operation, callback, operation_key, expiry ]
+  credentials: sealed_directly_to_consumer
+  retry: original_applied_scope_and_operation_key
+  dependablePhases: [ placing, placed, revoking ]
+  revoked: provider_observed_and_credential_erased
+consumerPlacement:
+  preview: ../../../docs/openapi.yaml#/components/schemas/BindingPlan
+  authority: interactive_consumer_team_owner
+  target: exact_applied_web_deployment_and_callback
+  pendingWork: durable_before_worker_dispatch
+  serialize: app_deployment_execution_lock
+  activeConnectionsPerEnvironment: 1
+  transport: public_https_with_dns_and_certificate_verification
+  delivery: sealed_peer_response_opened_in_consumer_worker
+  credentialStorage: scoped_consumer_vault_and_approved_web_service
+  verification: [ vault_read_back, provider_variable_presence, app_oidc_redirect ]
+  retry: original_review_target_and_peer_operation_key
+  revoke: [ disable_provider_client, remove_provider_variables, erase_consumer_vault_copy ]
+successorPreparation:
+  action: replace
+  scope: [ active_binding, successor_binding, both_provider_approvals, deployed_image, callback ]
+  authority: interactive_consumer_team_owner
+  durableQueue: active_binding_record
+  serialize: app_deployment_execution_lock
+  evidence: [ credentials_placed, callback_observed, account_and_role_verdict ]
+  afterExpiry: new_owner_review_for_the_same_bindings
+  approvedEffect: prepare_and_verify_candidate
+providerSetup:
+  projection: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetup
+  input: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetupWrite
+  authority: interactive_provider_team_owner
+  observedTarget: applied_keycloak_deployment_with_verified_https
+  handoffScope: [ team, app, environment, deployment, realm, request_key ]
+  verifyBeforeSave: [ exact_issuer_discovery, role_limited_service_account, authorized_client_management_read ]
+  credentialCustody: provider_spoke_vault
+  approvalPrerequisite: ready_application_realm_for_shared_identity

@@ -1,22 +1,31 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { InstallationJournalSchema } from './installation-journal.ts';
+import { AppDomainExecutionSchema } from './app-domain.ts';
+import { AppHealthExecutionSchema } from './app-health.ts';
+import { AppAccessExecutionSchema } from './app-access-authority.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
+import { reviewTeamActivity } from './team-activity.ts';
+import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
-  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation`;
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation,
+  app_domain_execution AS "appDomainExecution", app_health_execution AS "appHealthExecution", app_access_execution AS "appAccessExecution"`;
 type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt'> & {
   expiresAt: Date; approvalId: string | null; operation: unknown; completedAt: Date | null;
 };
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, operation, completedAt, ...fields } = row;
+  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, appHealthExecution, appAccessExecution, ...fields } = row;
   return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
     ...(completedAt ? { completedAt: completedAt.toISOString() } : {}),
+    ...(appDomainExecution ? { appDomainExecution: AppDomainExecutionSchema.parse(appDomainExecution) } : {}),
+    ...(appHealthExecution ? { appHealthExecution: AppHealthExecutionSchema.parse(appHealthExecution) } : {}),
+    ...(appAccessExecution ? { appAccessExecution: AppAccessExecutionSchema.parse(appAccessExecution) } : {}),
     ...(operation ? { operation: InstallationJournalSchema.parse(operation) } : {}) };
 };
 
-export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; membership: string }): WorkspaceReviews {
+export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; membership: string }, recordActivity: WriteTeamActivity): WorkspaceReviews {
   const authorized = (team: string, actor: string) => `EXISTS (SELECT 1 FROM ${tables.membership} m
     WHERE m.team_id = ${team} AND m.person_id = ${actor} AND m.role = 'owner')`;
 
@@ -52,19 +61,71 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
     },
     async approveWorkspaceReview(id, actorId, digest, approvalId, now) {
       if (!z.uuid().safeParse(id).success) return;
-      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET approval_id = COALESCE(approval_id, $4::uuid)
-        WHERE id = $1 AND actor_id = $2 AND plan_digest = $3 AND expires_at > $5::timestamptz
-          AND ${authorized('p.team_id', '$2')}
-        RETURNING ${projection}`, [id, actorId, digest, approvalId, now]);
-      return display(rows[0]);
+      return activityTransaction(pool, async (client) => {
+        const where = `id = $1 AND actor_id = $2 AND plan_digest = $3 AND expires_at > $4::timestamptz AND ${authorized('p.team_id', '$2')}`;
+        const values = [id, actorId, digest, now];
+        const changed = await client.query<Row>(`UPDATE ${tables.reviews} p SET approval_id = $5::uuid
+          WHERE ${where} AND approval_id IS NULL RETURNING ${projection}`, [...values, approvalId]);
+        const row = display(changed.rows[0]);
+        if (row) {
+          await recordActivity(client, reviewTeamActivity(row, 'plan_approved', now));
+          return row;
+        }
+        return display((await client.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p WHERE ${where}`, values)).rows[0]);
+      });
     },
     async completeWorkspaceReview(id, actorId, approvalId, now) {
       if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
-      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET completed_at = COALESCE(completed_at, $4::timestamptz)
-        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND operation IS NULL
-          AND ${authorized('p.team_id', '$2')}
-        RETURNING ${projection}`, [id, actorId, approvalId, now]);
+      return activityTransaction(pool, async (client) => {
+        const where = `id = $1 AND actor_id = $2 AND approval_id = $3 AND operation IS NULL AND ${authorized('p.team_id', '$2')}`;
+        const values = [id, actorId, approvalId];
+        const changed = await client.query<Row>(`UPDATE ${tables.reviews} p SET completed_at = $4::timestamptz
+          WHERE ${where} AND completed_at IS NULL RETURNING ${projection}`, [...values, now]);
+        const row = display(changed.rows[0]);
+        if (row) {
+          await recordActivity(client, reviewTeamActivity(row, 'connection_completed', now));
+          return row;
+        }
+        return display((await client.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p WHERE ${where}`, values)).rows[0]);
+      });
+    },
+    async recordAppDomainExecution(id, actorId, approvalId, execution) {
+      if (!z.uuid().safeParse(id).success || approvalId && !z.uuid().safeParse(approvalId).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p
+        SET app_domain_execution = COALESCE(app_domain_execution, $4::jsonb)
+        WHERE id = $1 AND actor_id = $2 AND approval_id IS NOT DISTINCT FROM $3::uuid
+          AND document->>'kind' = 'app-domain' AND ($3::uuid IS NOT NULL OR document#>>'{command,action}' = 'list')
+          AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
+      [id, actorId, approvalId ?? null, AppDomainExecutionSchema.parse(execution)]);
       return display(rows[0]);
+    },
+    async recordAppHealthExecution(id, actorId, execution) {
+      if (!z.uuid().safeParse(id).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET app_health_execution = COALESCE(app_health_execution, $3::jsonb)
+        WHERE id = $1 AND actor_id = $2 AND document->>'kind' = 'app-health' AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
+      [id, actorId, AppHealthExecutionSchema.parse(execution)]);
+      return display(rows[0]);
+    },
+    async recordAppAccessExecution(id, actorId, approvalId, execution) {
+      if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
+      const parsed = AppAccessExecutionSchema.parse(execution);
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET app_access_execution = $4::jsonb,
+          completed_at = CASE WHEN $4::jsonb->>'state' = 'verified' THEN ($4::jsonb->>'observedAt')::timestamptz ELSE completed_at END
+        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND document->>'kind' IN ('app-access-revocation', 'app-access-enrollment')
+          AND ${authorized('p.team_id', '$2')} AND (
+            ($4::jsonb->>'state' = 'started' AND app_access_execution IS NULL AND expires_at > ($4::jsonb->>'startedAt')::timestamptz)
+            OR ($4::jsonb->>'state' <> 'started' AND app_access_execution->>'state' = 'started'
+                AND app_access_execution->>'startedAt' = $4::jsonb->>'startedAt')) RETURNING ${projection}`,
+      [id, actorId, approvalId, parsed]);
+      return display(rows[0]);
+    },
+    async latestAppHealthExecution({ teamId, appId, environment }, deploymentId) {
+      const { rows } = await pool.query<{ app_health_execution: unknown }>(`SELECT app_health_execution FROM ${tables.reviews}
+        WHERE team_id = $1 AND document->>'appId' = $2 AND document->>'environment' = $3 AND document->>'deploymentId' = $4
+          AND document->>'kind' = 'app-health' AND document->>'probe' IS DISTINCT FROM 'worker_processing'
+          AND app_health_execution IS NOT NULL
+        ORDER BY app_health_execution->>'observedAt' DESC LIMIT 1`, [teamId, appId, environment, deploymentId]);
+      if (rows[0]) return AppHealthExecutionSchema.parse(rows[0].app_health_execution);
     },
   };
 }

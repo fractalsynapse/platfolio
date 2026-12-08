@@ -1,0 +1,11 @@
+name: Remove a private Platfolio workspace
+workflow: ../../../docs/workflows.md#permanently-remove-an-app-or-private-installation
+gateway:
+  authority: Hub team owner approves a time-limited review from the first-party browser.
+  review: Bind the installed production pin and the complete Railway inventory to the exact project ID, workspace and installation marker.
+  external: Separate app projects and exported backups stay outside the removal scope. The owner reviews them from the private workspace before confirming.
+  retained: Retain the review and operation record. Retire the launch credentials and revoke the hub marketplace grant once absence is confirmed.
+provider:
+  admission: Confirm live access to the original workspace and revalidate the reviewed inventory before submitting project deletion.
+  readback: Confirm absence in the complete, authorized workspace listing. Refuse ownership or inventory drift and unknown provider responses.
+  retry: Resume the same journal after refreshing the original workspace grant. A retry after verified absence skips the provider mutation.

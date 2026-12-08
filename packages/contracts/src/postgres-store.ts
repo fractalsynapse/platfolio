@@ -4,13 +4,22 @@ import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCre
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
+import { postgresAppCheckpoints } from './postgres-app-checkpoints.ts';
+import { postgresRegistryHandovers } from './postgres-registry-handovers.ts';
+import { postgresServiceDrafts } from './postgres-service-drafts.ts';
+import { postgresServiceAdvertisements } from './postgres-service-advertisements.ts';
+import { postgresServiceRelay } from './postgres-service-relay.ts';
+import { postgresSpokeServiceRequests } from './postgres-spoke-service-requests.ts';
+import { postgresTeamBackupPolicy } from './postgres-team-backup-policy.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import { postgresAppBuilds } from './postgres-app-builds.ts';
+import { postgresAppWork } from './postgres-app-work.ts';
+import { activityTransaction, postgresTeamActivity, type WriteTeamActivity } from './postgres-team-activity.ts';
 import { recoverMarketplaceCatalogRelease } from './postgres-catalog-recovery.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
-import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
+import { ineligibleSharedFollows, staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -38,7 +47,15 @@ import { postgresWorkspaceReviews } from './postgres-workspace-reviews.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import { postgresSetupOperations } from './postgres-setup-operations.ts';
+import type { HubLinkRecords } from './hub-link.ts';
+import { postgresHubLinkRecords } from './postgres-hub-link.ts';
+import { postgresPersonalNotifications } from './postgres-personal-notifications.ts';
+import { postgresNotificationInbox } from './postgres-notification-inbox.ts';
+import type { NotificationInbox } from './notification-inbox.ts';
+import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
+import { postgresWorkerProcessingReports } from './postgres-worker-processing.ts';
+import type { WorkerProcessingReports } from './worker-processing.ts';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
 import {
@@ -108,14 +125,28 @@ function admit<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?
 interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
+  readonly appCheckpoints: Store['appCheckpoints'];
+  readonly registryHandovers: Store['registryHandovers'];
+  readonly serviceDrafts: Store['serviceDrafts'];
+  readonly serviceAdvertisements: Store['serviceAdvertisements'];
+  readonly serviceRelay: Store['serviceRelay'];
+  readonly serviceRequests: Store['serviceRequests'];
+  readonly teamBackupPolicy: Store['teamBackupPolicy'];
+  readonly personalNotifications: PersonalNotifications;
+  readonly notificationInbox: NotificationInbox;
+  readonly workerProcessingReports: WorkerProcessingReports;
+  private readonly inbox: ReturnType<typeof postgresNotificationInbox>;
   readonly driver = 'postgres';
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
   private readonly schema: string;
   private readonly workspaceReviews: WorkspaceReviews;
   private readonly setupOperations: SetupOperations;
-  private readonly appDeployments: Omit<AppDeployments, 'withAppDeploymentExecution'>;
+  readonly hubLinkRecords: HubLinkRecords;
+  private readonly appDeployments: ReturnType<typeof postgresAppDeployments>;
   private readonly appBuilds: AppBuilds;
+  readonly listAppWork: Store['listAppWork'];
+  readonly listTeamActivity: Store['listTeamActivity'];
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -127,12 +158,50 @@ export class PostgresStore implements Store {
       idleTimeoutMillis: user.idleTimeoutMs ?? 30_000,
       ...(options.connectionString ? { connectionString: options.connectionString } : {}),
     });
-    this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') });
+    const recordActivity: WriteTeamActivity = async (client, event) => {
+      if (event && !(await this.appendAuditRecord(client, event)).ok) throw new Error('Cannot record team activity');
+    };
+    this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') }, recordActivity);
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
+    this.hubLinkRecords = postgresHubLinkRecords(this.pool, this.q('hub_link_continuations'));
+    this.personalNotifications = postgresPersonalNotifications(this.pool, {
+      people: this.q('persons'), settings: this.q('personal_notification_settings'), requests: this.q('personal_notification_requests'),
+      inboxItems: this.q('notification_inbox_items'), profiles: this.q('person_profiles'),
+    });
+    const inbox = postgresNotificationInbox(this.pool, {
+      signals: this.q('notification_signals'), items: this.q('notification_inbox_items'), requests: this.q('notification_inbox_requests'),
+      membership: this.q('team_members'), settings: this.q('personal_notification_settings'), app: this.q('app_drafts'),
+      environment: this.q('app_environments'), deployment: this.q('app_deployments'), availability: this.q('app_availability_checks'),
+      journals: this.q('installation_journals'), people: this.q('persons'),
+    });
+    this.inbox = inbox;
+    this.notificationInbox = inbox;
+    this.workerProcessingReports = postgresWorkerProcessingReports(this.pool, this.q('worker_processing_reports'));
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
-      environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') });
+      environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity, inbox.publish);
+    this.appCheckpoints = postgresAppCheckpoints(this.pool, this.q('app_checkpoints'), this.q('team_members'));
+    this.registryHandovers = postgresRegistryHandovers(this.pool, this.workspaceReviews.readWorkspaceReview, {
+      handovers: this.q('registry_handovers'), reviews: this.q('workspace_reviews'),
+      membership: this.q('team_members'), deployments: this.q('app_deployments'),
+    });
+    this.serviceDrafts = postgresServiceDrafts(this.pool, { drafts: this.q('service_drafts'), apps: this.q('app_drafts'),
+      environments: this.q('app_environments'), members: this.q('team_members'), reviews: this.q('workspace_reviews'), deployments: this.q('app_deployments') });
+    this.serviceAdvertisements = postgresServiceAdvertisements(this.pool, {
+      advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
+    });
+    this.serviceRelay = postgresServiceRelay(this.pool, {
+      advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
+      keys: this.q('hub_service_relay_keys'), messages: this.q('hub_service_relay_messages'),
+    }, Date.now);
+    this.serviceRequests = postgresSpokeServiceRequests(this.pool, { requests: this.q('spoke_service_requests'),
+      apps: this.q('app_drafts'), environments: this.q('app_environments'), members: this.q('team_members') });
+    this.teamBackupPolicy = postgresTeamBackupPolicy(this.pool, this.q('team_backup_policies'), this.q('team_members'));
     this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
-      environments: this.q('app_environments'), membership: this.q('team_members') });
+      environments: this.q('app_environments'), membership: this.q('team_members') }, recordActivity);
+    this.listAppWork = postgresAppWork(this.pool, { deployments: this.q('app_deployments'), builds: this.q('app_builds'),
+      reviews: this.q('workspace_reviews'),
+      membership: this.q('team_members') });
+    this.listTeamActivity = postgresTeamActivity(this.pool, { audit: this.q('audit_log'), membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -638,12 +707,12 @@ export class PostgresStore implements Store {
     return result.rows.map(({ document }) => InstallationJournalSchema.parse(document));
   }
 
-  async readTeamSpokeJournals(teamId: string, personId: string) {
+  async readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string) {
     const { rows } = await this.pool.query<{ document: unknown }>(
       `SELECT j.document FROM ${this.q('team_members')} m
         LEFT JOIN ${this.q('installation_journals')} j ON j.team_id = m.team_id
-          AND j.document->>'packageReleaseId' IS NOT NULL AND j.document->>'removedAt' IS NULL
-        WHERE m.team_id = $1 AND m.person_id = $2`, [teamId, personId]);
+          AND j.document->>'packageReleaseId' IS NOT NULL AND (j.document->>'removedAt' IS NULL OR j.id::text = $3)
+        WHERE m.team_id = $1 AND m.person_id = $2`, [teamId, personId, retiredId ?? null]);
     if (rows.length === 0) return;
     return rows.filter(({ document }) => document !== null).map(({ document }) => InstallationJournalSchema.parse(document));
   }
@@ -658,6 +727,10 @@ export class PostgresStore implements Store {
   readWorkspaceReview(...args: Parameters<WorkspaceReviews['readWorkspaceReview']>) { return this.workspaceReviews.readWorkspaceReview(...args); }
   approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
   completeWorkspaceReview(...args: Parameters<WorkspaceReviews['completeWorkspaceReview']>) { return this.workspaceReviews.completeWorkspaceReview(...args); }
+  recordAppDomainExecution(...args: Parameters<WorkspaceReviews['recordAppDomainExecution']>) { return this.workspaceReviews.recordAppDomainExecution(...args); }
+  recordAppHealthExecution(...args: Parameters<WorkspaceReviews['recordAppHealthExecution']>) { return this.workspaceReviews.recordAppHealthExecution(...args); }
+  recordAppAccessExecution(...args: Parameters<WorkspaceReviews['recordAppAccessExecution']>) { return this.workspaceReviews.recordAppAccessExecution(...args); }
+  latestAppHealthExecution(...args: Parameters<WorkspaceReviews['latestAppHealthExecution']>) { return this.workspaceReviews.latestAppHealthExecution(...args); }
   reserveSetupOperation(...args: Parameters<SetupOperations['reserveSetupOperation']>) { return this.setupOperations.reserveSetupOperation(...args); }
   readSetupOperation(...args: Parameters<SetupOperations['readSetupOperation']>) { return this.setupOperations.readSetupOperation(...args); }
   latestSetupOperation(...args: Parameters<SetupOperations['latestSetupOperation']>) { return this.setupOperations.latestSetupOperation(...args); }
@@ -694,14 +767,31 @@ export class PostgresStore implements Store {
       :
         `UPDATE ${table} SET version = $7, document = $8 WHERE id = $1 AND team_id = $2 AND person_id = $3
          AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`;
-    // The current journal and the specific approved operation advance in the same statement.
-    const result = next.packageReleaseId ? await this.pool.query(`WITH saved AS (${write} RETURNING id, team_id, document),
+    if (!next.packageReleaseId) return (await this.pool.query(write, fields)).rowCount === 1;
+    // Advance the approved operation and its alert with the same durable journal checkpoint.
+    return activityTransaction(this.pool, async (client) => {
+      const result = await client.query(`WITH saved AS (${write} RETURNING id, team_id, document),
       recorded AS (UPDATE ${this.q('workspace_reviews')} r SET operation = saved.document FROM saved
         WHERE r.id = COALESCE(saved.document->>'updateOperationId', saved.id::text)::uuid
           AND r.team_id = saved.team_id AND (r.approval_id IS NOT NULL OR
             (r.document->>'kind' = 'domain' AND r.document->'command'->>'action' = 'probe')) RETURNING r.id)
-      SELECT id FROM saved`, fields) : await this.pool.query(write, fields);
-    return result.rowCount === 1;
+      SELECT id FROM saved`, fields);
+      if (result.rowCount !== 1) return false;
+      // Retire existing and still-unused grants atomically with the confirmed project deletion.
+      if (next.removedAt && next.projectId && next.updateOperationId) {
+        const retired = await client.query(
+          `INSERT INTO ${this.q('marketplace_links')} AS link (installation_id, team_id, disconnected)
+           VALUES ($1, $2, TRUE)
+           ON CONFLICT (installation_id) DO UPDATE SET disconnected = TRUE, registry_digest = NULL, enrollment_digest = NULL,
+             enrollment_expires_at = NULL, reauthorization_id = NULL, reauthorization_owner = NULL,
+             reauthorization_key = NULL, reauthorization_expires_at = NULL
+           WHERE link.team_id = EXCLUDED.team_id`, [next.projectId, next.teamId],
+        );
+        if (retired.rowCount !== 1) throw new Error('The workspace marketplace link belongs to another team');
+      }
+      if (next.state !== 'running') await this.inbox.workspace(client, next, new Date().toISOString());
+      return true;
+    });
   }
 
   describe() {
@@ -1503,10 +1593,17 @@ export class PostgresStore implements Store {
         [input.proof.id, input.personId]);
       if (replay) return replay.request_hash === input.proof.contentHash ? ok(replay.result) :
         err({ code: 'conflict', reason: 'The profile request is already in use' });
-      const { rows: [previous] } = await client.query<{ revision: number }>(
-        `SELECT revision FROM ${this.q('person_profiles')} WHERE person_id = $1`, [input.personId]);
+      const { rows: [previous] } = await client.query<ProfileSnapshot>(
+        `SELECT profile, revision FROM ${this.q('person_profiles')} WHERE person_id = $1`, [input.personId]);
       if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
-      const result = { profile: input.profile, revision: input.revision + 1 };
+      const selected = input.profile.sharedFollowIds;
+      if (selected?.length) {
+        const { rowCount } = await client.query(`SELECT 1 FROM ${this.q('personal_notification_settings')}
+          WHERE person_id = $1 AND (settings->'follows') ?& $2::text[]`, [input.personId, selected]);
+        if (!rowCount) return err({ code: 'conflict', reason: ineligibleSharedFollows });
+      }
+      const sharedFollowIds = selected ?? previous?.profile.sharedFollowIds;
+      const result = { profile: { ...input.profile, ...(sharedFollowIds ? { sharedFollowIds } : {}) }, revision: input.revision + 1 };
       await client.query(`INSERT INTO ${this.q('person_profiles')} AS previous (person_id, handle, profile, revision, avatar_id, avatar_image)
         VALUES ($1,$2,$3::jsonb,$4,$5,$6) ON CONFLICT (person_id) DO UPDATE
         SET handle = EXCLUDED.handle, profile = EXCLUDED.profile, revision = EXCLUDED.revision,
@@ -2167,6 +2264,17 @@ export class PostgresStore implements Store {
     return this.withExecution('app-deployment/' + appId, execute);
   }
 
+  hasAppRemovalFence(appId: string, environment?: string) { return this.appDeployments.hasAppRemovalFence(appId, environment); }
+
+  async hasAppRemovalDependants(appId: string, environment: string) {
+    const { rows } = await this.pool.query<{ attached: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM ${this.q('capability_bindings')} WHERE provider_instance_id = $1
+    ) OR EXISTS (
+      SELECT 1 FROM ${this.q('identity_client_reservations')} WHERE consumer_instance_id = $1 AND environment = $2
+    ) AS attached`, [appId, environment]);
+    return rows[0]?.attached === true || await this.serviceRequests.hasPlacement(appId, environment);
+  }
+
   private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {
     const draft = AppEnvironmentDraftSchema.parse(input.draft);
     const { teamId, appId, name, revision, mappings } = draft;
@@ -2191,6 +2299,7 @@ export class PostgresStore implements Store {
       if (previous) return appEnvironmentReplay({ requestHash: previous.request_hash,
         draft: AppEnvironmentDraftSchema.parse(previous.document) }, input.requestHash);
       if (scope.digest !== mappings.definitionDigest) return { status: 'stale' };
+      if (await this.appDeployments.hasAppRemovalFence(appId, name, client)) return { status: 'conflict' };
 
       if (updating) {
         const { rows: [current] } = await client.query<{ revision: string }>(
@@ -2425,6 +2534,15 @@ export class PostgresStore implements Store {
   ensureCapabilityBinding(binding: NewBinding) { return this.saveCapabilityBinding(binding, true); }
 
   private async saveCapabilityBinding(binding: NewBinding, preserve: boolean) {
+    if (!z.uuid().safeParse(binding.providerInstanceId).success) return this.writeCapabilityBinding(binding, preserve);
+    const result = await this.withAppDeploymentExecution(binding.providerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(binding.providerInstanceId)) return;
+      return this.writeCapabilityBinding(binding, preserve);
+    });
+    return result ?? err({ code: 'conflict' as const, reason: 'The provider app is changing or has a removal record.' });
+  }
+
+  private async writeCapabilityBinding(binding: NewBinding, preserve: boolean) {
     const admitted = admit(BindingRecordSchema, { ...binding, boundAt: binding.boundAt ?? new Date().toISOString() }, 'binding');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const b = admitted.value;
@@ -2492,6 +2610,14 @@ export class PostgresStore implements Store {
 
   async reserveIdentityClient(input: IdentityClientTarget) {
     const target = IdentityClientTargetSchema.parse(input);
+    if (!z.uuid().safeParse(target.consumerInstanceId).success) return this.writeIdentityClientReservation(target);
+    return this.withAppDeploymentExecution(target.consumerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(target.consumerInstanceId, target.environment)) return;
+      return this.writeIdentityClientReservation(target);
+    });
+  }
+
+  private async writeIdentityClientReservation(target: IdentityClientTarget) {
     const { consumerInstanceId, providerInstanceId, boundAt, environment, teamId } = target;
     try {
       const result = await this.pool.query(`INSERT INTO ${this.q('identity_client_reservations')}
@@ -2627,6 +2753,10 @@ export class PostgresStore implements Store {
       `SELECT issuer, client_id FROM ${this.q('hub_sign_in')} WHERE team_id = $1`, [teamId]);
     const row = rows[0];
     return row && { issuer: row.issuer, clientId: row.client_id };
+  }
+
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withExecution('hub-identity/' + teamId, execute);
   }
 
   async setHubSignIn(teamId: string, trust: HubSignInTrust | undefined) {

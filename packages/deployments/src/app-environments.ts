@@ -1,10 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
+import { databaseObservationReference } from '@platfolio/api-contract/database-observation';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
 import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
+import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
+import { workerProcessingEvidence } from './worker-processing.ts';
 
 type Environment = components['schemas']['Environment'];
 type Mappings = components['schemas']['HostingMappings'];
@@ -13,7 +18,7 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findAppDraft'>;
+  'latestAppDeployment' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox' | 'workerProcessingReports'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
@@ -21,6 +26,19 @@ type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const nextRevision = () => '"' + randomUUID() + '"';
+
+function managedDatabaseEvidence(record: AppDeploymentRecord, availability: AvailabilityState | undefined, now: number): Environment['evidence'] {
+  const sample = availability?.deploymentId === record.id ? availability.databases : undefined;
+  return (record.managedDatabases ?? []).map(({ name, kind, instanceId, observedAt: deployedAt }) => {
+    const current = sample && sample.at >= deployedAt ? sample : undefined;
+    const result = current?.results.find((entry) => entry.instanceId === instanceId)?.result;
+    const observedAt = current && result ? current.at : deployedAt;
+    const age = now - Date.parse(observedAt);
+    return { source: 'provider', reference: databaseObservationReference(name, kind), observedAt,
+      result: age < -5000 ? 'unknown' : result ?? 'verified',
+      freshness: age > 180_000 ? 'stale' : age < -5000 || result === 'unknown' ? 'unknown' : 'current' };
+  });
+}
 
 function describe(draft: AppEnvironmentDraft): Environment {
   return { name: draft.name, state: 'unconfigured', evidence: [],
@@ -91,13 +109,67 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
   async function recordedDeployment(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
     const result = describe(draft);
     const current = await store.latestAppDeployment(address);
+    if (current?.action === 'remove' && current.removal) {
+      const saved = await store.readAppDeploymentEvidence({ ...address, id: current.id });
+      const href = (saved?.review as DeploymentReview | undefined)?.plan.review?.href;
+      return { ...result, state: 'unconfigured', evidence: [{ source: 'provider', freshness: 'current',
+        observedAt: current.updatedAt, result: 'verified', reference: 'Environment removal verified',
+        ...(href ? { link: { rel: 'environment-removal', href: new URL('/dashboard/operations/' + current.id, href).href } } : {}),
+      }] };
+    }
     if (!current?.observed?.length) return result;
-    const evidence = await store.readAppDeploymentEvidence({ ...address, id: current.id });
-    const review = evidence?.review as DeploymentReview | undefined;
-    if (review?.kind !== 'deployment' || !review.plan.proposed) return result;
-    return { ...result, state: 'unknown', applied: review.plan.proposed,
-      ...(review.plan.targetConnection ? { hostingConnectionId: review.plan.targetConnection } : {}),
-      evidence: [{ source: 'provider', freshness: 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id }] };
+    const [recorded, availability, endpoint] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
+      store.notificationInbox.availability(address), current.action === 'stop_keep_data' ? undefined : store.latestAppHealthExecution(address, current.id)]);
+    const review = recorded?.review as DeploymentReview | undefined;
+    const applied = review?.plan.proposed;
+    if (review?.kind !== 'deployment' || !applied) return result;
+    const now = Date.now();
+    const workloadAt = workloadObservedAt(availability);
+    const age = workloadAt ? now - Date.parse(workloadAt) : Infinity;
+    const fresh = availability?.deploymentId === current.id && age >= -5000 && age <= 180_000 ? availability : undefined;
+    // A successful resume already has fresh provider and health evidence before the next availability poll.
+    const resumeAge = now - Date.parse(current.updatedAt);
+    const verifiedResume = current.action === 'resume' && resumeAge >= -5000 && resumeAge <= 180_000;
+    const providerState = current.action === 'stop_keep_data' ? 'stopped'
+      : !fresh ? verifiedResume ? 'healthy' : 'unknown'
+        : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
+    const endpointAge = endpoint ? now - Date.parse(endpoint.observedAt) : Infinity;
+    const endpointFresh = endpointAge >= -5000 && endpointAge <= 180_000;
+    const failure = endpointFresh && endpoint?.result === 'failed';
+    const endpointUnconfirmed = endpoint && (!endpointFresh || endpoint.result !== 'verified');
+    const state = failure ? 'degraded' : providerState === 'healthy' && endpointUnconfirmed ? 'unknown' : providerState;
+    const evidence: Environment['evidence'] = [
+      { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
+    ];
+    if (fresh && workloadAt) evidence.push({ source: 'provider', freshness: 'current', observedAt: workloadAt,
+      result: providerState === 'healthy' ? 'verified' : providerState === 'degraded' ? 'failed' : 'pending' });
+    if (endpoint) {
+      const result = endpoint.result === 'verified' || endpoint.result === 'failed' ? endpoint.result : 'unknown';
+      evidence.push({ source: 'application', freshness: result === 'unknown' ? 'unknown'
+        : endpointFresh ? 'current' : 'stale', observedAt: endpoint.observedAt,
+      result, reference: 'Configured HTTPS readiness endpoints' });
+    }
+    if (state !== 'stopped') evidence.push(...managedDatabaseEvidence(current, availability, now));
+    const { retainedPlacement, plan } = review;
+    const environmentPlan = review.providerPlan?.environments.find(({ name }) => name === address.environment);
+    const workers = new Set(state !== 'stopped' && environmentPlan ? reportableWorkerServices(environmentPlan) : []);
+    const processing = workers.size
+      ? (await workerProcessingEvidence(store, current, now)).filter(({ service }) => workers.has(service)) : undefined;
+    if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
+      const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;
+      evidence.push({ ...proof, link: { rel: 'retained-lifecycle', href: plan.review.href },
+        reference: state === 'stopped' ? 'Workloads stopped and storage retained' : 'Same storage and release verified after resume' });
+      for (const volume of retainedPlacement.volumes) {
+        const service = retainedPlacement.workloads.find(({ serviceId }) => serviceId === volume.serviceId);
+        const mount = (service?.name ? service.name + ' · ' : '') + volume.mountPath;
+        evidence.push({ ...proof, link: { rel: 'retained-volume', href: plan.review.href }, reference: mount.slice(0, 256) });
+      }
+    }
+    return { ...result, state, applied,
+      ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}),
+      ...(state !== 'stopped' && current.providerHostname ? { webUrl: 'https://' + current.providerHostname } : {}),
+      ...(processing ? { workerProcessing: processing } : {}),
+      evidence: evidence.slice(0, 100) };
   }
 
   async function connectionIssue(scope: AppDraftScope, id: string | undefined) {
@@ -170,7 +242,10 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const canonical = JSON.stringify([name, target?.revision, input], (_name, value) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
-    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings };
+    const prior = target ? await readDraft({ ...address, environment: name }) : undefined;
+    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings,
+      ...(prior?.secretPlacements ? { secretPlacements: prior.secretPlacements } : {}),
+      ...(prior?.nonsecretValues ? { nonsecretValues: prior.nonsecretValues } : {}) };
     const recorded = { draft, actorId: address.personId, key: hash(key), requestHash: hash(canonical) };
     return target ? store.writeAppEnvironment({ ...recorded, previousRevision: target.revision })
       : store.createAppEnvironment(recorded);

@@ -1,33 +1,50 @@
-import { ImageSwitchPinSchema, MarketplaceReleasePinSchema, existingVolumeSelections, physicalServiceName, type ApplyResult, type HostingTarget, type ImageSwitchPin, type InfraPlan,
-  type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
+import { isDeepStrictEqual } from 'node:util';
+import { MarketplaceReleasePinSchema, existingVolumeSelections, type ApplyResult, type HostingTarget, type ImageRollbackResult, type ReviewedImageRollback, type ImageSwitchPin, type InfraPlan,
+  type CustomerHostingCommand, type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { AppDeploymentAddress, AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { AppDeploymentRecordSchema, type AppDeploymentAddress, type AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
-import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../contracts/src/customer-hosting-commands.ts';
 import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
+import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
-import { scopedBuildPin } from './verified-build.ts';
+import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
+import { restoreSelection } from './app-restore.ts';
+import { deploymentEvidence, deploymentObservation, deploymentPlacementEvidence, deploymentRead, deploymentReceiptEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
+import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
+import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
+import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
+import { inspectEnvironmentRemoval, runEnvironmentRemoval, type EnvironmentRemovalWorker } from './app-removal-execution.ts';
+import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } from './reviewed-redeploy.ts';
+import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
-type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId'>;
-type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed';
-type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed';
+type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' |
+  'placement' | 'restoredVolume' | 'removal' | 'configurationDeploymentId'>;
+type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed' | 'recovery_required' | 'removal_dependants';
+type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed' | 'rollback_unhealthy' | 'recovery_required';
 type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged: MarketplaceReleasePin } |
   { origin: 'build'; previous: ImageSwitchPin; staged: ImageSwitchPin }) & { reviewedStagingPlan: InfraPlan };
 type StagingBuild = { origin: 'build-stage'; previous: ImageSwitchPin };
-type ImageChange = Promotion | StagingBuild | { origin: 'acquired-stage'; previous: MarketplaceReleasePin };
+type Rollback = { origin: 'rollback'; previous: ImageSwitchPin; probe?: ReviewedImageRollback['probe']; witness?: ImageRollbackResult['witness'] };
+type ImageChange = Promotion | StagingBuild | Rollback | { origin: 'acquired-stage'; previous: MarketplaceReleasePin };
+type RestoreIssue = 'restore_approval' | 'restore_writers' | 'restore_data' | 'restore_volume' | 'registry' | 'pin_changed';
+type RestoreRequest = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
-  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment'>;
-export type DeploymentWorker = {
+  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeam' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
+  'hasAppRemovalDependants'>;
+export type DeploymentWorker = RedeployWorker & {
+  reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
-  observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
-  redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
+  rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
+  restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
+  retainedLifecycle?: RetainedLifecycleWorker;
+  removeEnvironment?: EnvironmentRemovalWorker;
   stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | 'volume_changed' | undefined>;
   stageBuild(target: HostingTarget, plan: InfraPlan, previous: ImageSwitchPin,
     readOnly?: 'check' | 'verify'): Promise<StateSnapshot | ImageChangeError | undefined>;
@@ -35,53 +52,8 @@ export type DeploymentWorker = {
     readOnly?: 'check' | 'verify'): Promise<StateSnapshot | ImageChangeError | undefined>;
 };
 
-const messages = {
-  settings_changed: 'The source or saved hosting settings changed. Review the current configuration before applying.',
-  connection_changed: 'Reconnect the reviewed Railway workspace before resuming this deployment.',
-  unconfirmed: 'Railway has not confirmed the result. Refresh or retry the saved operation to check provider state.',
-  runtime: 'Railway did not confirm every planned service running on its exact image. Check the services and retry.',
-  pin_changed: 'The applied deployment changed. Review the current pin before requesting another change.',
-  volume_changed: 'A selected disk is no longer attached to its reviewed mount. Check Configuration before requesting a new review.',
-  registry: 'The registry could not supply the pinned images. Restore access to those digests and retry.',
-  staging_changed: 'Staging no longer matches its verified deployment. Check the environment before requesting a fresh review.',
-  staging_unhealthy: 'Railway has not confirmed the new staging build is healthy. Check the app, then verify the saved deployment again.',
-  production_configuration: 'A production service is missing required configuration. Check the named inputs in Configuration.',
-  production_unhealthy: 'Railway has not confirmed the new production release is healthy. Check the app, then check promotion again.',
-};
-function issue(reason: NonNullable<Record['reason']>): NonNullable<Operation['blockers']>[number] {
-  return {
-    code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'volume_changed' || reason === 'production_configuration'
-      ? 'precondition_failed' : reason === 'connection_changed' ? 'provider_authorization_required'
-        : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
-    message: messages[reason],
-  };
-}
-const needsReview = (reason?: Record['reason']) => reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed';
-const canCancel = (record: Record) => record.action === 'promote_release' && record.state === 'queued' && record.attempts === 0;
-const evidence = (record: Record): Operation['evidence'] => (record.observed ?? []).map(({ service, digest }) => ({
-  source: 'provider', freshness: 'current', observedAt: record.updatedAt, result: 'verified', reference: service + ' · ' + digest,
-}));
-
-function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observed'] {
-  if (result.instanceId !== plan.instanceId) return;
-  const observed = plan.environments.flatMap(({ name, services }) => services.map(({ name: service, digest }) => {
-    const expected = physicalServiceName(service, name);
-    const actual = result.services.find((entry) => entry.name === expected && entry.environment === name);
-    if (actual?.status === 'live' && actual.numReplicas > 0 && actual.deployedDigest === digest && actual.deploymentId) {
-      return { service, digest, deploymentId: actual.deploymentId };
-    }
-  }));
-  if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
-}
-
-function switchEvidence(record: Record, plan: InfraPlan) {
-  return ImageSwitchPinSchema.safeParse({
-    environment: record.environment, projectId: record.projectId, planHash: plan.planHash,
-    verifiedAt: record.updatedAt,
-    services: record.observed?.map(({ service: name, digest, deploymentId }) => ({ name, digest, deploymentId })),
-  }).data;
-}
-
+const canCancel = (record: Record) => record.attempts === 0 && (record.action === 'promote_release' && record.state === 'queued' ||
+  record.action === 'restore' && (record.state === 'queued' || record.state === 'uncertain'));
 function releaseEvidence(record: Record, plan: InfraPlan, acquired: SpokeAcquiredRelease) {
   const { platformId, version, descriptorDigest } = acquired.acquisition.release;
   return MarketplaceReleasePinSchema.safeParse({
@@ -92,9 +64,25 @@ function releaseEvidence(record: Record, plan: InfraPlan, acquired: SpokeAcquire
 export function deploymentExecution(store: DeploymentStore, siteOrigin: string, teamId: string,
   readConnection: ReadConnection, worker: DeploymentWorker) {
   const now = () => new Date().toISOString();
-  const write = (record: Record, update: Result) => store.writeAppDeployment({
-    ...record, ...update, updatedAt: now(), revision: record.revision + 1,
-  });
+  async function write(record: Record, update: Result) {
+    const assignments = new Map<string, string>();
+    if (update.state === 'succeeded' && update.observed?.length) {
+      const previous = await store.latestAppDeployment(record);
+      if (previous) {
+        const formerlyApplied = new Map(previous.observed?.map((entry) => [entry.service, entry]));
+        for (const { service, deploymentId, digest } of update.observed) {
+          const before = formerlyApplied.get(service);
+          if (before?.deploymentId === deploymentId && before.digest === digest) {
+            const carried = previous.workerReportAssignments;
+            assignments.set(service, carried && Object.hasOwn(carried, service) ? carried[service]! : previous.id);
+          }
+        }
+      }
+    }
+    return store.writeAppDeployment({ ...record, ...update,
+      ...(assignments.size ? { workerReportAssignments: Object.fromEntries(assignments) } : {}),
+      updatedAt: now(), revision: record.revision + 1 });
+  }
 
   function operation(record: Record, review: DeploymentReview) {
     const { id, state, reason, createdAt, updatedAt } = record;
@@ -103,11 +91,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
       link: { rel: 'operation', href },
       blockers: reason ? [issue(reason)] : [],
-      evidence: evidence(record),
+      evidence: deploymentEvidence(record),
       ...(review.plan.expected ? { before: review.plan.expected } : {}),
       cancellable: canCancel(record),
       retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),
-      ...(state === 'succeeded' && review.plan.proposed ? { observed: review.plan.proposed } : {}),
+      ...(state === 'succeeded' && record.action !== 'remove' && review.plan.proposed ? { observed: review.plan.proposed } : {}),
     };
     return { status: 202, body, location: href } as const;
   }
@@ -126,8 +114,15 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const settings = environments.find(({ name }) => name === scope.environment);
     if (!app || settings?.revision !== review.mappingRevision) return 'settings_changed';
     const updating = action !== 'deploy' || Boolean(review.previousDeploymentId);
-    const prior = updating ? await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment }) : undefined;
+    const active = await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment });
+    if (active?.action === 'remove' || action !== 'remove' &&
+      (active?.action === 'stop_keep_data') !== (action === 'resume')) return 'pin_changed';
+    if (action === 'remove' && await store.hasAppRemovalDependants(scope.appId, scope.environment)) return 'removal_dependants';
+    const prior = updating ? active : undefined;
     if (updating && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
+    if (action === 'apply_configuration' && (!review.configurationWrite || !review.redeployService ||
+      review.configurationWrite.projectId !== prior?.projectId ||
+      review.configurationWrite.value !== review.plan.configurationChange?.value)) return 'pin_changed';
     const connection = await readConnection({ teamId, personId: actorId });
     const workspace = review.providerTarget;
     if (!workspace || targetConnection !== 'railway' || connection?.id !== targetConnection || connection.status !== 'verified' ||
@@ -136,8 +131,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (review.buildId) {
       const build = await store.readAppBuild(review.buildId);
       const origin = scope.environment === 'production' && review.stagingDeploymentId ? 'staging' : scope.environment;
-      const verified = scopedBuildPin(build, app, origin);
-      if (!build || !verified || verified.digest !== review.plan.proposed?.digest ||
+      const historical = action === 'apply_configuration' || retainedLifecycleAction(action) ||
+        review.rollbackTargetId && (action === 'rollback_images' || action === 'redeploy');
+      const verified = historical ? verifiedBuildPin(build) : scopedBuildPin(build, app, origin);
+      if (!build || !verified || verified.digest !== review.plan.proposed?.digest || build.teamId !== teamId || build.appId !== app.id ||
         (build.environment !== 'staging' && build.environment !== 'production') || app.acquisition) return 'settings_changed';
       target.build = { id: build.id, environment: build.environment, images: verified.images };
     }
@@ -166,10 +163,36 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         if (!previousRelease) return 'pin_changed';
       }
     }
+    if (action === 'rollback_images') {
+      if (!prior || !review.rollbackTargetId || (!target.artifact && !target.build)) return 'pin_changed';
+      const address = { teamId, appId: app.id, environment: scope.environment, personId: actorId };
+      const [installed, selected] = await Promise.all([
+        rollbackDeployment(store, address, prior.id), rollbackDeployment(store, address, review.rollbackTargetId),
+      ]);
+      if (!installed || !selected || installed.pin.digest !== review.plan.expected?.digest ||
+        selected.pin.digest !== review.plan.proposed?.digest || selected.record.projectId !== prior.projectId ||
+        selected.review.providerPlan.planHash !== plan.planHash || selected.review.providerTarget !== workspace ||
+        installed.review.providerTarget !== workspace) return 'pin_changed';
+      const { blockers: compatibility, probe } = await rollbackCompatibility(store, app, installed, selected);
+      if (compatibility.length || !isDeepStrictEqual(probe, review.rollbackProbe)) return 'recovery_required';
+      const previous = switchEvidence(prior, installed.review.providerPlan);
+      if (!previous) return 'pin_changed';
+      change = { origin: 'rollback', previous, ...(probe ? { probe } : {}),
+        ...(review.rollbackWitness ? { witness: review.rollbackWitness } : {}) };
+    }
+    if (action === 'restore') {
+      if (!prior || !review.restore || !target.artifact) return 'pin_changed';
+      const selected = await restoreSelection(store, { teamId, appId: app.id, environment: scope.environment, personId: actorId },
+        app, review.restore.checkpoint.id, review.restore.fallback?.id);
+      if (selected.status !== 200 || !isDeepStrictEqual(selected.restore, review.restore) ||
+          selected.selected.review.providerPlan.planHash !== plan.planHash || selected.installed.record.id !== prior.id ||
+          candidate?.receipt.id !== selected.artifactReceiptId || selected.selected.pin.digest !== review.plan.proposed?.digest) return 'pin_changed';
+    }
     if (action === 'promote_release') {
       const stageAddress = { teamId, appId: app.id, environment: 'staging' };
       const currentStage = await store.latestAppDeployment(stageAddress);
-      if (!currentStage?.projectId || currentStage.id !== review.stagingDeploymentId || currentStage.projectId !== prior?.projectId ||
+      if (!currentStage?.projectId || currentStage.action === 'stop_keep_data' || currentStage.action === 'remove' ||
+        currentStage.id !== review.stagingDeploymentId || currentStage.projectId !== prior?.projectId ||
         environments.find(({ name }) => name === 'staging')?.revision !== review.stagingMappingRevision) return 'staging_changed';
       const found = await store.readAppDeploymentEvidence({ ...stageAddress, id: currentStage.id, personId: actorId });
       const stagedReview = found?.review as DeploymentReview | undefined;
@@ -204,7 +227,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!previousRelease) return 'settings_changed';
       change = { origin: 'acquired-stage', previous: previousRelease };
     }
-    for (const placement of [plan.environments[0], promotion?.reviewedStagingPlan.environments[0]]) {
+    for (const placement of action === 'remove' ? [] : [plan.environments[0], promotion?.reviewedStagingPlan.environments[0]]) {
       if (!placement) continue;
       const environment = placement.name;
       const selections = existingVolumeSelections(placement);
@@ -214,33 +237,17 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     return { target, prior, change: promotion ?? change };
   }
 
-  async function redeploy(current: Record, review: DeploymentReview, target: HostingTarget, prior: Record) {
-    const previous = prior.observed!;
-    const service = review.redeployService;
-    const reconcile = async (record: Record) => {
-      const snapshot = await worker.observe(target);
-      const observed = snapshot ? serviceEvidence(review.providerPlan!, snapshot) : undefined;
-      const ready = snapshot && (!prior.projectId || snapshot.projectExternalId === prior.projectId) &&
-        observed?.length === previous.length && previous.every((before) => {
-        const after = observed.find(({ service: name }) => name === before.service);
-        return after?.digest === before.digest &&
-          (service && service !== before.service ? after.deploymentId === before.deploymentId : after.deploymentId !== before.deploymentId);
-      });
-      await write(record, ready ? { state: 'succeeded', attempts: record.attempts, observed, projectId: snapshot.projectExternalId }
-        : { state: 'uncertain', attempts: record.attempts, reason: 'unconfirmed' });
-    };
-    if (current.attempts) { await reconcile(current); return; }
-    const applying = await write(current, { state: 'applying', attempts: 1 });
-    if (!applying) return;
-    const result = await worker.redeploy({ target, environment: current.environment, previous, ...(service ? { service } : {}) });
-    if (result === 'registry' || result === 'stale') {
-      await write(applying, { state: 'failed', attempts: 0, reason: result === 'stale' ? 'pin_changed' : 'registry' });
-      return;
-    }
-    await reconcile(applying);
+  function requestRollback(target: HostingTarget, plan: InfraPlan, change: Rollback, readOnly?: 'check' | 'verify') {
+    const { origin: _origin, ...input } = change;
+    return worker.rollback({ target, plan, ...input, ...(readOnly ? { readOnly } : {}) });
   }
 
-  function checkImageChange(target: HostingTarget, plan: InfraPlan, change: Exclude<ImageChange, { origin: 'acquired-stage' }>, readOnly?: 'check' | 'verify') {
+  async function checkImageChange(target: HostingTarget, plan: InfraPlan, change: Exclude<ImageChange, { origin: 'acquired-stage' }>, readOnly?: 'check' | 'verify') {
+    if (change.origin === 'rollback') {
+      const result = await requestRollback(target, plan, change, readOnly);
+      if (typeof result === 'string') return result;
+      return result && isDeepStrictEqual(result.witness, change.witness) ? result.snapshot : undefined;
+    }
     return change.origin === 'build-stage' ? worker.stageBuild(target, plan, change.previous, readOnly)
       : worker.promote(target, plan, change, readOnly);
   }
@@ -254,16 +261,17 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       : await checkImageChange(target, plan, change, current.attempts ? 'verify' : undefined);
     if (typeof switched === 'string') {
       const reason = switched === 'stale' ? 'pin_changed' : switched;
-      const uncertain = Boolean(current.attempts) || reason === 'production_unhealthy' || reason === 'staging_unhealthy';
+      const uncertain = Boolean(current.attempts) || reason === 'production_unhealthy' || reason === 'staging_unhealthy' || reason === 'rollback_unhealthy' || reason === 'recovery_required';
       await write(applying, { state: uncertain ? 'uncertain' : 'failed', attempts: uncertain ? applying.attempts : 0, reason });
       return;
     }
     const snapshot = switched ?? (acquiredStage ? await worker.observe(target) : undefined);
-    const observed = snapshot && snapshot.projectExternalId === previous.projectId ? serviceEvidence(plan, snapshot) : undefined;
+    const observation = snapshot && snapshot.projectExternalId === previous.projectId ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
+    const observed = observation?.observed;
     const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId, digest }) =>
       observed.some((service) => service.service === name && (service.deploymentId !== deploymentId ||
-        (change.origin === 'build' || change.origin === 'build-stage') && service.digest === digest)));
-    await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, projectId: previous.projectId, observed }
+        (change.origin === 'build' || change.origin === 'build-stage' || change.origin === 'rollback') && service.digest === digest)));
+    await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, ...observation }
       : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
   }
 
@@ -285,7 +293,64 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const { target, prior, change } = resolved;
     const plan = review.providerPlan!;
-    if (current.action === 'redeploy' && prior) { await redeploy(current, review, target, prior); return; }
+    const environment = plan.environments[0]!;
+    const reportServices = worker.reportTarget && reportableWorkerServices(environment);
+    if (reportServices?.length && worker.reportTarget && (environment.name === 'production' || environment.name === 'staging') &&
+        current.action !== 'stop_keep_data' && current.action !== 'remove') {
+      target.workerReport = { ...worker.reportTarget, deploymentId: current.id, environment: environment.name, services: reportServices };
+    }
+    if (current.action === 'remove') {
+      if (!prior || !review.removal || !worker.removeEnvironment) {
+        await write(current, { state: 'failed', reason: 'pin_changed', attempts: current.attempts });
+        return;
+      }
+      const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
+      if (applying) await write(applying, { ...await runEnvironmentRemoval(worker.removeEnvironment,
+        target, plan, prior, review.removal), attempts: applying.attempts });
+      return;
+    }
+    if (retainedLifecycleAction(current.action)) {
+      if (!prior || !review.retainedPlacement || !worker.retainedLifecycle) {
+        await write(current, { state: 'failed', reason: 'pin_changed', attempts: current.attempts });
+        return;
+      }
+      const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
+      if (applying) await write(applying, { ...await runRetainedLifecycle(worker.retainedLifecycle, current.action,
+        target, plan, prior, review.retainedPlacement), attempts: applying.attempts });
+      return;
+    }
+    if (current.action === 'restore' && review.restore) {
+      const recovery = review.restore;
+      const sourceVolumeInstanceId = recovery.checkpoint.target.volumeInstanceId;
+      const request = { ...recovery, target, plan, bindingVariables: {}, sourceVolumeInstanceId };
+      const inspected = current.restoredVolume ? { volumeInstanceId: current.restoredVolume }
+        : await worker.restore({ ...request, reviewStep: 'inspect' });
+      if (typeof inspected !== 'object' || inspected.volumeInstanceId === sourceVolumeInstanceId) {
+        await write(current, { state: 'uncertain', attempts: current.attempts,
+          reason: typeof inspected === 'string' ? inspected : 'restore_volume' });
+        return;
+      }
+      const restoredVolume = inspected.volumeInstanceId;
+      const applying = await write(current, { state: 'applying', attempts: current.attempts + 1, restoredVolume });
+      if (!applying) return;
+      const result = await worker.restore({ ...request, reviewStep: 'apply', replacementVolumeId: restoredVolume });
+      const snapshot = typeof result === 'object' ? result.snapshot : undefined;
+      const observation = snapshot?.projectExternalId === recovery.previous.projectId && result && typeof result === 'object' &&
+        result.volumeInstanceId === restoredVolume ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
+      const fresh = observation?.observed.every(({ service, deploymentId }) =>
+        recovery.previous.services.some((item) => item.name === service && item.deploymentId !== deploymentId));
+      await write(applying, fresh ? { state: 'succeeded', attempts: applying.attempts, ...observation }
+        : { state: 'uncertain', attempts: applying.attempts, reason: typeof result === 'string' ? result : 'unconfirmed' });
+      return;
+    }
+    if (current.action === 'rollback_images' && (change?.origin !== 'rollback' || !change.witness)) {
+      await write(current, { state: 'failed', attempts: current.attempts, reason: 'pin_changed' });
+      return;
+    }
+    if ((current.action === 'redeploy' || current.action === 'apply_configuration') && prior) {
+      await applyReviewedRedeploy(current, review, target, prior, worker, write);
+      return;
+    }
     if (change) { await switchRelease(current, plan, target, change); return; }
     if (current.attempts) {
       const resumed = await worker.observe(target);
@@ -300,10 +365,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const result = await worker.apply(target, plan);
     const accepted = result?.verified && !result.failures.length && result.instanceId === target.id && result.planHash === plan.planHash;
     const snapshot = accepted ? await worker.observe(target) : undefined;
-    const observed = snapshot ? serviceEvidence(plan, snapshot) : undefined;
+    const observation = snapshot ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
     const refused = result && (!accepted || snapshot);
-    await write(applying, observed && snapshot ? { state: 'succeeded', attempts: applying.attempts, observed, projectId: snapshot.projectExternalId }
-      : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason: refused ? 'runtime' : 'unconfirmed' });
+    const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required' : refused ? 'runtime' : 'unconfirmed';
+    await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
+      : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason });
   }
 
   const { kick, close } = operationQueue({
@@ -313,6 +379,31 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
   });
 
   return {
+    previewRetainedLifecycle: (async (review, personId) => {
+      const resolved = await resolve(review, personId);
+      if (typeof resolved === 'string') return { blocker: issue(resolved) };
+      if (!review.providerPlan || !resolved.prior) return { blocker: issue('unconfirmed') };
+      const { action } = review.plan;
+      if (action === 'remove') {
+        if (!worker.removeEnvironment) return { blocker: issue('unconfirmed') };
+        const result = await inspectEnvironmentRemoval(worker.removeEnvironment, resolved.target, review.providerPlan,
+          resolved.prior, review.retainedPlacement);
+        return typeof result === 'string' ? { blocker: issue(result) } : { removal: result };
+      }
+      if (!worker.retainedLifecycle || action !== 'stop_keep_data' && action !== 'resume') return { blocker: issue('unconfirmed') };
+      const result = await inspectRetainedLifecycle(worker.retainedLifecycle, action,
+        resolved.target, review.providerPlan, resolved.prior, review.retainedPlacement);
+      return typeof result === 'string' ? { blocker: issue(result) } : { placement: result };
+    }) satisfies InspectRetainedLifecycle,
+    async previewRestore(review: DeploymentReview, personId: string) {
+      const resolved = await resolve(review, personId);
+      if (typeof resolved === 'string') return issue(resolved);
+      if (!review.restore || !review.providerPlan) return issue('pin_changed');
+      const result = await worker.restore({ ...review.restore, target: resolved.target, plan: review.providerPlan,
+        bindingVariables: {}, reviewStep: 'prepare' });
+      if (typeof result === 'string') return issue(result);
+      if (result?.volumeInstanceId !== review.restore.checkpoint.target.volumeInstanceId) return issue('restore_volume');
+    },
     async previewImageChange(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return issue(resolved);
@@ -320,17 +411,22 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const checked = await checkImageChange(resolved.target, review.providerPlan, resolved.change, 'check');
       return typeof checked === 'string' ? issue(checked) : checked ? undefined : issue('unconfirmed');
     },
+    async previewRollback(review: DeploymentReview, personId: string) {
+      const resolved = await resolve(review, personId);
+      if (typeof resolved === 'string') return { blocker: issue(resolved) };
+      if (resolved.change?.origin !== 'rollback' || !review.providerPlan) return { blocker: issue('pin_changed') };
+      const checked = await requestRollback(resolved.target, review.providerPlan, resolved.change, 'check');
+      if (typeof checked === 'string') return { blocker: issue(checked) };
+      return checked ? { witness: checked.witness } : { blocker: issue('unconfirmed') };
+    },
     async previewRedeploy(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);
-      if (typeof resolved === 'string') return { code: 'precondition_failed', message: messages[resolved] };
-      const environment = review.plan.scope.environment;
-      if (!environment || !resolved.prior?.observed) return { code: 'precondition_failed', message: messages.pin_changed };
-      const service = review.redeployService;
-      const status = await worker.redeploy({ target: resolved.target, environment, previous: resolved.prior.observed,
-        ...(service ? { service } : {}), checkOnly: true });
+      if (typeof resolved === 'string') return { code: 'precondition_failed', message: deploymentProblems[resolved].message };
+      if (!resolved.prior?.observed) return issue('pin_changed');
+      const status = await worker.redeploy({ ...reviewedRedeployInput(review, resolved.target, resolved.prior), checkOnly: true });
       if (status === 'ready') return;
-      return status === 'registry' ? { code: 'artifact_verification_failed', message: messages.registry }
-        : status === 'stale' ? { code: 'precondition_failed', message: messages.pin_changed }
+      return status === 'registry' ? issue('registry')
+        : status === 'stale' ? issue('pin_changed')
         : { code: 'provider_unavailable', message: 'Platfolio could not check the deployed images. Check the worker and request a fresh review.' };
     },
     async apply(review: DeploymentReview, saved: StoredWorkspaceReview, approvalId: string) {
@@ -340,9 +436,13 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (Date.parse(saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the current deployment again' } as const;
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the deployment blockers' } as const;
       const resolved = await resolve(review, saved.actorId);
-      if (typeof resolved === 'string') return { status: 412, reason: messages[resolved] } as const;
-      const action = review.plan.action;
-      if (action !== 'deploy' && action !== 'redeploy' && action !== 'stage_release' && action !== 'promote_release') {
+      if (typeof resolved === 'string') return { status: 412, reason: deploymentProblems[resolved].message } as const;
+      const action = AppDeploymentRecordSchema.shape.action.safeParse(review.plan.action).data;
+      if (!action) return { status: 422, reason: 'Choose a supported deployment action.' } as const;
+      if (action !== 'deploy' && action !== 'redeploy' && action !== 'apply_configuration' && action !== 'stage_release' && action !== 'promote_release' &&
+        (action !== 'rollback_images' || !review.rollbackWitness) && (action !== 'restore' || !review.restore) &&
+        (action === 'remove' ? !review.removal || !worker.removeEnvironment
+          : !retainedLifecycleAction(action) || !review.retainedPlacement || !worker.retainedLifecycle)) {
         return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       }
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
@@ -369,23 +469,30 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (current?.state === 'cancelled') return operation(current, review);
       return { status: 409, code: 'operation_not_cancellable', reason: 'The worker has started. Follow the production operation for its result.' } as const;
     },
-    async deployment(address: AppDeploymentAddress): Promise<components['schemas']['Deployment'] | undefined> {
+    async deployment(address: AppDeploymentAddress): Promise<DeploymentRead | undefined> {
       if (address.teamId !== teamId) return;
       const found = await store.readAppDeploymentEvidence(address);
       if (!found) return;
-      const { record, review } = found;
-      const { scope, proposed } = (review as DeploymentReview).plan;
-      return { id: record.id, scope, state: record.state, evidence: evidence(record),
+      const { record } = found;
+      const review = found.review as DeploymentReview;
+      const { scope, proposed } = review.plan;
+      const evidence = deploymentEvidence(record);
+      const receipt = evidence.length < 100 ? await deploymentReceiptEvidence(store, siteOrigin, record, review) : undefined;
+      if (receipt) evidence.push(receipt);
+      const placement = deploymentPlacementEvidence(record);
+      if (placement && evidence.length < 100) evidence.push(placement);
+      return deploymentRead({ id: record.id, scope, state: record.state, evidence,
         ...(address.personId === record.actorId ? { operationId: record.id } : {}),
-        ...(proposed ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) };
+        ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
+      record, record.action, record.reason && deploymentProblems[record.reason].label);
     },
     async retry(review: DeploymentReview, saved: StoredWorkspaceReview) {
       const record = await store.readAppDeployment(saved.id);
       if (!record || record.teamId !== teamId) return { status: 404 } as const;
       if (record.state !== 'failed' && record.state !== 'uncertain') return operation(record, review);
-      if (record.reason && needsReview(record.reason)) return { status: 409, reason: messages[record.reason] } as const;
+      if (record.reason && needsReview(record.reason)) return { status: 409, reason: deploymentProblems[record.reason].message } as const;
       const target = await resolve(review, saved.actorId);
-      if (typeof target === 'string') return { status: 409, reason: messages[target] } as const;
+      if (typeof target === 'string') return { status: 409, reason: deploymentProblems[target].message } as const;
       const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined });
       if (!queued) return { status: 409, reason: 'Reload the deployment to confirm its current state' } as const;
       kick();

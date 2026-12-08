@@ -6,6 +6,7 @@ import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
+import RegistryPullInstructions from '../../../../../features/deployment/RegistryPullInstructions.astro';
 import { UpstreamRegistryForm } from '../../../../../features/deployment/UpstreamRegistryForm.tsx';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -16,7 +17,8 @@ const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
-const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections';
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections';
 const path = { teamId: team.id };
 const page = Astro.url.pathname;
 const attachMode = Astro.url.searchParams.has('connect');
@@ -177,13 +179,8 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
   {host && <section class="workspace-block workspace-full">
     <h2>Use your registry</h2>
     <p class="muted">Sign in from Docker or Podman using a scoped key.</p>
-    <details class="registry-instructions"><summary>Docker and Podman instructions</summary>
-      <p>Use the key’s username and enter the token when prompted. Pull a release by the exact image digest.</p>
-      <div class="panel workspace-list">
-        <div><code class="workspace-wrap-code">docker login {host}</code></div>
-        <div><code class="workspace-wrap-code">podman login {host}</code></div>
-      </div>
-    </details>
+    <p><a href={teamPath + '/marketplace/acquisitions'}>Open Acquisitions</a> to copy the pinned reference for a retained release.</p>
+    <RegistryPullInstructions {host} open={Astro.url.searchParams.has('instructions')} />
   </section>}
   {host && !credential && <section class="workspace-block" id="create-key" data-open={Boolean(rotate || error || selectedRepository)}>
     <h2>{rotate ? 'Review access key rotation' : 'Create access key'}</h2>

@@ -1,0 +1,49 @@
+---
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+interface Props { changes: readonly string[]; scope: string; appName: string; blocker?: string | undefined; complete?: boolean }
+const { changes, scope, appName, blocker, complete } = Astro.props;
+const [current = 'Unavailable', next = 'Unavailable', role, client] = changes;
+const labels: Record<string, string> = { invite_only: 'Invite only', closed: 'Closed to enrollment', public: 'Public registration' };
+const publicRegistration = next === 'public';
+const currentLabel = labels[complete ? next : current] ?? current;
+const nextLabel = labels[next] ?? next;
+---
+<div class:list={['workspace-notice', complete && 'enrollment-verified', blocker && 'enrollment-blocked']} role={blocker ? 'status' : undefined}>
+  <strong>{blocker ? 'App-only enrollment is unavailable' : publicRegistration ? complete ? `${appName} can accept public registrations`
+    : `Allow visitors to create a ${appName} account` : complete ? 'Enrollment policy verified' : 'Change app enrollment'}</strong>
+  <div>{blocker ?? (publicRegistration ? 'Verified email grants the selected app role in ' + scope + '.'
+    : 'The app applies ' + nextLabel + ' to new enrollment in ' + scope + '.')}</div>
+</div>
+<div class="workspace-launch-layout enrollment-review">
+  <section><h2>Enrollment policy</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Current policy</dt><dd>{currentLabel}</dd></div>
+      {!complete && !publicRegistration && <div><dt>Reviewed policy</dt><dd>{nextLabel}</dd></div>}
+      {publicRegistration && <div><dt>Public access after verification</dt><dd>{role}</dd></div>}
+      <div><dt>Application client</dt><dd><code>{client}</code></dd></div>
+      <div><dt>Scope</dt><dd>{scope}</dd></div>
+    </WorkspaceFacts>
+  </section>
+  {publicRegistration && <section class="enrollment-readiness"><h2>Readiness</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>App-scoped enrollment</dt><dd><span>Use a registration path isolated to this environment.</span>
+        <StatusChip tone={blocker ? 'attention' : 'success'}>{blocker ? 'Unverified' : 'Verified'}</StatusChip></dd></div>
+      <div><dt>Verify email before granting access</dt><dd><span>Use the configured identity flow.</span><StatusChip tone="success">Required</StatusChip></dd></div>
+      <div><dt>Exact app callback and role</dt><dd><span>Return to the selected app with the configured role.</span>
+        <StatusChip tone={blocker ? 'attention' : 'success'}>{blocker ? 'Check connection' : 'Verified'}</StatusChip></dd></div>
+    </WorkspaceFacts>
+  </section>}
+</div>
+<style>
+  .enrollment-review { margin-block: 1rem; font-size: .875rem; line-height: 1.5; }
+  .enrollment-review h2 { font-size: 1.08rem; margin-block: 0 .5rem; }
+  .enrollment-review :global(.workspace-facts > div) { gap: .2rem; padding-block: .64rem; }
+  .enrollment-review :global(.workspace-facts dt) { color: var(--muted); }
+  .enrollment-verified { background: var(--success-bg); color: var(--success); }
+  .enrollment-blocked { background: var(--attention-bg); color: var(--attention); }
+  .enrollment-readiness :global(.workspace-facts > div) { position: relative; padding-inline-end: 6.8rem; }
+  .enrollment-readiness :global(.workspace-facts dt) { color: var(--ink); }
+  .enrollment-readiness dd { color: var(--muted); }
+  .enrollment-readiness :global(.status-chip) { position: absolute; inset-block-start: .75rem; inset-inline-end: .75rem; }
+</style>
