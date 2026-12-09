@@ -294,15 +294,15 @@ async function rehearse() {
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   if (wholeSpoke && external) throw new Error('Use the included registry for the whole-spoke Compose recovery rehearsal');
   const registryOrigin = (external ? 'https://' : 'http://') + '127.0.0.1:' + registryProxyPort;
-  const registryUser = 'fixture-worker';
-  const registryPassword = randomSecret();
+  const upstream = external ? { origin: 'https://upstream-registry.example.test', repository: buildReport.registryImage.repo,
+    digest: buildReport.registryImage.digest, username: 'fixture-worker', password: randomSecret() } : undefined;
   const registryCert = join(directory, 'registry-cert.pem');
   const registryKey = join(directory, 'registry-key.pem');
   if (external) await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', registryKey, '-out', registryCert]);
-  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort, external ? {
+  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort, upstream ? {
     cert: await readFile(registryCert), key: await readFile(registryKey),
-    authorization: 'Basic ' + Buffer.from(`${registryUser}:${registryPassword}`).toString('base64'),
+    authorization: 'Basic ' + Buffer.from(`${upstream.username}:${upstream.password}`).toString('base64'),
   } : undefined);
   await interruptedRegistry.start();
   if (external) {
@@ -316,11 +316,13 @@ async function rehearse() {
     const state = { ...env, PLATFOLIO_LAUNCH_STATE_DIR: launchState };
     runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
       '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
+      ...(upstream ? ['--experimental-test-module-mocks', '--import', './apps/api/test/fixtures/spoke-upstream-registry.ts'] : []),
       'scripts/customer-installation-worker.ts'], { ...state, PORT: String(workerPort),
       PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
       PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
-      ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
-        PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
+      ...(upstream ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: upstream.username,
+        PLATFOLIO_RETAINED_REGISTRY_PASSWORD: upstream.password, PLATFOLIO_TEST_UPSTREAM_ORIGIN: upstream.origin,
+        PLATFOLIO_TEST_UPSTREAM_REPOSITORY: upstream.repository } : {}),
       PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
       PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1' } : {}) }));
@@ -344,6 +346,7 @@ async function rehearse() {
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
+      ...(upstream ? { PLAYWRIGHT_UPSTREAM_REGISTRY: JSON.stringify(upstream) } : {}),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
@@ -427,9 +430,8 @@ async function rehearse() {
     headers: { authorization: 'Bearer ' + env.PLATFOLIO_LAUNCH_WORKER_KEY, 'content-type': 'application/json' },
     body: JSON.stringify({ action: 'registry-status' }),
   });
-  const registryObservation = await registryStatus.json() as { status?: string; mode?: string };
-  assert.equal(registryObservation.status, 'degraded');
-  assert.equal(registryObservation.mode, external ? 'existing' : 'included');
+  assert.partialDeepStrictEqual(await registryStatus.json(), { status: 'degraded', mode: external ? 'existing' : 'included',
+    ...(upstream ? { upstream: { origin: upstream.origin, repository: upstream.repository, digest: upstream.digest } } : {}) });
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
 
   checkpoint = 'verify sign-in after removing the alternate callback';

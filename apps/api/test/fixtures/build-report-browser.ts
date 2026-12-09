@@ -21,6 +21,7 @@ export async function browserBuildReport(options: {
   const [initial, update] = await Promise.all([retainImage(options), retainImage(options.candidate)]);
   return {
     jwk: identity.jwk,
+    registryImage: initial,
     async publish(buildId: string, run: 'production' | 'staging' | 'update') {
       const target = run === 'update' ? update : initial;
       const ref = 'refs/heads/main';
