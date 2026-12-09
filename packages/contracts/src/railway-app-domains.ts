@@ -44,8 +44,9 @@ export async function observeRailwayAppDomains(driver: ReturnType<typeof railway
   const domains = await Promise.all((await driver.list()).filter(({ id, domain }) => id &&
     customHostname(domain) === domain).slice(0, 100).map(async (raw): Promise<ObservedAppDomains['domains'][number]> => {
     const domain = readRailwayCustomDomain(raw);
-    const endpoint = domain.dnsStatus !== 'verified' || domain.certificateStatus !== 'issued' ? 'pending'
-      : live && ingress && railwayIngress(ingress) && await probe(ingress, domain.host) ? 'verified' : 'failed';
+    const endpoint = domain.dnsStatus !== 'verified' || domain.certificateStatus !== 'issued' ||
+      !live || !ingress || !railwayIngress(ingress) ? 'pending'
+      : await probe(ingress, domain.host) ? 'verified' : 'failed';
     return { ...domain, id: raw.id!, endpoint };
   }));
   return result('observed', domains);
