@@ -36,12 +36,13 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
     },
   }, { projectId: 'project', environmentId: 'environment', serviceId: 'web' }, 'app');
   let probes = 0;
+  let passing = true;
   const check = async (command: Parameters<typeof observeRailwayAppDomains>[1]) =>
     observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, async (address, host) => {
       assert.equal(address, ingress);
       assert.equal(host, domain);
       probes++;
-      return true;
+      return passing;
     });
   matches = false;
   assert.equal((await check({ action: 'attach', hostname: domain })).outcome, 'changed');
@@ -53,8 +54,15 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
   assert.equal((await check({ action: 'list' })).domains[0]?.endpoint, 'pending');
   assert.equal(probes, 0);
   rows[0]!.status.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID';
+  matches = false;
+  assert.equal((await check({ action: 'list' })).domains[0]?.endpoint, 'pending');
+  assert.equal(probes, 0);
+  matches = true;
+  passing = false;
+  assert.equal((await check({ action: 'list' })).domains[0]?.endpoint, 'failed');
+  passing = true;
   assert.equal((await check({ action: 'list' })).domains[0]?.endpoint, 'verified');
-  assert.equal(probes, 1);
+  assert.equal(probes, 2);
   assert.equal((await check({ action: 'detach', hostname: domain, domainId: other.id! })).outcome, 'unconfirmed');
   assert.deepEqual((await check({ action: 'detach', hostname: domain, domainId: 'domain' })).domains, []);
   const readiness = AppDomainCommandSchema.parse({ action: 'health', path: '/healthz?detail=ready' });
@@ -66,10 +74,10 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
   };
   const pending = await observeRailwayAppDomains(driver, readiness, 8080, ingress, async () => true, probe, 'pending');
   assert.equal(pending.outcome, 'unconfirmed');
-  assert.equal(probes, 1);
+  assert.equal(probes, 2);
   const failed = await observeRailwayAppDomains(driver, readiness, 8080, ingress, async () => true, probe, 'issued');
   assert.equal(failed.endpoint, 'failed');
-  assert.equal(probes, 2);
+  assert.equal(probes, 3);
   const drift = await observeRailwayAppDomains(driver, readiness, 8080, ingress, async () => matches, async () => {
     matches = false;
     return true;

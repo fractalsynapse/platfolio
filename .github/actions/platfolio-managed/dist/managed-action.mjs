@@ -25927,7 +25927,7 @@ async function observeRailwayAppDomains(driver, command2, port, ingress, verifyD
   const live = await verifyDeployment();
   const domains = await Promise.all((await driver.list()).filter(({ id: id10, domain: domain4 }) => id10 && customHostname(domain4) === domain4).slice(0, 100).map(async (raw) => {
     const domain4 = readRailwayCustomDomain(raw);
-    const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" ? "pending" : live && ingress && railwayIngress(ingress) && await probe(ingress, domain4.host) ? "verified" : "failed";
+    const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" || !live || !ingress || !railwayIngress(ingress) ? "pending" : await probe(ingress, domain4.host) ? "verified" : "failed";
     return { ...domain4, id: raw.id, endpoint };
   }));
   return result("observed", domains);

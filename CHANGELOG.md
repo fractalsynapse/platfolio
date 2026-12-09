@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Distinguish an unverified app endpoint from a failed probe (#288)
+
+The Domains page tells owners when DNS and HTTPS are ready and the running
+deployment still needs verification. It reports a failed endpoint only after
+an actual probe fails.
+
 ### Fixed — Keep private workspace update progress current (#288)
 
 The update page shows the pinned package, four verification milestones, and the

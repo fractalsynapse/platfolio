@@ -20,12 +20,16 @@ const at = domain.evidence?.find(({ observedAt }) => observedAt)?.observedAt;
 const message = ready ? 'The custom hostname serves this app over HTTPS.' : domain.dns !== 'verified'
   ? dnsMessage : domain.https === 'failed'
     ? 'Railway reported a certificate issue. Check the DNS records and try again.' : domain.https !== 'ready'
-      ? 'DNS is verified. Railway is issuing the HTTPS certificate.' : 'Check that the selected app is serving requests.';
+      ? 'DNS is verified. Railway is issuing the HTTPS certificate.' : domain.endpoint === 'pending'
+        ? 'DNS and HTTPS are ready. Verify the running deployment, then check again.'
+        : 'Check that the selected app is serving requests.';
 const checks = [
   { label: 'DNS records', state: domain.dns, value: dnsIssue && domain.dns === 'pending' ? 'Action needed' : undefined },
   { label: 'HTTPS certificate', state: domain.https, value: domain.dns !== 'verified' && domain.https === 'pending' ? 'Waiting for DNS' :
     domain.https === 'pending' ? 'Issuing' : undefined },
-  { label: 'App endpoint', state: domain.endpoint, value: domain.https !== 'ready' && domain.endpoint === 'pending' ? 'Waiting for HTTPS' : undefined },
+  { label: 'App endpoint', state: domain.endpoint, value: domain.endpoint === 'pending'
+    ? domain.https === 'ready' ? 'Awaiting verification' : 'Waiting for HTTPS'
+    : undefined },
 ];
 ---
 <section class="domain-status" aria-label={'Verification for ' + domain.hostname}>
