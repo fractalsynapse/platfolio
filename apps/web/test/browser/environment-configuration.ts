@@ -81,10 +81,7 @@ export async function verifyHeaderLabelReview(page: Page, info: TestInfo) {
   await expect(change).toContainText('Production · web');
   await captureLayout(page, info, 'app-display-review');
   await page.getByRole('button', { name: 'Apply header label to production' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Configuration applied');
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuration applied', exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(openApp).toHaveAttribute('href', endpoint);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(openApp).toHaveAttribute('href', endpoint);

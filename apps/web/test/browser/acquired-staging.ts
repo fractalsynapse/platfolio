@@ -23,10 +23,7 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await expect(page.getByRole('heading', { name: 'Review staging deployment' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve and deploy' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Deployment verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Deployment verified', exact: true })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await page.getByText('Show exact pins').click();
@@ -76,10 +73,7 @@ async function verifyImageRollback(page: Page, info: TestInfo, previous: string,
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await captureLayout(page, info, 'image-rollback-review');
   await page.getByRole('button', { name: 'Roll back images' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Image rollback verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Image rollback verified', exact: true })).toBeVisible({ timeout: 45_000 });
   const progress = page.getByRole('list').filter({ hasText: 'Approval recorded' });
   await expect(progress.getByText('Matched', { exact: true })).toBeVisible();
   await expect(progress.getByText('Verify application health', { exact: true })).toBeVisible();
@@ -151,10 +145,7 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await page.getByRole('link', { name: 'Open release 0.1.1 acquisition' }).click();
   await expect(page).toHaveURL(receipt);
   await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 20_000 }).toBe('Release available offline');
+  await expect(page.getByRole('heading', { level: 1, name: 'Release available offline', exact: true })).toBeVisible({ timeout: 20_000 });
   await requestReview();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
@@ -164,10 +155,7 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Approve staging update' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Staging release verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Staging release verified', exact: true })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await expect(page.getByText(candidate, { exact: true }).first()).toBeVisible();
