@@ -673,6 +673,16 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.10.0]
+
+### Added — Private platform hosting pilot (#288)
+
+The rebuilt hub launches private workspaces from an immutable installer. A
+private workspace can connect Railway and GitHub, import a project’s original
+Docker Compose file, and review its hosting configuration separately. Operators
+can inspect release pins, deployment evidence, and the DNS records for a
+custom hostname. Production checkout is paused and Stripe is off for the pilot.
+
 ## [0.9.0]
 
 This release runs production with Stripe off. Paid checkout, recurring billing and seller settlement
