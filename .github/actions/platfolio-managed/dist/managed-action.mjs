@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.9.0";
+var CONTRACT_VERSION = "46.10.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26092,7 +26092,9 @@ var ServiceBindingPeerResultSchema = external_exports.strictObject({
   clientId: id.optional(),
   credentialEnvelope: external_exports.string().min(64).max(16384).regex(/^[A-Za-z0-9_-]+$/).optional()
 });
-var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
+var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true }).extend({
+  deploymentId: external_exports.string().min(1).max(160).optional()
+});
 var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
   state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired", "retired", "restored", "irreversible"]),
   observedAt: external_exports.iso.datetime({ offset: true }).optional(),
@@ -28198,7 +28200,7 @@ var RailwayInfraProvider = class {
   }
   /** Verify or configure identity on the approved image and exact application callback. */
   async configureIdentityClient(input2) {
-    await this.placeIdentity(input2);
+    return this.placeIdentity(input2);
   }
   async observeIdentityClient(input2) {
     return this.placeIdentity({ ...input2, verifyOnly: true });
@@ -28263,11 +28265,15 @@ var RailwayInfraProvider = class {
     if (names.some((name2) => present.includes(name2) !== Boolean(input2.variables?.[name2]))) {
       throw new Error("Railway did not verify the identity variable names");
     }
-    const result = await this.redeploy({ instanceId: input2.instanceId, environment: input2.environment, service: serviceName3 }, input2.image);
+    const result = await this.redeploy(
+      { instanceId: input2.instanceId, environment: input2.environment, service: serviceName3 },
+      input2.image,
+      active.observedDeployment.id
+    );
     if (!result.verified) throw new Error("Railway did not verify a new web deployment");
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
-    if (settled.status !== "live" || observed?.image !== input2.image || !observed.observedDeployment || observed.observedDeployment.digest !== digest6 || successor && observed.observedDeployment.id === active.observedDeployment.id) {
+    if (settled.status !== "live" || observed?.image !== input2.image || !observed.observedDeployment || observed.observedDeployment.digest !== digest6 || observed.observedDeployment.id === active.observedDeployment.id) {
       throw new Error("The pinned web deployment did not become healthy");
     }
     return observed.observedDeployment.id;
@@ -29795,6 +29801,8 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   previous: external_exports.uuid().optional(),
   restoredVolume: external_exports.string().min(1).max(128).optional(),
   configurationDeploymentId: external_exports.string().min(1).max(160).optional(),
+  /** Allows a binding operation to resume after recording the verified Railway restart. */
+  bindingOperationId: external_exports.uuid().optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   /** Preserve worker grant lineage for services that kept the same provider deployment. */

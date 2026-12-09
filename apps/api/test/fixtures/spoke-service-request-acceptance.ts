@@ -53,6 +53,11 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     assert.equal(String(url), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'setup') return Response.json({ railway: 'connected', railwayTarget: 'fixture-workspace' });
+    if (command.action === 'hosting-app-domains') {
+      assert.ok(delivery);
+      return delivery.health(command.body);
+    }
     if (command.action === 'service-binding-provider') {
       const result = await provider.reconcile(command.body);
       return result ? Response.json(result) : new Response(null, { status: 409 });

@@ -31,6 +31,8 @@ export const AppDeploymentRecordSchema = z.strictObject({
   previous: z.uuid().optional(),
   restoredVolume: z.string().min(1).max(128).optional(),
   configurationDeploymentId: z.string().min(1).max(160).optional(),
+  /** Allows a binding operation to resume after recording the verified Railway restart. */
+  bindingOperationId: z.uuid().optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   /** Preserve worker grant lineage for services that kept the same provider deployment. */

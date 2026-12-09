@@ -31,7 +31,9 @@ export const ServiceBindingPeerResultSchema = z.strictObject({
   state: z.enum(['unconfigured', 'pending', 'placed', 'revoked']), clientId: id.optional(),
   credentialEnvelope: z.string().min(64).max(16_384).regex(/^[A-Za-z0-9_-]+$/).optional(),
 });
-export const ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
+export const ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true }).extend({
+  deploymentId: z.string().min(1).max(160).optional(),
+});
 export type ServiceBindingConsumerResult = z.infer<typeof ServiceBindingConsumerResultSchema>;
 export const ServiceBindingSuccessorResultSchema = z.strictObject({
   state: z.enum(['pending', 'verified', 'account_mismatch', 'role_mismatch', 'expired', 'retired', 'restored', 'irreversible']),

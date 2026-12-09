@@ -17,7 +17,7 @@ export type ServiceBindingReview = { kind: 'service-binding'; bindingId: string;
 type Worker = (command: ServiceBindingConsumerCommand) => Promise<ServiceBindingConsumerResult | undefined>;
 export type BindingReviewStore = Pick<Store, 'serviceRequests' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'latestAppDeployment' |
   'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'hasAppRemovalFence' | 'findWorkspaceReviewByRequest' |
-  'reserveWorkspaceReview' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'readTeamDirectory'>;
+  'reserveWorkspaceReview' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'readTeamDirectory' | 'writeAppDeployment'>;
 export const bindingReviewDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const conflict = { status: 409, reason: 'This binding or its deployment changed. Review the environment again.' } as const;
 const unreachable = { code: 'integration_unverified', message: 'Verify that Shared Identity and its provider spoke are reachable, and that Railway still serves the approved consumer deployment.' } as const;
@@ -41,7 +41,7 @@ export function serviceBindingChanges(store: BindingReviewStore, installationId:
   function fromReview(review: ServiceBindingReview, record: SpokeServiceRequest, action: ServiceBindingConsumerCommand['action']): ServiceBindingConsumerCommand {
     const scope = review.plan.scope;
     return { action, requestId: record.requestId, approvalId: review.approval, installationId, providerApiOrigin: review.providerOrigin,
-      operationKey: bindingReviewDigest(['service-binding-execution', record.id, review.approval, action]),
+      operationKey: bindingReviewDigest(['service-binding-execution', review.plan.id, record.id, review.approval, action]),
       callback: review.selection.callback, controlPlaneIssuer: issuer, target: review.selection.target,
       environment: scope.environment as ServiceBindingConsumerCommand['environment'] };
   }
@@ -69,7 +69,24 @@ export function serviceBindingChanges(store: BindingReviewStore, installationId:
     if (record.direction !== 'outgoing' || !sameServiceEnvironment(address, record.scope) || record.decision?.choice !== 'approve' ||
         review.approval !== record.decision.messageId || review.providerOrigin !== record.decision.providerApiOrigin ||
         review.selection.callback !== record.bindingCallback || await owner(address) !== 200) return false;
-    return isDeepStrictEqual(review.selection, await bindingHostingTarget(store, address));
+    const selected = await bindingHostingTarget(store, address);
+    if (isDeepStrictEqual(review.selection, selected)) return true;
+    if (!selected || selected.revision !== review.selection.revision + 1 ||
+        !isDeepStrictEqual(review.selection, { ...selected, revision: review.selection.revision })) return false;
+    const latest = await store.latestAppDeployment(address);
+    return latest?.id === selected.deploymentId && latest.revision === selected.revision && latest.bindingOperationId === review.plan.id;
+  }
+
+  async function recordDeployment(review: ServiceBindingReview, address: ServiceAddress, providerDeploymentId: string) {
+    const { selection, plan } = review;
+    const latest = await store.latestAppDeployment(address);
+    if (!latest || latest.id !== selection.deploymentId || latest.state !== 'succeeded') return false;
+    const service = latest.observed?.find((row) => row.service === (selection.target.service ?? 'web'));
+    if (service?.digest !== selection.digest) return false;
+    if (latest.bindingOperationId === plan.id) return latest.revision === selection.revision + 1 && service.deploymentId === providerDeploymentId;
+    if (latest.revision !== selection.revision || service.deploymentId === providerDeploymentId) return false;
+    return Boolean(await store.writeAppDeployment({ ...latest, revision: latest.revision + 1, updatedAt: currentTime(), bindingOperationId: plan.id,
+      observed: latest.observed?.map((row) => row.service === service.service ? { ...row, deploymentId: providerDeploymentId } : row) }));
   }
 
   async function otherConnection(address: ServiceAddress, id: string) {
@@ -88,10 +105,15 @@ export function serviceBindingChanges(store: BindingReviewStore, installationId:
           known.consumerWork?.[action]?.planId !== work.planId) return;
       const saved = await store.readWorkspaceReview(work.planId, work.actorId);
       const review = saved?.document as ServiceBindingReview | undefined;
-      const verified = Boolean(saved?.approvalId === work.approvalId && review?.kind === 'service-binding' &&
-        review.intent === action && await current(review, { ...record.scope, personId: work.actorId }, known) &&
-        (await worker(fromReview(review, known, action === 'bind' ? 'place' : 'revoke')).catch(() => undefined))?.state ===
-        (action === 'bind' ? 'placed' : 'revoked'));
+      const address = { ...record.scope, personId: work.actorId };
+      let verified = false;
+      if (saved?.approvalId === work.approvalId && review?.kind === 'service-binding' && review.intent === action &&
+          await current(review, address, known)) {
+        const result = await worker(fromReview(review, known, action === 'bind' ? 'place' : 'revoke')).catch(() => undefined);
+        if (result?.state === (action === 'bind' ? 'placed' : 'revoked') && result.deploymentId) {
+          verified = await recordDeployment(review, address, result.deploymentId);
+        }
+      }
       await records.update(id, undefined, (row) => {
         const latest = row.consumerWork?.[action];
         if (latest?.planId !== work.planId || latest.state !== 'queued') return row;
