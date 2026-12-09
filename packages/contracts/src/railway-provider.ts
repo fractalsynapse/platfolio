@@ -1434,8 +1434,8 @@ export class RailwayInfraProvider implements InfraProvider {
     variables?: Readonly<Record<string, string>>;
     checkOnly?: boolean;
     verifyOnly?: boolean;
-  }): Promise<void> {
-    await this.placeIdentity(input);
+  }): Promise<string> {
+    return this.placeIdentity(input);
   }
 
   async observeIdentityClient(input: Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0],
@@ -1515,12 +1515,13 @@ export class RailwayInfraProvider implements InfraProvider {
       throw new Error('Railway did not verify the identity variable names');
     }
 
-    const result = await this.redeploy({ instanceId: input.instanceId, environment: input.environment, service: serviceName }, input.image);
+    const result = await this.redeploy({ instanceId: input.instanceId, environment: input.environment, service: serviceName },
+      input.image, active.observedDeployment.id);
     if (!result.verified) throw new Error('Railway did not verify a new web deployment');
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
     if (settled.status !== 'live' || observed?.image !== input.image || !observed.observedDeployment || observed.observedDeployment.digest !== digest ||
-        successor && observed.observedDeployment.id === active.observedDeployment.id) {
+        observed.observedDeployment.id === active.observedDeployment.id) {
       throw new Error('The pinned web deployment did not become healthy');
     }
     return observed.observedDeployment.id;

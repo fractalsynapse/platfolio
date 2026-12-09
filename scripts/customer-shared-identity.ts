@@ -25,7 +25,7 @@ type Checkpoint = {
   railway?: NonNullable<IdentityClientRequest['railway']>;
 };
 const runtimeKey = (target?: IdentityClientRequest['railway']) => target && JSON.stringify([target.name, target.planHash, target.image]);
-type Deliver = (target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Placement | 'check') => Promise<void>;
+type Deliver = (target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Placement | 'check') => Promise<string>;
 type Client = {
   id: string;
   clientId: string;

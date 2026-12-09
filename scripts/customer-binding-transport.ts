@@ -7,7 +7,8 @@ import type { customerMarketplaceConnection } from './customer-marketplace-conne
 import { applicationRealm, identityResponse, verifyRealmDiscovery } from './keycloak-application-realm.ts';
 import { publicHttpsRequest } from './public-https.ts';
 
-export type BindingCheckpoint = { scope: string; state: 'placing' | 'placed' | 'revoking' | 'revoked'; clientId?: string };
+export type BindingCheckpoint = { scope: string; state: 'placing' | 'placed' | 'revoking' | 'revoked'; clientId?: string;
+  placement?: { operationKey: string; deploymentId: string } };
 export type BindingTransportInput = Omit<ServiceBindingConsumerCommand, 'action'>;
 export function customerBindingScope({ installationId, requestId, approvalId, providerApiOrigin, callback, environment, target }: BindingTransportInput) {
   return createHash('sha256').update(JSON.stringify([installationId, requestId, approvalId, providerApiOrigin, callback,

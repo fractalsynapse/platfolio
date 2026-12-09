@@ -54,7 +54,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     appSecretConfiguration(input: AppSecretTarget, secrets: readonly { name: string; services: readonly string[] }[],
       value?: string): ReturnType<RailwayInfraProvider['appSecretConfiguration']>;
     configureIdentity(target: IdentityHostingTarget, environment: string, callback: string,
-      variables?: Readonly<Record<string, string>> | 'check' | 'verify'): Promise<void>;
+      variables?: Readonly<Record<string, string>> | 'check' | 'verify'): Promise<string>;
     configureIdentitySuccessor(target: IdentityHostingTarget, environment: string, callback: string, placement: SuccessorPlacement): Promise<string>;
     observeIdentity(target: IdentityHostingTarget, environment: string, callback: string): Promise<string>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,

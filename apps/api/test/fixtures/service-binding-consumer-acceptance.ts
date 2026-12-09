@@ -6,6 +6,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { createIdentityFixture, Store } from '@platfolio/contracts';
 import { signToken } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
+import type { AppDomainTarget } from '../../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
 import type { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 import { customerServiceBindingConsumer } from '../../../../scripts/customer-service-binding-consumer.ts';
@@ -32,6 +33,7 @@ export function fixtureConsumerDelivery(teamId: string, marketplace: ReturnType<
   };
   const counts = { place: 0, revoke: 0 };
   const placeKeys: string[] = [];
+  let providerDeployment = 'fixture-web';
   let showApp = true;
   let values: Readonly<Record<string, string>> | undefined;
   const protocol = issuer + '/protocol/openid-connect';
@@ -42,11 +44,13 @@ export function fixtureConsumerDelivery(teamId: string, marketplace: ReturnType<
     assert.equal(environment, 'production');
     assert.equal(callback, fixtureCallback);
     assert.equal(target.image, 'registry.fixture.test/consumer/starter-web:sha-' + 'c'.repeat(64) + '@sha256:' + 'c'.repeat(64));
-    if (delivery === 'check') return;
-    if (delivery === 'verify') { assert.ok(values?.OIDC_CLIENT_SECRET); return; }
+    if (delivery === 'check') return providerDeployment;
+    if (delivery === 'verify') { assert.ok(values?.OIDC_CLIENT_SECRET); return providerDeployment; }
     if (delivery) counts.place++;
     else counts.revoke++;
     values = delivery;
+    providerDeployment = 'fixture-web-' + (delivery ? 'bound' : 'revoked');
+    return providerDeployment;
   }, async (input, init) => {
     const url = new URL(String(input));
     if (url.origin === providerApi) {
@@ -72,7 +76,20 @@ export function fixtureConsumerDelivery(teamId: string, marketplace: ReturnType<
       code_challenge: 'a'.repeat(43), state: 'fixture-application-state', scope: 'openid', response_type: 'code' });
     return Response.redirect(protocol + '/auth?' + params, 302);
   });
-  return { execute, vault, counts, placeKeys, visible(value: boolean) { showApp = value; }, values: () => values };
+  return { execute, vault, counts, placeKeys, visible(value: boolean) { showApp = value; }, values: () => values,
+    replaceOutsidePlatfolio() { providerDeployment = 'fixture-web-unreviewed'; },
+    health(input: AppDomainTarget) {
+      assert.equal(input.projectId, 'consumer-project');
+      assert.equal(input.environment, 'production');
+      assert.equal(input.service.service, 'frontend');
+      assert.equal(input.service.digest, 'sha256:' + 'c'.repeat(64));
+      assert.deepEqual(input.command, { action: 'health', path: '/healthz' });
+      const evidence = { domains: [], observedAt: new Date().toISOString() };
+      return Response.json(input.service.deploymentId === providerDeployment
+        ? { ...evidence, outcome: 'observed', endpoint: 'verified' }
+        : { ...evidence, outcome: 'changed' });
+    },
+  };
 }
 
 type Consumer = {
@@ -83,7 +100,7 @@ type Consumer = {
   auth: (subject?: string, azp?: string) => { Authorization: string };
   client: () => ReturnType<typeof createProductClient>;
   localOrigin: () => string;
-  store: () => Pick<Store, 'hasAppRemovalDependants' | 'latestAppDeployment'>;
+  store: () => Pick<Store, 'hasAppRemovalDependants' | 'latestAppDeployment' | 'writeAppDeployment'>;
 };
 
 export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId, otherBindingId, serviceId, deployment, delivery, until,
@@ -117,11 +134,15 @@ export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId,
 
   const mcp = new Client({ name: 'consumer-delivery-acceptance', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
-  const token = signToken(buyer.identity, { subject: 'owner', audience: buyer.api + '/mcp', scope: 'platfolio.user bindings:plan bindings:read' });
+  const token = signToken(buyer.identity, { subject: 'owner', audience: buyer.api + '/mcp',
+    scope: 'platfolio.user bindings:plan bindings:read plan:read' });
   const connect = () => mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', buyer.localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + token } },
   }));
   await connect();
+  const health = () => buyer.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
+    headers, params: { path: buyer.path, header: header() }, body: { kind: 'health' },
+  });
   const requestKey = randomUUID();
   const preview = await plan('bind', requestKey);
   assert.equal(preview.response.status, 201, JSON.stringify(preview.error));
@@ -154,9 +175,33 @@ export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId,
   await wait(review.id, 'uncertain');
   assert.equal(delivery.counts.place, 1);
   delivery.visible(true);
+  const store = buyer.store();
+  const writeAppDeployment = store.writeAppDeployment.bind(store);
+  store.writeAppDeployment = async (next) => {
+    const saved = await writeAppDeployment(next);
+    if (next.bindingOperationId !== review.id) return saved;
+    assert.ok(saved);
+    store.writeAppDeployment = writeAppDeployment;
+    return undefined;
+  };
+  assert.equal((await retry(review.id)).response.status, 202);
+  await wait(review.id, 'uncertain');
+  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.observed?.[0]?.deploymentId, 'fixture-web-bound');
+  if (restart) {
+    await mcp.close();
+    await restart();
+    await connect();
+  }
   assert.equal((await retry(review.id)).response.status, 202);
   const verified = await wait(review.id, 'succeeded');
   assert.deepEqual(verified.observed, deployment.pin);
+  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.observed?.[0]?.deploymentId, 'fixture-web-bound');
+  const checked = await health();
+  assert.equal(checked.response.status, 202, JSON.stringify(checked.error));
+  assert.equal(checked.data?.state, 'succeeded');
+  assert.deepEqual(checked.data?.before, deployment.pin);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation',
+    arguments: { operationId: checked.data!.id } })).structuredContent, { ok: true, result: checked.data });
   assert.equal(delivery.counts.place, 1);
   assert.equal(delivery.placeKeys.length, 2);
   assert.equal(delivery.placeKeys[0], delivery.placeKeys[1]);
@@ -181,6 +226,13 @@ export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId,
   assert.equal((await delivery.vault.read('clients', bindingId, buyer.path.environment)).grant, undefined);
   assert.equal((await bindings()).data?.items.find(({ id }) => id === bindingId)?.state, 'revoked');
   assert.equal(await buyer.store().hasAppRemovalDependants(buyer.scope.appId, buyer.scope.environment), false);
-  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.id, deployment.id);
+  const current = await buyer.store().latestAppDeployment(buyer.scope);
+  assert.equal(current?.id, deployment.id);
+  assert.equal(current?.observed?.[0]?.deploymentId, 'fixture-web-revoked');
   assert.equal(await buyer.store().latestAppDeployment({ ...buyer.scope, environment: 'staging' }), undefined);
+  assert.equal((await health()).data?.state, 'succeeded');
+  delivery.replaceOutsidePlatfolio();
+  const changed = await health();
+  assert.equal(changed.data?.state, 'uncertain');
+  assert.match(changed.data?.blockers[0]?.message ?? '', /applied deployment changed/i);
 }
