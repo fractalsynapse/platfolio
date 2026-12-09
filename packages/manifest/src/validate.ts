@@ -16,7 +16,7 @@ export interface Issue {
  * `CONTEXT_BUDGET_TOKENS` is a token *count* and must not be flagged. A substring match produced a
  * false positive on the second form, which is how a validator teaches people to route around it.
  */
-const CREDENTIAL_SEGMENT = /^(SECRET|SECRETS|TOKEN|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|KEY|CERT)$/i;
+const CREDENTIAL_SEGMENT = /^(SECRET|SECRETS|TOKEN|PASSWORD|PGPASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|KEY|CERT)$/i;
 const CREDENTIAL_WORD = /^(API|APP|AUTH|CLIENT|PRIVATE|SIGNING|ACCESS|REFRESH|SESSION|ENCRYPTION|ENCRYPTIONKEY|WEBHOOK)$/i;
 /**
  * A quantity word anywhere in the key means the credential-looking segment is a count or window
@@ -25,7 +25,6 @@ const CREDENTIAL_WORD = /^(API|APP|AUTH|CLIENT|PRIVATE|SIGNING|ACCESS|REFRESH|SE
  */
 const QUANTITY_SEGMENT = /^(BUDGET|COUNT|LIMIT|LIMITER|MAX|MIN|SIZE|WINDOW|THRESHOLD|QUOTA|AMOUNT|NUMBER|AMOUNT|DAYS|HOURS|MINUTES|SECONDS|MILLISECONDS|MICROSECONDS|MS|BYTES|KB|MB|GB|TOKENS|MS)$|^(TOKEN|KEY|SECRET)_?COUNT$/i;
 export function looksLikeCredential(key: string): boolean {
-  if (key.toUpperCase() === 'PGPASSWORD') return true;
   const segments = key.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   if (segments.length === 0) return false;
   if (segments.some((s) => QUANTITY_SEGMENT.test(s))) return false;
