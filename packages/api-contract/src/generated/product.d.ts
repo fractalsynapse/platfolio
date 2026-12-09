@@ -4295,7 +4295,15 @@ export interface components {
             source: "resource";
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
-            output: "connection_url" | "host" | "port";
+            output: "connection_url" | "host" | "port" | "database" | "username" | "password";
+        };
+        HostingServicePlacement: {
+            /** @constant */
+            kind: "omit";
+        } | {
+            /** @constant */
+            kind: "pre_deploy";
+            consumerService: components["schemas"]["ComposeServiceName"];
         };
         HostingVolumeMapping: {
             volume: components["schemas"]["ComposeServiceName"];
@@ -4326,9 +4334,13 @@ export interface components {
              * @constant
              */
             sharedIdentity?: true;
+            /** @description Explicit handling for a Compose source service that will not run as a separate hosted container. */
+            placement?: components["schemas"]["HostingServicePlacement"];
+            /** @description Explicitly omit a local host gateway alias or swap limit from the reviewed hosted service. Managed PostgreSQL only accepts omission of the local swap limit. */
+            omitDevelopmentSettings?: ("extra_hosts" | "memswap_limit")[];
             inputs: components["schemas"]["HostingInputMapping"][];
             volumes: components["schemas"]["HostingVolumeMapping"][];
-        };
+        } & (unknown & unknown);
         HostingMappings: {
             /** @description Digest of the inspected Compose text or pinned deployment recipe */
             definitionDigest: components["schemas"]["Digest"];

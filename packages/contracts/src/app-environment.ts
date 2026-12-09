@@ -17,10 +17,15 @@ export const AppHostingMappingsSchema = z.strictObject({
     containerPort: z.number().int().min(1).max(65535).optional(),
     healthPath: readinessPath.optional(),
     sharedIdentity: z.literal(true).optional(),
+    placement: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('omit') }),
+      z.strictObject({ kind: z.literal('pre_deploy'), consumerService: serviceName }),
+    ]).optional(),
+    omitDevelopmentSettings: z.array(z.enum(['extra_hosts', 'memswap_limit'])).max(2).optional(),
     inputs: z.array(z.union([
       z.strictObject({ input: namedInput, source: z.enum(['secret', 'variable']), name: namedInput }),
       z.strictObject({ input: namedInput, source: z.literal('resource'), service: serviceName,
-        output: z.enum(['connection_url', 'host', 'port']) }),
+        output: z.enum(['connection_url', 'host', 'port', 'database', 'username', 'password']) }),
     ])).max(100),
     volumes: z.array(z.union([
       z.strictObject({ volume: serviceName, storage: z.literal('new') }),

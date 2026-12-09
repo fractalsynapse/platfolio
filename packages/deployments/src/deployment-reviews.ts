@@ -459,6 +459,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const providerPlan = compiled.plan;
     if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
     if (providerPlan && !prior) {
+      for (const { service, placement, omitDevelopmentSettings } of settings.mappings.services) {
+        if (placement?.kind === 'omit') changes.push(`Leave ${service} out of this deployment.`);
+        if (placement?.kind === 'pre_deploy') changes.push(`Run ${service} before ${placement.consumerService} deploys, using the consumer image and mapped inputs.`);
+        if (omitDevelopmentSettings?.length) changes.push(`Omit local settings from ${service}: ${omitDevelopmentSettings.join(', ')}.`);
+      }
       for (const service of providerPlan.environments[0]!.services) {
         changes.push(service.port === undefined ? `${service.name} runs as a private background worker.` :
           `${service.name} uses container port ${service.port}.`);

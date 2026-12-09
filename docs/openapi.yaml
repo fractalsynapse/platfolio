@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.21
+  version: 0.1.22
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10150,7 +10150,20 @@ components:
             input: { type: string, minLength: 1, maxLength: 128 }
             source: { const: resource }
             service: { $ref: "#/components/schemas/ComposeServiceName" }
-            output: { type: string, enum: [ connection_url, host, port ] }
+            output: { type: string, enum: [ connection_url, host, port, database, username, password ] }
+    HostingServicePlacement:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ kind ]
+          properties:
+            kind: { const: omit }
+        - type: object
+          additionalProperties: false
+          required: [ kind, consumerService ]
+          properties:
+            kind: { const: pre_deploy }
+            consumerService: { $ref: "#/components/schemas/ComposeServiceName" }
     HostingVolumeMapping:
       oneOf:
         - type: object
@@ -10187,6 +10200,15 @@ components:
         sharedIdentity:
           const: true
           description: Reserve Shared Identity for this public container. An approved binding supplies the managed inputs separately.
+        placement:
+          $ref: '#/components/schemas/HostingServicePlacement'
+          description: Explicit handling for a Compose source service that will not run as a separate hosted container.
+        omitDevelopmentSettings:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [ extra_hosts, memswap_limit ] }
+          description: Explicitly omit a local host gateway alias or swap limit from the reviewed hosted service. Managed PostgreSQL only accepts omission of the local swap limit.
         inputs:
           type: array
           maxItems: 100
@@ -10195,12 +10217,26 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/HostingVolumeMapping" }
-      if: { required: [ healthPath ] }
-      then:
-        required: [ containerPort ]
-        properties:
-          runtime: { const: container }
-          exposure: { const: https }
+      allOf:
+        - if: { required: [ healthPath ] }
+          then:
+            required: [ containerPort ]
+            properties:
+              runtime: { const: container }
+              exposure: { const: https }
+        - if: { required: [ placement ] }
+          then:
+            properties:
+              runtime: { const: container }
+              exposure: { const: private }
+              inputs: { maxItems: 0 }
+              volumes: { maxItems: 0 }
+            not:
+              anyOf:
+                - required: [ containerPort ]
+                - required: [ healthPath ]
+                - required: [ sharedIdentity ]
+                - required: [ omitDevelopmentSettings ]
     HostingMappings:
       type: object
       additionalProperties: false

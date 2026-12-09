@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "46.10.0";
+var CONTRACT_VERSION = "47.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27248,7 +27248,8 @@ var RailwayInfraProvider = class {
     if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
+    const hasPreDeploy = (environment3) => environment3.services.some(({ preDeployCommand }) => Boolean(preDeployCommand));
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || plan.environments.some(hasPreDeploy) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
     await this.writeMarker(projectId, plan.planHash, workspaceCredential);
@@ -27279,7 +27280,7 @@ var RailwayInfraProvider = class {
       const environmentId = await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment3.name);
       const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment3) : []);
-      const deferSource = Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
+      const deferSource = hasPreDeploy(environment3) || Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
       const physical = physicalNames(
@@ -28837,10 +28838,10 @@ var RailwayInfraProvider = class {
       numReplicas: service2.replicas,
       ...service2.healthPath ? { healthcheckPath: service2.healthPath } : {},
       source: { image: image2 },
+      preDeployCommand: service2.preDeployCommand ? [service2.preDeployCommand] : [],
       ...registryCredentials ? { registryCredentials } : {}
     };
     if (service2.command) input2.startCommand = service2.command;
-    if (service2.preDeployCommand) input2.preDeployCommand = service2.preDeployCommand;
     await configureRailwayService({ transport: this.transport, credential }, { environmentId, serviceId }, input2).catch((error62) => {
       if (registryCredentials) throw new Error("Railway refused the private registry grant. Check private registry access on this workspace.");
       throw error62;
@@ -29855,13 +29856,18 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     containerPort: external_exports.number().int().min(1).max(65535).optional(),
     healthPath: readinessPath.optional(),
     sharedIdentity: external_exports.literal(true).optional(),
+    placement: external_exports.discriminatedUnion("kind", [
+      external_exports.strictObject({ kind: external_exports.literal("omit") }),
+      external_exports.strictObject({ kind: external_exports.literal("pre_deploy"), consumerService: serviceName2 })
+    ]).optional(),
+    omitDevelopmentSettings: external_exports.array(external_exports.enum(["extra_hosts", "memswap_limit"])).max(2).optional(),
     inputs: external_exports.array(external_exports.union([
       external_exports.strictObject({ input: namedInput, source: external_exports.enum(["secret", "variable"]), name: namedInput }),
       external_exports.strictObject({
         input: namedInput,
         source: external_exports.literal("resource"),
         service: serviceName2,
-        output: external_exports.enum(["connection_url", "host", "port"])
+        output: external_exports.enum(["connection_url", "host", "port", "database", "username", "password"])
       })
     ])).max(100),
     volumes: external_exports.array(external_exports.union([

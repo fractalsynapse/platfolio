@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ManifestSchema, type Manifest } from './schema.ts';
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
 import { looksLikeCredential } from './validate.ts';
+import { parseComposeYaml } from './compose-yaml.ts';
 
 export { mergeVolumes };
 
@@ -58,7 +59,7 @@ export interface ComposeOptions {
 }
 
 /** Compose service keys we map. Anything absent from both lists is reported as unknown, not ignored. */
-const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart'];
+const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart', 'mem_limit'];
 
 /** Refused with a reason: they cannot be honoured on the hosting provider, or they breach an invariant. */
 const REFUSED: Record<string, string> = {
@@ -132,14 +133,17 @@ function hostingTcpPorts(svc: Rec): number[] {
 
 /** Compose memory forms (`512m`, `1g`, bytes) to MB; anything unparseable is refused rather than guessed. */
 function memoryMBOf(value: unknown, path: string, issues: ComposeIssue[]): number | undefined {
-  if (typeof value === 'number') return Math.max(1, Math.round(value / 1_048_576));
-  if (typeof value !== 'string') return undefined;
-  const m = /^(\d+(?:\.\d+)?)\s*([bkmg]?)b?$/i.exec(value.trim());
-  const n = m ? Number(m[1]) : undefined;
-  if (!n) { issues.push({ path, code: 'compose-memory-unreadable', message: `memory limit "${value}" is not in a form we can map; use e.g. "512m" or bytes` }); return undefined; }
+  if (value === undefined) return;
+  const m = typeof value === 'string' ? /^(\d+(?:\.\d+)?)\s*([bkmg]?)b?$/i.exec(value.trim()) : null;
+  const n = typeof value === 'number' ? value : m ? Number(m[1]) : NaN;
   const unit = (m?.[2] ?? 'b').toLowerCase();
   const factor: Record<string, number> = { b: 1 / 1_048_576, k: 1 / 1024, m: 1, g: 1024 };
-  return Math.max(1, Math.round(n * (factor[unit] ?? 1)));
+  const megabytes = Math.round(n * (factor[unit] ?? 1));
+  if (!Number.isSafeInteger(megabytes) || n <= 0) {
+    issues.push({ path, code: 'compose-memory-unreadable', message: 'Use a positive Compose memory limit such as "512m" or bytes.' });
+    return;
+  }
+  return Math.max(1, megabytes);
 }
 
 function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
@@ -154,11 +158,6 @@ function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
   const reservations = isRec(resources.reservations) ? resources.reservations : {};
   if (asArr(reservations.devices).length) issues.push({ path: `${base}.deploy.resources.reservations.devices`,
     code: 'compose-unsupported', message: 'This host cannot reserve devices or GPUs. Choose a host that supports this service.' });
-}
-
-function parseComposeYaml(text: string): unknown {
-  // Docker Compose resolves YAML merge keys before interpreting service fields.
-  return parseYaml(text, { uniqueKeys: true, merge: true });
 }
 
 function readComposeModel(texts: string | string[]) {
@@ -349,6 +348,12 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     }
     const deploy = isRec(svc.deploy) ? svc.deploy as Rec : {};
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
+    const directMemory = memoryMBOf(svc.mem_limit, `services.${name}.mem_limit`, issues);
+    const deployMemory = memoryMBOf(limits?.memory, `services.${name}.deploy.resources.limits.memory`, issues);
+    if (directMemory && deployMemory && directMemory !== deployMemory) {
+      issues.push({ path: `services.${name}.mem_limit`, code: 'compose-memory-conflict', message: 'Set the same memory limit in both Compose fields.' });
+    }
+    const memoryMB = deployMemory ?? directMemory;
     const port = hostingTcpPorts(svc)[0];
     const healthPath = healthPathOf(svc.healthcheck);
 
@@ -382,7 +387,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(typeof svcX.preDeploy === 'string' ? { preDeploy: svcX.preDeploy } : {}),
       ...(typeof svcX.rootDirectory === 'string' ? { rootDirectory: svcX.rootDirectory } : {}),
       ...(asNum(deploy.replicas) ? { replicas: asNum(deploy.replicas) } : {}),
-      ...(limits ? { limits: { cpu: asNum(limits.cpus) ?? 1, ...(memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) ? { memoryMB: memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) } : {}) } } : {}),
+      ...(limits || memoryMB ? { limits: { cpu: asNum(limits?.cpus) ?? 1, ...(memoryMB ? { memoryMB } : {}) } } : {}),
       env: Object.fromEntries(environmentEntries(svc.environment).map(([key, value]) => [key, String(value ?? '')])),
       secrets: Array.isArray(svcX.secrets) ? svcX.secrets : [],
       references: Array.isArray(svcX.references) ? svcX.references : [],

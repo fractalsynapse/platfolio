@@ -264,7 +264,7 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
       </select></label>
       {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
-        allowSharedIdentity={definition.sourceKind !== 'acquisition'} />
+        allowSourceSettings={definition.sourceKind !== 'acquisition'} issues={definition.issues} />
       <div class="workspace-actions">
         <button type="submit" class="button primary" name="intent" value="review">{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
@@ -273,8 +273,9 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
     </form> : <section class="panel panel-body hosting-editor">
       <h2>Platfolio hosting settings</h2>
       {proposed.services.length ? <dl>{proposed.services.map((item) => <>
-        <dt>{item.service}</dt><dd>{item.runtime === 'container' ? 'Container' : item.runtime === 'managed_postgres' ? 'Managed PostgreSQL' : 'Managed Redis'}
-          {' · '}{item.exposure === 'https' ? 'Public HTTPS' : 'Private'}{item.containerPort && ' · Port ' + item.containerPort}</dd>
+        <dt>{item.service}</dt><dd>{item.placement?.kind === 'omit' ? 'Left out of this deployment'
+          : item.placement?.kind === 'pre_deploy' ? 'Runs before ' + item.placement.consumerService + ' deploys'
+          : `${item.runtime === 'container' ? 'Container' : item.runtime === 'managed_postgres' ? 'Managed PostgreSQL' : 'Managed Redis'} · ${item.exposure === 'https' ? 'Public HTTPS' : 'Private'}${item.containerPort ? ' · Port ' + item.containerPort : ''}`}</dd>
       </>)}</dl> : <p>This environment has no saved hosting settings.</p>}
     </section>}
   </div>}

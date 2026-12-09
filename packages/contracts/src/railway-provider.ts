@@ -4,7 +4,7 @@ import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.t
 import {
   HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
   CONTRACT_VERSION,
-  existingVolumeSelections, type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type InfraPlan, type ExistingVolumeSelection, type InfraProvider,
+  existingVolumeSelections, type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type EnvironmentPlan, type InfraPlan, type ExistingVolumeSelection, type InfraProvider,
   type Issue, type RedeployResult, type SecretPresence, type SecretWriteResult, type ServicePlan, type StateSnapshot,
 } from './infra.ts';
 import {
@@ -337,7 +337,9 @@ export class RailwayInfraProvider implements InfraProvider {
       !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
     }
+    const hasPreDeploy = (environment: EnvironmentPlan) => environment.services.some(({ preDeployCommand }) => Boolean(preDeployCommand));
     const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) ||
+      plan.environments.some(hasPreDeploy) ||
       Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
     this.lastProjectId = projectId;
@@ -390,7 +392,7 @@ export class RailwayInfraProvider implements InfraProvider {
       const token = await this.credentials.forEnvironment(projectId, environment.name);
       const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
       // Stage the runtime configuration before attaching a source that Railway could start automatically.
-      const deferSource = Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
+      const deferSource = hasPreDeploy(environment) || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
 
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
@@ -2174,10 +2176,10 @@ export class RailwayInfraProvider implements InfraProvider {
       numReplicas: service.replicas,
       ...(service.healthPath ? { healthcheckPath: service.healthPath } : {}),
       source: { image },
+      preDeployCommand: service.preDeployCommand ? [service.preDeployCommand] : [],
       ...(registryCredentials ? { registryCredentials } : {}),
     };
     if (service.command) input.startCommand = service.command;
-    if (service.preDeployCommand) input.preDeployCommand = service.preDeployCommand;
     await configureRailwayService({ transport: this.transport, credential }, { environmentId, serviceId }, input)
       .catch((error: unknown) => {
         if (registryCredentials) throw new Error('Railway refused the private registry grant. Check private registry access on this workspace.');

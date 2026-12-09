@@ -75,6 +75,51 @@ test('the planner refuses stale scope and missing inputs', () => {
   }
 });
 
+test('reviewed Compose placements omit local services and run the declared migration on the exact web image', () => {
+  const { app, environment } = fixture();
+  const image = 'ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest;
+  const raw = [
+    'x-db: &db-env', '  PGHOST: ${PGHOST}', '  PGDATABASE: ${PGDATABASE}', '  PGUSER: ${PGUSER}', '  PGPASSWORD: ${PGPASSWORD}',
+    'services:', '  web:', '    image: ' + image, '    expose: [8080]', '    environment: { <<: *db-env }',
+    '    mem_limit: 512m', '    memswap_limit: 512m', '    extra_hosts: [host.docker.internal:host-gateway]',
+    '    depends_on:', '      db: { condition: service_healthy }', '      mail: { condition: service_started }',
+    '      migrate: { condition: service_completed_successfully }',
+    '  migrate:', '    image: ' + image, '    command: [node, "prepare db.mjs"]',
+    '    environment: *db-env', '    depends_on: { db: { condition: service_healthy } }',
+    '  mail: { image: ' + image + ' }', '  db: { image: postgres:17, memswap_limit: 384m }',
+  ].join('\n');
+  const mappings: AppEnvironmentDraft['mappings']['services'] = [
+    { service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, volumes: [],
+      omitDevelopmentSettings: ['memswap_limit', 'extra_hosts'],
+      inputs: [['PGHOST', 'host'], ['PGDATABASE', 'database'], ['PGUSER', 'username'], ['PGPASSWORD', 'password']]
+        .map(([input, output]) => ({ input: input!, output: output as 'host' | 'database' | 'username' | 'password', source: 'resource', service: 'db' })) },
+    { service: 'db', runtime: 'managed_postgres', exposure: 'private', volumes: [], inputs: [], omitDevelopmentSettings: ['memswap_limit'] },
+    { service: 'mail', runtime: 'container', exposure: 'private', volumes: [], inputs: [], placement: { kind: 'omit' } },
+    { service: 'migrate', runtime: 'container', exposure: 'private', volumes: [], inputs: [],
+      placement: { kind: 'pre_deploy', consumerService: 'web' } },
+  ];
+  function compile(text: string, services = mappings) {
+    const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+    return compileHostingPlan({ ...app, compose: { filename: 'compose.yaml', text, digest } },
+      { ...environment, mappings: { ...environment.mappings, definitionDigest: digest, services } });
+  }
+  const result = compile(raw);
+  assert.deepEqual(result.issues, []);
+  const target = result.plan?.environments[0];
+  assert.deepEqual(target?.services.map(({ name }) => name), ['web']);
+  assert.deepEqual(target?.databases, [{ name: 'db', kind: 'postgres' }]);
+  assert.equal(target?.services[0]?.digest, imageDigest);
+  assert.equal(target?.services[0]?.preDeployCommand, "node 'prepare db.mjs'");
+  assert.equal(target?.services[0]?.limits.memoryMB, 512);
+  assert.deepEqual(target?.services[0]?.references?.map(({ output }) => output), ['PGHOST', 'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD']);
+  assert.notEqual(compile(raw.replace('prepare db.mjs', 'prepare-next.mjs')).plan?.planHash, result.plan?.planHash);
+  assert.equal(compile(raw.replace('mem_limit: 512m', 'mem_limit: -1024')).plan, undefined);
+  assert.equal(compile(raw.replace('PGPASSWORD: ${PGPASSWORD}', 'PGPASSWORD: ${PGPASSWORD:-local-placeholder}')).plan, undefined);
+  assert.equal(compile(raw.replace('host.docker.internal:host-gateway', 'application.example.test:127.0.0.1')).plan, undefined);
+  assert.equal(compile(raw.replace('    command: [node, "prepare db.mjs"]', '    command: [node, prepare.mjs]\n    volumes: [assets:/work]')).plan, undefined);
+  assert.equal(compile(raw, mappings.map((mapping) => mapping.service === 'migrate' ? { ...mapping, placement: { kind: 'omit' } } : mapping)).plan, undefined);
+});
+
 test('readiness overrides are same-service paths bound to the reviewed plan', () => {
   const { app, environment } = fixture();
   const original = compileHostingPlan(app, environment).plan!;
