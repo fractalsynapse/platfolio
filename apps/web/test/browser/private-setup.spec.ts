@@ -13,7 +13,7 @@ import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environmen
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { verifyComposeFileReview } from './compose-file-review.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
-import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy, verifyUpstreamRegistryRefusal } from './private-registry.ts';
+import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy, verifyUpstreamRegistry } from './private-registry.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
@@ -277,7 +277,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
   await captureLayout(page, info, 'registry');
-  await verifyUpstreamRegistryRefusal(page, () => captureLayout(page, info, 'registry-connect'));
+  await verifyUpstreamRegistry(page, () => captureLayout(page, info, 'registry-connect'),
+    () => captureLayout(page, info, 'registry-existing-connected'));
   const verifyIncludedRegistry = page.getByRole('button', { name: 'Verify included registry' });
   if (external) await expect(verifyIncludedRegistry).toHaveCount(0);
   else {

@@ -119,22 +119,46 @@ export async function saveDisposableRetainedPullKey(page: Page) {
   await writeFile(process.env.PLAYWRIGHT_RETAINED_PULL_KEY!, JSON.stringify({ username, token, reference }), { mode: 0o600 });
 }
 
-export async function verifyUpstreamRegistryRefusal(page: Page, capture: () => Promise<void>) {
-  await page.getByRole('link', { name: 'Connect an existing registry', exact: true }).click();
-  await capture();
-  await page.getByLabel('HTTPS registry endpoint').fill('https://127.0.0.1');
-  await page.getByLabel('Repository path').fill('fixture/verified-app');
-  await page.getByLabel('Expected digest').fill('sha256:' + 'a'.repeat(64));
-  await page.getByLabel('Username').fill('local-upstream-fixture');
-  await page.getByLabel('Pull credential').fill('local-upstream-fixture-credential');
+type UpstreamFixture = { origin: string; repository: string; digest: string; username: string; password: string };
+
+async function submitUpstreamRegistry(page: Page, target: UpstreamFixture, capture?: () => Promise<void>) {
+  await page.getByRole('link', { name: /^(Connect an existing registry|Verify another registry image)$/ }).click();
+  await capture?.();
+  await page.getByLabel('HTTPS registry endpoint').fill(target.origin);
+  await page.getByLabel('Repository path').fill(target.repository);
+  await page.getByLabel('Expected digest').fill(target.digest);
+  await page.getByLabel('Username').fill(target.username);
+  await page.getByLabel('Pull credential').fill(target.password);
   const [registrySubmission] = await Promise.all([
     page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/registry?connect=1')),
     page.getByRole('button', { name: 'Verify registry connection' }).click(),
   ]);
   const registryBody = registrySubmission.postData() ?? '';
   expect(registryBody).toContain('encryptedHandoff=v1.');
-  expect(registryBody).not.toContain('local-upstream-fixture');
-  await expect(page.getByRole('heading', { name: 'Registry connection needs attention' })).toBeVisible({ timeout: 20_000 });
+  expect(registryBody.includes(target.username) || registryBody.includes(target.password)).toBe(false);
+}
+
+export async function verifyUpstreamRegistry(page: Page, capture: () => Promise<void>, captureConnected: () => Promise<void>) {
+  const unavailable = { origin: 'https://127.0.0.1', repository: 'fixture/verified-app', digest: 'sha256:' + 'a'.repeat(64),
+    username: 'local-upstream-fixture', password: 'local-upstream-fixture-credential' };
+  await submitUpstreamRegistry(page, unavailable, capture);
+  await expect(page.getByRole('heading', { name: 'Registry connection needs attention', exact: true })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('link', { name: 'Back to container registry' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
+  const configured = process.env.PLAYWRIGHT_UPSTREAM_REGISTRY;
+  if (!configured) return;
+  const available = JSON.parse(configured) as UpstreamFixture;
+  await submitUpstreamRegistry(page, available);
+  await expect(page.getByRole('heading', { name: 'Upstream image verified', exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Back to container registry' }).click();
+  await page.reload();
+  await expect(page.getByText(new URL(available.origin).host, { exact: true })).toBeVisible();
+  await expect(page.getByText(available.repository + '@' + available.digest, { exact: true })).toBeVisible();
+  await expect(page.getByText('Awaiting deployment of this image', { exact: true })).toBeVisible();
+  expect((await page.content()).includes(available.password)).toBe(false);
+  await captureConnected();
+  await submitUpstreamRegistry(page, { ...available, password: 'invalid-fixture-registry-credential' });
+  await expect(page.getByRole('heading', { name: 'Registry connection needs attention', exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('link', { name: 'Back to container registry' }).click();
+  await expect(page.getByText(available.repository + '@' + available.digest, { exact: true })).toBeVisible();
 }

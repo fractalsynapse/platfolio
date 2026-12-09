@@ -251,10 +251,13 @@ and the return to the same environment and pin. This UI case uses fixture report
 
 Run the owner setup rehearsal with `PLAYWRIGHT_REGISTRY_MODE=existing` to
 exercise a preconfigured OCI backend behind an authenticated TLS proxy. The
-fixture uses curl to verify the backend rejects an anonymous client. A clean
-Docker client pulls the pinned image through the spoke gateway using a
-separate scoped key. The setup form for attaching new credentials is a separate
-workflow. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
+fixture uses curl to verify the backend rejects an anonymous client. In the
+browser, the owner connects the existing registry for an exact image digest.
+The worker verifies the manifest and blobs, and the registry page reopens the
+saved scope from Vault. A failed credential change leaves the verified scope
+available. The HTTPS routing fixture applies only to the local rehearsal.
+A clean Docker client also pulls the pinned retained image through the spoke
+gateway using a separate scoped key. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
 
 Use `pnpm exec tsx apps/api/test/fixtures/private-setup.ts --app-removal` to rehearse
 removing only Starter Web staging. The browser checks the approved target and
