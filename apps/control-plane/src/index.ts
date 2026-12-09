@@ -4,24 +4,30 @@ import { railwayInstallationProvider, type RailwayInstallationConfig } from '../
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import { EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
-import { ROUTE_MANIFEST, capabilitiesForRole, type InstallationRole } from './routes.ts';
+import { hostingIngress, type InstallationRole } from './routes.ts';
 import { describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 import type { StarterLaunch } from './starter-launch.ts';
 import { customerLaunch, customerLaunchConfig, privateHostingPlugin, type CustomerLaunchConfig } from './customer-launch.ts';
 import { isReleaseTag } from './release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
 import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { stagingCatalogRecovery } from './catalog-recovery.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
-import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
-import { identityMail, privateSetupMailKey } from './identity-mail.ts';
+import { configuredHubSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
+import { configuredIdentityMail } from './identity-mail.ts';
+export { configuredIdentityMail } from './identity-mail.ts';
 import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
 import { supportWorkerClient, supportWorkerFromEnv, type SupportWorkerConnection } from './support-worker-client.ts';
 import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
 import { stripeConnect } from './stripe-connect.ts';
 
-export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
+export { installationAuthorizationCallback };
+export { installationBootstrap } from './installation-bootstrap.ts';
+export { configuredHubSignInRegistration } from './hub-sign-in-registration.ts';
+export { privateSetupIdentity } from './private-setup.ts';
+export { customerLaunch } from './customer-launch.ts';
 
 export interface BootConfig {
   issuer: string;
@@ -260,7 +266,20 @@ export function describeBootFailure(error: unknown): string {
   return parts.join(' -- ');
 }
 
-export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) {
+export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
+  gateways: readonly import('@platfolio/kernel').ExtensionDescriptor[] = []) {
+  return composeControlPlane(config, fetchImpl, (...args) => [
+    ...hostingIngress(...args), ...gateways, ...stagingCatalogRecovery(config.role, config.artifacts, process.env, fetchImpl),
+  ]);
+}
+
+export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
+  return config.installationProvider ?? (config.installation && {
+    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
+  });
+}
+
+export async function composeControlPlane(config: BootConfig, fetchImpl: typeof fetch, extensions: typeof hostingIngress) {
   // Checked before anything starts: refusing after the listener is open would leave a half-booted control plane
   // holding a port, which is worse than not starting.
   if (!config.jwksUri) throw new Error('control-plane cannot start: PLATFOLIO_IDENTITY_JWKS_URI is not set -- identity would refuse every token, and starting in order to refuse everything is not the same as being able to serve');
@@ -293,7 +312,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   // CI builds has no database, and this is what made that visible.
   const storeConfig = storeUrl
     ? { driver: 'postgres' as const, connectionString: storeUrl,
-      ...(config.support ? { expectedMigrations: config.supportWorker ? [1, 37, 38, 39, 41, 42] : [1, 37, 41, 42] } : {}),
+      ...(process.env.PLATFOLIO_DB_SCHEMA ? { schema: process.env.PLATFOLIO_DB_SCHEMA } : {}),
       ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
     : { driver: 'memory' as const };
   if (!storeUrl) {
@@ -313,14 +332,11 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   if (ownerSubject && (!storeUrl || marketplaceEnabled || !installationTeamId)) {
     throw new Error('First owner setup requires a private installation and persistent storage');
   }
-  const installation = config.installationProvider ?? (config.installation && {
-    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
-  });
+  const installation = hubInstallationProvider(config, fetchImpl);
   if (config.hubSignInKey && (!marketplaceEnabled || !config.installation)) {
     throw new Error('The hub sign-in registration key requires the managed hub installer');
   }
-  const hubRegistrar = config.hubSignInKey && config.installation && managedSignInRegistration(
-    config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
+  const hubRegistrar = configuredHubSignInRegistration(config, fetchImpl);
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
   const connectedSeller = marketplaceEnabled && config.stripeCheckout ? stripeConnect(config.stripeCheckout, fetchImpl) : undefined;
   let running: KernelContext | undefined;
@@ -337,8 +353,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     const { platformId, version, descriptorDigest, images } = release;
     return { selection: { platformId, version, descriptorDigest }, images, receiptId: receipt.id };
   })] : []);
-  const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
-  const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);
+  const relay = configuredIdentityMail(config, fetchImpl);
   const ctx = await createKernel({
     ...(config.role !== 'hub' && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
       ? { provider: 'fake' }
@@ -374,8 +389,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
           if (!team.ok) throw new Error('Could not create the first installation workspace');
         },
       }] : []),
-      ...capabilitiesForRole({
+      ...extensions({
         build: config.build,
+        ...(config.role ? { installationRole: config.role } : {}),
         marketplaceEnabled,
         ...(config.support ? { support: config.support } : {}),
         ...(config.role === 'private' && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),
@@ -398,7 +414,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         ...(hubRegistrar ? { hubSignInRegistrar: hubRegistrar } : {}),
         hubIdentityFetch: fetchImpl,
         ...(config.privateSetupKey && ownerSubject && installationTeamId ? { privateSetup: {
-          issuer: config.issuer, teamId: installationTeamId, ownerSubject, clientSecret: config.privateSetupKey,
+          issuer: config.issuer, ownerSubject, clientSecret: config.privateSetupKey,
         } } : {}),
       }, config.role),
     ],
@@ -422,9 +438,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
 // Cordis has no shutdown seam at this tag (verified: `Loader.exit()` is an empty stub in the reference tree),
 // so the process owns that decision. SIGTERM must close the listener and settle in-flight work, or a rolling
 // deploy just kills requests mid-flight.
-if (import.meta.url === `file://${process.argv[1]}`) {
+export function runControlPlane(start: () => Promise<Awaited<ReturnType<typeof boot>>>): void {
   let stopping = false;
-  boot(configFromEnv(process.env))
+  Promise.resolve().then(start)
     .then((app) => {
       const shutdown = (signal: string) => {
         if (stopping) return;
@@ -446,5 +462,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.stderr.write(`control-plane: cannot start: ${describeBootFailure(error)}\n`);
       process.exit(1);
     });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  runControlPlane(() => boot(configFromEnv(process.env)));
 }
 

@@ -39,7 +39,7 @@ import {
 } from '../packages/api-contract/src/schema-parity.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SPEC_PATH = path.join(ROOT, 'apps/control-plane/openapi.yaml');
+const SPEC_PATH = path.join(ROOT, 'apps/control-plane/backend-operation-schemas.yaml');
 const ROUTES_MODULE = path.join(ROOT, 'apps/control-plane/src/routes.ts');
 const CONTRACTS_MODULE = path.join(ROOT, 'packages/contracts/src/index.ts');
 

@@ -1,0 +1,14 @@
+---
+import { integrationMarks } from './integrations.ts';
+import railwayLight from '../../../../../docs/design/mockups/assets/railway-logo-light.webp';
+import railwayDark from '../../../../../docs/design/mockups/assets/railway-logo-dark.webp';
+
+interface Props { id: string; name: string }
+const { id, name } = Astro.props;
+---
+<span class="integration-mark" aria-hidden="true">
+  {id === 'railway' ? <>
+    <img class="integration-light" src={railwayLight.src} alt="" width="36" height="36" />
+    <img class="integration-dark" src={railwayDark.src} alt="" width="36" height="36" />
+  </> : (integrationMarks[id] ?? name.slice(0, 2).toUpperCase())}
+</span>

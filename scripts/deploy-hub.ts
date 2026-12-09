@@ -7,9 +7,11 @@ import { parseCompose, parseComposeDeploymentConfiguration, validateManifest, bu
 import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult } from '../packages/contracts/src/index.ts';
 import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
-import { resolveCheckoutCandidate } from './platform-candidate.ts';
+import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
 import { renderRailwayInstaller } from './render-railway-installer.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { starterWebStagingRecovery } from '../apps/control-plane/src/catalog-recovery.ts';
+import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
 import { stripeCheckoutConfig, type StripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
@@ -21,6 +23,11 @@ const hubTargets = {
 } as const;
 type HubTarget = keyof typeof hubTargets;
 type HubDispatchInputs = { deploy_staging?: unknown; deploy_preview?: unknown };
+interface StagingOptions {
+  recoverySpoke?: string | undefined;
+  stageSharedIdentity?: boolean;
+  crossSpokeServices?: 'on' | 'off' | undefined;
+}
 const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
@@ -47,7 +54,8 @@ function hostname(value: string) {
 export function hubPlan(target: HubTarget, resolveArtifact: (service: string) => string, hosts: {
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
-stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string) {
+stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string,
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices }: StagingOptions = {}) {
   const { project, environment, instance } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
@@ -62,6 +70,11 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
   if (artifacts && target === 'production' && (!r2 || !publisherTeam)) {
     throw new Error('The production OCI gateway requires its own R2 storage and an approved publisher team.');
   }
+  if (recoverySpoke && (target !== 'staging' || !r2 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(recoverySpoke))) {
+    throw new Error('Recover this publication only on the staging hub with its private registry.');
+  }
+  if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
+  if (crossSpokeServices && target !== 'staging') throw new Error('Enable shared services only on the staging pilot.');
   if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
   const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
   if (new Set(publicHosts).size !== publicHosts.length) throw new Error('Use distinct hostnames for the public hub services.');
@@ -73,15 +86,12 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
   const apiOrigin = 'https://' + api;
   const identityOrigin = 'https://' + identity;
   const issuer = identityOrigin + '/realms/platfolio';
-  const compose = ['compose.yaml', 'compose.hub.yaml'].map((name) => readFileSync(new URL(name, root), 'utf8'));
-  const configuration = parseComposeDeploymentConfiguration(readFileSync(new URL('platfolio.hub.yaml', root), 'utf8'));
+  const compose = readFileSync(new URL('compose.yaml', root), 'utf8');
+  const configuration = parseComposeDeploymentConfiguration(stringify(parseYaml(compose)['x-platfolio-hub']));
   if (artifacts) {
-    const { services } = parseYaml(readFileSync(new URL('compose.marketplace-artifacts.yaml', root), 'utf8')) as {
-      services: Record<string, Record<string, unknown>>;
-    };
-    const { environment: _localEnvironment, ports: _localPorts, ...gateway } = services['artifact-gateway']!;
-    compose.unshift(stringify({ services: { 'artifact-backend': services['artifact-backend'], 'artifact-gateway': gateway } }));
     configuration.services = { ...configuration.services, 'artifact-gateway': { hosting: { public: true } } };
+  } else {
+    configuration.omitServices = ['artifact-backend', 'artifact-gateway'];
   }
   const parsed = parseCompose(compose, {
     configuration,
@@ -112,6 +122,7 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
     if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
   }
   if (launcher) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
+  manifest.spec.services.site!.secrets.push({ name: 'PLATFOLIO_WEB_SESSION_KEY', source: 'preserve' });
   if (artifacts) {
     const gateway = manifest.spec.services['artifact-gateway']!;
     const backend = manifest.spec.services['artifact-backend']!;
@@ -132,16 +143,17 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
     const registry = {
       PLATFOLIO_ARTIFACT_ORIGIN: 'https://' + artifacts,
       PLATFOLIO_ARTIFACT_BACKEND: `http://${physicalServiceName('artifact-backend', environment)}.railway.internal:${backend.port}`,
+      ...(r2 ? { PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin, PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket } : {}),
     };
     gateway.domains = [artifacts];
     gateway.environmentDomains = environment === 'staging' ? { staging: [artifacts] } : {};
-    gateway.env = { ...registry, ...(r2 ? {
-      PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin, PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket,
-    } : {}), PORT: String(gateway.port), HOST: '::' };
+    gateway.env = { ...registry, PORT: String(gateway.port), HOST: '::' };
     Object.assign(manifest.spec.services.api!.env, registry);
     for (const service of [gateway, manifest.spec.services.api!]) service.secrets.push({ name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
   }
   const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
+  // Advance staging onto the new migration ledger within its existing database.
+  const productStore = target === 'staging' ? { PLATFOLIO_DB_SCHEMA: 'platfolio_product' } : {};
   if (stripe) manifest.spec.services.api!.secrets.push(
     { name: 'PLATFOLIO_STRIPE_KEY', source: 'preserve' },
     { name: 'PLATFOLIO_STRIPE_WEBHOOK_SECRET', source: 'preserve' },
@@ -150,18 +162,23 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
     { name: 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET', source: 'preserve' },
   );
   const settings = {
-    api: { host: api, env: { ...role, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
+    api: { host: api, env: { ...role, ...productStore, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
+      PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: project,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
       PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
       PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
       PLATFOLIO_STRIPE_RELEASE_PILOT: stripe?.checkout?.pilot ? JSON.stringify(stripe.checkout.pilot) : '',
       ...(publisherTeam ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam } : {}),
+      ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '',
+        PLATFOLIO_STAGING_SHARED_IDENTITY: stageSharedIdentity ? 'on' : 'off' } : {}),
+      ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
       PLATFOLIO_STRIPE_CONNECT_PILOT: environment === 'staging' && stripe?.connect ? JSON.stringify({
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
       ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
-    site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },
+    site: { host: site, env: { ...role, ...productStore, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer,
+      ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
     identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
       PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
       ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
@@ -222,6 +239,17 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
     pending = pending.filter((_, index) => !outcomes[index]);
   }
   if (pending.length) throw new Error('Public hub checks pending: ' + pending.map(({ label }) => label).join(', ') + '. Check the reported DNS records and HTTPS, then retry this candidate.');
+  const siteOrigin = 'https://' + hosts.site;
+  const handoff = await fetch(siteOrigin + '/sign-in?next=%2Fdashboard', {
+    redirect: 'manual', signal: AbortSignal.timeout(10_000),
+  });
+  await handoff.body?.cancel();
+  const authorization = URL.parse(handoff.headers.get('location') ?? '');
+  if (handoff.status !== 303 || authorization?.href.split('?')[0] !== issuer + '/protocol/openid-connect/auth' ||
+      authorization.searchParams.get('redirect_uri') !== siteOrigin + '/callback' ||
+      authorization.searchParams.get('code_challenge_method') !== 'S256') {
+    throw new Error('The hub site could not start the browser session at the expected Keycloak issuer.');
+  }
   if (connectEnabled) {
     const result = await fetch(`https://${hosts.api}/api/v1/marketplace/connect-webhook`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
@@ -239,6 +267,32 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
       throw new Error('The OCI gateway did not require authentication.');
     }
   }
+}
+
+async function checkRecoveredPublication(api: string, release: {
+  platformId: string; version: string; service: string; imageDigest: string;
+}, visibility: 'published' | 'unlisted', attempts = 16) {
+  const { platformId, version, service, imageDigest } = release;
+  const origin = `https://${api}/api/v2/platforms/${platformId}`;
+  const read = (url: string) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) })
+    .then(async (response) => {
+      if (response.ok) return response.json() as Promise<unknown>;
+      await response.body?.cancel();
+    });
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 5000));
+    const listing = await read(origin).catch(() => undefined) as { id: string; status: string; latestReleaseId?: string } | undefined;
+    if (listing?.id !== platformId || listing.status !== visibility || !listing.latestReleaseId) continue;
+    const recorded = await read(`${origin}/releases/${encodeURIComponent(listing.latestReleaseId)}`).catch(() => undefined) as {
+      version?: string; pin?: { images?: Array<{ service: string; digest: string }> };
+    } | undefined;
+    if (recorded?.version === version && recorded.pin?.images?.length === 1 &&
+      recorded.pin.images[0]?.service === service && recorded.pin.images[0].digest === imageDigest) {
+      console.log(`Verified ${visibility} staging release ${platformId} ${version} and its exact catalog image digest.`);
+      return;
+    }
+  }
+  throw new Error('The reviewed staging release did not appear in the product marketplace with its original digest.');
 }
 
 async function main() {
@@ -278,12 +332,14 @@ async function main() {
   if (Boolean(oauth) !== Boolean(template)) throw new Error('Configure both the spoke installer template and its Railway OAuth client.');
   if (target === 'preview' && oauth) throw new Error('Preview does not provision customer spokes.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
-  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api)) : undefined;
+  const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
+  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api), 'staging', crossSpokeServices) : undefined;
   const r2 = artifactR2Config(process.env);
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hostname(site));
+  const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
     PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK: 'https://' + api + installationAuthorizationCallback,
@@ -293,7 +349,8 @@ async function main() {
     // Railway must not interpolate the spoke's service references or generated secrets in the hub.
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
-  process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM);
+  process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
+  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -314,22 +371,29 @@ async function main() {
   const relayKey = randomBytes(32).toString('base64url');
   const signInKey = randomBytes(32).toString('base64url');
   const bootstrapKey = randomBytes(32).toString('base64url');
+  const webSessionKey = randomBytes(32).toString('hex');
   const artifactKey = artifacts ? randomBytes(32).toString('base64url') : undefined;
-  const identitySecret = (service: string, name: string, value: string) =>
-    service === 'identity' ? value : '${{' + physicalServiceName('identity', environment) + '.' + name + '}}';
-  const existing = (await listRailwayProjects({ transport, credential }, workspaceId)).filter(({ name }) => name === project);
+  const secretReferences = [
+    { sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_MAIL_RELAY_KEY' },
+    ...(installer ? [{ sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_HUB_SIGN_IN_KEY' }] : []),
+    ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
+  ];
+  const workspace = await listRailwayProjects({ transport, credential }, workspaceId);
+  const existing = workspace.filter(({ name }) => name === project);
   if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
     bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
     throw new Error('The named Railway hub must have exactly one ' + environment + ' environment.');
   }
+  const existingId = existing[0]?.id;
+  if (target === 'staging' && !existingId) throw new Error('The staging checkpoint requires the existing platfolio-hub project.');
   const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
-    project: { instanceId: plan.instanceId, name: project },
-    deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true,
-    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' ? identitySecret(service, name, relayKey)
-      : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' ? identitySecret(service, name, signInKey)
-      : name === 'PLATFOLIO_ARTIFACT_KEY' && artifactKey ? (service === 'artifact-gateway' ? artifactKey
-        : '${{' + physicalServiceName('artifact-gateway', environment) + '.' + name + '}}')
+    project: { instanceId: plan.instanceId, name: project, ...(existingId ? { existingId } : {}) },
+    deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true, secretReferences,
+    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
+      : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
+      : name === 'PLATFOLIO_ARTIFACT_KEY' && service === 'artifact-gateway' ? artifactKey
       : name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY' && service === 'api' ? bootstrapKey
+      : name === 'PLATFOLIO_WEB_SESSION_KEY' && service === 'site' ? webSessionKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? r2AccessKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_SECRETKEY' ? r2SecretKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
@@ -341,6 +405,11 @@ async function main() {
   });
   const issues = provider.validatePlan(plan);
   if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
+  if (target === 'staging') {
+    const previous = await provider.readState(plan.instanceId);
+    console.log(JSON.stringify({ previousProject: previous.projectExternalId,
+      previousServices: previous.services.map(({ name, image, deploymentId }) => ({ name, image, deploymentId })) }));
+  }
   const result = await provider.applyPlan(plan);
   dnsReport(result.domains, values['dns-output']);
   if (!result.verified || result.failures.length) {
@@ -354,7 +423,29 @@ async function main() {
     service.name === name && service.environment === environment && service.status === 'live' &&
     (!expected.has(name) || service.image === expected.get(name))));
   if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
+  if (target === 'staging') {
+    const priorIds = new Set(workspace.map(({ id }) => id));
+    const after = await listRailwayProjects({ transport, credential }, workspaceId);
+    if (snapshot.projectExternalId !== existingId || after.some(({ id }) => !priorIds.has(id))) {
+      throw new Error('Staging verification found a different project or a new Railway project in the workspace.');
+    }
+    console.log('Verified the existing staging project and found no new Railway projects.');
+  }
   await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
+  if (crossSpokeServices === 'on') {
+    const response = await fetch(`https://${hosts.api}/api/v2/system`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+    const system = await response.json() as { capabilities?: string[] };
+    if (!response.ok || !system.capabilities?.includes('cross_spoke_services')) {
+      throw new Error('The staging hub did not enable cross-workspace shared services.');
+    }
+  }
+  if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) {
+    await checkRecoveredPublication(hosts.api, starterWebStagingRecovery, 'published');
+    if (stageSharedIdentity) {
+      const { id: platformId, ...pin } = sharedIdentityStagingListing;
+      await checkRecoveredPublication(hosts.api, { platformId, ...pin }, 'unlisted', 60);
+    }
+  }
   console.log('Railway and public HTTPS checks verified the ' + target + ' hub candidate. Initialize and unseal a new OpenBao before onboarding.');
 }
 

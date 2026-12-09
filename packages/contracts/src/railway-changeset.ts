@@ -93,7 +93,7 @@ export function buildDesiredGraph(plan: InfraPlan, environment: EnvironmentPlan)
       variables,
       volumeAttachments: Object.fromEntries((environment.volumes ?? []).filter((v) => v.service === service.name).map((v) => [v.name, { mountPath: v.mountPath, volume: `volume.${v.name}` }])),
       deploy: {
-        healthcheckPath: service.healthPath,
+        ...(service.healthPath ? { healthcheckPath: service.healthPath } : {}),
         numReplicas: service.replicas,
         ...(service.command ? { startCommand: service.command } : {}),
         ...(service.preDeployCommand ? { preDeployCommand: service.preDeployCommand } : {}),

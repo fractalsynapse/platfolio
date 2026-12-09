@@ -19,9 +19,8 @@ export const StoreConfigSchema = z.object({
   /** Only for postgres. Read from the environment at the composition root, never embedded in a plan. */
   connectionString: z.string().min(10).optional(),
   schema: z.string().default('platfolio'),
-  /** Apply migrations at boot. Off by default: a control plane that migrates on start can race its own replicas. */
+  /** Apply migrations at boot. Replicas serialize schema changes through the migration runner. */
   migrate: z.boolean().default(false),
-  expectedMigrations: z.array(z.number().int().positive()).default([1]),
 }).strict();
 
 export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
@@ -38,7 +37,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     this.config = config;
     if (config.driver === 'postgres') {
       if (!config.connectionString) throw new Error('store driver "postgres" requires a connectionString (PLATFOLIO_DB_URL) -- refusing to fall back to memory, because silently losing records is worse than failing to start');
-      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema), expectedMigrations: config.expectedMigrations });
+      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema) });
     } else {
       this.feedback = new MemoryStore();
     }
@@ -58,6 +57,26 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   describe() {
     return this.inner.describe();
+  }
+
+  get appCheckpoints() { return this.inner.appCheckpoints; }
+  get registryHandovers() { return this.inner.registryHandovers; }
+  get serviceDrafts() { return this.inner.serviceDrafts; }
+  get serviceAdvertisements() { return this.inner.serviceAdvertisements; }
+  get serviceRelay() { return this.inner.serviceRelay; }
+  get serviceRequests() { return this.inner.serviceRequests; }
+  get teamBackupPolicy() { return this.inner.teamBackupPolicy; }
+
+  get personalNotifications() {
+    return this.inner.personalNotifications;
+  }
+
+  get notificationInbox() {
+    return this.inner.notificationInbox;
+  }
+
+  get workerProcessingReports() {
+    return this.inner.workerProcessingReports;
   }
 
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
@@ -104,6 +123,43 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   saveSupportWork(...args: Parameters<SupportAgentStore['saveSupportWork']>) { return this.feedback.saveSupportWork(...args); }
   listSupportInputs(...args: Parameters<SupportAgentStore['listSupportInputs']>) { return this.feedback.listSupportInputs(...args); }
   listInstallationJournals(...args: Parameters<Store['listInstallationJournals']>) { return this.inner.listInstallationJournals(...args); }
+  readTeamSpokeJournals(...args: Parameters<Store['readTeamSpokeJournals']>) { return this.inner.readTeamSpokeJournals(...args); }
+  reserveAppDeployment(...args: Parameters<Store['reserveAppDeployment']>) { return this.inner.reserveAppDeployment(...args); }
+  readAppDeployment(id: string) { return this.inner.readAppDeployment(id); }
+  latestAppDeployment(...args: Parameters<Store['latestAppDeployment']>) { return this.inner.latestAppDeployment(...args); }
+  reserveAppBuild(...args: Parameters<Store['reserveAppBuild']>) { return this.inner.reserveAppBuild(...args); }
+  readAppBuild(id: string) { return this.inner.readAppBuild(id); }
+  findVerifiedAppBuild(...args: Parameters<Store['findVerifiedAppBuild']>) { return this.inner.findVerifiedAppBuild(...args); }
+  pendingAppBuilds(...args: Parameters<Store['pendingAppBuilds']>) { return this.inner.pendingAppBuilds(...args); }
+  writeAppBuild(...args: Parameters<Store['writeAppBuild']>) { return this.inner.writeAppBuild(...args); }
+  readAppDeploymentEvidence(...args: Parameters<Store['readAppDeploymentEvidence']>) { return this.inner.readAppDeploymentEvidence(...args); }
+  listAppWork(...args: Parameters<Store['listAppWork']>) { return this.inner.listAppWork(...args); }
+  listTeamActivity(...args: Parameters<Store['listTeamActivity']>) { return this.inner.listTeamActivity(...args); }
+  pendingAppDeployments(teamId: string) { return this.inner.pendingAppDeployments(teamId); }
+  writeAppDeployment(...args: Parameters<Store['writeAppDeployment']>) { return this.inner.writeAppDeployment(...args); }
+  withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>) { return this.inner.withAppDeploymentExecution(appId, execute); }
+  hasAppRemovalFence(appId: string, environment?: string) { return this.inner.hasAppRemovalFence(appId, environment); }
+  hasAppRemovalDependants(appId: string, environment: string) { return this.inner.hasAppRemovalDependants(appId, environment); }
+  reserveWorkspaceReview(...args: Parameters<Store['reserveWorkspaceReview']>) { return this.inner.reserveWorkspaceReview(...args); }
+  findWorkspaceReviewByRequest(...args: Parameters<Store['findWorkspaceReviewByRequest']>) {
+    return this.inner.findWorkspaceReviewByRequest(...args);
+  }
+  workspaceReviewCompleted(...args: Parameters<Store['workspaceReviewCompleted']>) {
+    return this.inner.workspaceReviewCompleted(...args);
+  }
+  readWorkspaceReview(...args: Parameters<Store['readWorkspaceReview']>) { return this.inner.readWorkspaceReview(...args); }
+  approveWorkspaceReview(...args: Parameters<Store['approveWorkspaceReview']>) { return this.inner.approveWorkspaceReview(...args); }
+  completeWorkspaceReview(...args: Parameters<Store['completeWorkspaceReview']>) { return this.inner.completeWorkspaceReview(...args); }
+  recordAppDomainExecution(...args: Parameters<Store['recordAppDomainExecution']>) { return this.inner.recordAppDomainExecution(...args); }
+  recordAppHealthExecution(...args: Parameters<Store['recordAppHealthExecution']>) { return this.inner.recordAppHealthExecution(...args); }
+  recordAppAccessExecution(...args: Parameters<Store['recordAppAccessExecution']>) { return this.inner.recordAppAccessExecution(...args); }
+  latestAppHealthExecution(...args: Parameters<Store['latestAppHealthExecution']>) { return this.inner.latestAppHealthExecution(...args); }
+  reserveSetupOperation(...args: Parameters<Store['reserveSetupOperation']>) { return this.inner.reserveSetupOperation(...args); }
+  readSetupOperation(...args: Parameters<Store['readSetupOperation']>) { return this.inner.readSetupOperation(...args); }
+  latestSetupOperation(...args: Parameters<Store['latestSetupOperation']>) { return this.inner.latestSetupOperation(...args); }
+  finishSetupOperation(...args: Parameters<Store['finishSetupOperation']>) { return this.inner.finishSetupOperation(...args); }
+  saveSetupPreference(...args: Parameters<Store['saveSetupPreference']>) { return this.inner.saveSetupPreference(...args); }
+  readSetupPreference(...args: Parameters<Store['readSetupPreference']>) { return this.inner.readSetupPreference(...args); }
   getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
   saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }
   forgetInstallationJournal(...args: Parameters<Store['forgetInstallationJournal']>) { return this.inner.forgetInstallationJournal(...args); }
@@ -111,8 +167,15 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listMarketplaceInstallations(...args: Parameters<Store['listMarketplaceInstallations']>) { return this.inner.listMarketplaceInstallations(...args); }
   marketplaceInstallationConnected(...args: Parameters<Store['marketplaceInstallationConnected']>) { return this.inner.marketplaceInstallationConnected(...args); }
   disconnectMarketplaceInstallation(...args: Parameters<Store['disconnectMarketplaceInstallation']>) { return this.inner.disconnectMarketplaceInstallation(...args); }
+  revokeMarketplaceCredential(...args: Parameters<Store['revokeMarketplaceCredential']>) { return this.inner.revokeMarketplaceCredential(...args); }
   issueMarketplaceEnrollment(...args: Parameters<Store['issueMarketplaceEnrollment']>) { return this.inner.issueMarketplaceEnrollment(...args); }
   redeemMarketplaceEnrollment(...args: Parameters<Store['redeemMarketplaceEnrollment']>) { return this.inner.redeemMarketplaceEnrollment(...args); }
+  reserveMarketplaceReauthorization(...args: Parameters<Store['reserveMarketplaceReauthorization']>) {
+    return this.inner.reserveMarketplaceReauthorization(...args);
+  }
+  redeemMarketplaceReauthorization(...args: Parameters<Store['redeemMarketplaceReauthorization']>) {
+    return this.inner.redeemMarketplaceReauthorization(...args);
+  }
   listMarketplacePlatformAliases() { return this.inner.listMarketplacePlatformAliases(); }
   createMarketplacePlatform(...args: Parameters<Store['createMarketplacePlatform']>) { return this.inner.createMarketplacePlatform(...args); }
   getMarketplacePublisherPlatformBySlug(...args: Parameters<Store['getMarketplacePublisherPlatformBySlug']>) {
@@ -121,7 +184,21 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getMarketplacePublisherPlatform(...args: Parameters<Store['getMarketplacePublisherPlatform']>) { return this.inner.getMarketplacePublisherPlatform(...args); }
   publishMarketplacePlatformRelease(...args: Parameters<Store['publishMarketplacePlatformRelease']>) { return this.inner.publishMarketplacePlatformRelease(...args); }
   listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }
+  recoverMarketplaceCatalogRelease(...args: Parameters<Store['recoverMarketplaceCatalogRelease']>) {
+    return this.inner.recoverMarketplaceCatalogRelease(...args);
+  }
+  readMarketplaceCatalogPublications() { return this.inner.readMarketplaceCatalogPublications(); }
   acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
+  reserveSpokeAcquisition(...args: Parameters<Store['reserveSpokeAcquisition']>) { return this.inner.reserveSpokeAcquisition(...args); }
+  saveSpokeAcquisition(...args: Parameters<Store['saveSpokeAcquisition']>) { return this.inner.saveSpokeAcquisition(...args); }
+  listSpokeAcquisitions(...args: Parameters<Store['listSpokeAcquisitions']>) { return this.inner.listSpokeAcquisitions(...args); }
+  reserveSpokeRetention(...args: Parameters<Store['reserveSpokeRetention']>) { return this.inner.reserveSpokeRetention(...args); }
+  reserveSpokeRetentionRetry(...args: Parameters<Store['reserveSpokeRetentionRetry']>) { return this.inner.reserveSpokeRetentionRetry(...args); }
+  readSpokeRetention(...args: Parameters<Store['readSpokeRetention']>) { return this.inner.readSpokeRetention(...args); }
+  readSpokeAcquisition(...args: Parameters<Store['readSpokeAcquisition']>) { return this.inner.readSpokeAcquisition(...args); }
+  findMarketplaceAcquisition(...args: Parameters<Store['findMarketplaceAcquisition']>) {
+    return this.inner.findMarketplaceAcquisition(...args);
+  }
   hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
   getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }
   saveMarketplaceOfferRevision(...args: Parameters<Store['saveMarketplaceOfferRevision']>) { return this.inner.saveMarketplaceOfferRevision(...args); }
@@ -158,6 +235,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   verifyMarketplaceCredential(...args: Parameters<Store['verifyMarketplaceCredential']>) { return this.inner.verifyMarketplaceCredential(...args); }
   createTeam(input: { name: string }) { return this.inner.createTeam(input); }
   seedInstallationTeam(...args: Parameters<Store['seedInstallationTeam']>) { return this.inner.seedInstallationTeam(...args); }
+  readTeamDirectory(...args: Parameters<Store['readTeamDirectory']>) { return this.inner.readTeamDirectory(...args); }
+  readTeamPresentation(...args: Parameters<Store['readTeamPresentation']>) { return this.inner.readTeamPresentation(...args); }
+  readPublicTeamPresentation(...args: Parameters<Store['readPublicTeamPresentation']>) { return this.inner.readPublicTeamPresentation(...args); }
+  updateTeamPresentation(...args: Parameters<Store['updateTeamPresentation']>) { return this.inner.updateTeamPresentation(...args); }
+  writeTeamInvitation(...args: Parameters<Store['writeTeamInvitation']>) { return this.inner.writeTeamInvitation(...args); }
+  claimInvitationResend(...args: Parameters<Store['claimInvitationResend']>) { return this.inner.claimInvitationResend(...args); }
   getTeam(id: string) { return this.inner.getTeam(id); }
   listTeams() { return this.inner.listTeams(); }
   // Parameters and returns come from the interface itself. Hand-copying a union here is how a new state
@@ -168,17 +251,30 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getInstance(id: string) { return this.inner.getInstance(id); }
   listInstances(teamId?: string) { return this.inner.listInstances(teamId); }
   updateInstanceState(...args: Parameters<Store['updateInstanceState']>) { return this.inner.updateInstanceState(...args); }
+  listAppEnvironments(...args: Parameters<Store['listAppEnvironments']>) { return this.inner.listAppEnvironments(...args); }
+  createAppEnvironment(...args: Parameters<Store['createAppEnvironment']>) { return this.inner.createAppEnvironment(...args); }
+  writeAppEnvironment(...args: Parameters<Store['writeAppEnvironment']>) { return this.inner.writeAppEnvironment(...args); }
+  reserveAppDraft(...args: Parameters<Store['reserveAppDraft']>) { return this.inner.reserveAppDraft(...args); }
+  listAppDrafts(...args: Parameters<Store['listAppDrafts']>) { return this.inner.listAppDrafts(...args); }
+  findAppDraft(...args: Parameters<Store['findAppDraft']>) { return this.inner.findAppDraft(...args); }
+  findAppDraftByRequest(...args: Parameters<Store['findAppDraftByRequest']>) { return this.inner.findAppDraftByRequest(...args); }
+  findAppDraftByOperation(...args: Parameters<Store['findAppDraftByOperation']>) { return this.inner.findAppDraftByOperation(...args); }
   putRepoConnection(conn: Parameters<Store['putRepoConnection']>[0]) { return this.inner.putRepoConnection(conn); }
   getRepoConnection(instanceId: string) { return this.inner.getRepoConnection(instanceId); }
   putProviderConnection(conn: Parameters<Store['putProviderConnection']>[0]) { return this.inner.putProviderConnection(conn); }
   getProviderConnection(instanceId: string) { return this.inner.getProviderConnection(instanceId); }
   putTeamMember(...args: Parameters<Store['putTeamMember']>) { return this.inner.putTeamMember(...args); }
   getTeamMember(...args: Parameters<Store['getTeamMember']>) { return this.inner.getTeamMember(...args); }
+  readTeamMemberRevision(...args: Parameters<Store['readTeamMemberRevision']>) { return this.inner.readTeamMemberRevision(...args); }
   listTeamMembers(...args: Parameters<Store['listTeamMembers']>) { return this.inner.listTeamMembers(...args); }
   changeTeamMember(...args: Parameters<Store['changeTeamMember']>) { return this.inner.changeTeamMember(...args); }
   teamsForPerson(...args: Parameters<Store['teamsForPerson']>) { return this.inner.teamsForPerson(...args); }
   resolvePerson(...args: Parameters<Store['resolvePerson']>) { return this.inner.resolvePerson(...args); }
   getPerson(...args: Parameters<Store['getPerson']>) { return this.inner.getPerson(...args); }
+  readPersonProfile(...args: Parameters<Store['readPersonProfile']>) { return this.inner.readPersonProfile(...args); }
+  readPublicPersonProfile(...args: Parameters<Store['readPublicPersonProfile']>) { return this.inner.readPublicPersonProfile(...args); }
+  readProfileAvatar(...args: Parameters<Store['readProfileAvatar']>) { return this.inner.readProfileAvatar(...args); }
+  writePersonProfile(...args: Parameters<Store['writePersonProfile']>) { return this.inner.writePersonProfile(...args); }
   listPersons() { return this.inner.listPersons(); }
   linkIdentity(...args: Parameters<Store['linkIdentity']>) { return this.inner.linkIdentity(...args); }
   unlinkIdentity(...args: Parameters<Store['unlinkIdentity']>) { return this.inner.unlinkIdentity(...args); }
@@ -187,6 +283,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getPersonByIdentity(...args: Parameters<Store['getPersonByIdentity']>) { return this.inner.getPersonByIdentity(...args); }
   getHubSignIn(...args: Parameters<Store['getHubSignIn']>) { return this.inner.getHubSignIn(...args); }
   setHubSignIn(...args: Parameters<Store['setHubSignIn']>) { return this.inner.setHubSignIn(...args); }
+  get hubLinkRecords() { return this.inner.hubLinkRecords; }
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>) { return this.inner.withHubIdentityExecution(teamId, execute); }
   publishCapability(...args: Parameters<Store['publishCapability']>) { return this.inner.publishCapability(...args); }
   ensureCapabilityOffer(...args: Parameters<Store['ensureCapabilityOffer']>) { return this.inner.ensureCapabilityOffer(...args); }
   getCapabilityOffer(...args: Parameters<Store['getCapabilityOffer']>) { return this.inner.getCapabilityOffer(...args); }

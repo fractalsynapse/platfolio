@@ -23,7 +23,7 @@ import { COMPONENT_COMPOSITIONS, SPEC_ANNOTATIONS } from '../src/spec-annotation
 import { renderComponent, SpecRenderError } from '../src/spec-yaml.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
-const SPEC_REL = 'apps/control-plane/openapi.yaml';
+const SPEC_REL = 'apps/control-plane/backend-operation-schemas.yaml';
 const SPEC_PATH = path.join(ROOT, SPEC_REL);
 const specText = await fs.readFile(SPEC_PATH, 'utf8');
 const contracts = await import('../../contracts/src/index.ts');
@@ -81,7 +81,7 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
   assert.deepEqual(generated, [
     'AgentConfigurationInput', 'AgentConfigurationView', 'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
     'CapabilityShare', 'DeleteResult', 'DevelopmentContributorCard', 'DevelopmentContributorProfile', 'DevelopmentPlan', 'DevelopmentProgram', 'DispatchIntent', 'FeedbackCreditCommand', 'FeedbackCreditInput', 'FeedbackCreditView', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey', 'IssuedSpokeCiRegistryKey',
-    'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCheckout', 'MarketplaceCheckoutInput', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput',
+    'MarketplaceAcquisitionLookup', 'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCheckout', 'MarketplaceCheckoutInput', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput',
     'MarketplaceMerchant', 'MarketplaceOfferInput', 'MarketplaceOfferRevision', 'MarketplaceOrder', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',
     'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform',
     'MarketplaceRecoveryCheckpoint', 'MarketplaceRecoveryInput', 'MarketplaceRecoveryStatus', 'MarketplaceRelease', 'MarketplaceReleasePublication',

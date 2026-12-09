@@ -1,0 +1,21 @@
+---
+import ListingLayout from '../../../../features/public/ListingLayout.astro';
+import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
+import InboxReturn from '../../../../features/notifications/InboxReturn.astro';
+import { readMarketplaceRelease } from '../../../../server/marketplace-deployment.ts';
+import { productClient } from '../../../../server/product.ts';
+
+const listingId = Astro.params.listingId!;
+const releaseId = Astro.params.releaseId!;
+const sdk = productClient(Astro.request);
+const selection = await readMarketplaceRelease(sdk, { listing: listingId, release: releaseId });
+if (selection.state !== 'ready') {
+  Astro.locals.catalogUnavailable = selection.state === 'unavailable';
+  return Astro.rewrite('/404');
+}
+const { listing, release } = selection;
+---
+<ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedReleaseId={release.id}>
+  <InboxReturn />
+  <ReleaseEntry {listing} {release} detail />
+</ListingLayout>

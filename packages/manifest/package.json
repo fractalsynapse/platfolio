@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Platform Manifest: schema, kind/mode rules, validation and renderers (Compose, Railway IaC).",
+  "description": "Compose input, hosting configuration, platform validation, and deployment plans.",
   "license": "Apache-2.0",
   "main": "./src/index.ts",
   "exports": { ".": "./src/index.ts" },

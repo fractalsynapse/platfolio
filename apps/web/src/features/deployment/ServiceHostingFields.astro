@@ -1,0 +1,98 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import { inputOutputs, inputValue } from './hosting-form.ts';
+
+interface Props {
+  services: components['schemas']['DetectedComposeService'][];
+  mappings: components['schemas']['ServiceHostingMapping'][];
+  eligibleVolumes: components['schemas']['EligibleHostingVolume'][] | undefined;
+  allowSharedIdentity: boolean;
+}
+const { services, mappings, eligibleVolumes, allowSharedIdentity } = Astro.props;
+---
+{services.map((service, index) => {
+  const saved = mappings.find(({ service: name }) => name === service.name);
+  return <fieldset class="panel hosting-service" data-hosting-service>
+    <legend>{service.name}</legend>
+    <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
+      <option value="container" selected={saved?.runtime === 'container'}>Container</option>
+      <option value="managed_postgres" selected={saved?.runtime === 'managed_postgres'}>Managed PostgreSQL</option>
+      <option value="managed_redis" selected={saved?.runtime === 'managed_redis'}>Managed Redis</option>
+    </select></label>
+    <label>Public access <select name={index + '-exposure'} data-hosting-exposure>
+      <option value="private" selected={saved?.exposure === 'private'}>Private</option>
+      {service.containerPorts.length > 0 && <option value="https" selected={saved?.exposure === 'https'}>Public HTTPS</option>}
+    </select></label>
+    {service.containerPorts.length > 0 ? <label>Container port <select name={index + '-port'} data-hosting-port>
+      <option value="">Choose a port</option>
+      {service.containerPorts.map((port) => <option value={port} selected={port === saved?.containerPort}>{port}</option>)}
+    </select></label> : <input type="hidden" name={index + '-port'} value="" />}
+    {service.containerPorts.length > 0 && <label data-hosting-readiness>
+      HTTP readiness path <input name={index + '-healthPath'} maxlength="256" value={saved?.healthPath}
+        placeholder="Use Compose or release default" spellcheck="false" autocomplete="off" />
+      <small>Optional. Use a path on this public container, such as <code>/healthz</code>.</small>
+    </label>}
+    {allowSharedIdentity && service.containerPorts.length > 0 && <div>
+      <label><input type="checkbox" name={index + '-sharedIdentity'} checked={saved?.sharedIdentity}
+        aria-describedby={'shared-identity-help-' + index} /> Use Shared Identity</label>
+      <small id={'shared-identity-help-' + index}>Approve the connection in Dependencies after this service is running.</small>
+    </div>}
+    {service.inputs.map((input, item) => {
+      const entry = saved?.inputs.find((mapping) => mapping.input === input);
+      const value = inputValue(entry);
+      const field = index + '-input-' + item;
+      return <div class="hosting-input">
+        <label>Source for {input} <select name={field} data-hosting-input>
+          <option value="">Choose a source</option>
+          <option value="variable" selected={value === 'variable'}>Environment variable</option>
+          <option value="secret" selected={value === 'secret'}>Secret reference</option>
+          {services.filter(({ name }) => name !== service.name).flatMap(({ name }) =>
+            inputOutputs.map(([output, label]) => <option value={name + ':' + output}
+              selected={value === name + ':' + output}>{name} · {label}</option>))}
+        </select></label>
+        <label data-hosting-name>Reference name for {input} <input name={field + '-name'} maxlength="128"
+          value={entry && 'name' in entry ? entry.name : input} /></label>
+      </div>;
+    })}
+    {service.volumes.map((volume, item) => {
+      const selected = saved?.volumes.find((entry) => entry.volume === volume);
+      const storage = selected?.storage;
+      const options = eligibleVolumes?.filter((entry) => entry.volume === volume && entry.service === service.name) ?? [];
+      const current = selected?.storage === 'existing' ? options.find(({ resourceId }) => resourceId === selected.resourceId) : undefined;
+      return <label>Storage for {volume} <select name={index + '-volume-' + item}>
+        {storage === 'existing' ? <option value="existing" selected>{current ? `Keep ${current.displayName ?? current.resourceId}` : 'Keep saved volume'}</option>
+          : <option value="">Choose storage</option>}
+        <option value="new" selected={storage === 'new'}>New persistent volume</option>
+        {options.filter(({ resourceId }) => resourceId !== current?.resourceId).map((entry) =>
+          <option value={'disk:' + entry.resourceId}>Use {entry.displayName ?? entry.resourceId} · {entry.mountPath}</option>)}
+      </select>{storage === 'existing' && !current && <small>Confirm the saved volume in Railway before deploying.</small>}</label>;
+    })}
+  </fieldset>;
+})}
+
+<script>
+for (const service of document.querySelectorAll<HTMLElement>('[data-hosting-service]')) {
+  const runtime = service.querySelector<HTMLSelectElement>('[data-hosting-runtime]');
+  const exposure = service.querySelector<HTMLSelectElement>('[data-hosting-exposure]');
+  const port = service.querySelector<HTMLSelectElement>('[data-hosting-port]');
+  const readiness = service.querySelector<HTMLElement>('[data-hosting-readiness]');
+  if (!runtime || !exposure || !port || !readiness) continue;
+  const update = () => { readiness.hidden = runtime.value !== 'container' || exposure.value !== 'https' || port.value === ''; };
+  service.addEventListener('change', update);
+  update();
+}
+for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting-input]')) {
+  const name = source.closest('.hosting-input')?.querySelector<HTMLElement>('[data-hosting-name]');
+  if (!name) continue;
+  const update = () => { name.hidden = source.value !== 'variable' && source.value !== 'secret'; };
+  source.addEventListener('change', update);
+  update();
+}
+</script>
+
+<style>
+.hosting-service { display: grid; gap: .75rem; margin: 0; min-inline-size: 0; }
+.hosting-service legend { font-weight: 650; padding-inline: .4rem; }
+.hosting-input { display: grid; gap: .5rem; }
+.hosting-service [hidden] { display: none; }
+</style>

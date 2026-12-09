@@ -68,7 +68,7 @@ variables:
     secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by scripts/seed-dev-data.ts, scripts/seed-identity.ts, scripts/smoke-identity.ts, scripts/smoke-invitations.ts"
+    note: "referenced by scripts/seed-dev-data.ts, scripts/seed-identity.ts, scripts/smoke-identity.ts"
   - name: KC_BOOTSTRAP_ADMIN_PASSWORD
     kind: secret
     secret: true
@@ -199,36 +199,6 @@ variables:
     environments: [development]
     deployedTo: host:shell
     note: "referenced by scripts/seed-identity.ts, scripts/smoke-identity.ts"
-  - name: LIVE_DEPLOY_TIMEOUT_MS
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: LIVE_IMAGE_DIGEST
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: LIVE_POLL_MS
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: LIVE_TOTAL_TIMEOUT_MS
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: MAILPIT_BASE
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/smoke-invitations.ts"
   - name: MAILPIT_HOST
     kind: value
     secret: false
@@ -301,9 +271,39 @@ variables:
   - name: PLATFOLIO_API_ORIGIN
     kind: value
     secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Canonical API origin used by the product gateway and local identity seed. It establishes the exact MCP resource audience."
+  - name: PLATFOLIO_INSTALLATION_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Stable product installation identifier derived from the deployment target. Local Compose uses the selected project name."
+  - name: PLATFOLIO_INTERNAL_API_ORIGIN
+    kind: value
+    secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by scripts/seed-identity.ts"
+    note: "Compose service origin used by Astro for server-side API calls. Hosted layouts use the configured API origin when no internal route is available."
+  - name: PLATFOLIO_INTERNAL_IDENTITY_ORIGIN
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Local Keycloak backchannel address. Browser redirects and the expected issuer use the configured public origin."
+  - name: PLATFOLIO_WEB_SESSION_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Web-only 32-byte hex key generated independently in each Railway installation to encrypt its local sessions. The Compose overlay supplies disposable loopback material."
+  - name: PLATFOLIO_WEB_CACHE_DIR
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Keeps Vite's development cache inside the local Compose container."
   - name: PLATFOLIO_AUDIENCE
     kind: value
     secret: false
@@ -345,13 +345,13 @@ variables:
     secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by apps/managed-action/src/main.ts, scripts/platform-deploy.ts"
+    note: "referenced by apps/managed-action/src/main.ts"
   - name: PLATFOLIO_DEPLOY_TIMEOUT_MS
     kind: value
     secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by apps/managed-action/src/main.ts, scripts/platform-deploy.ts"
+    note: "referenced by apps/managed-action/src/main.ts"
   - name: PLATFOLIO_DISPATCH_TOKEN
     kind: secret
     secret: true
@@ -473,12 +473,6 @@ variables:
     environments: [development]
     deployedTo: host:shell
     note: "which realm identity:seed targets; production realm is `platfolio`, staging is `platfolio-staging` (D56)"
-  - name: PLATFOLIO_IMAGE_TAG
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/render-platform-overlay.ts"
   - name: PLATFOLIO_ISSUED_AT
     kind: value
     secret: false
@@ -511,6 +505,45 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof."
+  - name: PLATFOLIO_CUSTOM_DOMAINS
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable."
+  - name: PLATFOLIO_CONTINUOUS_BACKUPS
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Set to off to pause team backup reconciliation and hide the policy controls. Existing provider schedules continue running."
+  - name: PLATFOLIO_CROSS_SPOKE_SERVICES
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Enable reviewed shared-service publication, discovery, and encrypted hub relay."
+  - name: PLATFOLIO_STAGING_RECOVERY_SPOKE
+    kind: value
+    secret: false
+    environments: [staging]
+    required: false
+    deployedTo: railway:variable
+    note: "Existing Fractal Synapse staging spoke project ID for the reviewed Starter Web OCI 0.1.1 catalog recovery."
+  - name: PLATFOLIO_STAGING_SHARED_IDENTITY
+    kind: value
+    secret: false
+    environments: [staging]
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Prepare the reviewed unlisted Shared Identity release in the staging hub registry."
   - name: PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM
     kind: value
     secret: false
@@ -559,12 +592,6 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Scoped 32-byte base64url key shared by the spoke API and its support worker for owner device authorization and status."
-  - name: PLATFOLIO_AGENT_MCP_TOKEN
-    kind: secret
-    secret: true
-    environments: all
-    deployedTo: runtime:child-process
-    note: "Generated for each Codex App Server session. Passed directly to that child for its loopback MCP connection."
   - name: PLATFOLIO_SUPPORT_MODEL_CONTEXT
     kind: value
     secret: false
@@ -662,6 +689,13 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Installation owner's fixed HTTPS hub origin for the private worker. The browser cannot override it."
+  - name: PLATFOLIO_MARKETPLACE_ENROLLMENT
+    kind: secret
+    secret: true
+    required: false
+    environments: [production]
+    deployedTo: railway:variable
+    note: "Placement-bound marketplace grant injected only on the private worker during the approved launch."
   - name: PLATFOLIO_INSTALL_OWNER_EMAIL
     kind: value
     secret: false
@@ -750,6 +784,27 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Customer worker directory on its persistent volume."
+  - name: PLATFOLIO_RECOVERY_INVENTORY_PATH
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Spoke API path to the owner's read-only signed recovery inventory."
+  - name: PLATFOLIO_RECOVERY_INVENTORY_PUBLIC_KEY
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Base64 DER Ed25519 public verification key for the spoke recovery inventory."
+  - name: PLATFOLIO_RECOVERY_POLICY_DIR
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Owner-controlled policy directory writable by the spoke API and readable by the independent runner."
   - name: PLATFOLIO_LAUNCH_TEAM
     kind: value
     secret: false
@@ -768,6 +823,20 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Private customer installation worker origin."
+  - name: WORKER_REPORT_URL
+    kind: output
+    secret: false
+    environments: [staging, production]
+    from: worker-reporting#endpoint
+    deployedTo: railway:variable
+    note: "The private deployment supplies this spoke report address to the selected workload."
+  - name: WORKER_REPORT_TOKEN
+    kind: output
+    secret: true
+    environments: [staging, production]
+    from: worker-reporting#grant
+    deployedTo: railway:variable
+    note: "Write-only credential derived by the private installation worker for the authorized deployment and service."
   - name: PLATFOLIO_ARTIFACT_ORIGIN
     kind: value
     secret: false
@@ -804,6 +873,12 @@ variables:
     environments: [staging, production]
     deployedTo: github:environment-secret
     note: "Bucket-scoped secret access key for this hub's registry."
+  - name: REGISTRY_STORAGE_DELETE_ENABLED
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Disable registry deletion for retained OCI releases."
   - name: REGISTRY_STORAGE
     kind: value
     secret: false
@@ -882,12 +957,6 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "The spoke OCI listener port, 8081 by default. Route the registry hostname to this port."
-  - name: PLATFOLIO_PUBLISH_TOKEN
-    kind: secret
-    secret: true
-    environments: all
-    deployedTo: host:shell
-    note: "Short-lived team-scoped Keycloak bearer for the publisher command, minted by the publisher CI."
   - name: PLATFOLIO_CI_IMAGE
     kind: value
     secret: false
@@ -986,7 +1055,7 @@ variables:
     secret: true
     environments: [staging, production]
     deployedTo: railway:variable
-    note: "Owner-provided sealed variable on the private OpenBao service only. Optional static seal. The installer and worker receive the reference name only."
+    note: "Static seal key on the private OpenBao service only. Railway generates the key for new workspaces. Existing projects can supply their own sealed key for migration."
   - name: PLATFOLIO_OPENBAO_WORKER_SECRET
     kind: secret
     secret: true
@@ -1013,19 +1082,39 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "bare SemVer tag verified against the candidate commit by the self-host planner; empty for an untagged deployment"
+  - name: PLATFOLIO_SPOKE_RELEASE_TAGS
+    kind: value
+    secret: false
+    environments: [staging, production]
+    service: site
+    required: false
+    deployedTo: railway:variable
+    note: "Exact Git commit to release tag mappings generated by hub CI for installer labels."
   - name: PLATFOLIO_SCM_DRIVER
     kind: value
     secret: false
     environments: all
     deployedTo: host:shell
     note: "which driver is live: git | github-app | none (D51/D50)"
+  - name: PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Provider attachment ID for the optional private web origin and its installation-local sign-in evidence."
+  - name: PLATFOLIO_ADDITIONAL_SITE_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "One exact additional private workspace HTTPS origin shared by the web gateway and its Keycloak browser client."
   - name: PLATFOLIO_SITE_ORIGIN
     kind: value
     secret: false
     environments: all
     required: true
     deployedTo: railway:variable
-    note: "the origin platfolio's own UI is served from, read by `apps/site` (D65). It is not `PLATFOLIO_ALLOWED_ORIGINS`: that is the list the API *admits*, this is the one address this document is published at, and the browser needs it because the realm's redirect URIs are `<origin>/callback` (`CALLBACK_PATH` in `scripts/browser-auth.ts`). A deploy that has not answered this question has no UI to point at, and `apps/site` refuses to build rather than invent one (D47)"
+    note: "Canonical installation site origin used by identity redirect configuration and hosting metadata."
   - name: PLATFOLIO_SMTP_HOST
     kind: value
     secret: false
@@ -1080,14 +1169,6 @@ variables:
     environments: all
     deployedTo: ci:env
     note: "referenced by .github/actions/platfolio-managed/action.yml, .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, packages/manifest/src/render-install.ts"
-  - name: PLATFOLIO_WEB_CLIENT_ID
-    kind: value
-    secret: false
-    environments: all
-    required: false
-    default: "platfolio-web"
-    deployedTo: host:shell
-    note: "which public PKCE client `apps/site` authenticates as. Optional because the default is the policy constant `WEB_CLIENT_ID` in `packages/ui/src/web/browser-auth-policy.ts` -- the same value `identity:seed` writes into the realm -- and a deploy renames it only when its realm renamed the client. Not a secret: a browser client id is public by construction (D4), which is why `secret: false` is stated rather than guessed from the name"
   - name: POSTGRES_DB
     kind: value
     secret: false
@@ -1141,13 +1222,7 @@ variables:
     secret: false
     environments: [development]
     deployedTo: ci:env
-    note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, scripts/open-install-pr.ts, scripts/platform-deploy.ts"
-  - name: REDIS_URL
-    kind: value
-    secret: false
-    environments: [staging, production]
-    deployedTo: host:shell
-    note: "referenced by packages/manifest/src/render.ts"
+    note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, scripts/open-install-pr.ts"
   - name: STRIPE_WEBHOOK_SECRET
     kind: secret
     secret: true

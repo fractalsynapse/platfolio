@@ -1,0 +1,40 @@
+---
+import StatusChip from './StatusChip.astro';
+
+interface Props {
+  items: Array<{
+    name: string;
+    glyph: string;
+    description: string;
+    status: string;
+    tone: NonNullable<Parameters<typeof StatusChip>[0]['tone']>;
+    checked?: string;
+    href: string;
+    action: string;
+    accessibleAction: string;
+  }>;
+}
+const { items } = Astro.props;
+---
+<ul class="panel workspace-list connection-rows">
+  {items.map(({ name, glyph, description, status, tone, checked, href, action, accessibleAction }) => <li>
+    <span class="workspace-glyph" aria-hidden="true">{glyph}</span>
+    <div class="connection-summary"><strong>{name}</strong><span class="muted">{description}</span></div>
+    <div class="connection-state">
+      <StatusChip tone={tone}>{status}</StatusChip>
+      {checked && <time class="muted" datetime={checked}>Checked {checked.replace('T', ' ').slice(0, 16)} UTC</time>}
+    </div>
+    <a class="button secondary compact" href={href} aria-label={accessibleAction}>{action}</a>
+  </li>)}
+</ul>
+
+<style>
+  .connection-rows li { display: grid; grid-template-columns: auto minmax(0, 1.8fr) minmax(0, .8fr) auto; gap: .7rem; }
+  .connection-rows .workspace-glyph { inline-size: 2.1rem; block-size: 2.1rem; }
+  .connection-rows .muted { overflow-wrap: anywhere; font-size: .86rem; }
+  .connection-rows a { justify-self: start; }
+  @container (width < 34rem) {
+    .connection-rows li { grid-template-columns: auto minmax(0, 1fr); gap: .3rem .5rem; }
+    .connection-state, .connection-rows a { grid-column: 2; }
+  }
+</style>

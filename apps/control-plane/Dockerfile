@@ -26,11 +26,17 @@ COPY package.json pnpm-workspace.yaml tsconfig.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/kernel/package.json packages/kernel/
 COPY packages/manifest/package.json packages/manifest/
-COPY packages/page-schema/package.json packages/page-schema/
 COPY packages/api-contract/package.json packages/api-contract/
+COPY packages/catalog/package.json packages/catalog/
+COPY packages/accounts/package.json packages/accounts/
+COPY packages/deployments/package.json packages/deployments/
+COPY packages/teams/package.json packages/teams/
+COPY packages/workspaces/package.json packages/workspaces/
 COPY apps/control-plane/package.json apps/control-plane/
+COPY apps/api/package.json apps/api/
+COPY apps/mcp/package.json apps/mcp/
 COPY pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --prod --filter @platfolio/control-plane...
+RUN pnpm install --frozen-lockfile --prod --filter @platfolio/api...
 # The migrations are a runtime file, not a build-time extra: a deployment with PLATFOLIO_DB_MIGRATE=true cannot
 # migrate without `db/`, and `docker build` reports no problem when it is missing. The OpenAPI document no
 # longer needs its own COPY because it lives inside apps/control-plane (moved there with the app it governs),
@@ -40,14 +46,19 @@ COPY db ./db
 COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
 COPY packages/api-contract ./packages/api-contract
+COPY packages/catalog ./packages/catalog
+COPY packages/accounts ./packages/accounts
+COPY packages/deployments ./packages/deployments
+COPY packages/teams ./packages/teams
+COPY packages/workspaces ./packages/workspaces
 COPY packages/manifest ./packages/manifest
-COPY packages/ui/src/web/installation-owner-policy.ts ./packages/ui/src/web/installation-owner-policy.ts
-COPY packages/ui/src/workspace/routes.ts ./packages/ui/src/workspace/routes.ts
 COPY apps/control-plane ./apps/control-plane
-COPY apps/identity/src/operator-profile.ts ./apps/identity/src/operator-profile.ts
-COPY scripts/customer-installation-worker.ts scripts/customer-launch-run.ts scripts/customer-openbao.ts scripts/customer-railway-oauth.ts scripts/customer-railway.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts ./scripts/
-COPY scripts/customer-marketplace-connection.ts scripts/customer-installation-topology.ts scripts/customer-shared-identity.ts ./scripts/
-COPY scripts/customer-marketplace-install.ts scripts/customer-marketplace-retention.ts scripts/customer-marketplace-copy.ts scripts/customer-registry-keys.ts scripts/marketplace-image-verification.ts ./scripts/
+COPY apps/api ./apps/api
+COPY apps/mcp ./apps/mcp
+COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
+COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts ./apps/identity/src/
+# Ship every private worker module together. The boot smoke test exercises the built image's entry point.
+COPY scripts/customer-*.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts scripts/marketplace-image-verification.ts scripts/keycloak-application-realm.ts scripts/public-https.ts ./scripts/
 # CI records the commit and build time; a verified release tag is supplied at deployment.
 # Defaults that satisfy the published schema. The inherited values here were `unknown`, copied from the
 # status-api Dockerfile, and the OpenAPI spec for /version requires a hex commit and a date-time build time --
@@ -65,7 +76,7 @@ USER node
 # node can reach its own health endpoint, so the image needs no curl/wget to be checkable.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:8080/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "apps/control-plane/src/index.ts"]
+CMD ["node", "apps/api/src/index.ts"]
 
 FROM control-plane-runtime AS support-worker
 USER root

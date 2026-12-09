@@ -1,0 +1,27 @@
+/* Map Keycloak form and layout roles to the product palette. */
+:root {
+  --ui-space-3: 0.5rem;
+  --ui-space-4: 0.75rem;
+  --ui-space-5: 1rem;
+  --ui-font-caption: 0.8125rem;
+  --ui-font-label: 0.875rem;
+  --ui-leading-body: 1.5rem;
+  --ui-weight-title: 650;
+  --ui-target-primary: 44px;
+  --ui-font-family-system: system-ui, sans-serif;
+  --ui-workspace-width: 82rem;
+  --ui-panel-shadow: 0 1px 2px #192e4710;
+
+  --ui-color-action: var(--primary);
+  --ui-color-onAccent: var(--on-primary);
+  --ui-color-accent-surface: var(--selected);
+  --ui-color-context: var(--subtle);
+  --ui-color-control-border: var(--control-border);
+  --ui-color-bg: var(--canvas);
+  --ui-color-surface: var(--surface);
+  --ui-color-text: var(--ink);
+  --ui-color-textMuted: var(--muted);
+  --ui-color-border: var(--line);
+  --ui-color-accent: var(--link);
+  --ui-color-danger: var(--danger);
+}

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { MarketplaceArtifactVersionSchema, MarketplaceBundlePublicationSchema, MarketplacePlatformCreationSchema } from '@platfolio/contracts';
 import type { ExtensionDescriptor, RouteDefinition } from '@platfolio/kernel';
@@ -7,10 +6,10 @@ import type { scoped } from './capabilities.ts';
 import { artifactNamespace, issueArtifactGrant, type ArtifactConfig } from './marketplace-artifacts.ts';
 import { publishArtifactBundle } from './platform-catalog.ts';
 import { badRequest, bearerToken, notFound, send } from './respond.ts';
+import { githubActionsIdentity, matchesGithubWorkflow } from './github-actions-identity.ts';
 
 const workflow = 'marketplace-release.yml';
-const issuer = 'https://token.actions.githubusercontent.com';
-const keys = createRemoteJWKSet(new URL('/.well-known/jwks', issuer));
+const githubIdentity = githubActionsIdentity();
 const lifetime = 45 * 60_000;
 const releaseInput = MarketplaceArtifactVersionSchema.extend({
   repositoryId: z.string().regex(/^[1-9][0-9]{0,19}$/),
@@ -28,10 +27,7 @@ type Intent = {
 };
 
 export function matchesPublishingWorkflow(claims: Record<string, unknown>, intent: Pick<Intent, 'repositoryId' | 'repo' | 'ref' | 'commit'>) {
-  return claims.repository_id === intent.repositoryId && claims.repository === intent.repo &&
-    claims.ref === intent.ref && claims.sha === intent.commit && claims.workflow_sha === intent.commit &&
-    claims.workflow_ref === `${intent.repo}/.github/workflows/${workflow}@${intent.ref}` &&
-    claims.event_name === 'workflow_dispatch';
+  return matchesGithubWorkflow(claims, { ...intent, workflow });
 }
 
 export function githubMarketplace(scopedRoute: typeof scoped, artifacts: ArtifactConfig | undefined, toolsCommit: string): ExtensionDescriptor {
@@ -56,13 +52,8 @@ export function githubMarketplace(scopedRoute: typeof scoped, artifacts: Artifac
         const intent = intents.get(intentId);
         const token = bearerToken(request.headers.authorization);
         if (!intent || intent.expires < Date.now() || !token || token.length > 12_000) return absent();
-        try {
-          const verified = await jwtVerify(token, keys, {
-            issuer, audience: `platfolio-marketplace:${intentId}`, algorithms: ['RS256'], requiredClaims: ['exp', 'iat'],
-            maxTokenAge: '10m',
-          });
-          if (!matchesPublishingWorkflow(verified.payload, intent)) return absent();
-        } catch { return absent(); }
+        const claims = await githubIdentity.verify(token, 'platfolio-marketplace:' + intentId);
+        if (!claims || !matchesPublishingWorkflow(claims, intent)) return absent();
 
         const member = await store.getTeamMember(intent.teamId, intent.personId);
         const platform = await store.getMarketplacePublisherPlatform(intent.teamId, intent.platformId);

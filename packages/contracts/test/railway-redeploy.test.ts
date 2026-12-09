@@ -56,9 +56,10 @@ function planWith(mutate: (plan: InfraPlan) => void = () => {}): InfraPlan {
   return { ...plan, planHash: createHash('sha256').update(JSON.stringify(plan.environments)).digest('hex').slice(0, 16) };
 }
 
-function harness(budget = 20): { mock: RailwayMock; provider: RailwayInfraProvider } {
+function harness(budget = 20, bound = false): { mock: RailwayMock; provider: RailwayInfraProvider } {
   const mock = new RailwayMock();
-  return { mock, provider: new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: budget, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {} }) };
+  return { mock, provider: new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: budget, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {},
+    ...(bound ? { project: { instanceId: INST, name: 'workspace-app' } } : {}) }) };
 }
 
 const envId = (mock: RailwayMock, name: string) => [...mock.environments.values()].find((e) => e.name === name)!.id;
@@ -142,6 +143,39 @@ test('verified is an OBSERVATION of a new deployment id, not the mutation return
   const afterId = mock.instances.get(key)!.deploymentId;
   assert.notEqual(afterId, priorId, 'a fresh deployment id must exist afterwards -- that is what `verified` means');
   assert.equal(result.verified, true);
+});
+
+test('a reviewed public setting writes one scoped literal and retains the image and sibling environment', async () => {
+  const { mock, provider } = harness(20, true);
+  const original = await provider.applyPlan(planWith());
+  assert.deepEqual(original.failures, []);
+  const state = await provider.readState(INST);
+  const stage = state.services.find(({ name }) => name === 'api-staging');
+  assert.ok(stage?.deploymentId);
+  const request = { instanceId: INST, environment: 'staging', service: 'api' };
+  const change = { projectId: state.projectExternalId, name: 'UI_BRAND', value: 'Reviewed name' };
+  const start = mock.operations.length;
+  const writes = mock.writtenVariables.length;
+  const deploys = mock.deploys;
+  await assert.rejects(provider.redeploy(request, stage.image, 'stale-deployment', change), /deployed service changed/);
+  await assert.rejects(provider.redeploy(request, stage.image, stage.deploymentId, { ...change, projectId: 'other-project' }), /target changed/);
+  assert.equal(mock.writtenVariables.length, writes);
+  assert.equal(mock.deploys, deploys);
+  const result = await provider.redeploy(request, stage.image, stage.deploymentId, change);
+  assert.equal(result.verified, true);
+  const [write] = mock.writtenVariables.slice(writes);
+  assert.equal(mock.writtenVariables.length, writes + 1);
+  assert.deepEqual(write && { ...write, at: undefined }, { name: 'UI_BRAND', value: 'Reviewed name',
+    serviceId: row(mock, 'api-staging')!.id, environmentId: envId(mock, 'staging'), skipDeploys: true, at: undefined });
+  const after = await provider.readState(INST);
+  const updated = after.services.find(({ name }) => name === 'api-staging');
+  assert.ok(result.configurationDeploymentId);
+  assert.equal(updated?.deploymentId, result.configurationDeploymentId);
+  assert.notEqual(updated?.deploymentId, stage.deploymentId);
+  assert.equal(updated?.deployedDigest, stage.deployedDigest);
+  assert.deepEqual(after.services.filter(({ name }) => name !== 'api-staging'), state.services.filter(({ name }) => name !== 'api-staging'));
+  assert.equal(mock.deploys, deploys + 1);
+  assert.ok(!mock.operations.slice(start).some((entry) => /variables(ForService)?/.test(entry)));
 });
 
 test('a deploy the provider accepts but does not act on is reported, not claimed as a restart', async () => {

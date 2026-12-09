@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { KernelContext } from '@platfolio/kernel';
+import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
+import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
+
+export const fixtureSpokeOrigin = 'https://fixture-spoke.up.railway.app';
+
+export async function seedMarketplaceLaunch(store: KernelContext['store'], issuer: string, origin: string, secret: string) {
+  const owner = await store.resolvePerson({ issuer, subject: 'launch-owner' });
+  assert.ok(owner.ok);
+  const actorId = owner.value.person.id;
+  const hubTeamId = 'team-' + randomUUID();
+  const team = await store.seedInstallationTeam({ id: hubTeamId, personId: actorId, name: 'fixture-team', displayName: 'Fixture team' });
+  assert.ok(team.ok);
+  const now = new Date().toISOString();
+  const intentId = randomUUID();
+  const spokeId = randomUUID();
+  const commit = 'b'.repeat(40);
+  const digest = 'sha256:' + randomBytes(32).toString('hex');
+  const release = { id: 'fixture-package', version: 'Fixture', pin: { kind: 'release' as const,
+    digest, recipeDigest: digest, sourceCommit: commit, releaseId: 'fixture-package' } };
+  const review = createWorkspaceReview({ id: intentId, teamId: hubTeamId, actorId, installationId: 'fixture-hub',
+    intent: { action: 'launch', name: 'fixture-spoke', packageReleaseId: release.id, providerWorkspace: 'fixture-workspace',
+      hostingConnectionId: 'fixture-connection' }, workspaceName: 'Fixture workspace', release,
+    ownerAddressFingerprint: digest, createdAt: now });
+  assert.ok(await store.reserveWorkspaceReview({ id: intentId, teamId: hubTeamId, actorId, requestKey: 'fixture-launch-review',
+    intentDigest: review.digest, digest: review.digest, expiresAt: review.expiresAt, document: review }));
+  assert.ok(await store.approveWorkspaceReview(intentId, actorId, review.digest, randomUUID(), now));
+  assert.ok(await store.saveInstallationJournal({ id: intentId, teamId: hubTeamId, personId: actorId, provider: 'railway',
+    workspaceId: 'fixture-workspace', projectId: spokeId, name: 'fixture-spoke', state: 'ready', revision: commit,
+    packageReleaseId: release.id, requested: ['production'], submitted: ['production'],
+    environments: [{ name: 'production', origin: fixtureSpokeOrigin, revision: commit }],
+    events: [], version: 0, leaseUntil: review.expiresAt }));
+  const placement = { intentId, spokeId, hubTeamId, actorId, hub: origin };
+  return { placement, workerConfig: marketplaceEnrollmentPlacement(secret, { ...placement, teamLabel: 'Fixture team' }) };
+}

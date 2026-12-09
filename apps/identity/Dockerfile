@@ -5,7 +5,6 @@ WORKDIR /build
 COPY package.json ./
 COPY apps/identity/src/ ./apps/identity/src/
 COPY scripts/keycloak-browser-client.ts ./scripts/
-COPY packages/ui/src/web/browser-auth-policy.ts packages/ui/src/web/installation-owner-policy.ts ./packages/ui/src/web/
 RUN mkdir /realm \
     && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/operator-profile-migration.ts \
          > /realm/platfolio-operator-profile.json \
@@ -30,22 +29,27 @@ RUN mkdir classes \
 
 FROM keycloak
 
+# Keep the operator realm's heap bounded when the host exposes a large memory budget.
+ENV JAVA_OPTS_KC_HEAP="-Xms128m -Xmx1024m"
+
 # Platfolio owns the account UI. The account REST API is a separate Keycloak feature.
 COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
-COPY --chown=1000:0 packages/ui/src/tokens.css packages/ui/src/components/components.css /opt/keycloak/themes/platfolio/login/resources/css/
-COPY --chown=1000:0 apps/site/public/favicon.ico apps/site/public/platfolio-wordmark.png /opt/keycloak/themes/platfolio/login/resources/img/
+COPY --chown=1000:0 packages/ui/src/styles/palette.css /opt/keycloak/themes/platfolio/login/resources/css/palette.css
 RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \
     && mv resources/img/platfolio-wordmark.png "resources/img/$wordmark" \
     && sed -i "s/platfolio-wordmark\.png/$wordmark/" resources/css/auth.css \
-    && for style in tokens components auth; do \
+    && for style in palette tokens components auth; do \
          asset="$style-$(fingerprint "resources/css/$style.css").css"; \
          mv "resources/css/$style.css" "resources/css/$asset" \
            && sed -i "s|css/$style\.css|css/$asset|" theme.properties || exit; \
-       done
+       done \
+    && appearance="appearance-$(fingerprint resources/js/appearance.js).js" \
+    && mv resources/js/appearance.js "resources/js/$appearance" \
+    && sed -i "s|js/appearance\.js|js/$appearance|" theme.properties
 COPY --from=private-realm --chown=1000:0 /realm/ /opt/keycloak/platfolio-private/
 COPY --from=provider --chown=1000:0 /operator-profile.jar /opt/keycloak/providers/
 COPY --chmod=755 apps/identity/entrypoint.sh /opt/keycloak/bin/platfolio-entrypoint.sh

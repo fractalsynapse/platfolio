@@ -48,8 +48,12 @@ export const VerifiedClaimsSchema = z.object({
   issuer: z.string().min(1),
   audience: z.array(z.string()).min(1),
   clientId: z.string().min(1),
+  displayName: z.string().min(1).max(120).optional(),
+  handleHint: z.string().min(1).max(255).optional(),
   scope: z.array(z.string()),
   expiresAt: z.string().min(1),
+  /** The issuer's original authentication time. A refreshed token does not prove a new sign-in. */
+  authenticatedAt: z.iso.datetime().optional(),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
   environment: z.string().optional(),
   /**
@@ -179,16 +183,24 @@ function judge(payload: Record<string, unknown>, config: IdentityConfig, require
   const scope = typeof payload.scope === 'string' ? payload.scope.split(' ').filter(Boolean) : Array.isArray(payload.scope) ? payload.scope.map(String) : [];
   if (requiredScope !== undefined && !scope.includes(requiredScope)) return fail('scope', `required scope "${requiredScope}" not granted (token has: ${scope.join(', ') || 'none'})`);
   const clientId = typeof payload.azp === 'string' && payload.azp ? payload.azp : typeof payload.client_id === 'string' ? payload.client_id : '';
+  const displayName = typeof payload.name === 'string' ? payload.name.trim().slice(0, 120) : '';
+  const handleHint = typeof payload.preferred_username === 'string' ? payload.preferred_username.trim().slice(0, 255) : '';
   const environment = typeof payload.environment === 'string' ? payload.environment : undefined;
   const email = typeof payload.email === 'string' && payload.email.length > 0 ? payload.email : undefined;
   const emailVerified = typeof payload.email_verified === 'boolean' ? payload.email_verified : undefined;
+  const authTime = payload.auth_time;
+  const authenticatedAt = typeof authTime === 'number' && Number.isSafeInteger(authTime) && authTime > 0 &&
+    authTime * 1000 <= now.getTime() + skewMs && authTime <= exp ? new Date(authTime * 1000).toISOString() : undefined;
   const parsed = VerifiedClaimsSchema.safeParse({
     subject: payload.sub,
     issuer: String(payload.iss),
     audience: aud,
     clientId,
+    ...(displayName ? { displayName } : {}),
+    ...(handleHint ? { handleHint } : {}),
     scope,
     expiresAt: new Date(exp * 1000).toISOString(),
+    ...(authenticatedAt ? { authenticatedAt } : {}),
     ...(environment === undefined ? {} : { environment }),
     ...(email === undefined ? {} : { email }),
     ...(emailVerified === undefined ? {} : { emailVerified }),

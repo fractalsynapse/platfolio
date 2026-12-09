@@ -8,6 +8,8 @@ import { marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitio
 import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
 import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder } from './marketplace-order.ts';
+import { proveRetentionRetry } from './store-retention-conformance.ts';
+import { proveAppWorkHistory } from './store-app-work-conformance.ts';
 
 /**
  * The Store conformance suite -- the same cases for the memory double and Postgres (docs/design/10 OD8).
@@ -113,6 +115,42 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'fail', detail: 'journal scope, version, or credential rejection differed' };
   });
 
+  await add('setup operations reserve the mutation once and fence expired completion', async () => {
+    const store = await fresh();
+    const subject = randomUUID();
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject }), 'owner').person;
+    const input = { id: randomUUID(), actorId: owner.id, action: 'verify_mail' as const, requestKey: 'mail-attempt',
+      inputDigest: 'mail-settings', createdAt: '2026-12-05T00:00:00.000Z', expiresAt: '2026-12-05T00:00:45.000Z' };
+    const [first, replay] = await Promise.all([store.reserveSetupOperation(input), store.reserveSetupOperation({ ...input, id: randomUUID() })]);
+    if (!first || first.operation.id !== replay?.operation.id || Number(first.created) + Number(replay.created) !== 1 ||
+        await store.reserveSetupOperation({ ...input, inputDigest: 'changed' }) ||
+        await store.readSetupOperation(first.operation.id, 'other-person')) return { status: 'fail', detail: 'reservation escaped scope or duplicated the operation' };
+    const next = await store.reserveSetupOperation({ ...input, id: randomUUID(), requestKey: 'new-attempt',
+      createdAt: '2026-12-05T00:01:00.000Z', expiresAt: '2026-12-05T00:01:45.000Z' });
+    if (!next?.created || (await store.readSetupOperation(first.operation.id, owner.id))?.state !== 'uncertain' ||
+      await store.finishSetupOperation(first.operation.id, 'succeeded', '2026-12-05T00:01:10.000Z') ||
+      !await store.finishSetupOperation(next.operation.id, 'succeeded', '2026-12-05T00:01:10.000Z')) {
+      return { status: 'fail', detail: 'interruption or lease fencing differed' };
+    }
+    return { status: 'pass', detail: 'one scoped operation, expired work fenced, new request completed' };
+  });
+
+  await add('setup preference retries preserve newer selections and stay with the owner', async () => {
+    const store = await fresh();
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: randomUUID() }), 'owner').person;
+    const skip = { registry: 'included', marketplace: false } as const;
+    const connect = { ...skip, marketplace: true };
+    const first = await store.saveSetupPreference(owner.id, 'skip', skip);
+    const changed = await store.saveSetupPreference(owner.id, 'connect', connect);
+    const retry = await store.saveSetupPreference(owner.id, 'skip', skip);
+    const conflicting = await store.saveSetupPreference(owner.id, 'connect', skip);
+    const latest = await store.readSetupPreference(owner.id);
+    const foreign = await store.readSetupPreference('different-owner');
+    return first && changed && retry && !conflicting && latest?.marketplace === true && !foreign
+      ? { status: 'pass', detail: 'replay leaves the latest scoped preference in place' }
+      : { status: 'fail', detail: 'the preference escaped its request or owner scope' };
+  });
+
   await add('verified installation removal frees the workspace name and retains history', async () => {
     const store = await fresh();
     const team = mustOk(await store.createTeam({ name: tName('removal-journal') }), 'team');
@@ -129,6 +167,75 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     const accepted = created && removed && reused && history.length === 2 && history.some(({ removedAt }) => removedAt !== undefined);
     return accepted ? { status: 'pass', detail: 'one active reservation with removal history' }
       : { status: 'fail', detail: 'installation name reservation did not follow removal' };
+  });
+
+  await add('product spoke records are visible to team members and hide foreign teams', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('scoped-workspaces') }), 'team');
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id }), 'owner').person;
+    const member = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id + '-member' }), 'member').person;
+    const outsider = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id + '-outsider' }), 'outsider').person;
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: owner.id, role: 'owner' }), 'attach owner');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: member.id, role: 'member' }), 'attach member');
+    const empty = await store.readTeamSpokeJournals(team.id, member.id);
+    const current: InstallationJournal = {
+      id: randomUUID(), teamId: team.id, personId: owner.id, provider: 'fixture', workspaceId: team.id,
+      name: 'product-workspace', revision: 'a'.repeat(40), packageReleaseId: 'fixture-installer-a',
+      requested: ['production'], submitted: [], environments: [], events: [], state: 'running', version: 0,
+      leaseUntil: new Date().toISOString(),
+    };
+    const saved = await store.saveInstallationJournal(current);
+    const unpublished = { ...current, id: randomUUID(), name: 'backend-workspace', packageReleaseId: undefined };
+    const hidden = await store.saveInstallationJournal(unpublished);
+    const records = await store.readTeamSpokeJournals(team.id, member.id);
+    const count = (await store.readTeamSpokeJournals(team.id, owner.id))?.length;
+    const foreign = await store.readTeamSpokeJournals(team.id, outsider.id);
+    return saved && hidden && empty?.length === 0 && count === 1 && records?.length === 1 && records[0]?.id === current.id && !foreign
+      ? { status: 'pass', detail: 'shared team scope hides foreign and unpublished records' }
+      : { status: 'fail', detail: 'team spoke directory did not enforce the product scope' };
+  });
+
+  await add('workspace review retries and approvals keep one exact owner-scoped intent', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('review-workspaces') }), 'team');
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id }), 'owner').person;
+    const other = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id + '-other' }), 'other owner').person;
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: owner.id, role: 'owner' }), 'attach owner');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: other.id, role: 'owner' }), 'attach other owner');
+    const input = { id: randomUUID(), teamId: team.id, actorId: owner.id, requestKey: 'review-retry',
+      intentDigest: 'intent', digest: 'review-digest', expiresAt: '2026-09-01T00:30:00.000Z', document: { name: 'studio' } };
+    const time = '2026-09-01T00:05:00.000Z';
+    const [first, second] = await Promise.all([store.reserveWorkspaceReview(input), store.reserveWorkspaceReview({ ...input, id: randomUUID() })]);
+    if (!first || first.id !== second?.id || await store.reserveWorkspaceReview({ ...input, intentDigest: 'changed' })) {
+      throw new Error('the request key did not pin the original review');
+    }
+    if (await store.readWorkspaceReview(first.id, other.id) ||
+        await store.approveWorkspaceReview(first.id, other.id, input.digest, randomUUID(), time) ||
+        await store.approveWorkspaceReview(first.id, owner.id, 'stale-recipe', randomUUID(), time) ||
+        await store.approveWorkspaceReview(first.id, owner.id, input.digest, randomUUID(), input.expiresAt)) {
+      throw new Error('another owner, digest or expired plan was accepted');
+    }
+    const approvals = await Promise.all([randomUUID(), randomUUID()].map((id) =>
+      store.approveWorkspaceReview(first.id, owner.id, input.digest, id, time)));
+    const approvalId = approvals[0]?.approvalId;
+    if (!approvalId || approvalId !== approvals[1]?.approvalId) throw new Error('approval retries diverged');
+    if (await store.completeWorkspaceReview(first.id, other.id, approvalId, time) ||
+        await store.completeWorkspaceReview(first.id, owner.id, randomUUID(), time)) {
+      throw new Error('another owner or approval could complete the review');
+    }
+    const completions = await Promise.all([time, '2026-09-01T00:06:00.000Z'].map((finished) =>
+      store.completeWorkspaceReview(first.id, owner.id, approvalId, finished)));
+    if (!completions[0]?.completedAt || completions[0].completedAt !== completions[1]?.completedAt ||
+        (await store.readWorkspaceReview(first.id, owner.id))?.completedAt !== completions[0].completedAt) {
+      throw new Error('completion retries must preserve the first durable result');
+    }
+    mustOk(await store.changeTeamMember(team.id, other.id, owner.id, 'member'), 'revoke approval authority');
+    if (await store.readWorkspaceReview(first.id, owner.id) ||
+        await store.approveWorkspaceReview(first.id, owner.id, input.digest, randomUUID(), time) ||
+        await store.completeWorkspaceReview(first.id, owner.id, approvalId, time)) {
+      throw new Error('the former owner can still use the review');
+    }
+    return { status: 'pass', detail: 'one immutable, owner-scoped review and approval' };
   });
 
   await add('offer revisions serialize, retain published terms, and stay scoped to their seller and target', async () => {
@@ -414,6 +521,9 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return !await store.getDevelopmentContributor(team.id, subscription.projectId) ? { status: 'pass', detail: 'The opt-in profile was withdrawn.' }
       : { status: 'fail', detail: 'The withdrawn profile remained on record.' };
   });
+
+  await add('spoke retention retries preserve the operation and reserve each owner request once', async () =>
+    proveRetentionRetry(await fresh(), tName('retention-team')));
 
   await add('marketplace installs retain the receipt and immutable image plan atomically', async () => {
     const store = await fresh();
@@ -772,8 +882,11 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       await store.verifyMarketplaceCredential(id, 'credential') &&
       !await store.verifyMarketplaceCredential(randomUUID(), 'credential') &&
       !await store.issueMarketplaceEnrollment(owner.id, id, 'third', expiration) &&
-      await store.disconnectMarketplaceInstallation(owner.id, id) &&
-      !await store.verifyMarketplaceCredential(id, 'credential');
+      !await store.revokeMarketplaceCredential(id, 'different-credential') &&
+      (await Promise.all([store.revokeMarketplaceCredential(id, 'credential'),
+        store.revokeMarketplaceCredential(id, 'credential')])).every(Boolean) &&
+      !await store.verifyMarketplaceCredential(id, 'credential') &&
+      !await store.issueMarketplaceEnrollment(owner.id, id, 'after-revocation', expiration);
     const disconnected = await store.listMarketplaceInstallations(owner.id);
     const observed = [pending, connected, disconnected].every((list, index) => list.length === 1 &&
       list[0]?.installationId === id && list[0].state === ['pending', 'connected', 'disconnected'][index] &&
@@ -1302,6 +1415,42 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return text.includes('rhS9Wj3rCZm6s543dQEEv3U3FQz78fUd')
       ? { status: 'fail', detail: 'the value reached storage even though the write was refused' }
       : { status: 'pass', detail: 'refused at the boundary; nothing persisted' };
+  });
+
+  await add('app preparation reserves one scoped draft and operation for concurrent retries', async () => {
+    const { store, team } = await seed();
+    const author = mustOk(await store.resolvePerson({ issuer: 'https://issuer.fixture.test', subject: tName('draft-author') }), 'draft author');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: author.person.id, role: 'owner' }), 'draft owner');
+    const peer = mustOk(await store.createTeam({ name: tName('draft-peer') }), 'peer team');
+    const input = { id: randomUUID(), operationId: randomUUID(), teamId: team.id, authorId: author.person.id,
+      slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application' as const,
+      requestDigest: 'sha256:' + 'a'.repeat(64), inputDigest: 'sha256:' + 'b'.repeat(64), createdAt: new Date().toISOString(),
+      compose: { filename: 'compose.yaml', digest: 'sha256:' + 'c'.repeat(64), text: 'services:\r\n  web:\r\n    build: .\r\n',
+        repositorySource: { repository: 'platfolio-fixtures/source-fixture', commit: 'a'.repeat(40), composePath: 'compose.yaml' } } };
+    const [one, two] = await Promise.all([store.reserveAppDraft(input),
+      store.reserveAppDraft({ ...input, id: randomUUID(), operationId: randomUUID() })]);
+    if (!one || one.id !== two?.id || one.operationId !== two.operationId) throw new Error('The same request created more than one draft');
+    if (await store.reserveAppDraft({ ...input, inputDigest: 'sha256:' + 'd'.repeat(64) })) throw new Error('A changed source replayed as the same intent');
+    if (await store.findAppDraft(peer.id, { id: one.id })) throw new Error('A different team received the app draft');
+    const stored = await store.findAppDraftByOperation(one.operationId);
+    if (stored?.compose?.text !== input.compose.text || (await store.listAppDrafts(team.id)).length !== 1) {
+      throw new Error('Draft source or operation linkage changed');
+    }
+    const environment = { teamId: team.id, appId: one.id, name: 'production', revision: '"initial"',
+      mappings: { definitionDigest: input.compose.digest, services: [] } };
+    const creation = { actorId: author.person.id, key: 'draft-environment', requestHash: 'same', draft: environment };
+    const created = await store.createAppEnvironment(creation);
+    if (created.status !== 'saved' || (await store.listAppEnvironments(peer.id, one.id)).length) {
+      throw new Error('Environment creation missed its app or team boundary');
+    }
+    const update = { ...creation, previousRevision: environment.revision };
+    const [updateA, updateB] = await Promise.all(['a', 'b'].map((key) =>
+      store.writeAppEnvironment({ ...update, key, draft: { ...environment, revision: '"' + key + '"' } })));
+    if ([updateA!.status, updateB!.status].sort().join() !== 'saved,stale') {
+      throw new Error('Concurrent environment edits bypassed the revision check');
+    }
+    await proveAppWorkHistory(store, one, peer.id);
+    return { status: 'pass', detail: 'one exact source and revisioned settings scoped to the owning team' };
   });
 
   await add('a repository connection is replaced, not accumulated', async () => {

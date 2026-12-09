@@ -20,6 +20,16 @@ const runNumber = /^[1-9][0-9]*$/;
 const taggedImage = /^ghcr\.io\/[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)+:sha-[0-9a-f]{40}$/;
 const digest = /^sha256:[0-9a-f]{64}$/;
 
+export function checkoutReleaseTags(cwd: string): Record<string, string> {
+  const tags = execFileSync('git', ['tag', '--list', '--sort=-version:refname'], { cwd, encoding: 'utf8' }).trim().split('\n');
+  const byCommit: Record<string, string> = {};
+  for (const tag of tags.filter(isReleaseTag)) {
+    const commit = execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{}`], { cwd, encoding: 'utf8' }).trim();
+    if (commitSha.test(commit)) byCommit[commit] ??= tag;
+  }
+  return byCommit;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -1,0 +1,59 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+
+interface Props {
+  policy: components['schemas']['BackupPolicy'];
+  revision: string;
+  href: string;
+  requestKey?: string;
+  error?: string;
+}
+const { policy, revision, href, requestKey, error } = Astro.props;
+---
+<div class="recovery-policy-grid">
+  <section class="workspace-block">
+    <h2>Schedule and storage</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {policy.storageConnectionId ? <form method="post" action={href + '?view=policy'} class="workspace-form panel">
+      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="requestKey" value={requestKey ?? randomUUID()} />
+      <input type="hidden" name="storage" value={policy.storageConnectionId} />
+      <label class="workspace-checkbox"><input type="checkbox" name="enabled" value="yes" checked={policy.enabled} /> Run scheduled backups</label>
+      <div class="schedule-fields">
+        <label>Time between backups (minutes)
+          <input name="cadence" type="number" min="1" max="10080" required value={policy.cadenceMinutes} />
+        </label>
+        <label>Retention (days)
+          <input name="retention" type="number" min="1" max="3650" required value={policy.retentionDays} />
+        </label>
+      </div>
+      <div><strong>Backup storage</strong><div>Owner-controlled storage</div></div>
+      <p>The owner’s recovery runner captures the workspace during its maintenance window. Retention removes expired verified copies after a newer copy is verified.</p>
+      <div class="workspace-actions"><button type="submit" class="button primary">Verify and save policy</button><a href={href}>Cancel</a></div>
+    </form> : <div class="workspace-notice">
+      <p>Connect a recovery runner and verify the owner’s storage to set a schedule.</p>
+      <a href={href + '?view=requirements'}>View recovery requirements</a>
+    </div>}
+  </section>
+  <aside class="workspace-block">
+    <h2>Included in each backup</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Configuration and identity</dt><dd>Workspace data, local accounts and worker configuration</dd></div>
+      <div><dt>Secret storage</dt><dd>Vault state with the owner’s seal material held separately</dd></div>
+      <div><dt>Retained images</dt><dd>The spoke’s registry data</dd></div>
+    </WorkspaceFacts>
+    <p>Protect application volumes and external storage separately.</p>
+  </aside>
+</div>
+
+<style>
+  .recovery-policy-grid, .schedule-fields { display: grid; gap: .8rem; }
+  .recovery-policy-grid { grid-template-columns: minmax(0, 5fr) minmax(13rem, 2fr); }
+  .schedule-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-form { padding: .85rem; }
+  .workspace-form p { margin: 0; color: var(--muted); }
+  @container (width < 46rem) { .recovery-policy-grid { grid-template-columns: minmax(0, 1fr); } }
+  @container (width < 28rem) { .schedule-fields { grid-template-columns: minmax(0, 1fr); } }
+</style>

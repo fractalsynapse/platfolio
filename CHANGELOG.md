@@ -5,6 +5,684 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Distinguish an unverified app endpoint from a failed probe (#288)
+
+The Domains page tells owners when DNS and HTTPS are ready and the running
+deployment still needs verification. It reports a failed endpoint only after
+an actual probe fails.
+
+### Fixed — Keep private workspace update progress current (#288)
+
+The update page shows the pinned package, four verification milestones, and the
+next owner action. An open progress page follows an update resumed in another tab.
+The page includes a short operation reference and follows the reviewed wide and
+compact layouts for status, navigation, and actions.
+
+### Fixed — Resume acquired images after secret placement (#288)
+
+The spoke can attach the reviewed image to the empty Railway service it
+prepared for secret placement. Existing repository and image sources stay protected.
+An owner can cancel an uncertain initial acquired deployment after Railway
+confirms all its app services are still empty, then review the corrected configuration.
+
+### Fixed — Locate unconfirmed Railway applies in worker logs (#288)
+
+The spoke worker records the step and last Railway operation when apply fails.
+The log omits provider error bodies and request values.
+
+### Fixed — Resume interrupted app deployments after secret setup (#288)
+
+Platfolio recognizes a prepared Railway service before its first deployment.
+An initial acquired deployment can resume after a settings save when the
+current configuration produces the exact approved hosting plan.
+
+### Fixed — Wire the hub's service credentials after their sources exist (#288)
+
+Hub CI refreshes the Railway references used for sign-in, mail, and registry
+access after the source services have their preserved credentials.
+
+### Fixed — Show what Railway verified for an app domain (#288)
+
+App domain progress distinguishes a completed attachment or removal from
+the separate DNS, certificate, and endpoint checks on the Domains page.
+
+### Fixed — Deliver managed hub sign-in configuration (#288)
+
+Private workspace launches and updates provision the scoped hub registration
+grant. Local owners can review and enable hub sign-in from Administration.
+
+### Fixed — Start at the app's Dependencies overview (#288)
+
+Apps without a provided service open to their own requirements and environment
+scope. Saved access requests and bindings show their current status and open
+the exact record for the selected environment.
+
+### Fixed — Keep shared-service revocation available after marketplace disconnect (#288)
+
+Spoke owners can revoke an approved sign-in connection directly with its
+provider. Renewing marketplace enrollment for the same spoke preserves the
+peer keys used by its approved connections.
+
+### Fixed — Resume shared-service access from discovery (#288)
+
+Discovery shows the saved access status for the selected app environment.
+Operators can open the matching request or connection directly and switch
+environments without losing their capability search.
+
+### Fixed — Match the reviewed Account navigation (#288)
+
+Account pages share the same five section links across desktop and mobile.
+Sign-in methods highlights the current section and keeps the workspace identity
+visible during hub account linking and unlinking.
+
+### Fixed — Bound the operator sign-in service's Java heap (#288)
+
+Hub and private workspace identity containers use a 1 GiB maximum Java heap
+by default. Keycloak can start without sizing its heap against the full memory
+visible on the hosting node.
+
+### Added — Review app enrollment and verify public registration (#288)
+
+Workspace owners can review and change how a deployed app enrolls its users.
+Starter Web supports first-time invited accounts and optional public registration.
+It grants the app role after email verification and keeps existing grants usable
+when the owner closes new enrollment.
+
+### Added — Review and retire workspace service contracts (#288)
+
+Owners can close discovery for a published workspace contract from Dependencies.
+The retirement review identifies unresolved consumers, and approval rechecks
+them before closing access. The provider deployment and historical records stay
+available.
+
+### Added — Configure Shared Identity from the provider spoke (#288)
+
+Owners verify a Keycloak application realm from Dependencies. The private
+worker validates the encrypted service account and saves it to Vault before
+the provider approves app connections.
+
+### Added — Apply approved Shared Identity connections on the consumer spoke (#288)
+
+Owners review the app environment, callback, and exact image before placing the
+credential. A private operation verifies the app's sign-in redirect, retries
+the same binding after interruption, and revokes the connection on approval.
+
+### Added — Direct provider-spoke placement for approved identity bindings (#288)
+
+The provider checks the consumer worker's signature, saved approval, and exact
+application callback. It reconciles one Keycloak client and seals its credential
+to the consumer key. Confirmed revocation clears the provider removal fence.
+
+### Added — Shared-service access reviews in Dependencies (#288)
+
+Owners can review a request before sending it, decide an incoming request from
+the provider environment, and reopen its result from the consumer environment.
+The provider sees the requesting app, team, workspace, and contract version.
+
+### Added — Durable shared-service access requests on private workspaces (#288)
+
+Consumer workspaces save the exact app environment and encrypted request before
+dispatch. A provider owner can approve or decline the named request. The
+consumer sees the decision in its original environment, and repeated delivery
+recovers the same record after interruption.
+
+### Added — Encrypted shared-service relay on the hub (#288)
+
+Enrolled workspaces can exchange encrypted request and decision messages from
+the hub queue. Acknowledgment or expiry clears the ciphertext and retains the
+receipt needed to reconcile retries.
+
+### Added — Publish shared services to the hub (#288)
+
+An enrolled workspace owner can approve a public or selected-team advertisement.
+A publication stays unconfirmed until the worker reads the reviewed result from
+the hub. A retry resumes the same record.
+
+### Added — Review and discover shared services (#288)
+
+Owners can approve an exact service contract for discovery inside the private
+workspace. The opted-in hub and spoke can use marketplace enrollment for discovery
+of reviewed public and selected-team advertisements.
+
+### Added — Draft a service contract from Dependencies (#288)
+
+Choose an app environment and save a service name, contract version, and proposed
+audience. The draft remains private to the provider team.
+
+### Added — Hand over apps through private registries (#288)
+
+Owners review the exact applied images, deployment inputs and backup cutoff
+for a named teammate. The recipient retains the images in the destination
+workspace’s registry and records the destination checks. The source keeps running
+throughout the handover.
+
+### Added — Filter deployments that need attention (#288)
+
+Team and environment history show owner reviews, blocked work, and exact status
+filters. Operators can return to the same filtered list after opening a review
+or a blocker. The existing MCP history tool accepts the same status filter.
+
+### Added — Explain how to pull retained images with Docker and Podman (#288)
+
+Acquisitions link to scoped pull keys and the registry’s CLI instructions.
+Operators can copy a retained image reference with its full digest.
+
+### Fixed — Keep environment and page scope visible in app navigation (#288)
+
+Lifecycle can switch to another environment of the same app. Compact navigation
+keeps the current section visible and puts the remaining sections under More.
+
+### Added — Show backup coverage on the environment’s Lifecycle page (#288)
+
+Owners can see their team’s policy and the selected environment’s verified restore
+point together. Restore points show the recorded data and expiry alongside the
+review action, and owners can open team backup policy from the same page.
+
+### Changed — Test the assembled private spoke before publishing images (#288)
+
+Image CI boots the packaged API and worker with their own database, identity,
+and Vault. It checks the fresh schema, MCP authentication, and worker report scope.
+
+### Added — Check private worker processing from the environment (#288)
+
+Owners can check the selected deployment’s private worker reports and reopen a
+record of the result. Missing or old reports show processing as unconfirmed.
+
+### Added — Provision worker reporting with a private deployment (#288)
+
+Reviewed deployments stage the spoke report address and a write-only credential
+on the selected private service. Replacing that service retires its prior grant.
+
+### Added — Read private worker processing evidence (#288)
+
+The spoke can receive readiness, completed-job counts, and timestamps under an
+applied-service report credential. Authorized environment reads show report age
+separately from Railway workload status.
+
+### Added — Show independent managed database health (#288)
+
+Service health shows the latest Railway observation for the database instance
+recorded at deployment, with its own timestamp and freshness.
+
+### Added — Switch environments directly from the app overview (#288)
+
+The environment picker links to the same app’s available environments. On compact
+screens, Overview and Deployments stay visible while More holds the other sections.
+
+### Added — Show the applied revision and service checks on an environment (#288)
+
+Open the exact acquisition or source revision from the environment overview.
+View the endpoint probe and Railway workload observations with their check times,
+then return to the verified deployment or its history.
+
+### Fixed — Keep app health separate from provider status (#288)
+
+A confirmed endpoint failure stays visible when another endpoint cannot be
+confirmed. An overdue or unconfirmed check shows that current health is unknown
+even when the provider still reports running services. The applied image stays visible.
+
+### Added — Show the verified Railway target on deployment evidence (#288)
+
+Deployment evidence preserves the workspace and project names observed for the
+reviewed placement. The names stay with that deployment when Railway labels
+change later.
+
+### Added — Open the acquisition recorded for a deployment (#288)
+
+Verified release deployments link to the receipt recorded with their exact
+applied pin. Earlier deployments retain their own link after an upgrade.
+
+### Changed — Make verified deployments easier to scan (#288)
+
+Deployment evidence presents service checks and applied facts together. Exact
+digests remain visible on demand. The completed view puts app navigation first
+and groups deployment controls in a disclosure.
+
+### Fixed — Resume a saved setting and open the deployed app (#288)
+
+Owners can review saved variables when they return to Configuration. The current
+deployment links to the verified public Railway address for its environment.
+After applying a setting, the owner can open that same app from the result page.
+
+### Added — Review app configuration on the running image (#288)
+
+Review a saved public setting against the exact deployment before applying it.
+Platfolio redeploys the selected service on the same image and records the
+replacement deployment. A concurrent edit returns to the saved configuration
+before the operator can submit another change.
+
+### Fixed — Restart Activity pagination when its scope changes (#288)
+
+An Activity link with a cursor from a different filter opens the first page of
+the selected activity view, so recent events stay visible.
+
+### Added — Review a production app checkpoint restore (#288)
+
+A production restore requires a newer, verified checkpoint of the currently
+applied release on the same storage. The spoke keeps the target and safety
+checkpoints in the review and verifies the restored data and exact images.
+
+### Fixed — Recheck storage and writers before restoring an app (#288)
+
+The private worker confirms the reviewed Railway replacement and stopped workload
+before changing the image source or starting the saved release.
+
+### Fixed — Guide the operator to the unfinished DNS record (#288)
+
+App Domains shows when the routing CNAME is verified and the TXT ownership record
+still needs attention. Record headings explain their purpose alongside exact copy values.
+
+### Added — Check a deployed app’s HTTPS health (#288)
+
+An owner can check the applied environment from its overview. The spoke records
+the configured endpoint result separately from Railway’s deployment evidence.
+
+### Added — Reopen a published app handover (#288)
+
+The spoke can show the original source version, image digests, backup cutoff,
+and recorded destination checks without reading the ZIP. The approving owner
+and named recipient can retrieve the package while they retain access.
+
+### Added — Record destination checks for a reviewed app handover (#288)
+
+The spoke records the named recipient’s checks against the published package and
+selected destination. A retry returns the original record. The approving owner
+can review the result before deciding whether to move traffic or retire grants.
+
+### Added — Bind handover approval to the exact package (#288)
+
+The internal handover review records the recipient, destination, applied pin, and
+archive digest. A changed package requires a fresh review. Retrying an existing
+publication reports the original result after checking current team access.
+
+### Added — Private storage for reviewed app handovers (#288)
+
+The spoke’s persistence layer preserves the approved archive across retries and
+restarts. It checks the selected deployment before writing and checks the named
+recipient’s current team membership before reading.
+
+### Fixed — Clear team deployment filters from the results list (#288)
+
+The Deployments results summary now offers a reset even when the filters match existing deployments.
+
+### Fixed — Preserve deployment filters through review and retry (#288)
+
+Operators can return to the same deployment history or activity list after
+approving a deployment or retrying an operation. A promotion from staging
+history keeps the return to that list after production verification.
+
+### Fixed — Show the recorded blocker on deployment evidence (#288)
+
+From a blocked build or deployment, the initiating operator can read the
+recorded cause and return to the same operation for recovery.
+
+### Fixed — Standalone Compose dependencies in app handovers (#288)
+
+Generated handovers preserve startup ordering between pinned workloads and list
+excluded dependencies as destination prerequisites.
+
+### Added — Recently opened app environments (#288)
+
+The private workspace dashboard opens recent app environments directly.
+Shortcuts come from the current browser session and reflect current access.
+
+### Added — Workspace backup warnings on the private dashboard (#288)
+
+The local owner sees overdue or unverified workspace backup protection above
+the team list and can open Backup and recovery directly.
+
+### Added — Review workspace recovery before opening the owner runner (#288)
+
+From a verified restore point, the local owner can review a fresh Compose
+destination that the owner runner has checked. The runner opens on the selected
+point after owner verification and checks the destination again before approval.
+
+### Added — Review and verify private workspace removal (#288)
+
+Hub team owners can review the exact Railway project and its storage, confirm
+removal, and return to the same operation after reconnecting Railway. Platfolio
+retires marketplace access after Railway confirms the original project is gone.
+
+### Added — Restore a staging app from a checkpoint (#288)
+
+Review the checkpoint and retained release in Lifecycle. After the owner
+approves the matching volume replacement in Railway, the spoke verifies the
+replacement, deploys the retained images, and checks data and health locally.
+
+### Added — Workspace launch and marketplace release notifications (#288)
+
+Resume a blocked workspace directly from the hub inbox. Follow a marketplace
+platform and create a release rule to receive new public releases in your
+installation’s inbox, with a link to the exact version.
+
+### Added — Notification inbox and critical dashboard alerts (#288)
+
+Review scoped deployment updates and provider-observed incidents, filter the
+inbox, and return from an environment to the same view. Reading an outage
+updates the unread count. Provider recovery clears the open alert.
+
+### Added — Manage personal notification settings and marketplace follows (#288)
+
+Set an email preference, add and edit scoped notification rules, and follow
+published marketplace listings. Rules warn when a selected address is no
+longer verified.
+
+### Added — Review sign-in for a private workspace’s custom hostname (#288)
+
+After DNS and HTTPS verify, an owner can review the exact Keycloak callback
+and Site configuration for the attached hostname. Domains reports sign-in
+only after the spoke completes it. Removal revokes the callback first.
+
+### Added — Private workspace sign-in on a configured custom address (#288)
+
+The private web gateway and Keycloak accept one configured extra origin alongside
+the Railway address. The browser returns to the address it opened and gets a
+session scoped to that hostname.
+
+### Added — Review custom domains from an app environment (#288)
+
+Owners can attach and remove a hostname on a verified public app service.
+Domains shows the DNS records to copy and the separate DNS, certificate, and
+endpoint results. HTTP and MCP share the scoped domain list and review.
+
+### Added — Set and replace app secrets from Configuration (#288)
+
+The private workspace worker delivers encrypted submissions to the approved
+Railway service and verifies presence by name. Owners can review the deployment
+that applies the value and keep the existing image pin when replacing a secret.
+
+### Improved — Identify acquired releases by platform and version (#288)
+
+Acquisitions show their saved platform name and exact version, including when the
+workspace is offline. The receipt separates deployment actions and registry
+readiness from its saved identifiers and digest evidence.
+
+### Added — Recover an approved staging marketplace release from retained OCI storage (#288)
+
+The staging deploy verifies the original OCI graph and release recipe before
+restoring the catalog entry for acquisition. Repeat recovery preserves the
+existing release identity and pin.
+
+### Added — Connect an existing registry to a private workspace (#288)
+
+Verify an exact image before saving its scoped pull credential in the workspace’s
+Vault. The deployment worker uses the credential for the matching image.
+
+### Fixed — Keep the workspace open while editing GitHub repository access (#288)
+
+Open the existing GitHub App installation in a separate tab. The workspace
+refreshes the repository grant when you return.
+
+### Improved — Choose a marketplace or Compose source when adding an app (#288)
+
+Open Add app to choose a marketplace release or an existing Compose project.
+The import page keeps repository and file options together and explains what
+Platfolio checks before it asks for hosting settings.
+
+### Fixed — Verify private GitHub Apps and clarify spoke readiness (#288)
+
+Verify a newly registered App against GitHub's authenticated identity and its
+private visibility before saving the key. Show setup checks, provider connections,
+and registry access in the reviewed workspace layouts.
+
+### Fixed — Show installer tags and completed first sign-in (#288)
+
+Use the Git release tag for an installer when its exact commit is tagged. Once
+the spoke confirms the temporary password was retired, the hub shows first
+sign-in as complete and links directly to the workspace.
+
+### Improved — Bring implemented pages closer to the approved designs (#288)
+
+Use a shared scope header and section navigation across team and account
+pages. Show private workspaces on the hub dashboard, simplify first-owner
+setup chrome, and tighten public discovery and profile layouts on compact
+screens.
+
+### Improved — Simplify private workspace setup (#288)
+
+Show a short installer label and open the password dialog after any required
+hub confirmation. Mark required fields, select SMTP encryption by standard
+port, and explain the two files needed for the vault. Setup checks update in
+place and continue to setup after verification.
+
+### Fixed — Recover an interrupted private workspace password reveal (#288)
+
+The workspace page stays open when a password request is interrupted. The
+same setup browser can retry after confirming hub sign-in, and Keycloak uses
+the light, dark, or system appearance selected in Platfolio.
+
+### Fixed — Verify first-owner readiness on a private workspace (#288)
+
+The private API serves the readiness check the hub uses before showing a
+temporary password. The check reports whether the password is still active
+and whether email setup is complete.
+
+### Fixed — Confirm hub sign-in for a private workspace (#288)
+
+The temporary-password page allows the hub confirmation form to submit and
+keeps referrers off other origins. Password access still requires a recent
+sign-in by the eligible workspace owner.
+
+### Fixed — Flag unresolved Compose includes during import (#288)
+
+Platfolio names the top-level `include` field during inspection and blocks
+deployment until the reviewed definition contains all required services.
+
+### Fixed — Recognize the spoke's configured external registry (#288)
+
+Setup and Connections now identify an operator-configured authenticated
+registry as existing storage. Scoped workspace keys still use the spoke
+gateway, and registry readiness distinguishes endpoint access from a pinned pull.
+
+### Fixed — Resume an interrupted release verification (#288)
+
+Resume an interrupted registry check from its operation page. The spoke
+reuses the saved receipt and reports success after verifying its acquired pin.
+
+### Fixed — Verify and repair a retained release from its receipt (#288)
+
+Spoke owners can check a previously retained release again. If OCI content is
+missing, Platfolio attempts to restore the exact acquired digest from an
+available saved copy or authorized upstream.
+
+### Fixed — Continue processing independent builds and deployments (#288)
+
+An unexpected error while reconciling one operation no longer prevents other
+operations in the same worker batch from progressing. The failed reconcile
+remains eligible for its normal recovery path.
+
+### Fixed — Verify disks across Railway volume inventory pages (#288)
+
+Platfolio reads all pages of the selected environment's volume attachments
+before reusing a disk. An incomplete inventory blocks the deployment.
+
+### Fixed — Offer TCP ports for Compose hosting settings (#288)
+
+Public HTTPS requires a declared TCP target. UDP remains in the original Compose
+file, and services that only use UDP can still be planned as private containers.
+
+### Fixed — Keep the saved disk when editing hosting settings (#288)
+
+Configuration keeps an existing volume selected while the owner changes other
+hosting settings. The server reads the saved selection and verifies the same
+disk attachment before saving.
+
+### Fixed — Preserve named mounts written in long-form Compose syntax (#288)
+
+Compose inspection and deployment use the same mount parser. It preserves the
+named volume and its target path, and blocks mount options the host cannot provide.
+
+### Fixed — Deploy private Compose workers without a port (#288)
+
+A private background worker can use its pinned image and named mounts without
+an HTTP listener. Its deployment review reports a worker and verifies the
+running digest through the hosting provider.
+
+### Added — Verify exact existing volume selections (#288)
+
+A hosting mapping can keep a named disk attached to its existing app,
+environment, service, and mount. The deployment review records that exact
+disk. The Railway worker checks the attachment again before deploying.
+
+### Added — Build a newer commit against the saved Compose definition (#288)
+
+Owners can select an exact commit from the app's existing GitHub repository.
+The spoke checks that the commit preserves the saved Compose file before
+dispatch. Build and deployment evidence record the selected source commit and
+the verified registry images. Owners can review a newer build against an
+existing staging deployment. The worker switches the staged images and
+preserves the old deployment evidence, production, and attached storage.
+
+### Fixed — Package the private installation worker's build modules (#288)
+
+The control-plane image ships the private worker scripts together. The GitHub
+workflow reader now runs inside the package that supplies its YAML parser.
+
+### Fixed — Keep same-path Railway volumes with their own services (#288)
+
+The Railway adapter checks each attachment in its project and environment.
+Services that mount the same container path keep separate disks. Retried
+applies confirm the mount and report ambiguous or unavailable storage before
+creating or moving a volume.
+
+### Added — Promote verified source builds to production (#288)
+
+Spoke owners can promote the exact images from a verified staging build of the
+saved Compose commit. The worker checks the staging deployment and production
+placement, reuses existing storage, and leaves unchanged containers running.
+Production can cold redeploy the promoted images from the spoke registry.
+
+### Added — Promote the verified staging release to production (#288)
+
+A spoke owner can review the exact acquired OCI images already verified in
+staging against the last verified production pin. The worker checks both
+placements and production readiness before switching images. A queued
+promotion can be cancelled. After an uncertain response, verification checks
+the running images and health without submitting another deployment.
+
+### Added — Review and stage an acquired release (#288)
+
+A spoke owner can stage a newer acquired OCI release from the current staging
+deployment. The review shows the old and proposed pins, requires a verified
+registry copy, and blocks changes that need a different hosting or recovery
+procedure. Railway switches only the reviewed staging images. The operation
+checks an uncertain response against the running deployment before it reports
+the new pin.
+
+### Added — Request and retry GitHub builds from a spoke (#288)
+
+Spoke owners can start a build from the saved Compose commit, follow the GitHub
+run, and retry from the same operation. The operation distinguishes a successful
+GitHub run from the image verification required before deployment.
+The spoke accepts a signed image report from that workflow and stores it with
+the matching build attempt. It checks each reported manifest and blob in the
+included registry. Owners can retry that check from the same operation and
+review the verified images before deploying them. The worker gives Railway
+pull access to those images from the spoke registry.
+
+### Added — Cold redeploy an applied pin (#288)
+
+The deployment evidence page opens a review of the running pin and the
+services the worker will redeploy. The worker checks image availability and
+placement before renewing pull access. The operation verifies newly observed
+deployments on the same images and keeps the prior record in history.
+
+### Added — Review first app deployments (#288)
+
+Spoke owners can save hosting settings and inspect the planned services,
+exposure, storage, and exact image pins from Configuration. The browser, API,
+and MCP tool share a saved review and show missing prerequisites before apply.
+Approving the review starts a durable spoke operation. The deployment record
+reports the applied pin only after a separate provider read-back.
+
+### Added — Browse integrations and inspect team connections (#288)
+
+Browse the categorized integration catalog, check Railway access requirements,
+and inspect the resources covered by a team connection. Reauthorizing Railway
+on the hub returns to the same connection and preserves its workspace scope.
+
+### Added — Guide the private owner through mail and vault setup (#288)
+
+The first owner saves and verifies one SMTP relay for account mail and app
+notifications. The setup flow resumes after a reload and lets the owner
+retrieve the encrypted OpenBao recovery file. New Railway spokes generate the
+auto-unseal key within their own OpenBao service.
+
+The private owner can skip marketplace enrollment and connect later from setup.
+Enrollment verifies the original hub team and workspace, and the spoke
+keeps its marketplace credential in OpenBao.
+
+### Added — Read private workspace releases and records (#288)
+
+Hub operators can read the pinned private Platfolio installer through the API
+and scoped MCP tools. Team members can read their team's workspace records.
+The installer checks the approved image pins and verifies the running site and
+API builds before reporting a private workspace ready.
+
+The hub team launch flow returns from Railway consent, records approval of the
+exact installer, and shows the saved operation. A retry continues from its last
+provider checkpoint on the original project.
+
+Workspace owners can review an exact-package update in place. The update compares
+both pins and retains the original launch record and workspace address.
+
+### Added — Rebuild public discovery and workspace accounts (#288)
+
+The shared Compose environment now serves the new Astro site, Hono API and MCP
+over the product contracts. Browse the marketplace and exact releases, sign in
+through Keycloak, and manage teams, invitations, profiles, avatars, and email
+verification. The staging hub uses a fresh product schema in its existing database.
+
+### Added — Lock the implementation design baseline (#288)
+
+The sitemap, OpenAPI contract, and MCP tool definitions are locked at 0.1.0 with
+the maintainer’s approved revision recorded in the sitemap. The design index links
+workflows to routes, operations, tools, and mockup states. The application and UI
+architecture guides define gateway boundaries and reusable patterns for implementation.
+
+### Changed — Clean up the redesign foundation (#288)
+
+The local setup guide explains how to start, seed, verify, and stop the stack.
+Development ports bind to loopback. Removed the unused Railway SDK, stale
+development database seeding command, and old Compose and Railway IaC renderers.
+Plain Compose remains the deployment input, and the provider uses the verified
+deployment plan. The current references link to the code and earlier evidence.
+
+### Removed — Duplicate hosting configuration and retired tools (#288)
+
+The shared Compose file and its development overlay cover the hub, private installer
+and local verification. Cordis continues to use its exact npm pin. The redundant vendor
+tree and the standalone Railway rehearsal scripts have been removed.
+
+### Removed — Superseded operator interfaces (#288)
+
+Removed the first browser application and its SDK. The running control plane serves hosting
+protocols and health checks while the replacement UI, OpenAPI, and MCP interfaces are built
+from the approved design. The support worker invokes its scoped tools through Codex App
+Server. Compose development, provider adapters, stored releases, and Cordis capabilities remain.
+
+### Added — Approved signed-in interface design baseline (#288)
+
+The route-based mockups cover personal settings, notification rules and inbox, the dashboard,
+and hub and private team workspaces in light and dark. The draft contracts include scoped REST
+and MCP API keys as a fallback to OAuth.
+
+### Added — Approved public interface design baseline (#288)
+
+The route-based mockups cover the public site in light and dark, including anonymous sign-in,
+the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
+contracts are available as drafts for the signed-in design and contract review.
+
+## [0.10.0]
+
+### Added — Private platform hosting pilot (#288)
+
+The rebuilt hub launches private workspaces from an immutable installer. A
+private workspace can connect Railway and GitHub, import a project’s original
+Docker Compose file, and review its hosting configuration separately. Operators
+can inspect release pins, deployment evidence, and the DNS records for a
+custom hostname. Production checkout is paused and Stripe is off for the pilot.
+
 ## [0.9.0]
 
 This release runs production with Stripe off. Paid checkout, recurring billing and seller settlement
@@ -600,7 +1278,7 @@ must stay green; 41 falsification tests, 41 pass.
 **A `site` service in `compose.yaml` — BLOCKED (item 3).** The entry was written and measured, then reverted;
 `compose.yaml` is byte-identical to how it was found and every gate returned to exit 0. Two independent blockers,
 recorded with their commands and quoted messages in
-[docs/ui-architecture.md § Open gaps](docs/ui-architecture.md#open-gaps-this-file-refuses-to-paper-over):
+[docs/ui-architecture.md § Open gaps](docs/ui-architecture.md):
 `platform:plan` exits 1 with `services.site.image: no-artifact` (a first-party `build:` service with no reported
 digest — the resolver exists on the server path, `capabilities.ts:488-490`, but there is no artifact to resolve, and
 committing a digest by hand is the defect `compose.prod.yaml` has already carried once), and D62's staging origin is
@@ -719,7 +1397,7 @@ as an outage.
 `jsx`, `DOM` and `astro/client`; the root program excludes `apps/site` so no file is claimed twice; `typecheck` runs
 three projects. Coverage: 238 source files in the universe, 238 claimed, 5 JSX, one owner each. Two consequences
 are reported rather than smoothed over: `ui:check` is 21 gates (18 pass, 3 NOT RUN), and
-[packages/ui/test/typecheck-coverage.test.ts](packages/ui/test/typecheck-coverage.test.ts) still asserts the literal
+`packages/ui/test/typecheck-coverage.test.ts` still asserts the literal
 `2 project(s)` — seven of its eight cases pass, that one fails, and fixing it belongs to whoever owns that file, not
 to a change that was told not to touch it.
 
@@ -729,7 +1407,7 @@ to a change that was told not to touch it.
 They did that in a tree that `node --test` gives to several files at once: `gates-falsify.test.ts` was appending a
 violation to `packages/ui/src/contract.ts` while `typecheck-coverage.test.ts` was asserting that the clean tree is
 green — an assertion whose own failure message says the results "would be meaningless", which was true of a tree it
-did not own. [packages/ui/test/mutation-sandbox.ts](packages/ui/test/mutation-sandbox.ts) now serialises exactly the
+did not own. `packages/ui/test/mutation-sandbox.ts` now serialises exactly the
 part that needs serialising, and self-heals a run that dies mid-mutation.
 
 **The lock.** A critical section is `sandbox.exclusive(label, fn)`: a queue ticket, then a test-and-set on a `lock`
@@ -762,9 +1440,9 @@ to write over a third state: if somebody edited a file while it carried a plante
 **What this does not fix, and why that is not a detail.** The lock serialises processes that mutate. It cannot
 protect a process that merely *imports* something the mutators change: by the time a test file's code runs, its whole
 static import graph has already been evaluated in whatever bytes the tree held. Reproduced with the mutation
-provably in flight, [packages/ui/test/layout.test.ts](packages/ui/test/layout.test.ts) failed three assertions —
+provably in flight, `packages/ui/test/layout.test.ts` failed three assertions —
 including `stack declares "size"` — while `gates-falsify.test.ts` sat inside its container-type weakening, in a
-suite that touches no file. [packages/ui/test/components.test.ts](packages/ui/test/components.test.ts) had the same
+suite that touches no file. `packages/ui/test/components.test.ts` had the same
 failure against the invalid-prop-set fixture, and is fixed properly: that fixture is read through `importQuietly()`,
 which waits for the tree and then evaluates the module *fresh*, since a cached import keeps whatever bytes the first
 evaluation saw. The same treatment cannot be given to `layout.test.ts` or the screens and registry suites by editing
@@ -780,7 +1458,7 @@ the tree it audits), and the acceptance test that decides whether it landed. Wha
 the interruption hazard: with the flag doing the serialising, the lock and the sidecar are what keep a killed or
 timed-out run from leaving a planted violation for the next person to commit.
 
-Proved by [packages/ui/test/mutation-sandbox.test.ts](packages/ui/test/mutation-sandbox.test.ts), which kills real
+Proved by `packages/ui/test/mutation-sandbox.test.ts`, which kills real
 child processes rather than asserting in prose: `SIGKILL` mid-mutation, `SIGKILL` mid-creation, `SIGKILL` while
 holding the lock, `process.exit()` inside a section, a live holder driving a waiter to the named timeout, a recycled
 pid refused as a holder, two contenders whose timed sections never overlap, a nested section refused instead of
@@ -925,7 +1603,7 @@ no `packages/ui` scaffold, no live mutations.
 **D63** *(closing UI-OD6):* *"Go would rather have a packages/ui package that contains ALL reusable UI
 components, colors, spacing, font sizes (CSS), etc..."* One package owns everything reusable; design tokens
 ship as CSS custom properties from `packages/ui`, and there is no `packages/tokens`. Every layer table that
-listed `packages/tokens` now says so ([11](docs/design/11-ui-components-and-page-model.md),
+listed `packages/tokens` now says so ([11](docs/ui-architecture.md),
 [the rules doc](docs/ui-architecture.md), [AGENTS.md](AGENTS.md), the
 [ui-architecture skill](.agents/skills/ui-architecture/SKILL.md)) — with the honesty convention intact:
 D63 decided *contents*, not *delivery*, and `packages/ui` still does not exist. UI-OD6 moved to 11's new
@@ -959,7 +1637,7 @@ runbook instead of restating it. This entry changes only prose and registers; no
 
 ### Changed — the shared OpenAPI components are a build artifact (#247)
 
-`apps/control-plane/openapi.yaml` is now generated, for the shapes a capability contract already defines, from
+`apps/control-plane/backend-operation-schemas.yaml` is now generated, for the shapes a capability contract already defines, from
 those definitions. `pnpm run spec:gen` writes them; `pnpm run spec:check` fails the build when the committed
 document is not what the schemas produce, naming the component and the first differing line. `verify` runs the
 gate between `api:check` and `api:types:check`, so a spec edit that was not generated now fails the way a stale
@@ -2076,7 +2754,7 @@ is not.
 
 ### Added — the missing middle is now an API operation, not a shell step (D48)
 
-Two operations, designed in [apps/control-plane/openapi.yaml](apps/control-plane/openapi.yaml) before their
+Two operations, designed in [apps/control-plane/backend-operation-schemas.yaml](apps/control-plane/backend-operation-schemas.yaml) before their
 handlers existed, taking the surface from 30 to **32**:
 
 - **`POST /api/v1/instances/{id}/plan/from-repository`** (`registerPlanFromRepository`) reads
@@ -2324,7 +3002,7 @@ written rather than what it means is a weaker gate than it looks.
 
 - **`api/` is gone; each file moved to the thing it describes.** The directory held three unrelated kinds and
   two of them were a mystery to the person reading the tree, which is the definition of a wrong home:
-  - `api/control-plane.openapi.yaml` → **`apps/control-plane/openapi.yaml`** -- the contract belongs to the app
+  - `api/control-plane.openapi.yaml` → **`apps/control-plane/backend-operation-schemas.yaml`** -- the contract belongs to the app
     that implements it, and D41's "spec precedes handler" reads better when the spec is the first file next to
     the handlers.
   - `api/contracts.api.md` → **`packages/contracts/api.md`** -- it is that package's generated public surface,
@@ -3193,7 +3871,7 @@ tried (`clientRoles` on a client, `federated` on a user, realm-level `clientMapp
   the digest CI published. It round-trips through `parseCompose → applyInventory → buildPlan → validatePlan`
   with zero issues, the overlay regenerates byte-identically (D29's drift gate), and the plan carries secret
   *names* only. First-party and deliberately outside the catalog, which stays identity-free (D28).
-- **First connect runbook** ([14](docs/design/14-first-connect-runbook.md)): the ordered M2 steps with the
+- **First connect runbook** ([14](docs/workflows.md)): the ordered M2 steps with the
   two that need a human at a browser marked, and the assumption each one is meant to falsify.
 
 
@@ -3394,7 +4072,7 @@ is the dashboard's.
   `/version` reporting the deployed commit and the provider contract, and a re-apply that changed nothing.
   The certificate state came from reading `syncStatus` back, not from hostname inference. Sequence and the
   two pull-verification mistakes I made getting there are in
-  [research/status-api-image-2026-11-09.md](docs/research/status-api-image-2026-11-09.md).
+  [research/status-api-image-2026-11-09.md](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/research/status-api-image-2026-11-09.md).
 
 
 ### Added
@@ -3415,7 +4093,7 @@ is the dashboard's.
   `.github/workflows/image.yml` builds and **runs the container** on PRs, and publishes
   `sha-<short>` plus the branch tag on push, taking the digest from the push output — a plan pins a
   digest, never a mutable tag. First digest and the four defects a green build hid are recorded in
-  [research/status-api-image-2026-11-09.md](docs/research/status-api-image-2026-11-09.md).
+  [research/status-api-image-2026-11-09.md](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/research/status-api-image-2026-11-09.md).
 
 ### Fixed
 
@@ -3527,7 +4205,7 @@ from the `0.1.0` era were wrong in ways that would have reached a tenant.
 stack) and step 7 (its manifest) are open; M2's live half (OAuth connect, install PR, real dispatch,
 runner claims, JWKS) has not been exercised; databases and volumes are unimplemented; the manifest
 host-pattern change is **OD12**; and no control-plane service exists yet, so nothing here is deployed
-or reachable. See [09](docs/design/09-delivery-plan.md) for the honest state of each milestone.
+or reachable. See [the former delivery plan](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/09-delivery-plan.md) for the honest state of each milestone.
 
 ### Added
 

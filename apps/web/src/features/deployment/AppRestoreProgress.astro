@@ -1,0 +1,69 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  plan?: components['schemas']['Plan'] | undefined;
+  operation: components['schemas']['Operation'];
+  environment: string;
+  ready: boolean;
+  working: boolean;
+  waiting: boolean;
+}
+const { plan, operation, environment, ready, working, waiting } = Astro.props;
+const environmentName = operation.scope.environment === 'production' ? 'production' : 'staging';
+const point = plan?.evidence?.find(({ link }) => link?.rel === 'restore-point');
+const fallback = plan?.evidence?.find(({ link }) => link?.rel === 'safety-checkpoint');
+const checks = [
+  { title: `Pause ${environmentName} writes`, detail: 'Stop the app deployments in Railway.' },
+  { title: 'Replace volume', detail: point?.reference },
+  { title: 'Deploy retained images', detail: point?.link?.label && 'Release ' + point.link.label + ' from the private registry.' },
+  { title: 'Verify data and health', detail: 'Compare the application read-back with the saved checkpoint.' },
+];
+---
+<div class:list={['restore-notice', ready ? 'restore-success' : waiting ? 'restore-attention' : 'workspace-notice']} role="status">
+  <strong>{ready ? 'Application data and health verified' : waiting ? 'Approve the volume swap in Railway' :
+    working ? 'Checking recovery evidence' : operation.state === 'cancelled' ? 'Restore cancelled' : 'Restore needs attention'}</strong>
+  {ready && operation.updatedAt && <div>Verified <ObservationTime value={operation.updatedAt} />.</div>}
+  {waiting && <div>Stop {environmentName} writes, restore the reviewed backup in Railway, then return here.</div>}
+  {!waiting && operation.blockers.map(({ message }) => <div>{message}</div>)}
+</div>
+<div class="workspace-launch-layout restore-steps">
+  <section>
+    <h2>Recovery steps</h2>
+    <ul class="panel workspace-list">
+      {checks.map(({ title, detail }, index) => <li>
+        <div><strong>{title}</strong>{detail && <span>{detail}</span>}</div>
+        <StatusChip tone={ready ? 'success' : waiting && index === 1 ? 'attention' : 'neutral'}>
+          {ready ? 'Verified' : waiting && index === 1 ? 'Waiting for Railway' : working ? 'Checking' : 'Waiting'}
+        </StatusChip>
+      </li>)}
+    </ul>
+  </section>
+  <section>
+    <h2>Restore scope</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Environment</dt><dd>{environment}</dd></div>
+      <div><dt>Provider target</dt><dd>Reviewed Railway {environmentName} environment</dd></div>
+      {point?.observedAt && <div><dt>Checkpoint</dt><dd><ObservationTime value={point.observedAt} /></dd></div>}
+      {fallback?.link && <div><dt>Safety checkpoint</dt><dd><a href={fallback.link.href}>{fallback.link.label}</a></dd></div>}
+      {point?.link?.label && <div><dt>Retained release</dt><dd>{point.link.label}</dd></div>}
+    </WorkspaceFacts>
+  </section>
+</div>
+<style>
+  .restore-steps { margin-block: 1rem; }
+  .restore-steps li { justify-content: space-between; }
+  .restore-steps li > div { min-width: 0; overflow-wrap: anywhere; }
+  .restore-steps li > :global(.status-chip) { flex-shrink: 0; }
+  @media (min-width: 58rem) {
+    .restore-steps { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr); }
+  }
+  h2 { font-size: 1.125rem; margin-bottom: .5rem; }
+  .restore-notice { padding: .65rem .8rem; border-radius: var(--radius); }
+  .restore-notice div { margin-top: .25rem; }
+  .restore-success { background: var(--success-bg); color: var(--success); }
+  .restore-attention { background: var(--attention-bg); color: var(--attention); }
+</style>

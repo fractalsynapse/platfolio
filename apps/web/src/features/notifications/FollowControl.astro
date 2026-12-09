@@ -1,0 +1,11 @@
+---
+import { randomUUID } from 'node:crypto';
+interface Props { followed: boolean; error?: string | undefined }
+const { followed, error } = Astro.props;
+---
+<form method="post">
+  <input name="request" type="hidden" value={randomUUID()} />
+  <button class="button secondary" name="action" value={followed ? 'unfollow' : 'follow'}>{followed ? 'Unfollow platform' : 'Follow platform'}</button>
+</form>
+{error && <p role="alert">{error}</p>}
+<style>form { margin-top: .7rem; }</style>

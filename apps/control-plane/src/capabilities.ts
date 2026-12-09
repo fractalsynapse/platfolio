@@ -8,7 +8,7 @@ import { ScmNotConfiguredError } from '@platfolio/kernel';
 import { buildPlan, enabledEnvironments, FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, SHARED_IDENTITY_RELEASE, STARTER_WORKER_RELEASE, marketplaceCatalog, marketplaceInstaller, parseCompose, parseComposeDeploymentConfiguration, readTemplate, templateCatalogEntry, validateManifest, validateIdentitySource, validateStarterSource, validateWorkerSource } from '@platfolio/manifest';
 import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
 import { validateRequestBody } from '@platfolio/api-contract';
-import { matchWorkspaceRoute, workspaceReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
+import { matchWorkspaceRoute, workspaceReturnPath } from './provider-return-paths.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope, type Instance } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
@@ -55,6 +55,7 @@ import { customHostname } from '../../../packages/contracts/src/railway-domains.
  */
 export interface CapabilityDeps {
   build: { version: string | null; commit: string; buildTime: string };
+  installationRole?: 'hub' | 'private';
   /** Injected so the controller can be tested without waiting on a wall clock. */
   now?: () => Date;
   dispatchTtlMs?: number;
@@ -77,7 +78,7 @@ export interface CapabilityDeps {
   hubIdentityFetch?: typeof fetch;
   hubSignInRegistrar?: ReturnType<typeof managedSignInRegistration>;
   spokeSignInRegistration?: ReturnType<typeof spokeSignInRegistration>;
-  privateSetup?: Parameters<typeof privateSetup>[1];
+  privateSetup?: Parameters<typeof privateSetup>[0];
   hubBootstrapKey?: string;
 }
 
@@ -297,6 +298,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         method: 'GET', path: '/version', operationId: 'getVersion',
         handle: async () => send('getVersion', 200, {
           name: 'control-plane', version: deps.build.version, commit: deps.build.commit, buildTime: deps.build.buildTime,
+          ...(deps.installationRole ? { installationRole: deps.installationRole } : {}),
           // Import, never retype: the contract version this build speaks is a fact about the code, and a
           // literal here would silently disagree with packages/contracts the day the contract moves.
           providerContract: { name: CONTRACT_NAME, version: CONTRACT_VERSION },
@@ -1252,8 +1254,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           const name = normaliseName(parsed.value.name);
           const created = await context.store.createTeam({ name });
           if (created.ok === false) {
-            const status = created.code === 'conflict' && reasonOf(created).includes('already exists') ? 409 : 400;
-            return { status, body: { error: created.code, message: reasonOf(created) } };
+            const reason = reasonOf(created);
+            return created.code === 'conflict' && reason.includes('already exists')
+              ? { status: 409, body: { error: created.code, message: reason } } : badRequest(reason);
           }
           const member = await context.store.putTeamMember({ teamId: created.value.id, personId, role: 'owner' });
           if (member.ok === false) {
@@ -1491,6 +1494,10 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         if (!await context.store.verifyMarketplaceCredential(id, registryDigest)) return notFound('marketplace installation', '');
         return send('claimEnrolledMarketplaceRelease', 200, claim(id));
       }),
+      registryRoute(`${registryPath}/disconnect`, 'revokeEnrolledMarketplaceCredential', async (context, _request, id, registryDigest) =>
+        await context.store.revokeMarketplaceCredential(id, registryDigest)
+          ? { status: 204, body: undefined, headers: { 'cache-control': 'no-store' } }
+          : notFound('marketplace installation', '')),
     ],
   };
 
@@ -1797,7 +1804,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     }],
   };
 
-  const setup = privateSetup(scoped, deps.privateSetup, deps.hubIdentityFetch);
+  const setup = privateSetup(deps.privateSetup, deps.hubIdentityFetch);
   const extensions = [core, instances, hostingLifecycle(scoped), dispatches, audit, teams, bindings, sharedIdentityBinding(scoped), identityClient(scoped, customer), invitations, secrets, controller, marketplace,
     privateMarketplaceInstall(scoped, customer),
     privateReleaseUpdates(scoped, customer),

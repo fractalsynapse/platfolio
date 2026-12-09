@@ -3,7 +3,7 @@ import { parseDocument } from 'yaml';
 /**
  * The deterministic YAML writer the OpenAPI component generator emits through (#247).
  *
- * WHY THIS FILE EXISTS INSTEAD OF `stringify` FROM `yaml`: measured on `apps/control-plane/openapi.yaml`,
+ * WHY THIS FILE EXISTS INSTEAD OF `stringify` FROM `yaml`: measured on `apps/control-plane/backend-operation-schemas.yaml`,
  * `parseDocument(text) -> String(doc)` is NOT byte-identical (85,130 bytes in, 89,216 out with the default
  * options, 85,190 with `lineWidth: 0`), because the library rewrites flow collections
  * (`tags: [operational]` becomes `tags: [ operational ]`) and re-folds long scalars. A document that is

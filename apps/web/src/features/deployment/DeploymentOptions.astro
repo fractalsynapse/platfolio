@@ -1,0 +1,14 @@
+---
+interface Props { collapsed: boolean; open?: boolean }
+const { collapsed, open } = Astro.props;
+---
+{collapsed ? <details class="deployment-options" {open}>
+  <summary>Deployment options</summary>
+  <div class="workspace-actions"><slot /></div>
+</details> : <div class="workspace-actions deployment-options"><slot /></div>}
+
+<style>
+  .deployment-options { margin-block-start: 1rem; }
+  summary { width: fit-content; color: var(--link); cursor: pointer; font-weight: 650; }
+  details .workspace-actions { margin-block-start: .65rem; }
+</style>

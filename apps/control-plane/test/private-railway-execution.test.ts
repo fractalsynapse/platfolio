@@ -1,9 +1,110 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type MarketplaceReleasePin,
   type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
+
+test('a reviewed workspace must match the grant at execution time', async (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
+  const plan = samplePlan({ provider: 'railway' });
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'verified-workspace' }),
+    { retained: async () => undefined, published: async () => assert.fail('No artifacts requested') }, mock);
+  const instance = execution.bindInstance?.({ id: plan.instanceId, name: 'fixture-app', teamId: plan.teamId,
+    provider: 'railway', workspaceId: 'changed-workspace' });
+  assert.ok(instance);
+  await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(warning.mock.calls.map(({ arguments: args }) => args), [
+    ['Private hosting Railway apply failed. Stage: workspace-grant.'],
+  ]);
+  assert.deepEqual(mock.operations, []);
+});
+
+test('failed app applies record the Railway operation without provider inputs or error text', async (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  const plan = samplePlan({ provider: 'railway' });
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture-secret', workspaceId: 'ws-1' }),
+    { retained: async () => undefined, published: async () => assert.fail('No artifacts requested') },
+    { async graphql() { throw new Error('Railway response contained fixture-secret'); } });
+  const instance = execution.bindInstance?.({ id: plan.instanceId, name: 'fixture-app', teamId: plan.teamId, provider: 'railway' });
+  assert.ok(instance);
+  await assert.rejects(instance.applyPlan(plan), { message: 'Railway could not apply the plan.' });
+  assert.deepEqual(warning.mock.calls.map(({ arguments: args }) => args), [
+    ['Private hosting Railway apply failed. Stage: provider-apply. Last request: projects (rejected).'],
+  ]);
+});
+
+test('source deployment sends scoped credentials only for the exact verified images', async () => {
+  const driver = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+  const plan = samplePlan({ provider: 'railway' });
+  const production = plan.environments.find(({ name }) => name === 'production')!;
+  plan.environments = [production];
+  production.buckets = [];
+  production.databases = [];
+  const service = production.services[0]!;
+  production.volumes = [{ name: 'app-data', service: service.name, mountPath: '/data' }];
+  service.secrets = [];
+  const repository = 'registry.fixture.test/platfolio/team-fixture/projects/app-fixture/' + service.name;
+  service.image = buildImageName({ repository, digest: service.digest });
+  const privatePin = service.image + '@' + service.digest;
+  let available = false;
+  const credentials: { image?: string; username: string }[] = [];
+  const execute = driver.graphql.bind(driver);
+  driver.graphql = async (input) => {
+    const body = input.variables?.input as { registryCredentials?: { username: string }; source?: { image?: string } } | undefined;
+    if (body?.registryCredentials) credentials.push({ username: body.registryCredentials.username,
+      ...(body.source?.image ? { image: body.source.image } : {}) });
+    return execute(input);
+  };
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture', workspaceId: 'ws-1' }), {
+    verifyBuild: async () => { if (!available) throw new Error('Pinned content is unavailable'); },
+    built: async () => {
+      if (!available) throw new Error('Pinned content is unavailable');
+      return { username: 'build-pull-fixture', password: 'fixture-password' };
+    },
+    retained: async () => assert.fail('a source build uses the spoke registry'),
+    published: async () => assert.fail('a source build needs no hub credential'),
+  }, driver);
+  const target: HostingTarget = { id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'app-fixture',
+    build: { id: randomUUID(), environment: 'production', images: [{ repository, digest: service.digest, service: service.name,
+      mediaType: 'application/vnd.oci.image.manifest.v1+json' }] } };
+  const instance = execution.bindInstance!(target)!;
+  await assert.rejects(instance.applyPlan({ ...plan, environments: [{ ...production, services: [{ ...service, image: 'other.fixture.test/web' }] }] }),
+    /verified build images/);
+  await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(driver.operations, []);
+  available = true;
+  assert.equal((await instance.applyPlan(plan)).verified, true);
+  assert.ok(credentials.some(({ image, username }) => image === privatePin && username === 'build-pull-fixture'));
+  const before = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
+  const storage = structuredClone(driver.volumes);
+  assert.equal(storage.length, 1);
+  assert.equal(before?.deployedDigest, service.digest);
+  const checked = { target, environment: 'production', previous: [{ service: service.name, digest: service.digest, deploymentId: before!.deploymentId! }] };
+  const deploymentCount = () => driver.operations.filter((entry) => entry.startsWith('serviceInstanceDeploy:')).length;
+  const calls = deploymentCount();
+  const operationStart = driver.operations.length;
+  assert.equal(await execution.redeployReviewed({ ...checked, previous: [{ ...checked.previous[0]!, deploymentId: 'stale' }] }), 'stale');
+  available = false;
+  assert.equal(await execution.redeployReviewed({ ...checked, checkOnly: true }), 'registry');
+  assert.equal(await execution.redeployReviewed(checked), 'registry');
+  assert.equal(deploymentCount(), calls);
+  available = true;
+  assert.equal(await execution.redeployReviewed({ ...checked, checkOnly: true }), 'ready');
+  assert.equal(deploymentCount(), calls);
+  assert.equal(await execution.redeployReviewed(checked), 'submitted');
+  const after = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
+  assert.equal(after?.deployedDigest, service.digest);
+  assert.notEqual(after?.deploymentId, before?.deploymentId);
+  assert.equal(await execution.redeployReviewed(checked), 'stale');
+  assert.equal(deploymentCount(), calls + 1);
+  assert.deepEqual(driver.volumes, storage);
+  assert.ok(driver.operations.slice(operationStart).every((entry) =>
+    !/^(?:projectCreate|environmentCreate|serviceCreate|volumeCreate|volumeInstanceUpdate|variableUpsert):/.test(entry)));
+});
 
 test('retained pulls use the exact copy on first apply and redeploy while existing hub pulls keep their source', async () => {
   const mock = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
@@ -17,6 +118,7 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   web.name = 'web';
   web.image = 'registry.example.test/releases/web-fixture/1.0.0/web:1.0.0';
   const host = 'app.example.test';
+  assert.ok(web.port);
   staging.domains = [{ host, service: 'web', port: web.port, verificationName: 'verify-domain' }];
   const callback = `https://${host}/auth/callback`;
   const published = web.image + '@' + web.digest;
@@ -64,8 +166,11 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   const local = execution.bindInstance!(target)!;
   const rejected = { ...planned, environments: [{ ...staging, services: [{ ...web, digest: 'sha256:' + 'f'.repeat(64) }] }] };
   await assert.rejects(local.applyPlan(rejected), /plan images do not match/);
+  const firstLocalWrite = writes.length;
   const applied = await local.applyPlan(planned);
   assert.equal(applied.verified, true);
+  assert.ok(writes.slice(firstLocalWrite).some(({ operation, image, username }) =>
+    operation === 'serviceInstanceUpdate' && image === alias && username === 'spoke-pull-fixture'));
   assert.equal(applied.planHash, planned.planHash);
   assert.equal(web.image + '@' + web.digest, published);
   assert.equal((await local.applyPlan(planned)).noop, true);
@@ -85,6 +190,7 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   available = true;
   await execution.configureIdentity({ ...target, artifact, provider: 'railway', image: published, planHash: planned.planHash },
     staging.name, callback, 'check');
+  const firstRedeployWrite = writes.length;
   const redeployed = await local.redeploy!({ instanceId: target.id, environment: staging.name, service: 'web' });
   assert.equal(redeployed.verified, true);
   const after = await local.readState(target.id);
@@ -92,8 +198,8 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   assert.equal(after.services[0]?.deployedDigest, web.digest);
   assert.notEqual(after.services[0]?.deploymentId, before.services[0]?.deploymentId);
   assert.equal(hubPulls, initialHubPulls);
-  assert.ok(writes.some(({ operation, image, username }) => operation === 'serviceCreate' && image === alias && username === 'spoke-pull-fixture'));
-  assert.ok(writes.some(({ operation, username }) => operation === 'serviceInstanceUpdate' && username === 'spoke-pull-fixture'));
+  assert.ok(writes.slice(firstRedeployWrite).some(({ operation, username }) =>
+    operation === 'serviceInstanceUpdate' && username === 'spoke-pull-fixture'));
 
   const digest = ('sha256:' + 'e'.repeat(64)) as typeof web.digest;
   const candidate = { ...web, image: 'registry.example.test/releases/web-fixture/1.1.0/web:release', digest };
@@ -153,8 +259,12 @@ test('recovery inventory stays on the verified staging deployment and its single
   const target = { id: plan.instanceId, name: 'checkpoint', teamId: plan.teamId, provider: plan.provider,
     artifact: { selection, receiptId: 'receipt-app', images: [published] } };
   const grant = async () => ({ token: 'test-only', workspaceId: 'ws-1' });
+  let duringRegistryAuthorization: (() => void) | undefined;
   const sources = {
-    retained: async () => ({ images: new Map([[published, alias]]), credential: async () => ({ username: 'registry', password: 'test-only' }) }),
+    retained: async () => ({ images: new Map([[published, alias]]), credential: async () => {
+      duringRegistryAuthorization?.();
+      return { username: 'registry', password: 'test-only' };
+    } }),
     published: async () => assert.fail('recovery must use the spoke registry'),
   };
   const hosting = privateRailwayExecution(target.teamId, grant, sources, mock);
@@ -169,11 +279,13 @@ test('recovery inventory stays on the verified staging deployment and its single
   const environmentId = [...mock.environments.values()].find(({ name }) => name === 'staging')!.id;
   const databaseServiceId = [...mock.services.values()].find(({ name }) => name === physicalServiceName('app-db', 'staging'))!.id;
   const backup = { id: 'backup-staging', createdAt: snapshot.capturedAt };
+  const safetyBackup = { id: 'safety-backup', createdAt: new Date(Date.parse(backup.createdAt) + 1000).toISOString() };
   const attachment = { id: 'mount-staging', serviceId: databaseServiceId, volumeId: 'volume-staging',
     mountPath: '/var/lib/postgresql/data', isPendingDeletion: false };
   const dispatch = mock.graphql.bind(mock);
   let listCalls = 0;
   let copyAvailable = true;
+  let safetyAvailable = false;
   mock.graphql = async (input) => {
     if (input.operation === 'environment.recoveryVolumes') {
       assert.deepEqual(input.variables, { projectId: snapshot.projectExternalId, environmentId });
@@ -181,7 +293,9 @@ test('recovery inventory stays on the verified staging deployment and its single
     }
     if (input.operation === 'volumeInstanceBackupList') {
       listCalls += 1;
-      if (input.variables?.volumeInstanceId === 'mount-staging') return { volumeInstanceBackupList: [backup] } as never;
+      if (input.variables?.volumeInstanceId === 'mount-staging') {
+        return { volumeInstanceBackupList: safetyAvailable ? [backup, safetyBackup] : [backup] } as never;
+      }
       assert.deepEqual(input.variables, { volumeInstanceId: 'mount-restored' });
       return { volumeInstanceBackupList: copyAvailable ? [{ ...backup, id: 'copied-backup' }] : [] } as never;
     }
@@ -203,21 +317,36 @@ test('recovery inventory stays on the verified staging deployment and its single
   attachment.serviceId = databaseServiceId;
   const checkpoint = { id: '3ea90571-0c89-4705-ac68-80d5af997ced', pin: { ...pin, environment: 'staging' as const },
     target: recovery.target, backup, writeCutoff: snapshot.capturedAt, recordedAt: snapshot.capturedAt, recordedBy: 'owner' };
+  const command = { target, plan, previous: pin, checkpoint: { ...checkpoint, data: { schema: 'record-v1', recordDigest: 'a'.repeat(64) } },
+    probe: { service: service.name, path: '/recoveryz', schema: 'record-v1' }, bindingVariables: {} };
+  const verifyRegistry = async () => true;
+  assert.deepEqual(await hosting.restoreRecovery({ ...command, reviewStep: 'prepare' }, verifyRegistry), { volumeInstanceId: 'mount-staging' });
   const driver = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
     project: { instanceId: target.id, name: target.name }, registryCredentials: () => ({ username: 'local', password: 'test-only' }),
     deployTimeoutMs: 100, pollIntervalMs: 1 });
-  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true), { code: 'recovery-approval-required' });
   attachment.id = 'mount-restored';
   attachment.volumeId = 'volume-restored';
   copyAvailable = false;
-  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
   copyAvailable = true;
-  assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), 'mount-restored');
+  assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging'), 'mount-restored');
+  assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true, safetyBackup),
+    { code: 'recovery-backup-unavailable' });
+  safetyAvailable = true;
+  assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true, safetyBackup), 'mount-restored');
+  await assert.rejects(driver.verifyRestoreVolume(target.id, checkpoint, 'another-mount', true), { code: 'recovery-backup-unavailable' });
   const candidate = [{ ...service, image: alias.split('@')[0]! }];
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}), /Stop the staging app/);
+  const guarded = { beforeWrite: async () => {
+    assert.equal(await driver.verifyRestoreVolume(target.id, checkpoint, 'mount-staging', true), 'mount-restored');
+  } };
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, candidate, {}, 'inspect'), { code: 'recovery-writers-running' });
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded), /Stop the staging app/);
   const app = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === observed.deploymentId)!;
   app.status = 'REMOVING';
-  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}), /Stop the staging app/);
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded), /Stop the staging app/);
   app.status = 'REMOVED';
   const read = mock.graphql.bind(mock);
   mock.graphql = async (input) => {
@@ -234,11 +363,43 @@ test('recovery inventory stays on the verified staging deployment and its single
     }
     return result as never;
   };
-  const restored = await driver.switchRecoveredStagingImages(target.id, pin, candidate, {});
+  const beforeRestore = mock.deploys;
+  await driver.switchRecoveredImages(target.id, pin, candidate, {}, 'inspect');
+  assert.deepEqual(await hosting.restoreRecovery({ ...command, reviewStep: 'inspect', sourceVolumeInstanceId: 'mount-staging' }, verifyRegistry),
+    { volumeInstanceId: 'mount-restored' });
+  await assert.rejects(hosting.restoreRecovery({ ...command, reviewStep: 'apply', sourceVolumeInstanceId: 'mount-staging',
+    replacementVolumeId: 'another-replacement' }, verifyRegistry), { code: 'recovery-backup-unavailable' });
+  assert.equal(mock.deploys, beforeRestore, 'inspection must leave the paused deployment untouched');
+  // The provider is still independently administered while the spoke prepares the registry grant.
+  // Reattaching the original volume after inspection must not restart the app against it.
+  duringRegistryAuthorization = () => { attachment.id = 'mount-staging'; attachment.volumeId = 'volume-staging'; };
+  await assert.rejects(hosting.restoreRecovery({ ...command, reviewStep: 'apply', sourceVolumeInstanceId: 'mount-staging',
+    replacementVolumeId: 'mount-restored' }, verifyRegistry), { code: 'recovery-approval-required' });
+  assert.equal(mock.deploys, beforeRestore, 'a changed replacement must stop work before any deploy');
+  duringRegistryAuthorization = undefined;
+  attachment.id = 'mount-restored';
+  attachment.volumeId = 'volume-restored';
+  const configuredImage = app.image;
+  const replacementSource = candidate.map((entry) => ({ ...entry, image: 'spoke.example.test/releases/rehearsal-next:verified' }));
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, replacementSource, {}, { beforeWrite: async () => {
+    app.status = 'SUCCESS';
+  } }), { code: 'recovery-writers-running' });
+  assert.equal(app.image, configuredImage, 'a restarted writer must stop source configuration');
+  assert.equal(mock.deploys, beforeRestore);
+  app.status = 'REMOVED';
+  let checked = 0;
+  await assert.rejects(driver.switchRecoveredImages(target.id, pin, replacementSource, {}, { beforeWrite: async () => {
+    if (++checked === 2) app.instanceId = 'replacement-service-instance';
+  } }), { code: 'recovery-placement-changed' });
+  assert.equal(checked, 2, 'the stopped writer must be checked before both provider writes');
+  assert.equal(app.image, replacementSource[0]!.image + '@' + service.digest);
+  assert.equal(mock.deploys, beforeRestore, 'a replaced writer must stop before deploy');
+  app.image = configuredImage;
+  const restored = await driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded);
   const restoredApp = restored.services.find(({ name }) => name === observed.name);
   assert.notEqual(restoredApp?.deploymentId, observed.deploymentId);
   const deploys = mock.deploys;
-  await driver.switchRecoveredStagingImages(target.id, pin, candidate, {});
+  await driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded);
   assert.equal(mock.deploys, deploys, 'resuming verification cannot deploy again');
 });
 
@@ -279,14 +440,24 @@ test('production promotion rechecks live staging and production, and reconciles 
   const previousProduction = pin(stable, 'production', 'a');
   const candidate = { ...plan.environments[0]!.services[0]!, image: 'spoke.example.test/releases/portal:1.5.0',
     digest: 'sha256:' + 'b'.repeat(64) };
-  const updated = await driver.switchStagingImages(plan.instanceId, pin(stable, 'staging', 'a'), [candidate]);
+  const previousStaging = pin(stable, 'staging', 'a');
+  const beforeStagingWrites = mock.deploys;
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId,
+    { ...previousStaging, projectId: 'wrong-project' }, [candidate], {}, true), { code: 'staging-changed' });
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId,
+    { ...previousStaging, services: [{ ...previousStaging.services[0]!, deploymentId: 'outdated' }] },
+    [candidate], {}, true), { code: 'staging-changed' });
+  assert.equal(mock.deploys, beforeStagingWrites);
+  const updated = await driver.switchBoundStagingImages(plan.instanceId, previousStaging, [candidate], {}, true);
+  assert.deepEqual(pin(updated, 'production', 'a').services, previousProduction.services);
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId, previousStaging, [candidate], {}, true), { code: 'staging-changed' });
   const staged = pin(updated, 'staging', 'b');
   const prod = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === previousProduction.services[0]!.deploymentId)!;
   const stage = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === staged.services[0]!.deploymentId)!;
   stage.domains.push('staging-test.up.railway.app');
   prod.domains.push('production-test.up.railway.app');
-  const promote = () => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
-    { api: ['BINDING_ENDPOINT'] });
+  const promote = (readOnly?: 'check' | 'verify') => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
+    { api: ['BINDING_ENDPOINT'] }, {}, { strictPrevious: true, ...(readOnly ? { readOnly } : {}) });
   const blocker = (code: ReleaseSwitchBlocked['code']) => (error: unknown) => error instanceof ReleaseSwitchBlocked && error.code === code;
   const deploys = mock.deploys;
   await assert.rejects(promote, blocker('production-configuration'));
@@ -301,6 +472,7 @@ test('production promotion rechecks live staging and production, and reconciles 
   stagedHealthy = false;
   await assert.rejects(promote, blocker('staging-changed'));
   stagedHealthy = true;
+  await promote('check');
   assert.equal(mock.deploys, deploys);
   assert.equal(prod.image, stable.services.find(({ environment }) => environment === 'production')?.image);
 
@@ -314,12 +486,12 @@ test('production promotion rechecks live staging and production, and reconciles 
     }
     return result as never;
   };
-  await assert.rejects(promote, /lost the accepted deploy response/);
+  await assert.rejects(promote(), /lost the accepted deploy response/);
   assert.equal(mock.deploys, deploys + 1);
   productionHealthy = false;
-  await assert.rejects(promote, blocker('production-unhealthy'));
+  await assert.rejects(promote('verify'), blocker('production-unhealthy'));
   productionHealthy = true;
-  const promoted = await promote();
+  const promoted = await promote('verify');
   assert.equal(mock.deploys, deploys + 1);
   assert.equal(pin(promoted, 'production', 'b').services[0]?.digest, staged.services[0]?.digest);
   assert.equal(pin(promoted, 'staging', 'b').services[0]?.deploymentId, staged.services[0]?.deploymentId);

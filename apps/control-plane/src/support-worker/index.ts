@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
@@ -6,9 +7,13 @@ import { createAgentWorker } from '@platfolio/kernel';
 import { z } from 'zod';
 import { supportConfigFromEnv, supportIssuesFromEnv } from '../support-config.ts';
 import { agentConfiguration, defaultAgentYaml } from './configuration.ts';
-import { matchesCredential } from './mcp.ts';
 import { codexAgentRuntime } from './runtime.ts';
 import { supportWorkflow } from './workflow.ts';
+
+function matchesCredential(header: string | undefined, secret: string) {
+  const hash = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(hash(header ?? ''), hash('Bearer ' + secret));
+}
 
 async function configurationInput(request: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -41,8 +46,8 @@ async function main(env: NodeJS.ProcessEnv) {
   const cwd = resolve(home, 'workspace');
   await mkdir(cwd, { recursive: true, mode: 0o700 });
   const store = new PostgresStore({ connectionString: env.PLATFOLIO_DB_URL,
-    ...(env.PLATFOLIO_DB_SCHEMA ? { schema: env.PLATFOLIO_DB_SCHEMA } : {}), expectedMigrations: [1, 37, 38, 39, 40] });
-  if (!await store.ping()) throw new Error('Apply spoke support migrations before running the worker');
+    ...(env.PLATFOLIO_DB_SCHEMA ? { schema: env.PLATFOLIO_DB_SCHEMA } : {}) });
+  if (!await store.ping()) throw new Error('Apply the Platfolio schema before running the support worker');
   const answers = z.record(z.string().regex(/^[a-z0-9-]{1,64}$/), z.string().trim().min(1).max(2000))
     .parse(JSON.parse(env.PLATFOLIO_SUPPORT_APPROVED_ANSWERS || '{}'));
   const codex = codexAgentRuntime({ executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex', home, cwd });

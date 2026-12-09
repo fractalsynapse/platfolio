@@ -1,0 +1,9 @@
+---
+import PublicProfile from '../../features/account/PublicProfile.astro';
+import { productClient } from '../../server/product.ts';
+const handle = Astro.params.handle!;
+const result = await productClient(Astro.request).GET('/profiles/people/{handle}', { params: { path: { handle } } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return new Response('Platfolio could not load this profile.', { status: 503 });
+---
+<PublicProfile profile={result.data} person />

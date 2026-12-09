@@ -1,11 +1,19 @@
 import { ENDPOINTS } from '../packages/api-contract/src/generated/types.ts';
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, readMarketplaceListing, templateCatalogEntry } from '../packages/manifest/src/template-catalog.ts';
 import type { customerOpenBao, MarketplaceGrant } from './customer-openbao.ts';
 import {
   MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitionInput,
 } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
+import { projectServiceAdvertisement, type ServiceAdvertisement } from '../packages/contracts/src/service-advertisements.ts';
+import { createServiceRelayKey } from '../packages/contracts/src/service-relay-crypto.ts';
+import { createServiceBindingSigningKey } from '../packages/contracts/src/service-binding-peer.ts';
+import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, serviceRelayTarget, sharedServiceDiscoveryPath,
+  type ServiceRelayOperation, type SharedServiceQuery,
+  type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
+import type { components } from '../packages/api-contract/src/generated/product.d.ts';
 
 const { template, version, revision } = FREE_STARTER_RELEASE;
 const release = { template, version, revision };
@@ -25,10 +33,11 @@ export function privateMarketplaceOrigin(raw: string | undefined): string | unde
   return url.origin;
 }
 
-export function customerMarketplaceConnection(hub: string | undefined, bao: Vault, request: typeof fetch = fetch) {
+export function customerMarketplaceConnection(hub: string | undefined, bao: Vault, request: typeof fetch = fetch,
+  managed?: ReturnType<typeof spokeMarketplaceEnrollment>) {
   let enrolling = false;
 
-  function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'pulls', bearer: string, body?: object) {
+  function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'receipt-artifacts' | 'pulls' | 'disconnect', bearer: string, body?: object) {
     if (!hub || grant.hub !== hub) throw new Error('Marketplace origin changed');
     const url = new URL(`/api/v1/marketplace/installations/${encodeURIComponent(grant.installationId)}/${endpoint}`, hub);
     if (endpoint === 'catalog') url.searchParams.set('format', 'releases');
@@ -58,6 +67,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     try {
       saved = (await bao.readMarketplaceGrant()).grant;
       if (!saved) return { state: 'disconnected' };
+      if (saved.revokedBy) return { state: 'disconnected', ...(saved.claimed ? { release } : {}) };
       if (await claim(saved)) return { state: 'connected', release };
       return { state: 'disconnected', ...(saved.claimed ? { release } : {}) };
     } catch {
@@ -77,11 +87,12 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       let currentVersion = saved.version;
       let grant = saved.grant;
       if (grant?.installationId !== installationId) {
-        if (grant && await claim(grant)) return 'refused';
-        grant = { installationId, hub, credential: randomBytes(32).toString('base64url'), claimed: grant?.claimed ?? false };
+        if (grant && !grant.revokedBy && await claim(grant)) return 'refused';
+        grant = { installationId, hub, credential: randomBytes(32).toString('base64url'), claimed: false };
         await bao.writeMarketplaceGrant(grant, currentVersion);
         currentVersion += 1;
       }
+      if (grant.revokedBy) return 'refused';
       if (!await claim(grant)) {
         const registryDigest = createHash('sha256').update(grant.credential).digest('hex');
         const response = await call(grant, 'enrollment', code, { registryDigest });
@@ -99,14 +110,103 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   async function canLaunchStarter() {
-    return !hub || (await bao.readMarketplaceGrant()).grant?.claimed === true;
+    if (!hub) return true;
+    const { grant } = await bao.readMarketplaceGrant();
+    return grant?.claimed === true && !grant.revokedBy;
+  }
+
+  function matchesPlacement(grant: MarketplaceGrant | undefined): grant is MarketplaceGrant {
+    if (!grant || !managed || grant.hub !== hub || grant.installationId !== managed.spokeId) return false;
+    const credential = grant.reauthorizationId ? managed.credentialFor(grant.reauthorizationId) : managed.credential;
+    return grant.credential === credential;
+  }
+
+  async function managedStatus(): Promise<components['schemas']['MarketplaceConnection']> {
+    if (!hub || !managed) return { state: 'unconnected' };
+    const { hubTeamId, teamLabel } = managed;
+    const stateOf = (state: components['schemas']['MarketplaceConnection']['state']): components['schemas']['MarketplaceConnection'] => {
+      const result = state === 'connected' || state === 'revoked' ? 'verified' : state === 'failed' ? 'failed' : 'pending';
+      return { state, hubTeamId, evidence: { source: 'worker', freshness: 'current', result, ...(teamLabel ? { reference: teamLabel } : {}) } };
+    };
+    if (await bao.status() !== 'ready') return stateOf('unconnected');
+    try {
+      const saved = (await bao.readMarketplaceGrant()).grant;
+      if (!saved?.claimed) return stateOf(enrolling ? 'connecting' : 'unconnected');
+      if (!matchesPlacement(saved)) return stateOf('failed');
+      if (saved.revokedBy) return stateOf('revoked');
+      return stateOf(await claim(saved) ? 'connected' : 'revoked');
+    } catch { return stateOf('failed'); }
+  }
+
+  async function connectManaged(teamId: string, intentId: string | undefined, requestKey: string) {
+    if (!hub || !managed || teamId !== managed.hubTeamId) return 'refused';
+    const renewal = intentId && intentId !== managed.intentId ? intentId : undefined;
+    if (enrolling) return 'unavailable';
+    enrolling = true;
+    try {
+      if (await bao.status() !== 'ready') return 'unavailable';
+      const { grant, version } = await bao.readMarketplaceGrant();
+      const { spokeId } = managed;
+      if (grant && !matchesPlacement(grant)) return 'refused';
+      if (grant?.claimed && !grant.revokedBy && await claim(grant)) {
+        return !renewal || grant.reauthorizationId === renewal ? 'enrolled' : 'refused';
+      }
+      if (!renewal && (grant?.revokedBy || grant?.reauthorizationId)) return 'refused';
+      const credential = renewal ? managed.credentialFor(renewal) : managed.credential;
+      const placed = { hub, installationId: spokeId, credential, claimed: false,
+        ...(renewal ? { reauthorizationId: renewal } : {}) };
+      if (!grant && !renewal) await bao.writeMarketplaceGrant(placed, version);
+      const response = await request(new URL(marketplaceEnrollmentPath, hub), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+        headers: { authorization: 'Bearer ' + managed.proof(Date.now(), renewal),
+          'content-type': 'application/json', 'Idempotency-Key': requestKey },
+        body: JSON.stringify({ intentId: renewal ?? managed.intentId, spokeId }),
+      });
+      if ([401, 403, 404, 409].includes(response.status)) return 'refused';
+      if (!response.ok) return 'unavailable';
+      const checked = await response.json() as components['schemas']['MarketplaceConnection'];
+      if (checked.state !== 'connected' || checked.hubTeamId !== teamId || !await claim(placed)) return 'unavailable';
+      await bao.writeMarketplaceGrant({ ...placed, claimed: true,
+        // Approved providers already know these keys for this installation.
+        ...(grant?.serviceRelayKey ? { serviceRelayKey: grant.serviceRelayKey } : {}),
+        ...(grant?.serviceBindingSigningKey ? { serviceBindingSigningKey: grant.serviceBindingSigningKey } : {}),
+      }, version + (!grant && !renewal ? 1 : 0));
+      return 'enrolled';
+    } catch { return 'unavailable'; }
+    finally { enrolling = false; }
+  }
+
+  async function disconnectTarget() {
+    if (!managed || await bao.status() !== 'ready') return;
+    const { grant, version } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy || !await claim(grant)) return;
+    return { revision: version, hubTeamId: managed.hubTeamId, ...(managed.teamLabel ? { label: managed.teamLabel } : {}) };
+  }
+
+  async function disconnectManaged(revision: number, planId: string) {
+    if (enrolling) return 'unavailable';
+    enrolling = true;
+    try {
+      if (await bao.status() !== 'ready') return 'unavailable';
+      const { grant, version } = await bao.readMarketplaceGrant();
+      if (!matchesPlacement(grant) || !grant.claimed) return 'stale';
+      if (grant.revokedBy) return grant.revokedBy === planId ? 'revoked' : 'stale';
+      if (version !== revision) return 'stale';
+      const response = await call(grant, 'disconnect', grant.credential);
+      if (response.status === 404) return 'stale';
+      if (response.status !== 204 || await claim(grant)) return 'unavailable';
+      await bao.writeMarketplaceGrant({ ...grant, revokedBy: planId }, version);
+      const saved = (await bao.readMarketplaceGrant()).grant;
+      return saved?.revokedBy === planId ? 'revoked' : 'unavailable';
+    } catch { return 'unavailable'; }
+    finally { enrolling = false; }
   }
 
   async function catalog() {
     if (!hub) return MARKETPLACE_RELEASES;
     if (await bao.status() !== 'ready') return [];
     const saved = (await bao.readMarketplaceGrant()).grant;
-    if (!saved?.claimed) return [];
+    if (!saved?.claimed || saved.revokedBy) return [];
     const response = await call(saved, 'catalog', saved.credential);
     if (response.status === 404) return [];
     return readCatalog(response);
@@ -140,7 +240,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   async function acquire(selection: MarketplacePlatformAcquisitionInput, onMaintenanceRequired?: () => void) {
     if (!hub || await bao.status() !== 'ready') return undefined;
     const { grant } = await bao.readMarketplaceGrant();
-    if (!grant?.claimed) return undefined;
+    if (!grant?.claimed || grant.revokedBy) return undefined;
     let response = await call(grant, 'acquisitions', grant.credential, selection);
     if (response.status === 409) {
       const problem = await response.json() as { error?: string };
@@ -162,10 +262,162 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return acquired;
   }
 
+  async function browseProduct(path: string, query: Record<string, string | number>) {
+    if (!hub) return { status: 503 } as const;
+    const url = new URL('/api/v2' + path, hub);
+    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, String(value));
+    const response = await request(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) return { status: response.status === 404 ? 404 as const : 503 as const };
+    return { status: 200, body: await response.json() as unknown } as const;
+  }
+
+  async function acquireProduct(input: components['schemas']['Acquire'], requestKey: string) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 409 } as const;
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 409 } as const;
+    const proof = managed.acquisitionProof({ ...input, requestKey }, grant.reauthorizationId);
+    const response = await request(new URL(marketplaceAcquisitionPath, hub), {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+      headers: { authorization: 'Bearer ' + proof, 'content-type': 'application/json', 'Idempotency-Key': requestKey },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) return { status: response.status === 404 ? 404 as const : response.status === 409 ? 409 as const : 503 as const };
+    const receipt = await response.json() as components['schemas']['Receipt'];
+    if (!receipt || receipt.teamId !== managed.hubTeamId || receipt.releaseId !== input.releaseId ||
+      receipt.orderId !== input.orderId || typeof receipt.id !== 'string') return { status: 503 } as const;
+    const resolved = await call(grant, 'receipt-artifacts', grant.credential, { id: receipt.id });
+    if (!resolved.ok) return { status: 503 } as const;
+    const acquired = MarketplaceAcquisitionReceiptSchema.safeParse(await resolved.json());
+    if (!acquired.success) return { status: 503 } as const;
+    const { id, teamId, acquiredAt, release } = acquired.data;
+    const { descriptorDigest, ...descriptor } = release;
+    if (id !== receipt.id || teamId !== receipt.teamId || acquiredAt !== receipt.acquiredAt ||
+        receipt.pin?.digest !== 'sha256:' + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
+      return { status: 503 } as const;
+    }
+    return { status: 200, body: { receipt, acquisition: acquired.data } } as const;
+  }
+
+  async function sharedServices(query: SharedServiceQuery) {
+    if (!hub || !managed) return { status: 404 };
+    if (await bao.status() !== 'ready') return { status: 503 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 404 };
+    const url = new URL(sharedServiceDiscoveryPath, hub);
+    for (const [name, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(name, String(value));
+    const response = await request(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + managed.sharedServiceDiscoveryProof(query, grant.reauthorizationId) } });
+    if (!response.ok) return { status: [400, 404].includes(response.status) ? response.status : 503 };
+    return { status: 200, body: await response.json() as unknown };
+  }
+
+  async function publishService(hubTeamId: string, requestKey: string, advertisement: ServiceAdvertisement) {
+    if (!hub || !managed || hubTeamId !== managed.hubTeamId || await bao.status() !== 'ready') return { status: 409 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 409 };
+    if (advertisement.availability === 'connect_running' && !await registerServiceRelay()) return { status: 503 };
+    const { serviceId } = advertisement;
+    const expected = projectServiceAdvertisement(advertisement);
+    const response = await request(new URL(sharedServiceDiscoveryPath + '/' + encodeURIComponent(serviceId), hub), {
+      method: 'PUT', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + managed.sharedServicePublicationProof({ ...advertisement, requestKey }, grant.reauthorizationId),
+        'Content-Type': 'application/json', 'Idempotency-Key': requestKey }, body: JSON.stringify(advertisement),
+    });
+    if (response.status !== 200 || !isDeepStrictEqual(await response.json(), expected)) return { status: 503 };
+    const readBack = await sharedServices({ serviceId });
+    const body = readBack.body;
+    if (readBack.status !== 200 || !body || typeof body !== 'object' || !('items' in body) || !Array.isArray(body.items) ||
+        body.items.length !== 1 || !body.items[0] || typeof body.items[0] !== 'object') return { status: 503 };
+    const { provider: _currentPublicProfile, ...observed } = body.items[0] as Record<string, unknown>;
+    if (!isDeepStrictEqual(observed, expected)) return { status: 503 };
+    return { status: 200, body: expected };
+  }
+
+  async function withdrawService(serviceId: string, requestKey: string) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 409 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 409 };
+    const proof = managed.sharedServiceWithdrawalProof({ serviceId, requestKey }, grant.reauthorizationId);
+    const response = await request(new URL(sharedServiceDiscoveryPath + '/' + encodeURIComponent(serviceId), hub), {
+      method: 'DELETE', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + proof, 'Idempotency-Key': requestKey },
+    });
+    if (response.status !== 200) return { status: 503 };
+    const retired = await response.json() as components['schemas']['ServiceContract'] | null;
+    if (retired?.id !== serviceId || retired.publicationState !== 'retired') return { status: 503 };
+    const readBack = await sharedServices({ serviceId });
+    const body = readBack.body;
+    if (readBack.status !== 200 || !body || typeof body !== 'object' || !('items' in body) || !Array.isArray(body.items) ||
+        body.items.length !== 0) return { status: 503 };
+    return { status: 200, body: retired };
+  }
+
+  async function serviceRelay(operation: ServiceRelayOperation, expectedCredential?: string) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 404 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy || expectedCredential && expectedCredential !== grant.credential) return { status: 404 };
+    const url = new URL(serviceRelayTarget(operation).path, hub);
+    if (operation.kind === 'target') url.searchParams.set('contractVersion', operation.contractVersion);
+    if (operation.kind === 'inbox') {
+      if (operation.cursor !== undefined) url.searchParams.set('cursor', operation.cursor);
+      if (operation.limit !== undefined) url.searchParams.set('limit', String(operation.limit));
+    }
+    const body = operation.kind === 'key' ? operation.key : operation.kind === 'message' ? operation.envelope : undefined;
+    const response = await request(url, { method: 'requestKey' in operation ? 'PUT' : 'GET', redirect: 'error', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + managed.serviceRelayProof(operation, grant.reauthorizationId),
+        ...('requestKey' in operation ? { 'Idempotency-Key': operation.requestKey } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}) });
+    return response.status === 200 ? { status: 200, body: await response.json() as unknown } : { status: response.status };
+  }
+
+  async function registerServiceRelay() {
+    if (!hub || !managed || await bao.status() !== 'ready') return;
+    const { grant, version } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return;
+    if (!grant.serviceRelayKey) {
+      const generated = await createServiceRelayKey();
+      try { await bao.writeMarketplaceGrant({ ...grant, serviceRelayKey: generated }, version); }
+      catch { /* Another worker or a replaced grant can win this CAS. Verify the saved grant below. */ }
+    }
+    const saved = (await bao.readMarketplaceGrant()).grant;
+    if (!matchesPlacement(saved) || saved.credential !== grant.credential || !saved.claimed || saved.revokedBy || !saved.serviceRelayKey) return;
+    const key = saved.serviceRelayKey.public;
+    const response = await serviceRelay({ kind: 'key', key, requestKey: key.id }, saved.credential);
+    return response.status === 200 && isDeepStrictEqual(response.body, key) ? key : undefined;
+  }
+
+  async function serviceRelayIdentity() {
+    if (!managed || await bao.status() !== 'ready') return;
+    const { grant } = await bao.readMarketplaceGrant();
+    if (matchesPlacement(grant) && grant.claimed && !grant.revokedBy && grant.serviceRelayKey) {
+      return { installationId: managed.spokeId, credential: grant.credential, keys: grant.serviceRelayKey };
+    }
+  }
+
+  async function serviceBindingSigningKey(expectedCredential: string) {
+    if (!managed || await bao.status() !== 'ready') return;
+    const { grant, version } = await bao.readMarketplaceGrant();
+    const active = (record: MarketplaceGrant | undefined): record is MarketplaceGrant => matchesPlacement(record) &&
+      record.credential === expectedCredential && record.claimed && !record.revokedBy;
+    if (!active(grant)) return;
+    if (grant.serviceBindingSigningKey) return grant.serviceBindingSigningKey;
+    try { await bao.writeMarketplaceGrant({ ...grant, serviceBindingSigningKey: createServiceBindingSigningKey() }, version); }
+    catch { /* Recheck the durable winner after a concurrent write. */ }
+    const stored = (await bao.readMarketplaceGrant()).grant;
+    if (active(stored)) return stored.serviceBindingSigningKey;
+  }
+
+  async function serviceBindingRevocationKey(installationId: string) {
+    if (managed?.spokeId !== installationId || await bao.status() !== 'ready') return;
+    const { grant } = await bao.readMarketplaceGrant();
+    // A disconnected spoke can still retire a client it was already authorized to use.
+    if (matchesPlacement(grant) && grant.claimed) return grant.serviceBindingSigningKey?.privateKey;
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
-    if (!grant?.claimed) throw new Error('Connect the marketplace before requesting registry access');
+    if (!grant?.claimed || grant.revokedBy) throw new Error('Connect the marketplace before requesting registry access');
     const response = await call(grant, 'pulls', grant.credential, selection);
     if (!response.ok) throw new Error('The marketplace did not authorize this release pull');
     const ticket = MarketplaceArtifactGrantSchema.parse(await response.json());
@@ -177,5 +429,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return ticket;
   }
 
-  return { connection, enroll, canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, pullGrant };
+  return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
+    serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
 }

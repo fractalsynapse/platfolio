@@ -3,7 +3,7 @@ import { SupportDraftSchema, SupportRepositoryReviewSchema, SupportTemplateDraft
   type AgentBatch, type AgentSource, type SupportProposal, type SupportReportRecord, type SupportWork, type SupportWorkInput } from '@platfolio/contracts';
 import { z } from 'zod';
 import { approveSupportCase, linkPublishedSupportCase, linkReport } from '../support-agent.ts';
-import { agentTool, stageTool } from './mcp.ts';
+import { agentTool, stageTool } from './tools.ts';
 
 const draftInput = SupportDraftSchema.omit({ id: true, revision: true, state: true, relatedCount: true, problem: true })
   .extend({ reportIds: z.array(z.uuid()).min(1).max(8), relatedDraftId: z.uuid().optional() });

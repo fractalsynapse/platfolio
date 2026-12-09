@@ -1,0 +1,41 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import StatusChip from '../account/StatusChip.astro';
+import OperationProgress from '../deployment/OperationProgress.astro';
+import InstallationAdministration from '../../layouts/InstallationAdministration.astro';
+
+interface Props { operation: components['schemas']['Operation']; working: boolean }
+const { operation, working } = Astro.props;
+const enable = operation.action === 'enable_hub_sign_in';
+const verified = operation.state === 'succeeded';
+const title = verified ? enable ? 'Hub sign-in is ready' : 'Hub sign-in disabled' : enable ? 'Register hub sign-in' : 'Disable hub sign-in';
+const heading = working ? enable ? 'Checking client registration' : 'Checking workspace sign-in' : verified ? 'Change verified' : 'Sign-in change needs attention';
+---
+<InstallationAdministration {title} federation>
+  <WorkspaceHeading {title} description="Private workspace · Operation" />
+  <OperationProgress {working} />
+  <p class:list={['workspace-notice', !verified && !working && 'workspace-error']} role="status">
+    <strong>{heading}</strong><br />
+    {operation.blockers[0]?.message ?? (working ? 'Platfolio is checking the sign-in settings for this workspace.' :
+      enable ? 'Workspace members can link their hub accounts from Sign-in methods.' : 'Use the private workspace’s own sign-in.')}
+  </p>
+  <section class="workspace-block">
+    <h2>Registration checks</h2>
+    <ul class="panel workspace-list">
+      <li><div><strong>Workspace scope</strong><span>Private workspace</span></div><StatusChip tone="success">Verified</StatusChip></li>
+      <li><div><strong>Hub client</strong><span>{enable ? 'Dedicated registration' : 'Hub sign-in setting'}</span></div>
+        <StatusChip tone={verified ? 'success' : working ? 'neutral' : 'attention'}>{verified ? enable ? 'Ready' : 'Disabled' : working ? 'Checking' : 'Needs attention'}</StatusChip></li>
+      <li><div><strong>Local sign-in</strong><span>Workspace Keycloak</span></div><StatusChip tone="success">Available</StatusChip></li>
+    </ul>
+  </section>
+  <div class="workspace-actions">
+    <a class="button primary" href="/dashboard/administration?view=sign-in">Back to Sign-in</a>
+    {working && <a class="button secondary" href={Astro.url.pathname}>Refresh results</a>}
+  </div>
+</InstallationAdministration>
+
+<style>
+  li { justify-content: space-between; gap: .65rem; padding: .65rem .75rem; }
+  li span { color: var(--muted); }
+</style>

@@ -1,0 +1,106 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import OperationProgress from '../deployment/OperationProgress.astro';
+import VerificationList from '../deployment/VerificationList.astro';
+
+type Schemas = components['schemas'];
+type Tone = 'neutral' | 'success' | 'attention';
+interface Props {
+  operation: Schemas['Operation'];
+  spoke: Schemas['Spoke'];
+  team: { displayName: string; href: string };
+  workspacePage: string;
+  operationUrl: string;
+  packageLabel: string;
+  revision: string;
+  working: boolean;
+  canRetry: boolean;
+  error?: string;
+}
+const { operation, spoke, team, workspacePage, operationUrl, packageLabel, revision, working, canRetry, error } = Astro.props;
+const ready = operation.state === 'succeeded';
+const latest = operation.evidence.at(-1);
+const targetChecked = ready || operation.evidence.some(({ reference }) => reference?.startsWith('Update '));
+const installerApplied = ready || latest?.result === 'verified' && latest.reference === 'Update private-site-production';
+const stage: Tone = ready || !working ? 'attention' : 'neutral';
+const steps: { title: string; description: string; status: string; tone: Tone }[] = [
+  { title: 'Check the original target', description: 'Railway / ' + spoke.name,
+    status: targetChecked ? 'Verified' : 'Waiting', tone: targetChecked ? 'success' : 'neutral' },
+  { title: 'Apply the pinned installer', description: packageLabel + ' · Existing workspace project',
+    status: installerApplied ? 'Applied' : working ? 'Applying' : 'Needs attention', tone: installerApplied ? 'success' : stage },
+  { title: 'Verify site, API, and private role', description: ready ? 'The site and API report the reviewed build and private role.' : 'Waiting for the replacement services.',
+    status: ready ? 'Verified' : installerApplied && working ? 'Verifying' : 'Waiting', tone: ready ? 'success' : 'neutral' },
+  { title: 'Verify in the private workspace', description: 'Local sign-in, Vault access, and existing app pins',
+    status: ready ? 'Needs owner check' : 'Waiting', tone: ready ? 'attention' : 'neutral' },
+];
+const title = ready ? 'Verify the updated workspace' : working ? 'Updating ' + spoke.name : 'Workspace update needs attention';
+const blocker = error ?? operation.blockers[0]?.message;
+const reference = 'Operation ' + operation.id.slice(0, 8);
+---
+<ol class="update-breadcrumb" aria-label="Breadcrumb" role="list">
+  <li><a href={team.href}>{team.displayName}</a><span aria-hidden="true">/</span></li>
+  <li><a href={workspacePage}>{spoke.name}</a><span aria-hidden="true">/</span></li>
+  <li aria-current="page">Update operation</li>
+</ol>
+<WorkspaceHeading {title} stackStatus>
+  <StatusChip slot="status" tone={stage}>{ready ? 'Needs owner check' : working ? 'Applying' : 'Needs attention'}</StatusChip>
+  <Fragment slot="description">{spoke.name} · Production · <span title={operation.id}>{reference}</span></Fragment>
+</WorkspaceHeading>
+<OperationProgress {working} {revision} watch={canRetry} />
+<p class="workspace-notice update-notice" data-tone={stage}>
+  <strong>{ready ? 'Site and API are ready' : working ? 'Applying the approved package' : 'The update paused'}</strong><br />
+  {ready ? 'Verify local owner access, Vault readiness, and release pins in the private workspace.' : working
+    ? 'Platfolio checks the deployed builds in the existing project before recording the update.'
+    : blocker ?? 'Resume from this operation to verify the existing deployment.'}
+</p>
+<section aria-labelledby="workspace-update-progress">
+  <h2 id="workspace-update-progress">Update progress</h2>
+  <ul class="panel workspace-list update-steps" aria-labelledby="workspace-update-progress">
+    {steps.map(({ title: name, description, status, tone }) => <li>
+      <div><strong>{name}</strong><p>{description}</p></div>
+      <StatusChip {tone}>{status}</StatusChip>
+    </li>)}
+  </ul>
+</section>
+<div class="workspace-actions update-actions">
+  {working && <a class="button primary" href={operationUrl}>Refresh update status</a>}
+  {ready && spoke.site && <a class="button primary" href={spoke.site} target="_blank" rel="noreferrer">Verify in {spoke.name} <span aria-hidden="true">↗</span></a>}
+  {canRetry && <>
+    <form method="post"><input name="requestKey" type="hidden" value={randomUUID()} />
+      <button type="submit" class="button primary">Resume update</button></form>
+    <form method="post"><input name="requestKey" type="hidden" value={randomUUID()} />
+      <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button></form>
+  </>}
+  <a href={workspacePage}>Back to workspace record</a>
+</div>
+{operation.evidence.length > 0 && <details class="update-evidence">
+  <summary>Service deployment details</summary>
+  <VerificationList observations={operation.evidence} label="Service deployment details" />
+</details>}
+
+<style>
+  .update-breadcrumb { display: flex; flex-wrap: wrap; gap: .2rem .55rem; list-style: none; padding: 0; margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); }
+  .update-breadcrumb li { display: flex; align-items: baseline; gap: .55rem; min-inline-size: 0; }
+  .update-breadcrumb a { font-weight: 650; overflow-wrap: anywhere; }
+  .update-notice { color: var(--info); background: var(--info-bg); border-color: transparent; margin: 0 0 1rem; }
+  .update-notice[data-tone='attention'] { color: var(--attention); background: var(--attention-bg); }
+  h2 { font-size: 1rem; line-height: 1.25; margin-block: 0 .5rem; }
+  .update-steps { margin: 0; }
+  .update-steps li { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(34%); align-items: start; gap: .5rem; padding: .55rem .75rem; font-size: .875rem; line-height: 1.4; }
+  .update-steps li > div { min-width: 0; overflow-wrap: anywhere; gap: .1rem; }
+  .update-steps p { color: var(--muted); margin: 0; font-size: .8125rem; line-height: 1.4; }
+  .update-actions { margin-block-start: 1rem; gap: .6rem .8rem; }
+  .update-actions > a { max-width: 100%; overflow-wrap: anywhere; }
+  .update-actions > a:not(.button) { font-weight: 650; }
+  .update-actions .button { min-block-size: 2.5rem; font-size: .875rem; }
+  .update-evidence { margin-block-start: 1rem; }
+  .update-evidence summary { color: var(--muted); font-size: .8125rem; }
+  @container (width < 30rem) {
+    .update-steps li { gap: .4rem; padding-inline: .6rem; }
+    .update-actions { flex-direction: column; align-items: start; }
+    .update-actions .button { min-block-size: 2.75rem; }
+  }
+</style>

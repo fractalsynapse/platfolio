@@ -55,11 +55,10 @@ each item as passed, failed, not run, or not applicable — never infer one from
 ## Distribution and runtime
 
 - Production profiles run without `--expose-internals`; dev-only flags do not leak into shipped
-  config, and the Node pin matches what the vendored kernel requires.
-- Generated artifacts (IaC, compose, workflow files) come from the manifest, and no checked-in
-  `railway.json`/`railway.toml` support was added — that mechanism is retired upstream.
-- Vendored trees are untouched except through their recorded patches; run the vendoring tool's own
-  verify before claiming so.
+  config, and the pinned Node and Cordis versions pass the kernel conformance suite.
+- Verify the provider plan from the original Compose, deployment settings,
+  and exact image pins. Check generated repository workflows against their renderer.
+- If vendored dependencies exist, verify that their trees match the recorded upstream revision and patches.
 
 ## Leaving
 

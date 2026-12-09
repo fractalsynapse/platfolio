@@ -1,0 +1,164 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import MailSettings from '../../features/setup/MailSettings.astro';
+import WorkspaceServices from '../../features/setup/WorkspaceServices.astro';
+import { VaultRecovery } from '../../features/setup/VaultRecovery.tsx';
+import Workspace from '../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../features/account/WorkspaceFacts.astro';
+import StatusChip from '../../features/account/StatusChip.astro';
+import { installationRole } from '../../server/installation.ts';
+import { productClient } from '../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../server/session.ts';
+import { submitRelay } from '../../server/setup-mail.ts';
+import { marketplaceAuthorization, setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
+import { recalledMarketplaceSelection } from '../../server/marketplace-deployment.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const setup = Astro.locals.privateSetup;
+if (!setup) return Astro.rewrite('/404');
+const steps = [
+  ['change_password', 'Change temporary password'], ['verify_mail', 'Set up email'],
+  ['prepare_vault', 'Prepare secret storage'], ['connect_services', 'Connect services'],
+] as const;
+const current = steps.findIndex(([step]) => step === setup.currentStep);
+const requestedDownload = Astro.url.searchParams.get('downloadRecovery');
+if (requestedDownload) {
+  const artifact = await client.GET('/setup/vault/recovery/{operationId}', { params: { path: { operationId: requestedDownload } } }).catch(() => null);
+  if (artifact?.response.status === 403 || artifact?.response.status === 404) return Astro.rewrite('/404');
+  if (!artifact?.data) return sessionUnavailable();
+  return Response.json(artifact.data, { headers: { 'Cache-Control': 'no-store',
+    'Content-Disposition': 'attachment; filename="platfolio-vault-recovery.json"', 'X-Content-Type-Options': 'nosniff' } });
+}
+const intent = Astro.url.searchParams.get('enrollmentIntentId');
+const authorization = marketplaceAuthorization(Astro.url);
+if (intent) Astro.response.headers.set('Referrer-Policy', 'same-origin');
+let error: string | undefined = intent && !authorization ? 'Open a fresh marketplace authorization on the hub.' : undefined;
+let relay: components['schemas']['MailStatus'] | undefined;
+let vault: components['schemas']['VaultStatus'] | undefined;
+const marketplaceTeam = setupMarketplaceTeam(setup);
+const [connectionReply, registryReply] = marketplaceTeam ? await Promise.all([
+  client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null),
+  client.GET('/teams/{teamId}/registry', { params: { path: marketplaceTeam } }).catch(() => null),
+]) : [];
+const connection = connectionReply?.data;
+const registry = registryReply?.data;
+if (marketplaceTeam && Astro.request.method === 'POST') {
+  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, { connection, registry }, authorization);
+  if (result.response) return result.response;
+  error = result.error;
+}
+if (setup.currentStep === 'verify_mail') {
+  if (Astro.request.method === 'POST') {
+    const result = await submitRelay(Astro.request, client, 'setup');
+    if (result.response) return result.response;
+    error = result.error;
+  }
+  const result = await client.GET('/setup/mail').catch(() => null);
+  if (result?.response.status === 403 || result?.response.status === 404) return Astro.rewrite('/404');
+  relay = result?.data;
+  if (!relay) Astro.response.status = 503;
+}
+if (setup.currentStep === 'prepare_vault') {
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData().catch(() => null);
+    const action = form?.get('setupAction');
+    if (action === 'initialize' || action === 'unlock' || action === 'migrate_seal') {
+      const result = await client.POST('/setup/vault/recovery', { params: { header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+        body: { action, encryptedHandoff: String(form?.get('encryptedHandoff') ?? '') } }).catch(() => null);
+      if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?from=setup');
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t start the vault operation.';
+    }
+  }
+  vault = (await client.GET('/setup/vault').catch(() => null))?.data;
+  if (!vault) Astro.response.status = 503;
+}
+const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.split('/').at(-1);
+const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
+const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
+const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
+const connected = connection?.state === 'connected';
+const release = setup.currentStep === 'ready' ? recalledMarketplaceSelection(Astro.cookies) : undefined;
+const checks = [
+  { label: 'Owner password', status: 'Changed', ready: true },
+  { label: 'SMTP relay', status: setup.mail === 'ready' ? 'Verified' : 'Needs attention', ready: setup.mail === 'ready' },
+  { label: 'Secret storage', status: vaultStates[setup.vault], ready: setup.vault === 'ready' },
+  { label: 'Marketplace', status: connected ? 'Connected' : connection?.state === 'revoked' ? 'Disconnected' : 'Connect later', ready: connected },
+  { label: 'Registry', status: setup.registry === 'ready' ? 'Ready' : 'Review in Connections', ready: setup.registry === 'ready' },
+];
+---
+<Workspace title={title} teams={[]} setup>
+  <div class="setup-page">
+    <header class="workspace-heading">
+      <span class="workspace-kicker">Private owner setup</span>
+      <h1 class="workspace-title">{title}</h1>
+      {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
+      {setup.currentStep === 'prepare_vault' && <p>{download ? 'Keep both recovery files before verifying secret storage.' : 'Set up the private vault for your apps and connections.'}</p>}
+      {setup.currentStep === 'ready' && <p>Owner setup is complete for this private workspace.</p>}
+    </header>
+    <div class="setup-grid">
+      <div>
+        {setup.currentStep === 'change_password' && <p>Complete the password change in your private sign-in session.</p>}
+        {relay && <MailSettings relay={relay} error={error} setup />}
+        {setup.currentStep === 'verify_mail' && !relay && <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/setup">Try again</a></p>}
+        {setup.currentStep === 'prepare_vault' && <section class="setup-vault">
+          {error && <p class="workspace-error" role="alert">{error}</p>}
+          <h2>{download ? 'Recovery material' : 'Vault'}</h2>
+          {vault && !download && <WorkspaceFacts>
+            <div><dt>Vault state</dt><dd>{vaultStates[vault.state]}</dd></div>
+            <div><dt>Automatic unlock</dt><dd>{vault.autoUnseal ? 'Configured for this workspace' : 'Manual unlock or migration required'}</dd></div>
+            <div><dt>Recovery file</dt><dd>Save it after initializing the vault</dd></div>
+          </WorkspaceFacts>}
+          {vault?.workerPublicKey ? <VaultRecovery client:load installationId={identity.session.installationId} workerPublicKey={vault.workerPublicKey}
+            {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
+          : <p class="workspace-error" role="alert">Platfolio couldn’t read the vault worker key. <a href="/dashboard/setup">Try again</a></p>}
+        </section>}
+        {setup.currentStep === 'ready' && <section class="setup-vault">
+          <h2>Setup checks</h2>
+          <WorkspaceFacts>{checks.map(({ label, status, ready }) => <div>
+            <dt>{label}</dt><dd><StatusChip tone={ready ? 'success' : 'attention'}>{status}</StatusChip>
+              {label === 'Marketplace' && connected && <span class="setup-marketplace-team">
+                Marketplace connected to {connection?.evidence?.reference ?? connection?.hubTeamId}.
+              </span>}
+            </dd>
+          </div>)}</WorkspaceFacts>
+          {release && connected && <div class="workspace-actions"><a class="button primary" href={'/dashboard?' + new URLSearchParams({ ...release })}>Continue to the selected release</a></div>}
+        </section>}
+        {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
+      </div>
+      <aside>
+        <h2>Setup progress</h2>
+        <ol class="panel workspace-list" aria-label="Setup progress">
+          {steps.map(([step, label], index) => <li aria-current={setup.currentStep === step ? 'step' : undefined} data-complete={current === -1 || index < current}>
+            <span aria-hidden="true">{current === -1 || index < current ? '✓' : index === current ? '●' : '○'}</span>
+            <span>{label}<span class="visually-hidden">{current === -1 || index < current ? ' complete' : ''}</span></span>
+          </li>)}
+        </ol>
+      </aside>
+    </div>
+  </div>
+</Workspace>
+<style>
+  .setup-page { max-inline-size: 64.5rem; margin-inline: auto; }
+  .setup-page .workspace-heading { padding-block: 0 .9rem; margin-block-end: 1rem; }
+  .setup-page .workspace-kicker { display: block; font-size: .875rem; line-height: 1.4; }
+  .setup-page .workspace-heading p { font-size: .875rem; line-height: 1.5; }
+  .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1.35rem; align-items: start; }
+  .setup-grid h2 { margin-block-end: .5rem; font-size: 1.125rem; }
+  .setup-grid aside h2 { margin-block-end: 0; }
+  .setup-grid [data-complete='true'] { color: var(--success); }
+  .setup-grid [aria-current='step'] { color: var(--link); background: var(--selected); font-weight: 650; }
+  .setup-grid ol { margin: 0; }
+  .setup-grid ol li { padding: .65rem .7rem; gap: .5rem; font-size: .875rem; line-height: 1.4; }
+  .setup-vault { display: grid; gap: .5rem; }
+  .setup-vault h2 { margin: 0; }
+  .setup-marketplace-team { font-size: .85rem; color: var(--muted); margin-inline-start: .5rem; }
+  @container (width < 42rem) {
+    .setup-grid { grid-template-columns: minmax(0, 1fr); }
+    .setup-grid aside { grid-row: 1; }
+    .setup-marketplace-team { display: block; margin-inline-start: 0; margin-block-start: .3rem; }
+  }
+</style>

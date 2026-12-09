@@ -1,0 +1,72 @@
+installationRecovery:
+  workflow: docs/workflows.md#restore-a-checkpoint-with-the-hub-offline
+  portableCopy:
+    format: platfolio-spoke-recovery-v1
+    components: [database, identity, vault, registry, worker]
+    custody: An operator keeps the authenticated bundle and its separate encryption key in customer
+      storage that can be reached from outside the spoke. The original runtime secret settings, Vault
+      seal key and any recovery shares are supplied separately at boot. The recovery command reads
+      neither hub metadata nor artifact sources.
+    capture: Quiesce workspace writers and use the exact stopped Compose project. Snapshot only its
+      pinned local storage and worker state. Record the immutable service image IDs, byte lengths
+      and authenticated component identities. Publish the manifest only after all components finish.
+    restore: Authenticate every component before admitting a fresh destination. Require a separate,
+      never-started Compose project with the exact runtime images and empty owned storage. Restore
+      bytes, but leave service startup and DNS cutover to the owner. A partial apply requires a fresh
+      target. Verify owner sign-in, saved configuration, Vault access and a cold registry pull before cutover.
+    boundary: This is the offline Compose adapter. A native Railway restore, online snapshots,
+      external stores, and browser-owned recovery placement require their own observations.
+  runningWorkspaceInventory:
+    http: [getSpokeBackupStatus, listSpokeRestorePoints]
+    actor: Interactive local owner of the installation team
+    source: The offline owner runner authenticates the archives with the owner's encryption key. It
+      publishes a separate Ed25519-signed inventory to a path accessible to the running API.
+    evidence: The API checks the signature, installation and observation time. It receives a public
+      verification key and the inventory only. It reports verified timestamps, data loss since
+      capture, missing or failed verification and separate application or external storage coverage.
+      An observed point is distinct from an enabled scheduled backup policy.
+    browser: Administration shows coverage, a paged restore point list, and read-only point details.
+      Offline Compose restoration uses the owner's independently retained copy and recovery command.
+  runningWorkspaceHandoff:
+    http: planSpokeRestore
+    authority: The interactive local owner can review an exact point and fresh Compose destination
+      published by the owner-operated recovery runner. An expiring signed inventory identifies the
+      destination and binds its fingerprint to the authenticated copy.
+    handoff: Administration opens the signed loopback runner address for the selected point. The
+      running spoke records a read-only review. The independent runner authenticates the owner with
+      its one-time code and rechecks the selected point and destination before approval and apply.
+    custody: The running spoke receives neither the one-time code nor the archive key. It sends no
+      credentials to the runner. Existing domains and workloads stay untouched during preflight.
+  scheduledCopies:
+    http: setSpokeBackupPolicy
+    authority: Only the interactive local owner can change the cadence and retention for its
+      operator-configured recovery store. A signed inventory from that store must be readable before
+      enabling a schedule. Recovery keys and Docker access stay on the owner's external runner.
+    journal: Save a revision and its operation together in the owner-configured policy directory.
+      Conditional changes compare the saved revision. Identical retries return the same operation.
+    execution: The external owner runner checks cadence and captures quiesced Compose storage in the
+      approved maintenance process. A due tick checks and publishes the new copy before pruning
+      expired copies of the same installation. An incomplete capture preserves prior usable points.
+    evidence: Saving a verified policy confirms the recovery storage and the accepted schedule.
+      Fresh backup coverage depends on a recent capture as well as successful inventory verification.
+    dashboard: The private workspace dashboard shows the local owner the first actionable recovery
+      problem from the current backup status. It links to Backup and recovery and clears when the
+      problem resolves. It does not change inbox read state or counts.
+  independentBrowserRestore:
+    entry: "The owner starts spoke:recovery serve from outside the source workspace. The runner
+      binds loopback and receives the installation, backup root, owner key file, and exact fresh
+      Compose target from the local operator."
+    authority: "A one-time terminal code establishes one short browser session. The archive key
+      stays with the local process. The recovery runner trusts neither a hub session nor a spoke session."
+    review: "Authenticate the selected copy and review the target and its exact runtime images.
+      Bind approval to the authenticated manifest and fresh target fingerprint. Show uncovered data
+      and the latest timestamp that can be recovered."
+    apply: "Accept the exact reviewed intent once. Reauthenticate the copy and recheck fresh
+      target storage under the Compose recovery lock before transferring bytes. Start and verify
+      the recovered address independently before a manual DNS cutover."
+    scope: "The offline owner bootstrap is a local runner surface. The hub and product MCP have
+      no route to read its secrets, approve a recovery, or move data."
+  references:
+    containers: https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes
+    keycloak: https://www.keycloak.org/server/importExport
+    vault: https://openbao.org/docs/commands/operator/raft/

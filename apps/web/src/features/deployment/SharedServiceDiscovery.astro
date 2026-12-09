@@ -1,0 +1,85 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+
+type Contract = components['schemas']['ServiceContract'];
+type BindingPage = components['schemas']['BindingPage'];
+interface Props {
+  page: string; capability: string; owner: boolean;
+  nextCursor?: string | undefined; items?: Contract[] | undefined; bindings?: BindingPage | undefined;
+}
+const { page, capability, owner, items, nextCursor, bindings } = Astro.props;
+const next = nextCursor ? new URLSearchParams({ discover: '1', capability, serviceCursor: nextCursor }) : undefined;
+const availability = { connect_running: 'Connect to a running service', deploy_release: 'Deploy a shared release', independent: 'Runs independently' };
+const source = { workspace: 'This workspace', allowed_teams: 'Available to your hub team', public: 'Public discovery' };
+const known = {
+  requested: { label: 'Awaiting approval', tone: 'attention', action: 'View access request' },
+  approved: { label: 'Access approved', tone: 'success', action: owner ? 'Review connection' : 'View approved access' },
+  verifying: { label: 'Checking connection', tone: 'info', action: 'View connection progress' },
+  ready: { label: 'Connected', tone: 'success', action: 'View connection' },
+} as const;
+
+function card(service: Contract) {
+  const requestable = service.audience !== 'workspace' && service.availability === 'connect_running';
+  const matches = bindings?.items.filter(({ serviceId, state }) => serviceId === service.id && state in known) ?? [];
+  const match = matches.length === 1 ? matches[0] : undefined;
+  if (match && match.state in known) {
+    const info = known[match.state as keyof typeof known];
+    return { ...info, href: page + '?' + new URLSearchParams({ binding: match.id }), primary: owner && match.state === 'approved' };
+  }
+  if (matches.length > 1) return { label: 'Saved access requests', tone: 'info', action: 'View requests', href: page + '#consumer-bindings' } as const;
+  if (requestable) {
+    const complete = Boolean(bindings && !bindings.nextCursor);
+    return { label: complete ? 'Approval required' : 'Access unconfirmed', tone: complete ? 'attention' : 'neutral', action: 'Review access request',
+      href: owner ? page + '?' + new URLSearchParams({ request: service.id }) : undefined } as const;
+  }
+  return { label: service.availability === 'deploy_release' ? 'Deploy a new instance' : 'Published', tone: 'neutral' } as const;
+}
+---
+<form class="workspace-actions service-discovery-form" method="get" action={page} role="search" aria-label="Find shared services">
+  <input type="hidden" name="discover" value="1" />
+  <div><label for="service-search">Capability</label><input type="search" id="service-search" name="capability" maxlength="120" value={capability} placeholder="For example, identity" /></div>
+  <button type="submit" class="button secondary">Find services</button>
+</form>
+<section aria-labelledby="service-discovery-results">
+  <div class="discovery-results-heading"><h2 id="service-discovery-results">Matching services</h2>
+    {items && <span>{items.length} {items.length === 1 ? 'result' : 'results'}</span>}
+  </div>
+  {!items ? <p class="workspace-error" role="status">Discovery is unavailable. <a href={page + '?discover=1'}>Try again</a>.</p>
+    : items.length ? <ul class="panel service-results">
+      {items.map((service) => {
+        const state = card(service);
+        const provider = service.provider?.displayName ?? source[service.audience];
+        return <li>
+          <div><strong>{service.name}</strong><span>{provider} · Contract {service.version}</span></div>
+          <div><StatusChip tone={state.tone}>{state.label}</StatusChip>{service.availability && <span>{availability[service.availability]}</span>}</div>
+          {'href' in state && state.href && <a class:list={['button service-action', 'primary' in state && state.primary ? 'primary' : 'secondary']} href={state.href}>{state.action}</a>}
+        </li>;
+      })}
+    </ul> : <p>No published services match this search.</p>}
+  {next && <p><a href={page + '?' + next.toString()}>Next services</a></p>}
+</section>
+<p class="discovery-back"><a href={page}>Back to Dependencies</a></p>
+
+<style>
+  .service-discovery-form { display: grid; grid-template-columns: minmax(0, 14rem) auto; justify-content: start; align-items: end; gap: .65rem; margin-block: 1rem .85rem; }
+  .service-discovery-form label { display: block; margin-block-end: .25rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
+  .service-discovery-form input[type='search'] { inline-size: 100%; min-inline-size: 0; min-block-size: 2.75rem; border: 1px solid var(--control-border);
+    border-radius: var(--radius); padding: .55rem .65rem; background: var(--surface); color: var(--ink); }
+  .service-results { list-style: none; padding: 0; margin: 0; }
+  .service-results li { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) 12rem;
+    align-items: center; gap: .55rem 1rem; padding: .7rem .8rem; }
+  .service-results li + li { border-top: 1px solid var(--line); }
+  .service-results li > div { display: grid; gap: .1rem; overflow-wrap: anywhere; align-content: start; }
+  .service-results span:not([data-tone]) { color: var(--muted); font-size: .875rem; }
+  .service-action { justify-self: end; text-align: center; min-block-size: 2.4rem; font-size: .875rem; }
+  .discovery-back { margin-block-start: 1rem; }
+  .discovery-results-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .65rem; margin-block-end: .55rem; }
+  .discovery-results-heading span { color: var(--muted); font-size: .85rem; }
+  h2 { margin: 0; font-size: 1.1rem; }
+  @container (width < 40rem) {
+    .service-results li { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: .6rem; padding-inline: .65rem; }
+    .service-action { grid-column: 1 / -1; justify-self: start; }
+  }
+  @media (pointer: coarse) { .service-action { min-block-size: 2.75rem; } }
+</style>

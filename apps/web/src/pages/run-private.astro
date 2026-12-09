@@ -1,0 +1,87 @@
+---
+import '@platfolio/ui/styles/demo.css';
+import Public from '../layouts/Public.astro';
+import { marketplaceDeploymentHref, marketplaceSelection } from '../server/marketplace-deployment.ts';
+import '../features/public/marketing.css';
+
+const release = marketplaceSelection(Astro.url.searchParams);
+const deployPrivate = release
+  ? '/sign-in?' + new URLSearchParams({ next: '/dashboard?' + new URLSearchParams({ launch: 'private', ...release }) })
+  : '/sign-in?intent=launch-private';
+
+const services = [
+  ['Platfolio', 'Manage apps and deployments'],
+  ['Keycloak', 'Local accounts and sign-in'],
+  ['Vault', 'Private app secrets'],
+];
+const benefits = [
+  { title: 'Bring the Compose file you already use', preview: ['compose.yaml', 'Deployment plan'], description: 'Review services, inputs, and public ports in a deployment plan. Keep using the same Compose definition as you develop.' },
+  { title: 'Test changes before they reach users', preview: ['Staging 0.1.2', 'Production 0.1.1'], description: 'Give your apps separate staging and production environments. Review what you tested before promoting an app release.' },
+  { title: 'Connect apps to services you already run', preview: ['Shared sign-in', 'Team portal · Notes'], description: 'Reuse shared services across apps. Your app inventory, local accounts, and secrets stay in your private workspace.' },
+  { title: 'Keep a way back when a change fails', preview: ['Pinned release 0.1.1', 'Restore point 09:40 UTC'], description: 'Keep track of the version you deployed and choose a restore point from your configured backups.' },
+];
+const prerequisites = [
+  ['Platfolio account', 'Use a team you own or create one during setup.'],
+  ['Railway workspace', 'Choose where to create the project. Review what Railway requests. Railway bills your account for what you run.'],
+  ['SMTP relay', 'Have your mail settings ready for password recovery and notifications.'],
+];
+const next = [
+  ['Review and approve the launch', 'Name the workspace and review its pinned Platfolio release for production.'],
+  ['Open your private workspace', 'Use the one-time owner password, choose a new password, and finish mail and secret storage setup.'],
+  ['Deploy your first app', 'Bring an existing Compose project or connect the marketplace to use a catalog release.'],
+];
+---
+<Public title="Run private Platfolio" description="Deploy and operate apps together in a private workspace on your Railway account.">
+  <section class="navy launch-background">
+    <div class="wrap launch-hero">
+      <div>
+        <h1 class="public-title">Run private <span>Platfolio</span></h1>
+        <p class="launch-lead">Take your apps from Docker Compose to production. Give your team one place to deploy, connect, and recover them in your own Railway account.</p>
+        <a class="button primary large" href={deployPrivate}>Deploy private Platfolio <span aria-hidden="true">→</span></a>
+        {release && <a href={marketplaceDeploymentHref(release)}>Return to the selected release</a>}
+        <small>Review the launch plan before authorizing Railway.</small>
+      </div>
+      <aside class="product-example" aria-label="Example private workspace">
+        <div class="example-top"><span>Example workspace</span><span>Railway project</span></div>
+        <div class="workspace-name"><h2>Studio workspace</h2><p>Private Platfolio</p></div>
+        <div class="example-rows workspace-services">
+          {services.map(([label, description]) => <div class="example-row"><div><strong>{label}</strong><p>{description}</p></div></div>)}
+        </div>
+        <div class="example-top"><span>Workspace deployment</span><span>Production</span></div>
+      </aside>
+    </div>
+  </section>
+  <section class="section-band">
+    <div class="wrap">
+      <h2 class="section-title benefit-title">Spend more time building apps</h2>
+      <div class="tiles launch-benefits">
+        {benefits.map((benefit) => <article class="panel">
+          <div class="benefit-preview" aria-hidden="true">
+            <span>{benefit.preview[0]}</span> <span>→</span> <span>{benefit.preview[1]}</span>
+          </div>
+          <div class="panel-body"><h3>{benefit.title}</h3><p>{benefit.description}</p></div>
+        </article>)}
+      </div>
+    </div>
+  </section>
+  <section class="section-band subtle">
+    <div class="wrap">
+      <h2 class="section-title">Before you deploy</h2>
+      <div class="launch-setup">
+        <section>
+          <h3>What to have ready</h3>
+          <ul class="launch-list">
+            {prerequisites.map(([label, description]) => <li><strong>{label}</strong><p>{description}</p></li>)}
+          </ul>
+          <a href="/docs/hosting-and-privacy">See Railway permissions <span aria-hidden="true">→</span></a>
+        </section>
+        <section>
+          <h3>What happens next</h3>
+          <ol class="launch-list">
+            {next.map(([label, description], index) => <li><span class="step-number">{index + 1}</span><div><strong>{label}</strong><p>{description}</p></div></li>)}
+          </ol>
+        </section>
+      </div>
+    </div>
+  </section>
+</Public>

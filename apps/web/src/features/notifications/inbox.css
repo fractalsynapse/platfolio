@@ -1,0 +1,51 @@
+.inbox-page { max-inline-size: 61rem; margin-inline: auto; }
+.inbox-page .workspace-heading { margin-block-end: 0; }
+.inbox-heading-button { display: inline-flex; align-items: center; gap: .5rem; }
+.inbox-toolbar { border-block-end: 1px solid var(--line); padding-block: .45rem; }
+.inbox-toolbar, .inbox-views, .inbox-toolbar form { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.inbox-toolbar { justify-content: space-between; }
+.inbox-views a { padding: .4rem .7rem; border-radius: var(--radius); color: var(--ink); font-weight: 650; }
+.inbox-views a:not(:hover) { text-decoration: none; }
+.inbox-views a[aria-current] { color: var(--link); background: var(--selected); }
+.inbox-toolbar label { font-size: .875rem; color: var(--muted); }
+.inbox-toolbar select { min-block-size: 2.35rem; max-inline-size: 11rem; padding-inline: .55rem; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius); font: inherit; }
+.inbox-section { margin-block: 1.1rem 1.4rem; }
+.inbox-section h2, .dashboard-critical h2 { font-size: 1.05rem; margin-block: 0 .45rem; }
+.notification-rows { list-style: none; padding: 0; margin: 0; overflow: clip; }
+.notification-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; padding: .8rem; }
+.notification-item + .notification-item { border-block-start: 1px solid var(--line); }
+.notification-item-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem 1rem; }
+.notification-item-title { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.notification-item p { margin: .15rem 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+.notification-icon { color: var(--link); background: var(--selected); display: grid; place-items: center; inline-size: 1.85rem; block-size: 1.85rem; border-radius: var(--radius); font-weight: 750; }
+.notification-icon.critical { color: var(--danger); background: var(--danger-bg); }
+.notification-icon.problem { color: var(--attention); background: var(--attention-bg); }
+.notification-icon.recovery { color: var(--success); background: var(--success-bg); }
+.notification-unread { inline-size: .45rem; block-size: .45rem; border-radius: 50%; background: var(--link); }
+.notification-link { min-inline-size: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; font-weight: 700; padding: .1rem 0; cursor: pointer; overflow-wrap: anywhere; }
+.notification-link:hover { color: var(--link); text-decoration: underline; }
+.notification-item-actions { display: flex; flex-direction: column; align-items: end; justify-content: start; gap: .3rem; font-size: .875rem; }
+.notification-item-actions time { color: var(--muted); font-size: .8rem; }
+.notification-item-actions .mark { color: var(--link); font-size: .8rem; }
+.notification-critical { border-inline-start: 3px solid var(--danger); background: color-mix(in srgb, var(--danger-bg), var(--surface) 55%); }
+.dashboard-critical { margin: 0 0 1.25rem; padding: 0; border-inline-start: 3px solid var(--danger); }
+.dashboard-critical > header { padding: .65rem .8rem; background: var(--danger-bg); color: var(--danger); }
+.dashboard-critical > header p { margin: 0; font-size: .875rem; }
+.dashboard-critical .notification-rows { border: 0; border-radius: 0; }
+.header-inbox { display: inline-grid; flex: none; place-items: center; min-inline-size: 2.75rem; min-block-size: 2.75rem; border-radius: var(--radius); color: var(--muted); }
+.header-inbox:is(:hover, [aria-current]) { color: var(--link); background: var(--selected); }
+.inbox-empty { padding: 1.45rem; text-align: center; }
+.inbox-empty :last-child { margin-block-end: 0; }
+@media (width < 30rem) {
+  .site-header-inner:has(.header-inbox) { gap: .3rem; }
+  .site-header-inner:has(.header-inbox) .brand img { inline-size: 5.4rem; }
+  .header-end:has(.header-inbox) { gap: .15rem; }
+}
+@container (width < 37rem) {
+  .inbox-toolbar select { max-inline-size: 8.3rem; }
+  .inbox-views a { padding-inline: .52rem; }
+  .notification-item { padding: .65rem; gap: .45rem; }
+  .notification-item-body { grid-template-columns: minmax(0, 1fr); }
+  .notification-item-actions { flex-flow: row wrap; align-items: center; gap: .35rem .65rem; }
+  .notification-item-actions .button { font-size: .8rem; }
+}

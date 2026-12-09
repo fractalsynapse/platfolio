@@ -1,0 +1,53 @@
+---
+import LineIcon, { type LineIconName } from '@platfolio/ui/components/LineIcon.tsx';
+
+interface Destination { name: string; href: string; group?: string; match?: boolean; icon?: LineIconName }
+interface Props { label: string; selector: string; destinations: Destination[] }
+const { label, selector, destinations } = Astro.props;
+const current = destinations.find(({ match }) => match) ?? destinations.find(({ href }) => href === Astro.url.pathname);
+const groups = [...new Set(destinations.map(({ group }) => group))];
+---
+<nav class="section-navigation" aria-label={label}>
+  <div class="section-rail">
+    {groups.map((group) => <div class="section-group">
+      {group && <span class="section-caption">{group}</span>}
+      {destinations.filter((item) => item.group === group).map((item) =>
+        <a href={item.href} aria-current={item === current ? 'page' : undefined}>
+          {item.icon && <span class="section-icon"><LineIcon name={item.icon} size={16} /></span>}{item.name}
+        </a>)}
+    </div>)}
+  </div>
+  <div class="section-compact">
+    <span class="section-caption" aria-hidden="true">{selector}</span>
+    <details class="section-picker">
+      <summary aria-label={selector + ': ' + (current?.name ?? 'Choose a section')}>
+        {current?.name ?? 'Choose a section'}<span aria-hidden="true">⌄</span>
+      </summary>
+      <div class="section-options">
+        {destinations.map((item) => <a href={item.href} aria-current={item === current ? 'page' : undefined}>{item.name}</a>)}
+      </div>
+    </details>
+  </div>
+</nav>
+
+<style>
+  .section-navigation { min-inline-size: 0; }
+  .section-rail, .section-group, .section-options { display: grid; gap: .15rem; }
+  .section-rail { gap: .95rem; }
+  .section-caption { display: block; padding: .25rem .7rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+  a { display: flex; align-items: center; gap: .7rem; min-block-size: 2.6rem; padding: .5rem .7rem; text-decoration: none; color: var(--ink); border-radius: var(--radius); font-size: .875rem; font-weight: 550; }
+  .section-icon { display: inline-flex; flex: none; color: var(--muted); }
+  a:hover { background: var(--subtle); color: var(--link); }
+  a[aria-current='page'] { position: relative; background: var(--selected); color: var(--link); font-weight: 650; }
+  a[aria-current='page']::before { content: ''; position: absolute; inset: .55rem auto .55rem 0; width: 3px; border-radius: var(--radius); background: var(--primary); }
+  .section-compact { display: none; }
+  .section-picker { border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); }
+  .section-picker summary { display: flex; justify-content: space-between; align-items: center; min-block-size: 2.75rem; padding-inline: .75rem; font-weight: 650; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .section-options { padding: .25rem; border-top: 1px solid var(--line); }
+  @media (width < 50rem) {
+    .section-rail { display: none; }
+    .section-compact { display: block; }
+    .section-caption { padding-inline-start: 0; }
+  }
+</style>

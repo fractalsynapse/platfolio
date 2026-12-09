@@ -1,0 +1,22 @@
+---
+interface Props { stacked?: boolean }
+const { stacked = false } = Astro.props;
+---
+<dl class="panel workspace-facts" class:list={{ stacked }}><slot /></dl>
+
+<style>
+  .workspace-facts { margin: 0; }
+  .workspace-facts :global(> div) {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+    gap: .35rem .85rem;
+    padding: .7rem .85rem;
+  }
+  .workspace-facts :global(> div + div) { border-top: 1px solid var(--line); }
+  .workspace-facts :global(dt) { font-weight: 650; }
+  .workspace-facts :global(dd) { margin: 0; overflow-wrap: anywhere; }
+  .workspace-facts.stacked :global(> div) { grid-template-columns: minmax(0, 1fr); }
+  @container (width < 28rem) {
+    .workspace-facts :global(> div) { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

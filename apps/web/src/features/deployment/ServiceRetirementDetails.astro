@@ -1,0 +1,57 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props { plan: components['schemas']['Plan']; state?: 'pending' | 'retired'; }
+const { plan, state } = Astro.props;
+const detail = (label: string) => plan.changes.find((line) => line.startsWith(label + ' · '))?.slice(label.length + 3);
+const name = detail('Service') ?? 'Shared service';
+const remaining = detail('Required consumers') ?? '0';
+const consumers = plan.changes.flatMap((line) => {
+  const prefix = /^(Consumer|Revoked consumer) · /.exec(line);
+  return prefix ? [{ name: line.slice(prefix[0].length), revoked: prefix[1] === 'Revoked consumer' }] : [];
+});
+const retired = state === 'retired';
+const pending = state === 'pending';
+const blocked = plan.blockers.length > 0;
+const title = retired ? name + ' no longer accepts new connections' : pending ? 'Waiting for the hub to confirm withdrawal'
+  : blocked ? plan.blockers[0]?.message : 'Retire the service contract';
+---
+<p class:list={['workspace-notice', retired ? 'retirement-verified' : 'retirement-attention']} role="status">
+  <strong>{title}</strong><br />
+  {retired ? 'Discovery and future access are closed. Prior access records are retained.' : pending ? 'The provider has closed new access. Retry after the marketplace connection is available.'
+    : blocked ? plan.blockers.slice(1).map(({ message }) => message).join(' ') || 'Review the consumer and client checks before retiring this service.'
+    : 'End discovery and future access. Manage the provider project separately through Lifecycle.'}
+</p>
+<div class="workspace-launch-layout retirement-details">
+  <section aria-labelledby="retirement-checks">
+    <h2 id="retirement-checks">Consumer and client checks</h2>
+    <ul class="panel workspace-list">
+      {consumers.map(({ name: consumer, revoked }) => <li><div><strong>{consumer}</strong>
+        <span>{revoked ? 'The previous client was revoked.' : 'This environment still depends on the service.'}</span></div>
+        <StatusChip tone={revoked ? 'success' : 'attention'}>{revoked ? 'Revoked' : 'Blocks retirement'}</StatusChip></li>)}
+      <li><div><strong>Required consumers</strong><span>{remaining === '0' ? 'Every recorded client is accounted for.' : 'Unresolved bindings require review.'}</span></div>
+        <StatusChip tone={remaining === '0' ? 'success' : 'attention'}>{remaining} remaining</StatusChip></li>
+    </ul>
+  </section>
+  <section aria-labelledby="retirement-scope">
+    <h2 id="retirement-scope">Retirement scope</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Contract</dt><dd>{name} · {detail('Contract')}</dd></div>
+      <div><dt>Discovery</dt><dd>{retired ? 'Withdrawn' : pending ? 'Awaiting hub confirmation' : 'Close discovery and future access'}</dd></div>
+      <div><dt>Provider project</dt><dd>Managed separately through Lifecycle</dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+
+<style>
+  .retirement-attention { background: var(--attention-bg); color: var(--attention); }
+  .retirement-verified { background: var(--success-bg); color: var(--success); }
+  .retirement-details { margin-block: 1rem; }
+  .retirement-details h2 { font-size: 1rem; margin-block: 0 .55rem; }
+  .retirement-details li { justify-content: space-between; gap: .75rem; }
+  .retirement-details li > div { min-inline-size: 0; overflow-wrap: anywhere; }
+  .retirement-details li > div > span { color: var(--muted); }
+  .retirement-details li :global(.status-chip) { flex: none; white-space: nowrap; }
+</style>

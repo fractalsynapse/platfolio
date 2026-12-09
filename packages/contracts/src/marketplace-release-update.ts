@@ -14,10 +14,8 @@ export const MarketplaceRestoreReleaseInputSchema = request.extend({
   release: selection, environment, checkpointId: z.uuid(),
 });
 
-export const MarketplaceReleasePinSchema = z.object({
+export const ImageSwitchPinSchema = z.object({
   environment,
-  release: selection,
-  receiptId: z.string().min(1),
   planHash: z.string().regex(/^[a-f0-9]{64}$/),
   projectId: z.string().min(1),
   verifiedAt: z.iso.datetime(),
@@ -26,6 +24,15 @@ export const MarketplaceReleasePinSchema = z.object({
     digest: ServicePlanSchema.shape.digest,
     deploymentId: z.string().min(1),
   }).strict()).min(1),
+}).strict();
+export type ImageSwitchPin = z.infer<typeof ImageSwitchPinSchema>;
+
+const { environment: pinEnvironment, ...imageEvidence } = ImageSwitchPinSchema.shape;
+export const MarketplaceReleasePinSchema = z.object({
+  environment: pinEnvironment,
+  release: selection,
+  receiptId: z.string().min(1),
+  ...imageEvidence,
   recovery: z.object({ checkpointId: z.uuid(), volumeInstanceId: z.string().min(1).max(128) }).strict().optional(),
 }).strict();
 export type MarketplaceReleasePin = z.infer<typeof MarketplaceReleasePinSchema>;
@@ -65,6 +72,11 @@ export const StagingMarketplaceReleaseSchema = z.object({
 }).strict();
 
 export const releaseSwitchBlockers = {
+  'rollback-changed': 'The selected environment changed since its last verified deployment.',
+  'rollback-unhealthy': 'The restored images have not passed health checks.',
+  'rollback-recovery-required': 'Verify the current data schema or select a compatible recovery checkpoint in Lifecycle.',
+  'existing-volume-changed': 'A selected disk no longer owns its reviewed mount. Check the original attachment before retrying.',
+  'staging-unhealthy': 'Staging has not passed the health check. Check the app and verify the saved operation again.',
   'staging-changed': 'Staging no longer runs the verified deployment. Verify the release in staging again before promotion.',
   'production-changed': 'The production deployment changed since its last verified pin. Review the running deployment before retrying.',
   'production-configuration': 'A production service is missing required configuration. Open Configuration to check its variables, then retry.',

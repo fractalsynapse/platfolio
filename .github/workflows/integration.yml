@@ -1,7 +1,6 @@
 name: Integration
 # Pushes to staging (integration results) and pull requests targeting main (pre-production review).
-# Adds the E9 experiment to the shared gates, because staging is where a candidate must be proven
-# before a human decides on main.
+# Exercise the kernel as part of the shared suite and test real Postgres and SMTP independently.
 on:
   push:
     branches:
@@ -34,33 +33,8 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Full gate set (docs lint, vendored tree, types, tests, contract drift)
+      - name: Verify the repository
         run: pnpm run verify
-
-  experiment-e9:
-    name: E9 kernel experiment
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-
-      # The spike keeps its own npm lockfile on purpose: it pins the exact published framework
-      # packages it measured, independently of the repository's pnpm toolchain.
-      - name: Install spike dependencies from its lockfile
-        working-directory: spikes/e9-cordis-kernel
-        run: npm ci --no-audit --no-fund
-
-      - name: Run E9 (boots without --expose-internals; provider selected by configuration)
-        working-directory: spikes/e9-cordis-kernel
-        run: npx -y tsx driver.ts
-
-      - name: Confirm the spike ran without privileged Node internals
-        working-directory: spikes/e9-cordis-kernel
-        run: |
-          node -e 'if (process.execArgv.includes("--expose-internals")) { console.error("must not be present in CI"); process.exit(1); } console.log("confirmed: no --expose-internals");'
 
   # The persistence seam is only a claim if the second implementation runs in CI too. A conformance suite that
   # skips itself for want of a database is how a driver drifts from its interface without anyone noticing --

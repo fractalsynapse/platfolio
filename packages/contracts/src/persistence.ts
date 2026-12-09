@@ -1,10 +1,21 @@
+import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
+import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
+import type { AppDraft } from './app-draft.ts';
+import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
   MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
-  MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
+  MarketplaceCatalogPublication, RetainedCatalogRelease, CatalogRecoveryResult, MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
+import type { WorkspaceReviews } from './workspace-review.ts';
+import type { TeamActivityQuery } from './team-activity.ts';
+import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
+import type { AppBuilds } from './app-build.ts';
+import type { SetupOperations } from './setup-operation.ts';
+import type { HubLinkRecords } from './hub-link.ts';
+import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
@@ -71,7 +82,7 @@ export const SLUG_MESSAGE = 'names are slugs: lowercase letters, digits and inte
 /** `team/name` addressing means BOTH halves are slugs; a team name with a space is not addressable. */
 export const TeamSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   createdAt: z.string().min(1),
 }).strict();
 export type Team = z.infer<typeof TeamSchema>;
@@ -545,10 +556,53 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
+  readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
+  readonly serviceDrafts: import('./service-drafts.ts').ServiceDrafts;
+  readonly serviceAdvertisements: import('./service-advertisements.ts').ServiceAdvertisements;
+  readonly serviceRelay: import('./service-relay.ts').ServiceRelay;
+  readonly serviceRequests: import('./spoke-service-requests.ts').SpokeServiceRequests;
+  readonly teamBackupPolicy: import('./team-backup-policy.ts').TeamBackupPolicyJournal;
+  readonly personalNotifications: PersonalNotifications;
+  readonly notificationInbox: import('./notification-inbox.ts').NotificationInbox;
+  readonly workerProcessingReports: import('./worker-processing.ts').WorkerProcessingReports;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
+  /** Product workspace reads share a team scope. Undefined hides an absent membership. */
+  readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string): Promise<InstallationJournal[] | undefined>;
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
+  reserveAppDeployment: AppDeployments['reserveAppDeployment'];
+  readAppDeployment: AppDeployments['readAppDeployment'];
+  latestAppDeployment: AppDeployments['latestAppDeployment'];
+  readAppDeploymentEvidence: AppDeployments['readAppDeploymentEvidence'];
+  listAppWork(window: AppWorkWindow): Promise<AppWorkEntry[]>;
+  pendingAppDeployments: AppDeployments['pendingAppDeployments'];
+  writeAppDeployment: AppDeployments['writeAppDeployment'];
+  withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];
+  hasAppRemovalFence: AppDeployments['hasAppRemovalFence'];
+  hasAppRemovalDependants: AppDeployments['hasAppRemovalDependants'];
+  reserveAppBuild: AppBuilds['reserveAppBuild'];
+  readAppBuild: AppBuilds['readAppBuild'];
+  findVerifiedAppBuild: AppBuilds['findVerifiedAppBuild'];
+  pendingAppBuilds: AppBuilds['pendingAppBuilds'];
+  writeAppBuild: AppBuilds['writeAppBuild'];
+  reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];
+  findWorkspaceReviewByRequest: WorkspaceReviews['findWorkspaceReviewByRequest'];
+  workspaceReviewCompleted: WorkspaceReviews['workspaceReviewCompleted'];
+  readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
+  approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
+  completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
+  recordAppDomainExecution: WorkspaceReviews['recordAppDomainExecution'];
+  recordAppHealthExecution: WorkspaceReviews['recordAppHealthExecution'];
+  recordAppAccessExecution: WorkspaceReviews['recordAppAccessExecution'];
+  latestAppHealthExecution: WorkspaceReviews['latestAppHealthExecution'];
+  reserveSetupOperation: SetupOperations['reserveSetupOperation'];
+  readSetupOperation: SetupOperations['readSetupOperation'];
+  latestSetupOperation: SetupOperations['latestSetupOperation'];
+  finishSetupOperation: SetupOperations['finishSetupOperation'];
+  saveSetupPreference: SetupOperations['saveSetupPreference'];
+  readSetupPreference: SetupOperations['readSetupPreference'];
 
   readonly driver: string;
   describe(): { driver: string; contract: string; schemaReady: boolean };
@@ -559,14 +613,19 @@ export interface Store {
   listMarketplaceInstallations(teamId: string): Promise<MarketplaceInstallation[]>;
   marketplaceInstallationConnected(teamId: string, installationId: string): Promise<boolean>;
   disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean>;
+  revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean>;
   issueMarketplaceEnrollment(teamId: string, installationId: string, enrollmentDigest: string, expiresAt: string): Promise<boolean>;
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
+  reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest): Promise<MarketplaceReauthorization | undefined>;
+  redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean>;
   listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;
   createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation): Promise<StoreResult<MarketplacePublisherPlatform>>;
   getMarketplacePublisherPlatformBySlug(teamId: string, slug: string): Promise<MarketplacePublisherPlatform | undefined>;
   getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
+  recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult>;
+  readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]>;
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
   saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;
   listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
@@ -600,6 +659,15 @@ export interface Store {
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined>;
   acquireMarketplacePlatformRelease(installationId: string, registryDigest: string,
     release: MarketplacePlatformAcquisitionInput, requiresMaintenance?: boolean): Promise<MarketplacePlatformAcquisitionRecord | undefined>;
+  reserveSpokeAcquisition(input: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation>;
+  saveSpokeAcquisition(input: SpokeAcquisitionRequest, acquired: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation>;
+  listSpokeAcquisitions(teamId: string): Promise<SpokeAcquiredRelease[]>;
+  reserveSpokeRetention(operation: SpokeRetentionOperation): Promise<SpokeRetentionOperation | undefined>;
+  reserveSpokeRetentionRetry(id: string, personId: string, requestDigest: string): Promise<boolean>;
+  readSpokeRetention(id: string, personId: string): Promise<SpokeRetentionOperation | undefined>;
+  readSpokeAcquisition(teamId: string, receiptId: string): Promise<SpokeAcquiredRelease | undefined>;
+  findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string):
+    Promise<{ receipt: MarketplacePlatformAcquisitionRecord; release: MarketplacePlatformAcquisitionInput } | undefined>;
   hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;
   setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string): Promise<boolean>;
   listMarketplaceReleases(): Promise<MarketplaceReleasePublication[]>;
@@ -608,10 +676,15 @@ export interface Store {
 
   createTeam(input: NewTeam): Promise<StoreResult<Team>>;
   /** Create the installation workspace and its first owner together. A retry must preserve later membership changes. */
-  seedInstallationTeam(input: { id: string; name: string; personId: string }): Promise<StoreResult<Team>>;
+  seedInstallationTeam(input: import('./team-directory.ts').TeamSeed): Promise<StoreResult<Team>>;
   getTeam(id: string): Promise<StoreResult<Team>>;
   /** Oldest first: teams are a small, stable listing, not a feed. */
   listTeams(): Promise<Team[]>;
+  readTeamDirectory(personId: string): Promise<import('./team-directory.ts').TeamDirectoryEntry[]>;
+  readTeamPresentation(teamId: string): Promise<import('./team-directory.ts').TeamPresentation | undefined>;
+  readPublicTeamPresentation(slug: string): Promise<import('./team-directory.ts').TeamPresentation | undefined>;
+  updateTeamPresentation(input: import('./team-directory.ts').TeamProfileUpdate):
+    Promise<StoreResult<import('./team-directory.ts').TeamDirectoryEntry>>;
 
   createInstance(input: NewInstance): Promise<StoreResult<Instance>>;
   /** Atomically retain the verified acquisition and its initial image plan with the new instance. */
@@ -641,6 +714,15 @@ export interface Store {
   listInstances(teamId?: string): Promise<Instance[]>;
   updateInstanceState(id: string, state: InstanceState, patch?: { desiredPlanHash?: string; lastAppliedPlanHash?: string }): Promise<StoreResult<Instance>>;
 
+  listAppEnvironments(teamId: string, appId: string): Promise<AppEnvironmentDraft[]>;
+  createAppEnvironment(input: AppEnvironmentCreate): Promise<AppEnvironmentWriteResult>;
+  writeAppEnvironment(input: AppEnvironmentWrite): Promise<AppEnvironmentWriteResult>;
+  reserveAppDraft(input: AppDraft): Promise<AppDraft | undefined>;
+  findAppDraft(teamId: string, address: { id: string } | { slug: string }): Promise<AppDraft | undefined>;
+  findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string): Promise<AppDraft | undefined>;
+  findAppDraftByOperation(operationId: string): Promise<AppDraft | undefined>;
+  listAppDrafts(teamId: string): Promise<AppDraft[]>;
+
   /** Idempotent by instance: reconnecting a repository replaces the record, it does not accumulate history. */
   putRepoConnection(conn: RepoConnection): Promise<StoreResult<RepoConnection>>;
   getRepoConnection(instanceId: string): Promise<StoreResult<RepoConnection>>;
@@ -663,6 +745,8 @@ export interface Store {
   // ---------- invitations (D44) ----------
   /** Create a pending invitation. The team must exist; the address need not belong to anyone yet. */
   createInvitation(input: NewInvitation): Promise<StoreResult<Invitation>>;
+  writeTeamInvitation(input: import('./team-directory.ts').TeamInvitationWrite):
+    Promise<StoreResult<{ invitation: Invitation; created: boolean }>>;
   getInvitation(id: string): Promise<StoreResult<Invitation>>;
   listInvitations(teamId: string): Promise<Invitation[]>;
   /**
@@ -679,6 +763,7 @@ export interface Store {
   revokeInvitation(id: string): Promise<StoreResult<Invitation>>;
   /** Record what the transport said, so delivery is a fact about the row rather than about a log file (D46). */
   setInvitationEmailResult(id: string, result: { receipt?: string; error?: string }): Promise<StoreResult<Invitation>>;
+  claimInvitationResend(input: { id: string; invitationId: string; teamId: string; actorId: string }): Promise<boolean>;
 
   // ---------- capability bindings (#176, D42) ----------
   /** Idempotent by instance+capability: republishing refreshes outputs rather than accumulating offers. */
@@ -730,6 +815,11 @@ export interface Store {
    */
   resolvePerson(input: { issuer: string; subject: string; kind?: Person['kind']; label?: string }): Promise<StoreResult<{ person: Person; created: boolean }>>;
   getPerson(id: string): Promise<StoreResult<Person>>;
+  readPersonProfile(personId: string): Promise<import('./person-profile.ts').ProfileSnapshot | undefined>;
+  readPublicPersonProfile(handle: string): Promise<import('./person-profile.ts').PersonProfile | undefined>;
+  readProfileAvatar(id: string, personId?: string): Promise<Uint8Array | undefined>;
+  writePersonProfile(input: import('./person-profile.ts').PersonProfileWrite):
+    Promise<StoreResult<import('./person-profile.ts').ProfileSnapshot>>;
   listPersons(): Promise<Person[]>;
   /** A person may hold several proofs; dropping one must not orphan the teams the person belongs to. */
   linkIdentity(input: { personId: string; issuer: string; subject: string }): Promise<StoreResult<Identity>>;
@@ -738,14 +828,18 @@ export interface Store {
   listIdentities(personId: string): Promise<Identity[]>;
   getPersonByIdentity(issuer: string, subject: string): Promise<StoreResult<Person>>;
   getHubSignIn(teamId: string): Promise<HubSignInTrust | undefined>;
+  hubLinkRecords: HubLinkRecords;
+  withHubIdentityExecution<T>(teamId: string, execute: () => Promise<T>): Promise<T | undefined>;
   setHubSignIn(teamId: string, trust: HubSignInTrust | undefined): Promise<void>;
 
   // ---------- membership ----------
   putTeamMember(member: Omit<TeamMember, 'addedAt'> & { addedAt?: string }): Promise<StoreResult<TeamMember>>;
   getTeamMember(teamId: string, personId: string): Promise<StoreResult<TeamMember>>;
+  readTeamMemberRevision(teamId: string, personId: string): Promise<{ member: TeamMember; revision: string } | undefined>;
   listTeamMembers(teamId: string): Promise<TeamMember[]>;
   /** Recheck the acting owner atomically with the change. An owner changes only other memberships. */
-  changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null): Promise<StoreResult<TeamMember>>;
+  changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null,
+    proof?: import('./team-directory.ts').TeamMemberChangeProof): Promise<StoreResult<TeamMember>>;
   /**
    * The authorization question, asked once: which teams may this person act for? An empty array means
    * authenticated and belonging to nothing -- a valid state, not an error, and the reason this returns a list
@@ -781,6 +875,7 @@ export interface Store {
   recentAudit(limit?: number): Promise<AuditEntry[]>;
   /** Filter by authorized targets before limiting the result. */
   recentAuditForTargets(targets: readonly string[], limit: number): Promise<AuditEntry[]>;
+  listTeamActivity(query: TeamActivityQuery): Promise<AuditEntry[]>;
   saveNotificationRule(personId: string, input: NewNotificationRule): Promise<StoreResult<NotificationRule>>;
   listNotificationRules(personId: string): Promise<NotificationRule[]>;
   removeNotificationRule(personId: string, instanceId: string, id: string): Promise<boolean>;

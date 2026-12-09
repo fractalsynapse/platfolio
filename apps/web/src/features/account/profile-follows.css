@@ -1,0 +1,9 @@
+.profile-follow-card { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.profile-follow-card.panel { padding: .5rem .65rem; text-decoration: none; }
+.profile-follow-card.panel:hover { border-color: var(--focus); }
+.profile-follow-text { min-width: 0; min-inline-size: 0; overflow-wrap: anywhere; flex: 1; }
+.profile-follow-text strong, .profile-follow-text small { display: block; }
+.profile-follow-text small { color: var(--muted); font-weight: 400; }
+.profile-follow-mark { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; flex: 0 0 2rem;
+  border-radius: .38rem; background: var(--selected); color: var(--link); font-weight: 680; }
+.profile-follow-mark.shared_service, .profile-follow-mark.hosted_application { background: var(--success-bg); color: var(--success); }

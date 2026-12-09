@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { applyMigrations, dropSchema, PostgresStore } from '@platfolio/contracts';
 import { createAgentWorker } from '@platfolio/kernel';
 import { agentConfiguration, parseAgentYaml } from '../src/support-worker/configuration.ts';
-import { agentTool, startAgentMcp } from '../src/support-worker/mcp.ts';
+import { agentTool } from '../src/support-worker/tools.ts';
 import { z } from 'zod';
 
 const yaml = `agents:
@@ -26,25 +26,10 @@ test('agent YAML accepts a new definition and rejects executable tags, aliases, 
   assert.equal(parseAgentYaml(yaml + 'network: true'), undefined);
 });
 
-test('MCP sessions reject another turn credential and expose only the assigned tools', async t => {
-  const read = (name: string) => agentTool(name, 'Read assigned evidence', z.object({}).strict(), () => name);
-  const a = await startAgentMcp([read('read_report')]);
-  const b = await startAgentMcp([read('read_issue')]);
-  t.after(() => { a.close(); b.close(); });
-  const call = (target: typeof a, credential: string, method: string, params?: object) =>
-    fetch(target.url, { method: 'POST', headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-  assert.equal((await call(a, b.credential, 'tools/list')).status, 401);
-  const list = await (await call(a, a.credential, 'tools/list')).json() as { result: { tools: { name: string }[] } };
-  assert.deepEqual(list.result.tools.map(tool => tool.name), ['read_report']);
-  const denied = await (await call(a, a.credential, 'tools/call', { name: 'read_issue' })).json() as { result: { isError: boolean } };
-  assert.equal(denied.result.isError, true);
-});
-
 const db = process.env.PLATFOLIO_DB_URL;
 test('Cordis workers share three durable slots, isolate input batches and honor an owner YAML edit', { skip: !db }, async t => {
   const schema = 'agents_' + randomUUID().replaceAll('-', '');
-  const store = new PostgresStore({ connectionString: db!, schema, expectedMigrations: [1, 40] });
+  const store = new PostgresStore({ connectionString: db!, schema });
   t.after(async () => { await store.close(); await dropSchema(db!, schema); });
   await applyMigrations({ connectionString: db!, schema });
   assert.equal(await store.ping(), true);

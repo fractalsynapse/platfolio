@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { planIssues } from '@platfolio/contracts';
+import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
+import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+
+const imageDigest = 'sha256:' + 'abcd'.repeat(16);
+const source = [
+  'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
+  '    ports: ["8080:8080", "9090:9090"]', '    environment:', '      - DATABASE_URL=${DATABASE_URL}',
+  '      - SITE_NAME=Fixture', '    depends_on: [db]', '    volumes:',
+  '      - { type: volume, source: assets, target: /srv/assets }',
+  '  db:', '    image: postgres:17', '    volumes: [data:/var/lib/postgresql/data]',
+  'volumes:', '  assets:', '  data:', '',
+].join('\r\n');
+const definitionDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
+
+function fixture() {
+  const app: AppDraft = {
+    id: randomUUID(), operationId: randomUUID(), teamId: 'fixture-team', authorId: 'fixture-owner',
+    slug: 'fixture-web', displayName: 'Fixture web', kind: 'hosted_application',
+    requestDigest: definitionDigest, inputDigest: definitionDigest, createdAt: new Date().toISOString(),
+    compose: { filename: 'compose.yaml', text: source, digest: definitionDigest },
+  };
+  const environment: AppEnvironmentDraft = {
+    appId: app.id, teamId: app.teamId, name: 'production', revision: '"fixture-revision"',
+    mappings: { definitionDigest, connectionId: 'railway', services: [
+      { service: 'web', runtime: 'container', exposure: 'https', containerPort: 9090,
+        volumes: [{ volume: 'assets', storage: 'new' }],
+        inputs: [{ input: 'DATABASE_URL', source: 'resource', service: 'db', output: 'connection_url' }] },
+      { service: 'db', runtime: 'managed_postgres', exposure: 'private', inputs: [],
+        volumes: [{ volume: 'data', storage: 'new' }] },
+    ] },
+  };
+  return { app, environment };
+}
+
+test('the provider plan uses the selected Compose port, exact image and scoped storage wiring', () => {
+  const { app, environment } = fixture();
+  const result = compileHostingPlan(app, environment, () => assert.fail('CI build output cannot replace a declared image'));
+  assert.deepEqual(result.issues, []);
+  assert.ok(result.plan);
+  assert.equal(result.plan.teamId, app.teamId);
+  assert.equal(result.plan.instanceId, app.id);
+  assert.equal(result.plan.environments.length, 1);
+  const priorVersion = { ...result.plan, contract: '46.7.0' };
+  assert.equal(matchesApprovedPlan(result.plan, priorVersion), true);
+  assert.equal(matchesApprovedPlan({ ...result.plan, teamId: 'another-team' }, priorVersion), false);
+  assert.equal(matchesApprovedPlan({ ...result.plan, environments: [] }, priorVersion), false);
+  const [target] = result.plan.environments;
+  assert.equal(target?.name, 'production');
+  assert.deepEqual(target?.databases, [{ name: 'db', kind: 'postgres' }]);
+  assert.deepEqual(target?.volumes, [{ name: 'assets', service: 'web', mountPath: '/srv/assets' }]);
+  assert.equal(target?.services[0]?.digest, imageDigest);
+  assert.equal(target?.domains[0]?.port, 9090);
+  assert.deepEqual(target?.services[0]?.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
+  assert.deepEqual(target?.services[0]?.env, [{ name: 'SITE_NAME', literal: 'Fixture' }]);
+  assert.equal(app.compose?.text, source);
+});
+
+test('the planner refuses stale scope and missing inputs', () => {
+  const { app, environment } = fixture();
+  for (const target of [
+    { ...environment, teamId: 'other-team' },
+    { ...environment, mappings: { ...environment.mappings, definitionDigest: imageDigest } },
+    { ...environment, mappings: { ...environment.mappings, services: [
+      { ...environment.mappings.services[0]!, inputs: [] }, environment.mappings.services[1]!,
+    ] } },
+  ]) {
+    const result = compileHostingPlan(app, target);
+    assert.equal(result.plan, undefined);
+    assert.ok(result.issues.length);
+  }
+});
+
+test('readiness overrides are same-service paths bound to the reviewed plan', () => {
+  const { app, environment } = fixture();
+  const original = compileHostingPlan(app, environment).plan!;
+  const [web] = environment.mappings.services;
+  const setPath = (healthPath: string) => { environment.mappings.services[0] = { ...web!, healthPath }; };
+  for (const path of ['https://elsewhere.test/', '//elsewhere.test/', '/a/../b', '/./a', '/%2e%2e', '/a?x=1', '/a#x', '/a\\b', '/a\n']) {
+    setPath(path);
+    assert.equal(AppHostingMappingsSchema.safeParse(environment.mappings).success, false, path);
+  }
+  setPath('/realms/master');
+  assert.equal(AppHostingMappingsSchema.safeParse(environment.mappings).success, true);
+  const changed = compileHostingPlan(app, environment).plan!;
+  assert.equal(changed.environments[0]?.services[0]?.healthPath, '/realms/master');
+  assert.equal(changed.environments[0]?.services[0]?.digest, original.environments[0]?.services[0]?.digest);
+  assert.equal(matchesApprovedPlan(changed, original), false);
+  assert.equal(app.compose?.text, source);
+  environment.mappings.services[0]!.exposure = 'private';
+  assert.equal(compileHostingPlan(app, environment).issues[0]?.field, 'services.web.healthPath');
+});
+
+test('the owner reserves Shared Identity for the selected public service without changing Compose or provisioning a credential', () => {
+  const { app, environment } = fixture();
+  const ordinary = compileHostingPlan(app, environment).plan!;
+  const selected = { ...environment.mappings.services[0]!, sharedIdentity: true } as const;
+  environment.mappings.services[0] = selected;
+  const configured = compileHostingPlan(app, environment);
+  assert.deepEqual(configured.issues, []);
+  const service = configured.plan?.environments[0]?.services[0];
+  assert.equal(service?.sharedIdentity, true);
+  assert.equal(service?.digest, imageDigest);
+  assert.deepEqual(service?.env, ordinary.environments[0]?.services[0]?.env);
+  assert.deepEqual(service?.secrets, []);
+  assert.notEqual(configured.plan?.planHash, ordinary.planHash);
+  assert.equal(app.compose?.text, source);
+
+  environment.mappings.services[0] = { ...selected, exposure: 'private' };
+  assert.ok(compileHostingPlan(app, environment).issues.some(({ field }) => field === 'services.web.sharedIdentity'));
+
+  const conflict = source.replace('      - SITE_NAME=Fixture', '      - SITE_NAME=Fixture\r\n      - OIDC_ISSUER=https://existing.fixture.test');
+  const digest = 'sha256:' + createHash('sha256').update(conflict).digest('hex');
+  app.compose = { filename: 'compose.yaml', text: conflict, digest };
+  environment.mappings = { ...environment.mappings, definitionDigest: digest, services: [selected, environment.mappings.services[1]!] };
+  assert.ok(compileHostingPlan(app, environment).issues.some(({ field }) => field === 'services.web.sharedIdentity'));
+});
+
+test('a saved variable flows through the mapped Compose input while the pin and resource references stay intact', () => {
+  const { app, environment } = fixture();
+  const mapping = environment.mappings.services[0]!;
+  mapping.inputs.push({ input: 'SITE_NAME', source: 'variable', name: 'PUBLIC_LABEL' });
+  environment.nonsecretValues = [{ name: 'PUBLIC_LABEL', value: 'Fixture Studio' }];
+  const updated = compileHostingPlan(app, environment);
+  assert.deepEqual(updated.issues, []);
+  const [service] = updated.plan!.environments[0]!.services;
+  assert.deepEqual(service!.env, [{ name: 'SITE_NAME', literal: 'Fixture Studio' }]);
+  assert.equal(service!.digest, imageDigest);
+  assert.deepEqual(service!.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
+  assert.equal(app.compose?.text, source);
+});
+
+test('a portless worker keeps its mount and exact built image without HTTP ingress or a probe', () => {
+  const { app, environment } = fixture();
+  const text = 'services:\n  queue:\n    build: .\n    volumes: [jobs:/var/lib/jobs]\nvolumes:\n  jobs:\n';
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', digest, text };
+  environment.mappings = { definitionDigest: digest, connectionId: 'railway', services: [
+    { service: 'queue', runtime: 'container', exposure: 'private', inputs: [], volumes: [{ volume: 'jobs', storage: 'new' }] },
+  ] };
+  const image = 'ghcr.io/platfolio-fixtures/queue:verified';
+  const result = compileHostingPlan(app, environment, (name) => name === 'queue' ? image + '@' + imageDigest : undefined);
+  assert.deepEqual(result.issues, []);
+  assert.ok(result.plan);
+  const [placement] = result.plan.environments;
+  assert.ok(placement);
+  assert.deepEqual(placement.domains, []);
+  assert.deepEqual(placement.volumes, [{ name: 'jobs', service: 'queue', mountPath: '/var/lib/jobs' }]);
+  const [service] = placement.services;
+  assert.equal(service?.digest, imageDigest);
+  assert.equal(service?.port, undefined);
+  assert.equal(service?.healthPath, undefined);
+  assert.equal(app.compose.text, text);
+  const invalid = { ...result.plan, environments: [{ ...placement,
+    domains: [{ host: 'queue.example.com', service: 'queue', port: 8080, verificationName: 'queue-verify' }],
+  }] };
+  assert.ok(planIssues(invalid).some(({ code }) => code === 'domain-port-mismatch'));
+});
+
+test('a UDP-only container can run privately and cannot become an HTTPS target', () => {
+  const { app, environment } = fixture();
+  const text = `services:\n  worker:\n    image: ghcr.io/platfolio-fixtures/worker:0.1.0@${imageDigest}\n    ports: ["5353:53/udp"]\n`;
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', digest, text };
+  environment.mappings = { definitionDigest: digest, connectionId: 'railway', services: [
+    { service: 'worker', runtime: 'container', exposure: 'private', inputs: [], volumes: [] },
+  ] };
+  const privatePlan = compileHostingPlan(app, environment);
+  assert.deepEqual(privatePlan.issues, []);
+  assert.deepEqual(privatePlan.plan?.environments[0]?.domains, []);
+  assert.equal(privatePlan.plan?.environments[0]?.services[0]?.port, undefined);
+  environment.mappings.services[0] = { ...environment.mappings.services[0]!, exposure: 'https', containerPort: 53 };
+  const publicPlan = compileHostingPlan(app, environment);
+  assert.equal(publicPlan.plan, undefined);
+  assert.ok(publicPlan.issues.some(({ field, message }) => field === 'services.worker.port' && message.includes('TCP')));
+  assert.equal(app.compose.text, text);
+});
+
+test('a selected volume is pinned by ID beside the original Compose and changes the approved plan hash', () => {
+  const { app, environment } = fixture();
+  const compilation = (resourceId: string) => compileHostingPlan(app, { ...environment, mappings: {
+    ...environment.mappings, services: [
+      { ...environment.mappings.services[0]!, volumes: [{ volume: 'assets', storage: 'existing', resourceId }] },
+      environment.mappings.services[1]!,
+    ],
+  } });
+  const primary = compilation('volume-one');
+  const secondary = compilation('volume-two');
+  assert.deepEqual(primary.issues, []);
+  assert.deepEqual(primary.plan?.environments[0]?.volumes, [
+    { service: 'web', name: 'assets', mountPath: '/srv/assets', existingVolumeId: 'volume-one' },
+  ]);
+  assert.notEqual(primary.plan?.planHash, secondary.plan?.planHash);
+  assert.equal(sameDeploymentRecipe(compileHostingPlan(app, environment).plan?.environments[0], primary.plan?.environments[0]), true);
+  assert.equal(sameDeploymentRecipe(primary.plan?.environments[0], secondary.plan?.environments[0]), false);
+  assert.equal(app.compose?.text, source);
+});

@@ -2,8 +2,15 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { HubSignInTrust } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { InstallationEnvironment } from '../../../packages/contracts/src/installation-provider.ts';
+import type { BootConfig } from './index.ts';
 
 export const signInRegistrationPath = '/api/v1/marketplace/installation-sign-in-client';
+
+export function configuredHubSignInRegistration(config: Pick<BootConfig, 'hubSignInKey' | 'issuer' | 'installation'>, request: typeof fetch = fetch) {
+  if (!config.hubSignInKey || !config.installation) return undefined;
+  return managedSignInRegistration(config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, request);
+}
+
 type Placement = Pick<InstallationJournal, 'id' | 'teamId' | 'personId'> & { environment: InstallationEnvironment };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const journalId = /^[A-Za-z0-9_/-]{1,128}$/;

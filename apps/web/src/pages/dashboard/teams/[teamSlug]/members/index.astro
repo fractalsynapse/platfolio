@@ -1,0 +1,70 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const path = { teamId: team.id, memberId: String(form?.get('member') ?? '') };
+  const header = { 'Idempotency-Key': String(form?.get('idempotency') ?? ''), 'If-Match': String(form?.get('revision') ?? '') };
+  const role = form?.get('role') === 'owner' ? 'owner' : 'member';
+  const action = form?.get('action') === 'remove'
+    ? client.DELETE('/teams/{teamId}/members/{memberId}', { params: { path, header: { 'Idempotency-Key': header['Idempotency-Key'] } } })
+    : client.PUT('/teams/{teamId}/members/{memberId}', { params: { path, header }, body: { role } });
+  const result = await action.catch(() => null);
+  if (result?.response.ok) return redirect(base + '/members');
+  Astro.response.status = result?.response.status ?? 503;
+  error = result?.error?.title ?? 'Platfolio couldn’t update the member.';
+}
+const members = await client.GET('/teams/{teamId}/members', { params: { path: { teamId: team.id } } }).catch(() => null);
+const rows = await Promise.all((members?.data?.items ?? []).map(async (item) => {
+  const self = item.id === identity.session.subjectId;
+  const editable = team.role === 'owner' && !self;
+  const record = editable ? await client.GET('/teams/{teamId}/members/{memberId}',
+    { params: { path: { teamId: team.id, memberId: item.id } } }).catch(() => null) : undefined;
+  return { item: record?.data ?? item, self, revision: record?.response.headers.get('ETag') };
+}));
+---
+<Workspace title="Team members" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Members</span></nav>
+  <header class="workspace-heading workspace-actions">
+    <h1 class="workspace-title">Members</h1>
+    {team.role === 'owner' && <a class="button primary compact" href={base + '/members/invitations'}>Manage invitations</a>}
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {members?.data ? (
+    <ul class="panel workspace-list workspace-block">
+      {rows.map(({ item, self, revision }) => (
+        <li>
+          <div><strong>{item.displayName}{self ? ' (you)' : ''}</strong><span class="role">{item.role}</span></div>
+          {revision && (
+            <form method="post">
+              <input type="hidden" name="member" value={item.id} />
+              <input type="hidden" name="idempotency" value={randomUUID()} />
+              <input type="hidden" name="revision" value={revision} />
+              <label>Change role <select name="role">
+                <option selected={item.role === 'member'} value="member">Member</option>
+                <option selected={item.role === 'owner'} value="owner">Owner</option>
+              </select></label>
+              <button class="button secondary compact" type="submit">Save role</button>
+              <details>
+                <summary>Remove member</summary>
+                <p>This person will lose their access to the team.</p>
+                <button class="button secondary compact" type="submit" name="action" value="remove">Confirm removal</button>
+              </details>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  ) : <p role="status">Platfolio couldn’t load the members.</p>}
+</Workspace>

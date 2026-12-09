@@ -16,7 +16,7 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   if ((redirect.protocol !== 'https:' && !localConfiguredClient) || redirect.hostname.includes('*') ||
       redirect.username || redirect.password || redirect.search || redirect.hash ||
       redirect.pathname !== RAILWAY_AUTHORIZATION_CALLBACK) throw new Error('Use the installation’s exact HTTPS Railway callback');
-  let pending: { state: string; verifier: string; until: number } | undefined;
+  let pending: { state: string; verifier: string; version: number; until: number } | undefined;
   let refreshing: Promise<CustomerRailwayGrant> | undefined;
   let registering: Promise<string> | undefined;
   let unpersisted: RailwayOAuthClient | undefined;
@@ -64,24 +64,27 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   }
 
   async function begin() {
+    const { version } = await bao.readGrant();
     const id = await resolveClientId();
     const { state, verifier, url } = railwayAuthorization(id, callback, scope);
-    pending = { state, verifier, until: Date.now() + 5 * 60_000 };
+    pending = { state, verifier, version, until: Date.now() + 5 * 60_000 };
     return url;
   }
 
   async function complete(input: { code: string; state: string; issuer: string; error: string }) {
     if (!pending || pending.state !== input.state || pending.until < Date.now()) return false;
-    const { verifier } = pending;
+    const { verifier, version } = pending;
     pending = undefined;
     try {
+      if ((await bao.readGrant()).version !== version) return false;
       const exchanged = await exchangeRailwayCode(request, await resolveClientId(), callback, verifier, input, providerScope);
       if (!exchanged.refresh) return false;
       const grant: RailwayGrant = { ...exchanged, refresh: exchanged.refresh };
       const transport = new HttpRailwayTransport({ fetch: request });
       if (projectId) await customerRailway({ kind: 'app', name: 'starter-web', id: projectId }, undefined, forProvider(grant.access), transport);
       else if (!(await railwayAuthorizedWorkspaces(grant.access, transport)).some(({ id }) => id === workspaceId)) return false;
-      await bao.writeGrant(grant, (await bao.readGrant()).version);
+      await bao.writeGrant(grant, version);
+      refreshing = undefined;
       retryConnectionAfter = 0;
       return true;
     } catch { return false; }
@@ -89,7 +92,7 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
 
   async function useGrant() {
     const { version, grant } = await bao.readGrant();
-    if (!grant) throw new Error('Connect Railway before launching');
+    if (!grant || 'disconnectedBy' in grant) throw new Error('Connect Railway before launching');
     if (grant.expires > Date.now() + 10 * 60_000) return forProvider(grant.access);
     const renewed = await railwayToken(request, await resolveClientId(), { grant_type: 'refresh_token', refresh_token: grant.refresh }, providerScope);
     const fresh = { ...renewed, refresh: renewed.refresh ?? grant.refresh };
@@ -98,13 +101,21 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   }
 
   function credential() {
-    refreshing ??= useGrant().finally(() => { refreshing = undefined; });
+    if (!refreshing) {
+      const current = useGrant().finally(() => {
+        if (refreshing === current) refreshing = undefined;
+      });
+      refreshing = current;
+    }
     return refreshing;
   }
 
   async function connection() {
-    if (retryConnectionAfter > Date.now()) return 'connect';
     try {
+      const { grant } = await bao.readGrant();
+      if (!grant) return 'connect';
+      if ('disconnectedBy' in grant) return 'revoked';
+      if (retryConnectionAfter > Date.now()) return 'connect';
       await credential();
       return 'connected';
     } catch {
@@ -114,5 +125,29 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     }
   }
 
-  return { begin, complete, credential, connection };
+  async function disconnectTarget() {
+    const { grant, version } = await bao.readGrant();
+    if (grant && !('disconnectedBy' in grant)) return { revision: version, resource: projectId ?? workspaceId };
+  }
+
+  async function disconnect(revision: number, resource: string, planId: string) {
+    if (resource !== (projectId ?? workspaceId)) return 'stale';
+    try {
+      const { grant, version } = await bao.readGrant();
+      if (!grant) return 'stale';
+      if ('disconnectedBy' in grant) return grant.disconnectedBy === planId ? 'revoked' : 'stale';
+      if (version !== revision) return 'stale';
+      await bao.writeGrant({ disconnectedBy: planId }, version);
+      refreshing = undefined;
+      const { grant: saved } = await bao.readGrant();
+      return saved && 'disconnectedBy' in saved && saved.disconnectedBy === planId ? 'revoked' : 'unavailable';
+    } catch { return 'unavailable'; }
+  }
+
+  async function hasGrant() {
+    const { grant } = await bao.readGrant();
+    return Boolean(grant && !('disconnectedBy' in grant));
+  }
+
+  return { begin, complete, credential, connection, disconnectTarget, disconnect, hasGrant };
 }

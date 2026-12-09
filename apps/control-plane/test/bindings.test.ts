@@ -8,7 +8,7 @@ import { createIdentityFixture, defaultIdentityConfig, reasonOf, signToken, type
 import { loadSpec, validateResponse, type SpecDocument } from '@platfolio/api-contract';
 import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '@platfolio/manifest';
 
-const spec: SpecDocument = loadSpec(fs.readFileSync(path.resolve(import.meta.dirname, '../openapi.yaml'), 'utf8'));
+const spec: SpecDocument = loadSpec(fs.readFileSync(path.resolve(import.meta.dirname, '../backend-operation-schemas.yaml'), 'utf8'));
 const fixture = createIdentityFixture();
 const token = (subject: string) => signToken(fixture, { scope: 'platfolio.user', subject });
 const build = { version: '9.9.9', commit: 'a'.repeat(40), buildTime: '2026-11-11T00:00:00.000Z' };

@@ -1,0 +1,75 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const address = String(form?.get('address') ?? '').trim();
+  const role = form?.get('role') === 'owner' ? 'owner' as const : 'member' as const;
+  const invitationId = String(form?.get('invitation') ?? '');
+  const header = { 'Idempotency-Key': String(form?.get('idempotency') ?? '') };
+  const path = { teamId: team.id, invitationId };
+  const action = form?.get('action');
+  const write = action === 'replace'
+    ? client.POST('/teams/{teamId}/invitations/{invitationId}/replacement', { params: { path, header }, body: { address, role } })
+    : action === 'revoke'
+      ? client.DELETE('/teams/{teamId}/invitations/{invitationId}', { params: { path, header } })
+      : action === 'resend'
+        ? client.POST('/teams/{teamId}/invitations/{invitationId}/resend', { params: { path, header } })
+        : client.POST('/teams/{teamId}/invitations', { params: { path: { teamId: team.id }, header }, body: { address, role } });
+  const result = await write.catch(() => null);
+  if (result?.response.ok) return redirect(base + '/members/invitations');
+  Astro.response.status = result?.response.status ?? 503;
+  error = result?.error?.title ?? 'Platfolio couldn’t save this invitation.';
+}
+const result = await client.GET('/teams/{teamId}/invitations', { params: { path: { teamId: team.id } } }).catch(() => null);
+---
+<Workspace title="Team invitations" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <a href={base + '/members'}>Members</a> / <span aria-current="page">Invitations</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">Team invitations</h1></header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <section class="workspace-block">
+    <h2>Invite a member</h2>
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="idempotency" value={randomUUID()} />
+      <label>Email address <input name="address" type="email" required maxlength="254" /></label>
+      <label>Role <select name="role"><option value="member">Member</option><option value="owner">Owner</option></select></label>
+      <p>They’ll accept the invitation after verifying this address.</p>
+      <div><button type="submit" class="button primary">Send invitation</button></div>
+    </form>
+  </section>
+  <section class="workspace-block">
+    <h2>Invitation history</h2>
+    {!result?.data ? <p role="status">Platfolio couldn’t load the invitation history.</p> : result.data.items.length ? (
+      <ul class="panel workspace-list">
+        {result.data.items.map((item) => (
+          <li class="workspace-invitation">
+            <div><strong>{item.address}</strong><span>{item.role} · {item.status} · email {item.delivery ?? 'unknown'}</span></div>
+            {item.status === 'pending' && (
+              <form method="post">
+                <input type="hidden" name="invitation" value={item.id} />
+                <input type="hidden" name="idempotency" value={randomUUID()} />
+                <button class="button secondary compact" name="action" value="resend">Resend</button>
+                <button class="button secondary compact" name="action" value="revoke">Revoke</button>
+                <details>
+                  <summary>Correct invitation</summary>
+                  <label>Corrected email address <input name="address" type="email" value={item.address} /></label>
+                  <label>Corrected role <select name="role"><option value="member">Member</option><option selected={item.role === 'owner'} value="owner">Owner</option></select></label>
+                  <button class="button secondary compact" name="action" value="replace">Replace invitation</button>
+                </details>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    ) : <p>No invitations yet.</p>}
+  </section>
+</Workspace>

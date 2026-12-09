@@ -1,0 +1,54 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import { IdentityProviderForm } from './IdentityProviderForm.tsx';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  setup?: components['schemas']['IdentityProviderSetup'] | undefined;
+  page: string;
+  teamId: string;
+  appId: string;
+  environment: string;
+  requestKey: string;
+  saved: boolean;
+  error?: string | undefined;
+}
+const { setup, page, teamId, appId, environment, requestKey, saved, error } = Astro.props;
+const ready = setup?.state === 'ready';
+const updating = Astro.url.searchParams.has('update');
+const workerKey = setup?.workerPublicKey;
+const deploymentId = setup?.deploymentId;
+const realm = setup?.issuer?.split('/').at(-1);
+const notice = ready ? saved ? 'Shared Identity verified and saved' : 'Shared Identity is ready'
+  : setup?.state === 'needs_deployment' ? 'Deploy Shared Identity first'
+  : setup?.state === 'unconfigured' ? 'Connect the application realm' : 'Shared Identity needs attention';
+---
+<section class="workspace-block provider-fields" aria-labelledby="identity-provider">
+  <h2 id="identity-provider">Application realm</h2>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <p class:list={['workspace-notice', ready && 'success']} role="status">
+    <strong>{notice}</strong><br />
+    {setup?.state === 'needs_deployment' ? 'Verify the running Keycloak service and its HTTPS address, then return here.'
+      : ready ? 'Platfolio can register clients for approved app environments.'
+      : setup?.origin ? 'Use a confidential service account with client management in this realm only.' : 'Check the private worker and Vault before trying again.'}
+  </p>
+  {setup?.origin && <WorkspaceFacts stacked>
+    <div><dt>Deployed service</dt><dd><a href={setup.origin}>{new URL(setup.origin).hostname}</a></dd></div>
+    {setup.issuer && <div><dt>Issuer</dt><dd><code class="workspace-wrap-code">{setup.issuer}</code></dd></div>}
+    {setup.verifiedAt && <div><dt>Last verified</dt><dd><ObservationTime value={setup.verifiedAt} /></dd></div>}
+  </WorkspaceFacts>}
+  {workerKey && deploymentId && (!ready || updating) ?
+    <IdentityProviderForm client:load {workerKey} {teamId} {appId} {environment}
+      {deploymentId} {requestKey} back={page} {...(realm ? { savedRealm: realm } : {})} /> :
+  <div class="workspace-actions">
+    {ready && !updating && <a class="button secondary" href={page + '?identity=1&update=1'}>Update service account</a>}
+    <a href={page}>Back to provided services</a>
+  </div>}
+</section>
+<style>
+  .provider-fields { display: grid; gap: 1rem; }
+  .provider-fields > :is(h2, p) { margin-block: 0; }
+  .provider-fields :global(.workspace-form) { padding: 1rem; }
+  .provider-fields .success { color: var(--success); background: var(--success-bg); }
+</style>

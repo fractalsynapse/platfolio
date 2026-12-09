@@ -2,22 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { validateRequestBody } from '@platfolio/api-contract';
 import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
-import type { InstallationAuthorization, InstallationAuthorizationRequest, InstallationProvider, InstallationCheckpointObserver } from '../../../packages/contracts/src/installation-provider.ts';
+import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
+import type { InstallationAuthorization, InstallationAuthorizationRequest, InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
-import type { Store } from '@platfolio/contracts';
+import { readInstallationSetupStatus } from '../../../packages/contracts/src/installation-setup-status.ts';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec } from './respond.ts';
 import { signInRegistrationPath, type managedSignInRegistration } from './hub-sign-in-registration.ts';
 import { installationBootstrap } from './installation-bootstrap.ts';
-import { hubRailwayReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
+import { hubRailwayReturnPath } from './provider-return-paths.ts';
 
 const collection = '/api/v1/teams/{teamId}/marketplace/installation-launches';
 export const installationAuthorizationCallback = '/api/v1/hosting/installation-authorization/callback';
 type Progress = SuccessOf<'getHubInstallationLaunch'>;
 type Input = RequestBodyOf<'startHubInstallation'>;
 type MaintenanceInput = RequestBodyOf<'maintainHubInstallation'>;
-type JournalOperation = (observer: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
-  checkpoint: (change: (row: InstallationJournal) => Partial<InstallationJournal>) => Promise<void>) => Promise<void>;
 type Session = {
   owner: string;
   team: string;
@@ -28,9 +27,6 @@ type Session = {
   failed?: boolean;
   returnPath?: string;
 };
-const leaseMs = 120_000;
-const leaseDeadline = () => new Date(Date.now() + leaseMs).toISOString();
-const journalState = (row: InstallationJournal) => row.removedAt ? 'removed' : row.state === 'running' && Date.parse(row.leaseUntil) <= Date.now() ? 'failed' : row.state;
 const absent = () => notFound('installation launch', '');
 const conflict = (message: string) => ({ status: 409, body: { error: 'conflict', message } });
 const noCache = { 'cache-control': 'no-store' };
@@ -44,83 +40,6 @@ function projectProgress(row?: InstallationJournal, session?: Session): Progress
     environments: row?.environments.map(({ name, origin }) => ({ name, origin })) ?? [],
     ...(row?.projectId ? { projectId: row.projectId } : {}),
   };
-}
-
-function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, initial: InstallationJournal,
-  active: Set<() => void>, operation: JournalOperation, apiOrigins?: Map<string, string>) {
-  let journal = initial;
-  let queue = Promise.resolve();
-  let stopped = false;
-  let updatedEnvironment: InstallationJournal['requested'][number] | undefined;
-  const checkpoint = (change: (row: InstallationJournal) => Partial<InstallationJournal> = () => ({})) => {
-    queue = queue.then(async () => {
-      if (stopped || Date.parse(journal.leaseUntil) <= Date.now()) throw new Error('Launch lease expired');
-      const next = { ...journal, ...change(journal), version: journal.version + 1, leaseUntil: leaseDeadline() };
-      if (!await store.saveInstallationJournal(next)) throw new Error('Launch lease was superseded');
-      journal = next;
-    });
-    return queue;
-  };
-  const step: InstallationCheckpointObserver['step'] = (label, state) => checkpoint((row) => ({
-    events: [...row.events.slice(-99), { at: new Date().toISOString(), step: label, state }],
-  }));
-  const observer: InstallationCheckpointObserver = {
-    step,
-    project: (projectId) => checkpoint((row) => {
-      if (row.projectId && row.projectId !== projectId) throw new Error('The provider reported a different project');
-      return { projectId };
-    }),
-    environment: (name, origin) => checkpoint((row) => {
-      const previous = row.environments.find((item) => item.name === name);
-      const maintenance = row.maintenance;
-      if (maintenance?.action === 'update') {
-        if (maintenance.environment !== name || previous?.origin !== origin) throw new Error('The environment address changed');
-        updatedEnvironment = name;
-        return {};
-      }
-      if (!row.requested.includes(name) || previous) throw new Error('The provider reported an unexpected environment');
-      const apiOrigin = apiOrigins?.get(name);
-      return { environments: [...row.environments, { name, origin, ...(apiOrigin ? { apiOrigin } : {}), revision: row.revision }] };
-    }),
-  };
-  const heartbeat = setInterval(() => void checkpoint().catch(stop), leaseMs / 4);
-  heartbeat.unref();
-  function stop() {
-    stopped = true;
-    clearInterval(heartbeat);
-    active.delete(stop);
-  }
-  active.add(stop);
-  void (async () => {
-    try {
-      await operation(observer, () => checkpoint(), checkpoint);
-      await queue;
-      if (initial.maintenance?.action === 'wipe') {
-        await checkpoint(() => ({ state: 'ready', removedAt: new Date().toISOString(), maintenance: undefined, environments: [] }));
-      } else {
-        const update = initial.maintenance;
-        if (!journal.projectId || !journal.requested.every((name) => journal.environments.some((item) => item.name === name)) ||
-            (update?.action === 'update' && updatedEnvironment !== update.environment)) {
-          throw new Error('The hosting operation did not verify its target');
-        }
-        await checkpoint((row) => ({
-          state: 'ready', maintenance: undefined,
-          ...(update?.action === 'update' ? { environments: row.environments.map((item) =>
-            item.name === update.environment ? { ...item, revision: update.revision } : item) } : {}),
-        }));
-      }
-    } catch {
-      // A rejected provider result can leave accepted resources. Preserve their checkpoints.
-      try {
-        await step(journal.events.at(-1)?.step ?? 'Start launch', 'FAILED');
-        await checkpoint(() => ({ state: 'failed' }));
-      } catch {
-        // A lost checkpoint leaves the journal fenced until its lease expires.
-      }
-    } finally {
-      stop();
-    }
-  })();
 }
 
 export function installationLaunch(scopedRoute: typeof scoped, config?: { provider: InstallationProvider; returnTo: string },
@@ -225,13 +144,11 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
       scopedOwner('GET', collection + '/{launchId}/first-sign-in/{environment}', 'getHubInstallationFirstSignIn', 'marketplace.manage', async ({ teamId, personId, context }, _req, params) => {
         const row = await context.store.getInstallationJournal(teamId, personId, params.launchId ?? '');
         const name = params.environment;
-        if (!bootstrap || !row || row.removedAt || (name !== 'staging' && name !== 'production') || !row.managedFirstSignIn?.includes(name)) return absent();
+        if (!bootstrap || !row || row.packageReleaseId || row.removedAt || (name !== 'staging' && name !== 'production') || !row.managedFirstSignIn?.includes(name)) return absent();
         const origin = row.environments.find((item) => item.name === name)?.apiOrigin;
         if (!origin || !/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(origin)) return absent();
         try {
-          const response = await request(origin + '/api/v1/setup', { redirect: 'error', signal: AbortSignal.timeout(4000) });
-          if (!response.ok) throw new Error('Private setup status is unavailable');
-          const setup = await response.json() as SuccessOf<'getPrivateSetup'>;
+          const setup = await readInstallationSetupStatus(origin, request);
           return setup.temporaryPasswordActive === true && setup.smtpRequired === true
             ? { ...send('getHubInstallationFirstSignIn', 200, { temporaryPassword: bootstrap.password(row, name) }), headers: noCache }
             : absent();
@@ -308,6 +225,9 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
             return badRequest('Choose an environment to update or confirm the project name.');
           }
           const input = request.body as MaintenanceInput;
+          if (input.action === 'wipe' && row.packageReleaseId) {
+            return conflict('Review and approve removal from the workspace page.');
+          }
           const session = visible(id, teamId, personId);
           const grant = session?.grant;
           if (!session || !grant?.maintain || session.starting || grant.expires <= Date.now() ||

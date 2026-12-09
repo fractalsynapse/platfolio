@@ -13,11 +13,11 @@ report it and resolve in the project decision log instead of editing the skill:
 
 | Skill | Use |
 | --- | --- |
-| [capability-seams](capability-seams/SKILL.md) | adding or reviewing a swappable provider, a `packages/contracts` interface, or anything touching the vendored framework |
+| [capability-seams](capability-seams/SKILL.md) | adding or reviewing a swappable provider, a `packages/contracts` interface, or code that touches the Cordis runtime |
 | [platform-manifest](platform-manifest/SKILL.md) | adding a hosted platform to the catalog, or changing the manifest schema and renderers |
 | [tenant-safety-check](tenant-safety-check/SKILL.md) | before claiming a control-plane, provisioning, identity, billing or execution-plane change is correct |
-| [ui-architecture](ui-architecture/SKILL.md) | building or reviewing UI — the six architecture rules, the commands that check them, and the decisions an agent must not resolve alone |
-| [vendored-dependencies](vendored-dependencies/SKILL.md) | updating, patching or verifying anything under `vendor/` |
+| [ui-architecture](ui-architecture/SKILL.md) | building or reviewing UI against the design guides and contracts |
+| [vendored-dependencies](vendored-dependencies/SKILL.md) | updating, patching or verifying vendored code if present |
 
 Each project skill is procedure only and links to the canonical documents in
 [../design/README.md](../../docs/design/README.md) rather than restating decisions. Shared policy stays in

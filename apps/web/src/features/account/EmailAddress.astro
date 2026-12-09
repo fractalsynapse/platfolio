@@ -1,0 +1,21 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props { entry: components['schemas']['EmailEntry']; recovery?: boolean }
+const { entry, recovery } = Astro.props;
+---
+<div class="account-email-info">
+  <span class="workspace-glyph" aria-hidden="true">✉</span>
+  <div>
+    <div class="account-email-labels">
+      <strong>{entry.address}</strong>
+      {entry.primary && !recovery && <span class="account-badge">Primary</span>}
+      <span class:list={['account-badge', entry.verified ? 'verified' : 'pending']}>
+        {entry.verified ? (recovery ? 'Verified primary' : 'Verified') : 'Unverified'}
+      </span>
+    </div>
+    <p>{recovery ? 'Where we’ll send the password reset link.' : entry.primary
+      ? 'Used for password recovery and rules that use the primary address.'
+      : entry.verified ? 'Available as your primary address.' : 'Verify this address before using it as primary.'}</p>
+  </div>
+</div>

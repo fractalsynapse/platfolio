@@ -1,0 +1,474 @@
+---
+import { createHash, randomUUID } from 'node:crypto';
+import { connectionChangeName } from '../../../features/account/connections.ts';
+import VerificationList from '../../../features/deployment/VerificationList.astro';
+import ImageRollbackProgress from '../../../features/deployment/ImageRollbackProgress.astro';
+import ServiceRetirementDetails from '../../../features/deployment/ServiceRetirementDetails.astro';
+import AppHandover from '../../../features/deployment/AppHandover.astro';
+import AppRestoreProgress from '../../../features/deployment/AppRestoreProgress.astro';
+import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
+import ServiceBindingProgress from '../../../features/deployment/ServiceBindingProgress.astro';
+import ServiceSuccessorProgress from '../../../features/deployment/ServiceSuccessorProgress.astro';
+import OperationProgress from '../../../features/deployment/OperationProgress.astro';
+import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
+import WorkspaceUpdateProgress from '../../../features/setup/WorkspaceUpdateProgress.astro';
+import FederationProgress from '../../../features/setup/FederationProgress.astro';
+import StatusChip from '../../../features/account/StatusChip.astro';
+import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
+import Workspace from '../../../layouts/Workspace.astro';
+import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { readWorkspaceTeams } from '../../../server/team.ts';
+import { marketplaceAuthorization } from '../../../server/setup-services.ts';
+import { openProviderFlow } from '../../../server/provider-flow.ts';
+import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
+import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const path = { operationId: Astro.params.operationId! };
+let error: string | undefined;
+const [result, teams] = await Promise.all([client.GET('/operations/{operationId}', { params: { path } }).catch(() => null), readWorkspaceTeams(client)]);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const operation = result.data;
+const federation = operation.action === 'enable_hub_sign_in' || operation.action === 'disable_hub_sign_in';
+const team = teams?.find(({ id }) => id === operation.scope.teamId);
+const mail = operation.action === 'verify_mail';
+const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
+const marketplace = operation.action === 'enroll_marketplace';
+const starter = operation.action === 'prepare_starter';
+const redeploy = operation.action === 'redeploy';
+const configuring = operation.action === 'apply_configuration';
+const stage = operation.action === 'stage_release';
+const promotion = operation.action === 'promote_release';
+const rollback = operation.action === 'rollback_images';
+const checkpoint = operation.action === 'create_checkpoint';
+const workerCheck = operation.action === 'check_worker_processing';
+const appHealth = workerCheck || operation.action === 'check_app_health';
+const healthSubject = workerCheck ? 'Worker processing' : 'Endpoint health';
+const restore = operation.action === 'restore';
+const stop = operation.action === 'stop_keep_data';
+const resume = operation.action === 'resume';
+const removing = operation.action === 'remove';
+const removingSpoke = operation.action === 'remove_private_workspace';
+const update = operation.action === 'update_private_workspace';
+const retained = stop || resume;
+const handover = operation.action === 'handover_app';
+const publication = operation.action === 'publish_service';
+const appAccessRevocation = operation.action === 'revoke_app_grant';
+const appEnrollment = operation.action === 'change_enrollment';
+const appAccessChange = appAccessRevocation || appEnrollment;
+const retirement = operation.action === 'retire_service';
+const cutover = operation.action === 'switch_service_successor';
+const successor = cutover || operation.action === 'verify_service_successor';
+const binding = successor || operation.action === 'bind_service' || operation.action === 'revoke_service_binding';
+const revokingBinding = operation.action === 'revoke_service_binding';
+const backupPolicy = operation.action === 'set_backup_policy';
+const workspaceBackup = backupPolicy && !operation.scope.teamId;
+const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
+const deploymentCancelled = operation.action === 'deploy' && operation.state === 'cancelled';
+const build = operation.action === 'build_source';
+const retention = operation.action === 'retain_release';
+const registrySetup = operation.action === 'provision_registry';
+const registryAttach = operation.action === 'attach_registry';
+const preparedApp = operation.action === 'prepare_app' || starter;
+const disconnectName = connectionChangeName(operation.action);
+const disconnect = Boolean(disconnectName);
+const setup = mail || vault || marketplace;
+if (!team && !setup && !workspaceBackup && !federation) return Astro.rewrite('/404');
+const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
+const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
+if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
+const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
+const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
+const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : '/dashboard/administration';
+const backupsPage = workspaceBackup ? base + '/recovery' : base + '/backups';
+const spokeId = operation.scope.spokeId;
+const ready = operation.state === 'succeeded';
+const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
+const successorBlocked = successor && operation.blockers.length > 0;
+const restoredBinding = cutover && operation.state === 'cancelled';
+const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
+const updateRevision = update ? createHash('sha256').update(JSON.stringify([operation.state, operation.evidence, operation.blockers])).digest('hex') : undefined;
+const revision = updateRevision ?? (successor ? operation.state + ':' + (operation.evidence.find(({ source }) => source === 'application')?.reference ?? '') : undefined);
+const next = fromSetup && ready ? setupLink : undefined;
+if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
+  const verified = operation.evidence.filter(({ result }) => result === 'verified').length;
+  return Response.json({ working, next, verified, checks: operation.evidence.length, revision }, { headers: { 'Cache-Control': 'no-store' } });
+}
+const canRetry = operation.retryable && (!retention || team?.role === 'owner');
+const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
+const appDomain = operation.action.endsWith('_app_domain');
+const domain = appDomain || operation.action.endsWith('_workspace_domain');
+const attachedAppDomain = ready && operation.action === 'attach_app_domain';
+const detachedAppDomain = ready && operation.action === 'detach_app_domain';
+const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
+const cutoverTitle = restoredBinding ? 'Previous sign-in restored' : restoringBinding ? 'Restore previous sign-in' : ready ? 'Identity switch verified' : 'Verify active sign-in';
+const title = update ? 'Private workspace update' : cutover ? cutoverTitle : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+  : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
+  : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : 'Private workspace launch';
+const domainProgress = attachedAppDomain ? 'Railway attachment' : detachedAppDomain ? 'Railway removal' : 'Domain progress';
+const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : 'Launch progress';
+const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
+const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
+const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
+  : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
+  : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
+  : stop ? ready ? 'Stopped with storage retained' : working ? 'Stopping workloads' : 'Stop needs attention'
+  : resume ? ready ? 'Resume verified' : working ? 'Verifying the saved deployment' : 'Resume needs attention'
+  : restore ? ready ? 'Restore verified' : restoreWaiting ? 'Restore needs Railway approval' :
+  working ? 'Verifying checkpoint restore' : operation.state === 'cancelled' ? 'Restore cancelled' : 'Restore needs attention'
+  : backupPolicy ? ready ? 'Backup policy saved' : 'Checking backup coverage'
+  : checkpoint ? ready ? 'Checkpoint verified' : working ? 'Verifying checkpoint' : 'Checkpoint needs attention'
+  : configuring ? ready ? 'Configuration applied' : working ? 'Checking the configuration deployment' : 'Configuration deployment needs attention'
+  : appHealth ? ready ? healthSubject + ' verified' : working ? 'Checking app health' : operation.state === 'failed' ? healthSubject + ' check failed' : healthSubject + ' unconfirmed'
+  : attachedAppDomain ? 'Domain attached to Railway'
+  : detachedAppDomain ? 'Domain removed from Railway'
+  : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : 'Private workspace ready')
+    : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
+    : deploymentCancelled ? 'Deployment cancelled' : title;
+const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
+  : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
+  : 'Follow the GitHub run for the selected commit.')
+  : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
+  : deploymentCancelled ? 'The prepared services and storage are still available. Open Configuration to review a new deployment.'
+  : backupPolicy ? workspaceBackup ? 'Review the schedule and latest evidence in Backup and recovery.'
+      : ready ? 'Review the latest coverage and any gaps on the team’s Backups page.' : 'The spoke is checking which app storage Railway can protect.'
+  : checkpoint ? ready ? 'The spoke confirmed the exact images and the backups for the selected storage.'
+    : working ? 'The spoke is checking the exact release and waiting for Railway backup evidence.' : 'Review the issue before using this checkpoint.'
+  : workerCheck ? ready ? 'The applied workers sent current readiness reports.' : 'Review the private worker reports for this environment.'
+  : appHealth ? ready ? 'The configured HTTPS readiness endpoints responded successfully on the applied deployment.'
+    : 'Review the endpoint result for this environment.'
+  : stop ? ready ? 'Railway confirmed the workloads stopped and the reviewed storage remains attached.'
+    : 'The spoke checks that the reviewed storage remains attached after stopping workloads.'
+  : resume ? ready ? 'Railway verified new healthy deployments using the saved images and the same storage.'
+    : 'The spoke checks the saved images, attached storage, and health in the selected environment.'
+  : removing ? ready ? 'Railway confirmed removal. The operation record and other environments remain in this workspace.'
+    : 'The spoke checks the approved resources. Disks queued for deletion are shown as pending.'
+  : removingSpoke ? ready ? 'Railway confirmed the original project is absent. The hub saved the removal record.'
+    : 'The hub checks the original Railway workspace before recording removal.'
+  : configuring && ready ? 'Railway confirmed the reviewed deployment on the same image. Open the app to check the setting in use.'
+  : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
+  : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
+    : 'Review the provider result before resuming this deployment.'
+  : disconnectName === 'Marketplace'
+  ? 'The hub confirmed revocation. Installed apps, receipts, and verified retained releases stay available in this workspace.'
+  : disconnectName === 'GitHub' ? 'GitHub confirmed removal and the spoke retired the App key. Running apps keep their current deployments.'
+  : disconnect ? (installationRole() === 'hub' ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
+    : 'The spoke removed its active Railway grant. Running deployments keep their current services and storage.')
+  : starter ? (ready ? 'GitHub confirmed the starter commit and its CI workflows in the selected repository.'
+    : 'Review the repository change before Platfolio creates the starter commit.')
+  : preparedApp ? (ready ? 'The source is available to review in this workspace.' : 'Review the source issues before setting up deployment.')
+  : marketplace ? (ready ? 'Platfolio verified the hub team and private workspace.'
+  : working ? 'Platfolio is checking the hub team’s marketplace access.' : 'Return to setup to retry or connect later.')
+  : vault ? (ready ? 'Platfolio verified this vault step.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The vault operation needs attention.')
+  : mail ? (ready ? 'Your installation sent the verification email and saved the relay.' : working
+  ? 'Platfolio is sending the verification email.' : 'Platfolio couldn’t confirm the relay change.')
+  : attachedAppDomain ? 'Open Domains to add the required DNS records and check HTTPS and the app endpoint.'
+  : detachedAppDomain ? 'The custom hostname was removed. The Railway service address is still available on the Domains page.'
+  : ready ? (domain ? 'Review the DNS and HTTPS evidence on the Domains page.' : 'Platfolio verified the production deployment on Railway.')
+  : working ? (domain ? 'Platfolio is checking the workspace domain on Railway.' : 'Platfolio is checking the production deployment.')
+  : 'The operation needs attention before it can continue.';
+const draftPage = team && preparedApp && (!starter || ready) && operation.scope.appId
+  ? base + '/apps/new?draft=' + encodeURIComponent(operation.scope.appId) : undefined;
+const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel === 'branch')?.link?.href;
+const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
+  ? gitCommit.split('/commit/')[0] : undefined;
+const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
+const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication || retirement || binding || appAccessChange) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+  params: { path: { teamId: team.id, appId: operation.scope.appId } },
+}).catch(() => null);
+const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
+const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
+const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && !binding && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const currentEnvironment = configuring && ready && team && operation.scope.appId && operation.scope.environment
+  ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    params: { path: { teamId: team.id, appId: operation.scope.appId, environment: operation.scope.environment } },
+  }).catch(() => null) : undefined;
+const webUrl = deployedWebUrl(currentEnvironment?.data, operation.id);
+const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
+  promotion ? routes?.environment('staging') : undefined) : undefined;
+const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
+const handoverAddress = handover && operation.scope.teamId && operation.scope.appId && operation.scope.environment ? {
+  teamId: operation.scope.teamId, appId: operation.scope.appId, environment: operation.scope.environment, handoverId: operation.id,
+} : undefined;
+const handoverRecord = handoverAddress ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}',
+  { params: { path: handoverAddress } }).catch(() => null) : null;
+if (handover && (!handoverRecord?.data || !team || !environmentPage || !routes)) {
+  return handoverRecord?.response.status === 404 || handoverRecord?.response.status === 403 ? Astro.rewrite('/404') : sessionUnavailable();
+}
+const handoverData = handoverRecord?.data;
+const reviewCutoverLink = !cutover && ready && operation.evidence.find(({ link }) => link?.rel === 'review_cutover')?.link;
+const cutoverContext = reviewCutoverLink && new URL(reviewCutoverLink.href);
+const predecessorId = cutoverContext && cutoverContext.searchParams.get('binding');
+const replacementServiceId = cutoverContext && cutoverContext.searchParams.get('replacement');
+const nextOperator = handoverData && await client.GET('/teams/{teamId}/members/{memberId}', {
+  params: { path: { teamId: handoverAddress!.teamId, memberId: handoverData.details.recipientId } },
+}).catch(() => null);
+if (handoverAddress && handoverData && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const identity = form?.get('identity');
+  const dependencies = form?.get('dependencies');
+  const status = (value: unknown): value is 'confirmed' | 'not_applicable' => value === 'confirmed' || value === 'not_applicable';
+  const checks = form?.get('digest') === handoverData.digest && form?.get('images') === 'on' && form?.get('health') === 'on' &&
+    (!handoverData.details.restorePointId || form?.get('data') === 'on') && status(identity) && status(dependencies);
+  if (checks && handoverData.canRecordVerification) {
+    const result = await client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification', {
+      params: { path: handoverAddress }, body: { digest: handoverData.digest, destination: handoverData.details.destination,
+        checks: { images: handoverData.details.images.map(({ service, digest }) => ({ service, digest })), identity, dependencies,
+          health: true, data: handoverData.details.restorePointId ? 'confirmed' : 'not_applicable' } },
+    }).catch(() => null);
+    if (result?.data) return redirect(Astro.url.pathname);
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t record the destination checks.';
+  } else error = 'Confirm the required destination checks before recording verification.';
+} else if (team && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'review-cutover') {
+    if (predecessorId && replacementServiceId && operation.scope.appId && operation.scope.environment) {
+      const requested = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+        params: { path: { teamId: team.id, appId: operation.scope.appId, environment: operation.scope.environment }, header },
+        body: { action: 'replace', bindingId: predecessorId, replacementServiceId },
+      }).catch(() => null);
+      if (requested?.data?.action === 'switch_service_successor') return redirect('/dashboard/changes/' + encodeURIComponent(requested.data.id));
+      error = requested?.error?.detail ?? 'The successor check expired or changed. Return to Dependencies to review it again.';
+    } else error = 'The successor must pass verification before you can review the switch.';
+  } else if (form?.get('action') === 'reconnect') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'resume-' + operation.id } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+  } else if (form?.get('action') === 'cancel') {
+    const cancelled = await client.POST('/operations/{operationId}/cancellation', { params: { path, header } }).catch(() => null);
+    if (cancelled?.data) return redirect(operationUrl);
+    error = cancelled?.error?.detail ?? cancelled?.error?.title ?? 'Platfolio couldn’t cancel this operation.';
+  } else {
+    const retryClient = retirement || appAccessChange ? productClient(Astro.request, identity.access, 52000) : client;
+    const retry = await retryClient.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
+    if (retry?.data) return redirect(operationUrl);
+    error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
+  }
+}
+const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
+const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
+const [reviewed, workspaceRecord] = await Promise.all([
+  (disconnect || restore || removingSpoke || update || publication || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
+    params: { path: { planId: operation.planId } },
+  }).catch(() => null),
+  (removingSpoke || update) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
+    params: { path: { teamId: team.id, spokeId } },
+  }).catch(() => null),
+]);
+const removalPlan = removingSpoke && reviewed ? reviewed.data : undefined;
+const workspace = workspaceRecord && workspaceRecord.data;
+if (update && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+const updatePin = update ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
+const updateRelease = updatePin?.releaseId ? await client.GET('/spoke-packages/{releaseId}', {
+  params: { path: { releaseId: updatePin.releaseId } },
+}).then(({ data }) => data).catch(() => undefined) : undefined;
+const removalName = removingSpoke && workspace ? workspace.name : undefined;
+const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
+const restorePlan = restore && reviewed ? reviewed.data : undefined;
+const restoreEnvironment = environmentName(operation.scope.environment ?? '');
+const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
+const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth || binding ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
+  (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
+const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
+if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
+if (retirement && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) return Astro.rewrite('/404');
+if (appAccessChange && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) {
+  return reviewed && reviewed.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+}
+const publicEnrollment = appEnrollment && reviewed && reviewed.data?.changes[1] === 'public';
+const appAccessTitle = appEnrollment ? ready ? publicEnrollment ? 'Public registration verified' : 'App enrollment verified'
+  : 'App enrollment needs attention' : ready ? 'App access revocation verified' : 'App access revocation needs attention';
+const callback = ready && publicEnrollment && reviewed?.data?.changes[4] ? URL.parse(reviewed.data.changes[4]) : undefined;
+const registration = callback?.protocol === 'https:' && !callback.username && !callback.password ? new URL('/register', callback) : undefined;
+const revokedAt = ready ? operation.evidence.find(({ source, result }) => source === 'application' && result === 'verified')?.observedAt : undefined;
+const retirementTitle = ready ? 'Service retirement verified' : 'Service retirement awaiting confirmation';
+const dependencyLink = binding && (operation.evidence.find(({ link }) => link?.rel === 'dependencies')?.link ??
+  (reviewed && reviewed.data?.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link));
+const dependencyLocation = dependencyLink && new URL(dependencyLink.href);
+const testSignIn = binding && ready && operation.evidence.find(({ link }) => link?.rel === 'application_sign_in')?.link?.href;
+const testSuccessor = successor && working && operation.evidence.find(({ link }) => link?.rel === 'test_successor')?.link?.href;
+const cutoverProgress = successor && operation.evidence.find(({ link }) => link?.rel === 'successor_cutover')?.link;
+const publicationDetails = publication && reviewed && reviewed.data ? reviewed.data.changes.filter((line) => /^(Contract|Availability|Audience) · /.test(line)) : [];
+const publicationComplete = operation.state === 'succeeded';
+const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
+const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
+---
+{federation ? <FederationProgress {operation} {working} /> : updateRevision && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
+  <WorkspaceUpdateProgress {operation} spoke={workspace} team={{ displayName: team.displayName, href: base }} {workspacePage} {operationUrl}
+    packageLabel={spokePackageLabel(updateRelease?.version, updatePin?.sourceCommit)} revision={updateRevision} {working} {...(error ? { error } : {})}
+    canRetry={canRetry === true && team.role === 'owner'} />
+</Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>
+  <WorkspaceHeading title={appAccessTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={ready ? 'success' : 'attention'}>{ready ? 'Verified' : 'Needs attention'}</StatusChip>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!appEnrollment && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+  {appEnrollment ? <AppEnrollmentDetails changes={reviewed.data.changes} scope={app.data.displayName + ' · ' + restoreEnvironment}
+    appName={app.data.displayName} blocker={operation.blockers[0]?.message} complete={ready} />
+    : <AppAccessRevocationDetails changes={reviewed.data.changes} scope={app.data.displayName + ' · ' + restoreEnvironment} observedAt={revokedAt} />}
+  <div class="workspace-actions">
+    {canRetry && <form method="post"><input name="requestKey" type="hidden" value={randomUUID()} />
+      <button class="button primary" type="submit">Retry verification</button></form>}
+    <a class:list={['button', canRetry ? 'secondary' : 'primary']} href={environmentPage + '/configuration?view=app-access'}>Back to app access</a>
+    {registration && <a href={registration.href} target="_blank" rel="noreferrer">View registration ↗</a>}
+  </div>
+</Workspace> : retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Service retirement</span></nav>
+  <WorkspaceHeading title={retirementTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={ready ? 'success' : 'attention'}>{ready ? 'Retired' : 'Awaiting confirmation'}</StatusChip>
+  </WorkspaceHeading>
+  <ServiceRetirementDetails plan={reviewed.data} state={ready ? 'retired' : 'pending'} />
+  {error && <p role="alert" class="workspace-error">{error}</p>}
+  <div class="workspace-actions">
+    {canRetry && team.role === 'owner' && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button primary">Retry retirement</button>
+    </form>}
+    <a class:list={[ready && 'button primary']} href={environmentPage + '/dependencies'}>{ready ? 'View retired service' : 'Back to provided service'}</a>
+  </div>
+</Workspace> : publication && team && routes && app && app.data && environmentPage ? <Workspace title={publicationTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Publication record</span></nav>
+  <WorkspaceHeading title={publicationTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={publicationComplete ? 'success' : 'neutral'}>{publicationComplete ? 'Published' : 'Unconfirmed'}</StatusChip>
+  </WorkspaceHeading>
+  {publicationComplete ? <><p class="workspace-notice" style="background: var(--success-bg); color: var(--success)"><strong>{publicationOnHub ? 'Hub publication verified' : 'Workspace publication verified'}</strong><br />
+    The discovery record matches the reviewed contract. Access still requires approval for each consumer environment.</p>
+  <section aria-labelledby="service-publication-evidence">
+    <h2 id="service-publication-evidence">Publication evidence</h2>
+    <ul class="panel workspace-list">
+      {publicationDetails.map((line) => <li><div>{line}</div><StatusChip tone="success">Verified</StatusChip></li>)}
+      <li><div>Consumer access</div><StatusChip>Review required</StatusChip></li>
+    </ul>
+  </section></> : <p class="workspace-notice">{operation.blockers[0]?.message}</p>}
+  {error && <p role="alert" class="workspace-error">{error}</p>}
+  <div class="workspace-actions">
+    {canRetry && team.role === 'owner' && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button primary">Retry publication</button>
+    </form>}
+    <a class:list={[publicationComplete && 'button primary']} href={environmentPage + '/dependencies'}>Open provided service</a>
+  </div>
+</Workspace> : handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
+  {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <AppHandover record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}
+    apps={routes.apps} app={routes.app} {environmentPage} lifecycle={environmentPage + '/lifecycle'}
+    registry={team.role === 'owner' ? base + '/connections/registry#pull-instructions' : undefined}
+    recipientName={(nextOperator && nextOperator.data?.displayName) || 'the approved operator'} {error} />
+</Workspace> : <Workspace title={registryAttach ? 'Existing registry' : registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
+  {(rollback || restore || retained || removing || binding) && environmentPage && app && app.data ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href={base + '/apps'}>Apps</a> / <a href={base + '/apps/' + encodeURIComponent(app.data.slug)}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{environmentName(operation.scope.environment ?? '')}</a> /
+    {successor ? <span aria-current="page">Connection verification</span> : <>
+      <a href={binding ? environmentPage + '/dependencies' : lifecyclePage ?? environmentPage + '/deployments'}>{binding ? 'Dependencies' : lifecyclePage ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Operation</span>
+    </>}
+  </nav> : <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> /
+    {removalName && workspacePage && <><a href={workspacePage}>{removalName}</a> / </>}
+    <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>}
+  {successor ? <WorkspaceHeading title={heading} description={[app && app.data?.displayName, environmentName(operation.scope.environment ?? '')].filter(Boolean).join(' · ')}>
+    <StatusChip slot="status" tone={ready || restoredBinding ? 'success' : successorBlocked ? 'attention' : 'neutral'}>{restoredBinding ? 'Restored' : ready ? 'Verified' : successorBlocked ? 'Blocked' : restoringBinding ? 'Restoring' : 'Verifying'}</StatusChip>
+  </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
+    : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
+    : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
+    {rollback && <StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'Verifying' : 'Needs attention'}</StatusChip>}
+    {removingSpoke && ready && <StatusChip tone="success">Removed</StatusChip>}
+    <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
+      : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
+      : removalName ? removalName + ' · Production'
+      : (rollback || restore || retained || removing || binding) && app && app.data ? app.data.displayName + ' · ' + environmentName(operation.scope.environment ?? '')
+      : retention ? ready ? 'The spoke verified the image digests in its registry.' : 'Check the copy before using it to recover the app.' : description}</p>
+  </header>}
+  {(restore || retained || removing || binding && !successor) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={binding ? environmentPage + '/dependencies' : lifecyclePage} />}
+  <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke || binding) && 'workspace-full']}>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <OperationProgress {working} {...(next ? { next } : {})} {...(revision ? { revision } : {})} />
+    {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
+    {removing && <h2>{progress}</h2>}
+    {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
+      : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
+      {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
+    : successor ? <ServiceSuccessorProgress {operation} {cutover} restoring={restoringBinding} restored={restoredBinding} />
+    : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
+    <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
+    {!restore && !successor && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+    <div class="workspace-actions">
+      {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
+      {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">
+        {successorBlocked ? 'Retry successor verification ↗' : cutover ? 'Test active sign-in ↗' : 'Test ' + (app && app.data?.displayName || 'app') + ' sign-in ↗'}</a>}
+      {reviewCutoverLink && team?.role === 'owner' && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" name="action" value="review-cutover">Review identity switch</button>
+      </form>}
+      {cutoverProgress && <a class="button primary" href={new URL(cutoverProgress.href).pathname}>View sign-in switch</a>}
+      {binding && dependencyLocation && <a href={dependencyLocation.pathname + dependencyLocation.search}>{restoredBinding || successorBlocked && !cutover ? 'Back to active binding' : 'Back to Dependencies'}</a>}
+      {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
+        {connectionId ? 'Back to connection' : 'Back to connections'}
+      </a>}
+      {starter && !ready && operation.planId && <a class="button primary" href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>Review starter import</a>}
+      {receiptLink && <a class:list={['button', canRetry ? 'secondary' : 'primary']} href={new URL(receiptLink.href).pathname}>Back to acquired release</a>}
+      {(registrySetup || registryAttach) && <a class="button primary" href={base + '/connections/registry'}>Back to container registry</a>}
+      {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
+      {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
+      {(restore || retained) && ready && lifecyclePage && <a class="button primary" href={lifecyclePage}>Back to Lifecycle</a>}
+      {removing && ready && app && app.data && <>
+        <a class="button primary" href={base + '/apps/' + encodeURIComponent(app.data.slug)}>Back to {app.data.displayName}</a>
+        <a href={base + '/activity'}>View team activity</a>
+      </>}
+      {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app</a>}
+      {!removing && deploymentPage && (!rollback && !restore && !retained || ready) &&
+        <a class={restore || retained || webUrl ? undefined : 'button primary'} href={withDeploymentReturn(deploymentPage, returnTo?.href)}>View deployment evidence</a>}
+      {returnTo && <a href={returnTo.href}>{returnTo.label}</a>}
+      {rollback && working && <a class="button primary" href={operationUrl}>Refresh status</a>}
+      {rollback && environmentPage && <a href={environmentPage + '/deployments'}>View {operation.scope.environment} deployments</a>}
+      {domainPage && <a class="button primary" href={domainPage}>View domains</a>}
+      {appHealth && environmentPage && <a class="button primary" href={environmentPage}>Back to environment</a>}
+      {configuring && environmentPage && <a href={environmentPage + '/configuration?view=app-settings'}>Back to configuration</a>}
+      {checkpoint && lifecyclePage && ready && <a class="button primary" href={lifecyclePage + '?point=' + encodeURIComponent(operation.id)}>View restore point</a>}
+      {deployment && !configuring && !restore && !removing && !ready && !working && environmentPage &&
+        <a class="button secondary" href={environmentPage + (deploymentCancelled ? '/configuration#environment-variables' : '/configuration#environment-secrets')}>Open configuration</a>}
+      {buildRun && <a href={buildRun}>Open GitHub run</a>}
+      {deployment && !restore && operation.planId && !removing && <a href={withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(operation.planId), returnTo?.href)}>View deployment review</a>}
+      {removingSpoke && ready && <a class="button primary" href={base}>Back to team overview</a>}
+      {(ready || domain) && workspacePage && <a class={removingSpoke ? undefined : 'button primary'} href={workspacePage}>{removingSpoke ? 'View retired workspace' : domain ? 'View domains' : 'View private workspace'}</a>}
+      {working && !rollback && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}
+      {canRetry && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" class="button primary">{restoringBinding ? 'Retry restoration' : successor ? 'Retry successor verification' : retention ? 'Resume registry copy' : build ? imageCheckFailed ? 'Verify images again'
+          : operation.state === 'uncertain' ? 'Check for GitHub run' : 'Retry build' :
+          configuring ? 'Check configuration deployment' : redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
+          stage ? operation.state === 'uncertain' ? 'Check staging update' : 'Retry staging update' :
+          promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
+          checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing || removingSpoke ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : 'Resume launch'}</button>
+      </form>}
+      {canRetry && !build && !retention && !checkpoint && !restore && !successor && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
+      </form>}
+      {backupPolicy && <a class="button primary" href={backupsPage}>Back to backups</a>}
+      {restoreLink && !ready && operation.state !== 'cancelled' && <a href={restoreLink} target="_blank" rel="noreferrer">Open Railway</a>}
+      {lifecyclePage && (!(restore || retained || removing) || !ready) && <a href={lifecyclePage}>Back to Lifecycle</a>}
+      {operation.cancellable && (!cutover || team?.role === 'owner') && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" name="action" value="cancel" class="button secondary">{cutover ? 'Restore previous sign-in' : restore ? 'Cancel restore' : promotion ? 'Cancel promotion' : 'Cancel deployment'}</button>
+      </form>}
+      {!successor && !appHealth && !rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
+    </div>
+  </section>
+</Workspace>}
+
+<style>
+  .removal-verified { background: var(--success-bg); color: var(--success); }
+</style>

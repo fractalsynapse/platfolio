@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Cordis-rooted control-plane runtime. The only package permitted to import the vendored framework.",
+  "description": "Cordis-rooted control-plane runtime and the only package that imports Cordis.",
   "license": "Apache-2.0",
   "main": "./src/index.ts",
   "exports": {
@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@platfolio/contracts": "workspace:*",
-        "cordis": "4.0.0-rc.12",
+    "cordis": "4.0.0-rc.12",
     "zod": "^4.6.7"
   }
 }

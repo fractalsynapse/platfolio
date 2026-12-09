@@ -1,0 +1,47 @@
+---
+interface Props {
+  parent: string;
+  back: string;
+  label: string;
+  name: string;
+  description: string;
+  avatar?: string | undefined;
+  personal?: boolean;
+  profileLink?: string | undefined;
+}
+const { parent, back, label, name, description, avatar, personal, profileLink } = Astro.props;
+---
+<header class="scope-band">
+  <div class:list={['wrap scope-inner', personal && 'account-layout']}>
+    <nav aria-label={personal ? 'Account path' : 'Team path'} class="breadcrumbs"><a href={back}>{parent}</a><span aria-hidden="true">/</span><span aria-current="page">{label}</span></nav>
+    <div class="scope-identity">
+      {avatar ? <img class:list={['scope-avatar', personal && 'personal']} src={avatar} alt="" width="40" height="40" referrerpolicy="no-referrer" /> :
+        <span class:list={['workspace-glyph scope-avatar', personal && 'personal']} aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>}
+      <div class="scope-name"><strong>{name}</strong><span>{description}</span></div>
+      {profileLink && <a class="scope-profile-link" href={profileLink}>Public team profile <span aria-hidden="true">↗</span></a>}
+    </div>
+  </div>
+</header>
+
+<style>
+  .scope-band { background: var(--canvas); border-bottom: 1px solid var(--line); }
+  .scope-inner { padding-block: .8rem .95rem; }
+  .breadcrumbs { display: flex; align-items: baseline; flex-wrap: wrap; gap: .55rem; margin: 0 0 .55rem; font-size: .84rem; color: var(--muted); font-weight: 600; }
+  .breadcrumbs a { color: inherit; text-decoration: none; }
+  .breadcrumbs a:hover { color: var(--link); text-decoration: underline; }
+  .breadcrumbs [aria-current] { color: var(--ink); }
+  .scope-identity { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
+  .scope-avatar { inline-size: 2.5rem; block-size: 2.5rem; flex-shrink: 0; object-fit: cover; border-radius: var(--radius); }
+  .scope-avatar.personal { border-radius: 50%; }
+  .scope-name { display: grid; gap: .05rem; min-inline-size: 0; overflow-wrap: anywhere; }
+  .scope-name strong { font-size: 1.16rem; letter-spacing: -.02em; line-height: 1.25; }
+  .scope-name span { font-size: .875rem; color: var(--muted); }
+  .scope-profile-link { margin-inline-start: auto; max-inline-size: 8rem; text-align: end; font-size: .875rem; font-weight: 650; }
+  .account-layout { padding-block: 1rem 1.15rem; }
+  .account-layout .breadcrumbs { margin-block-end: 1rem; }
+  .account-layout .scope-name strong { font-size: 1rem; }
+  @media (width < 50rem) {
+    .account-layout { padding-block: .6rem .7rem; }
+    .account-layout .breadcrumbs { margin-block-end: .65rem; }
+  }
+</style>

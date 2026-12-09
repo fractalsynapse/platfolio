@@ -1,0 +1,35 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import { appRoutes } from '../../../../../features/deployment/app-overview.ts';
+import { installationRole } from '../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const owner = team.role === 'owner';
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const result = await client.GET('/teams/{teamId}/apps', { params: {
+  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
+} }).catch(() => null);
+if (!result?.data) return sessionUnavailable();
+const { items, nextCursor } = result.data;
+---
+<Workspace title="Apps" team={team} teams={teams}>
+  <WorkspaceHeading title="Apps" description="Open a running environment or add a platform to this team.">
+    {owner && <a class="button primary" href={base + '/apps/new'}>Add app</a>}
+  </WorkspaceHeading>
+  {items.length ? <ul class="panel workspace-list">
+    {items.map(({ slug, displayName, state, environments }) => <li>
+      <div><a href={appRoutes(team.slug, slug).app}>{displayName}</a>
+        <span>{environments.length ? environments.length + (environments.length === 1 ? ' environment' : ' environments')
+          : state === 'ready' ? 'Ready to configure' : state === 'preparing' ? 'Preparation needs review' : state}</span></div>
+    </li>)}
+  </ul> : <p>This team has no apps yet.</p>}
+  {nextCursor && <a href={base + '/apps?cursor=' + encodeURIComponent(nextCursor)}>Next page</a>}
+</Workspace>

@@ -53,7 +53,7 @@ test('a template deploy that never surfaces is a timeout, not a missing resource
   assert.equal(applied2.verified, true);
 });
 
-test('volumes are created attached to their service and verified against the project listing', async () => {
+test('volumes are created attached to their service and verified in the environment inventory', async () => {
   const { mock, provider } = harness();
   const p = plan((x) => {
     x.environments[0]!.databases = [];
@@ -65,8 +65,7 @@ test('volumes are created attached to their service and verified against the pro
   assert.deepEqual(applied.failures.map((f) => f.code), [], JSON.stringify(applied.failures.map((f) => f.code)));
   assert.equal(mock.volumes.length, 1);
   assert.equal(mock.volumes[0]!.mountPath, '/var/cache');
-  const note = (applied.notes ?? []).find((n) => n.code === 'volume-mount-unobservable');
-  assert.ok(note, 'mount state is reported as unreadable rather than assumed correct');
+  assert.ok(mock.operations.filter((entry) => entry.startsWith('environment.volumeInstances:')).length >= 2);
 });
 
 test('a volume targeting an undeclared service is rejected before any resource is created', async () => {
@@ -242,4 +241,163 @@ test('keep refuses to report a volume that is already marked for deletion', asyn
   assert.equal(kept.retained, undefined);
   assert.equal(kept.failures?.[0]?.code, 'retention-unverified');
   assert.equal(mock.projects.size, 1);
+});
+
+test('two services with the same container mount in one environment keep separate disks', async () => {
+  const { mock, provider } = harness();
+  const requested = withVolume(plan());
+  const production = requested.environments[0]!;
+  production.services.push({ ...production.services[0]!, name: 'worker' });
+  production.volumes!.push({ name: 'jobs-cache', service: 'worker', mountPath: production.volumes![0]!.mountPath });
+
+  const deployed = await provider.applyPlan(requested);
+  assert.equal(deployed.verified, true, JSON.stringify(deployed.failures));
+  const volumeOwners = new Map(mock.volumes.map(({ serviceId, id }) => [mock.services.get(serviceId)?.name, id]));
+  assert.equal(mock.volumes.length, 2);
+  assert.ok(volumeOwners.get('api-production') && volumeOwners.get('worker-production'));
+  const operations = mock.operations.length;
+  const reapplied = await provider.applyPlan({ ...requested, planHash: 'b'.repeat(64) });
+  assert.equal(reapplied.verified, true, JSON.stringify(reapplied.failures));
+  assert.deepEqual(new Map(mock.volumes.map(({ serviceId, id }) => [mock.services.get(serviceId)?.name, id])), volumeOwners);
+  assert.ok(mock.operations.slice(operations).every((entry) => !/^(?:volumeCreate|volumeInstanceUpdate):/.test(entry)));
+});
+
+test('same-plan retries refuse an ambiguous retained volume and resume a verified attachment', async () => {
+  const { mock, provider } = harness();
+  const requested = withVolume(plan());
+  assert.equal((await provider.applyPlan(requested)).verified, true);
+  const disk = mock.volumes[0]!;
+  const owner = disk.serviceId;
+  const expectedName = disk.name;
+  disk.serviceId = 'deleted-service';
+  disk.name = 'unrecognized-retained-volume';
+  const writesSince = (start: number) => mock.operations.slice(start).filter((entry) => /^(?:volumeCreate|volumeInstanceUpdate):/.test(entry));
+  const begin = mock.operations.length;
+  const rejected = await provider.applyPlan(requested);
+  assert.ok(rejected.failures.some(({ code }) => code === 'volume-attachment-conflict'));
+  assert.equal(rejected.noop, false);
+  assert.deepEqual(writesSince(begin), []);
+  assert.equal(disk.serviceId, 'deleted-service');
+  disk.name = expectedName;
+  disk.pendingDeletion = true;
+  assert.ok((await provider.applyPlan(requested)).failures.some(({ code }) => code === 'volume-attachment-conflict'));
+  assert.deepEqual(writesSince(begin), []);
+  disk.pendingDeletion = false;
+  const resumed = await provider.applyPlan(requested);
+  assert.equal(resumed.verified, true, JSON.stringify(resumed.failures));
+  assert.equal(disk.serviceId, owner);
+  assert.equal(mock.volumes[0]?.id, disk.id);
+  assert.equal(writesSince(begin).length, 1);
+});
+
+test('an unreadable volume inventory blocks provisioning without creating another disk', async () => {
+  const { mock, provider } = harness();
+  const requested = withVolume(plan());
+  const call = mock.graphql.bind(mock);
+  mock.graphql = async (input) => {
+    if (input.operation === 'environment.volumeInstances') throw new Error('fixture refused the inventory read');
+    return call(input);
+  };
+  const rejected = await provider.applyPlan(requested);
+  assert.equal(rejected.verified, false);
+  assert.ok(rejected.failures.some(({ code }) => code === 'volume-inventory-unavailable'));
+  assert.deepEqual(mock.volumes, []);
+  assert.ok(mock.operations.every((entry) => !entry.startsWith('volumeCreate:')));
+  mock.graphql = call;
+  assert.equal((await provider.applyPlan(requested)).verified, true);
+  assert.equal(mock.volumes.length, 1);
+});
+
+test('an explicit volume selection can reuse only its existing owned service mount', async () => {
+  const mock = new RailwayMock({ settleAfter: 0 });
+  const requested = withVolume(plan());
+  const provider = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
+    project: { instanceId: requested.instanceId, name: 'existing-volume-fixture' }, deployBudget: 30 });
+  assert.equal((await provider.applyPlan(requested)).verified, true);
+  const disk = mock.volumes[0]!;
+  const withPin = (id: string, mountPath = disk.mountPath) => ({
+    ...requested, planHash: 'c'.repeat(64), environments: requested.environments.filter(({ name }) => name === 'production').map((placement) => ({
+      ...placement, volumes: placement.volumes?.map((volume) => ({ ...volume, existingVolumeId: id, mountPath })),
+    })),
+  });
+  const selections = [{ resourceId: disk.id, service: 'api', mountPath: disk.mountPath }];
+  assert.equal(await provider.verifyExistingVolumes(requested.instanceId, 'production', selections), true);
+  assert.equal(await provider.verifyExistingVolumes(requested.instanceId, 'staging', selections), false);
+  assert.equal(await provider.verifyExistingVolumes('different-app', 'production', selections), false);
+  const before = mock.operations.length;
+  await assert.rejects(provider.applyPlan(withPin('unrelated-volume')), /existing volume/i);
+  await assert.rejects(provider.applyPlan(withPin(disk.id, '/other-mount')), /existing volume/i);
+  disk.pendingDeletion = true;
+  await assert.rejects(provider.applyPlan(withPin(disk.id)), /existing volume/i);
+  disk.pendingDeletion = false;
+  assert.ok(mock.operations.slice(before).every((entry) =>
+    !/^(?:projectUpdate|projectCreate|environmentCreate|serviceCreate|serviceInstanceDeploy|volumeCreate|volumeInstanceUpdate):/.test(entry)));
+
+  const result = await provider.applyPlan(withPin(disk.id));
+  assert.equal(result.verified, true, JSON.stringify(result.failures));
+  assert.equal(mock.volumes.length, 1);
+  assert.equal(mock.volumes[0]?.id, disk.id);
+  assert.equal((await provider.applyPlan(withPin(disk.id))).noop, true);
+
+  // Simulate a provider-side deletion scheduled between the ownership check and service setup.
+  const originalGraphql = mock.graphql.bind(mock);
+  mock.graphql = async (input) => {
+    if (input.operation === 'projectUpdate') disk.pendingDeletion = true;
+    return originalGraphql(input);
+  };
+  const deploys = mock.deploys;
+  const changed = await provider.applyPlan({ ...withPin(disk.id), planHash: 'd'.repeat(64) });
+  assert.equal(changed.verified, false);
+  assert.ok(changed.failures.some(({ code }) => code === 'existing-volume-changed'));
+  assert.equal(mock.deploys, deploys);
+  assert.equal(mock.volumes.length, 1);
+});
+
+test('existing-volume verification reads later pages and refuses an incomplete or conflicting inventory', async () => {
+  const mock = new RailwayMock({ settleAfter: 0 });
+  const requested = withVolume(plan());
+  const provider = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
+    project: { instanceId: requested.instanceId, name: 'paged-volume-fixture' }, deployBudget: 30 });
+  assert.equal((await provider.applyPlan(requested)).verified, true);
+  const disk = mock.volumes[0]!;
+  const otherDisks = Array.from({ length: 50 }, (_, index) => ({ ...disk, id: 'fixture-extra-' + index,
+    mountPath: '/fixture-data-' + index }));
+  mock.volumes = [...otherDisks, disk];
+
+  const selections = [{ resourceId: disk.id, service: 'api', mountPath: disk.mountPath }];
+  const verify = () => provider.verifyExistingVolumes(requested.instanceId, 'production', selections);
+  const begin = mock.operations.length;
+  assert.equal(await verify(), true);
+  assert.equal(mock.operations.slice(begin).filter((entry) => entry.startsWith('environment.volumeInstances:')).length, 2);
+  const choices = () => provider.listExistingVolumes(requested.instanceId, 'production', [
+    { service: 'api', mountPath: disk.mountPath }, { service: 'another-service', mountPath: disk.mountPath },
+  ]);
+  assert.deepEqual((await choices())?.map(({ resourceId }) => resourceId), [disk.id]);
+
+  // An earlier match cannot hide a conflict on a later page.
+  mock.volumes = [disk, ...otherDisks, { ...disk, id: 'fixture-conflicting-disk' }];
+  assert.equal(await verify(), false);
+  assert.deepEqual(await choices(), []);
+  mock.volumes = [...otherDisks, disk];
+
+  const graph = mock.graphql.bind(mock);
+  mock.graphql = async (request) => {
+    if (request.operation === 'environment.volumeInstances' && request.variables?.after) {
+      return graph({ ...request, variables: { ...request.variables, after: null } });
+    }
+    return graph(request);
+  };
+  await assert.rejects(verify, /volume attachment inventory is incomplete/);
+  assert.ok(mock.operations.slice(begin).every((entry) => !/^(?:volumeCreate|volumeInstanceUpdate|serviceInstanceDeploy):/.test(entry)));
+
+  mock.graphql = graph;
+  const production = requested.environments.find(({ name }) => name === 'production')!;
+  const pinned = { ...requested, planHash: 'e'.repeat(64), environments: [{
+    ...production, volumes: production.volumes?.map((volume) => ({ ...volume, existingVolumeId: disk.id })),
+  }] };
+  const applied = await provider.applyPlan(pinned);
+  assert.equal(applied.verified, true, JSON.stringify(applied.failures));
+  assert.equal(mock.volumes.length, 51);
+  assert.equal(mock.volumes.at(-1)?.id, disk.id);
+  assert.ok(mock.operations.slice(begin).every((entry) => !/^(?:volumeCreate|volumeInstanceUpdate):/.test(entry)));
 });

@@ -65,10 +65,9 @@ jobs:
           test -f apps/control-plane/Dockerfile || { echo "Dockerfile missing"; exit 1; }
           grep -q "frozen-lockfile" apps/control-plane/Dockerfile || { echo "image install is not lockfile-frozen"; exit 1; }
           # Runtime files the app reads. Asserted here because their absence is invisible to `docker build`
-          # and fatal on the first validated request: without api/ every spec-checked response 500s on ENOENT,
-          # and without db/ PLATFOLIO_DB_MIGRATE=true cannot migrate.
-          test -f apps/control-plane/openapi.yaml || { echo "the OpenAPI document is missing from the app it governs"; exit 1; }
-          grep -q "^COPY apps/control-plane ./apps/control-plane" apps/control-plane/Dockerfile || { echo "the Dockerfile does not copy the app, so it cannot ship the app's own openapi.yaml"; exit 1; }
+          # and required to validate runtime responses and apply database migrations.
+          test -f apps/control-plane/backend-operation-schemas.yaml || { echo "backend operation schemas are missing"; exit 1; }
+          grep -q "^COPY apps/control-plane ./apps/control-plane" apps/control-plane/Dockerfile || { echo "the Dockerfile does not copy the control plane and its operation schemas"; exit 1; }
           grep -q "^COPY db ./db" apps/control-plane/Dockerfile || { echo "Dockerfile does not ship db/ -- migrations cannot run"; exit 1; }
 
       - name: Build
@@ -97,7 +96,10 @@ jobs:
         env:
           SITE_IMAGE: ${{ steps.site.outputs.image }}
         run: |
-          docker run -d --rm --name site-smoke --publish 127.0.0.1::4321 "$SITE_IMAGE"
+          site_host=hub.example.test
+          docker run -d --rm --name site-smoke --publish 127.0.0.1::4321 \
+            -e PLATFOLIO_INSTALLATION_ROLE=hub -e PLATFOLIO_URL=http://127.0.0.1:8080 \
+            -e PLATFOLIO_SITE_ORIGIN="https://$site_host" "$SITE_IMAGE"
           trap 'docker stop site-smoke >/dev/null' EXIT
           address=$(docker port site-smoke 4321/tcp)
           origin="http://$address"
@@ -109,15 +111,25 @@ jobs:
           test "$status" = '{"status":"ok"}'
           curl --fail --silent "$origin/version.json" > site-version.json
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' site-version.json
-          curl --fail --silent --show-error --head "$origin/support/" > site-support-headers.txt
-          grep -Eiq '^cache-control: no-cache[[:space:]]*$' site-support-headers.txt
-          curl --fail --silent "$origin/" > site-landing.html
-          grep -Eq 'data-anonymous-session(="true")? hidden' site-landing.html
-          test "$(grep -o '>Sign in</a>' site-landing.html | wc -l)" -eq 1
-          if grep -q '<astro-island' site-landing.html; then exit 1; fi
-          curl --fail --silent "$origin/dashboard" | grep -q '<astro-island'
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/callback?state=smoke")" = 200
-          curl --fail --silent "$origin/config.js" | grep -F 'window.__PLATFOLIO_SITE_CONFIG__'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/")" = 421
+          # Railway terminates HTTPS and forwards browser requests with the configured host.
+          site_request() {
+            curl --silent --show-error -H "Host: $site_host" -H "X-Forwarded-Host: $site_host" -H 'X-Forwarded-Proto: https' "$@"
+          }
+          site_request --fail "$origin/" --output site-home.html
+          grep -q 'Run private Platfolio' site-home.html
+          site_request --fail "$origin/docs" --output site-docs.html
+          grep -q 'Platfolio documentation' site-docs.html
+          form_status() {
+            site_request --output /dev/null --write-out '%{http_code}' "$origin/sign-out" --data 'submit=yes' "$@"
+          }
+          test "$(form_status -H "Origin: https://$site_host")" = 303
+          test "$(form_status -H 'Origin: https://other.example.test')" = 403
+          test "$(form_status)" = 403
+          test "$(form_status -H "Origin: https://$site_host" -H 'Sec-Fetch-Site: cross-site')" = 403
+          for retired in /support /config.js; do
+            test "$(site_request --output /dev/null --write-out '%{http_code}' "$origin$retired")" = 404
+          done
 
       - name: Build and smoke-test the identity image
         id: identity
@@ -128,17 +140,19 @@ jobs:
           trap 'docker stop identity-smoke >/dev/null' EXIT
           address=$(docker port identity-smoke 8080/tcp)
           curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 "http://$address/realms/master" >/dev/null
+          docker exec identity-smoke grep -aqzFx -- -Xms128m /proc/1/cmdline
+          docker exec identity-smoke grep -aqzFx -- -Xmx1024m /proc/1/cmdline
           digest() { sha256sum "$1" | cut -c1-16; }
           resources=/opt/keycloak/themes/platfolio/login/resources
-          docker cp "identity-smoke:$resources/css/tokens-$(digest packages/ui/src/tokens.css).css" identity-tokens.css
-          cmp packages/ui/src/tokens.css identity-tokens.css
-          docker cp "identity-smoke:$resources/css/components-$(digest packages/ui/src/components/components.css).css" identity-components.css
-          cmp packages/ui/src/components/components.css identity-components.css
-          wordmark=apps/site/public/platfolio-wordmark.png
+          docker cp "identity-smoke:$resources/css/tokens-$(digest apps/identity/themes/platfolio/login/resources/css/tokens.css).css" identity-tokens.css
+          cmp apps/identity/themes/platfolio/login/resources/css/tokens.css identity-tokens.css
+          docker cp "identity-smoke:$resources/css/components-$(digest apps/identity/themes/platfolio/login/resources/css/components.css).css" identity-components.css
+          cmp apps/identity/themes/platfolio/login/resources/css/components.css identity-components.css
+          wordmark=apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png
           docker cp "identity-smoke:$resources/img/platfolio-wordmark-$(digest "$wordmark").png" identity-wordmark.png
           cmp "$wordmark" identity-wordmark.png
           docker cp "identity-smoke:$resources/img/favicon.ico" identity-favicon.ico
-          cmp apps/site/public/favicon.ico identity-favicon.ico
+          cmp apps/identity/themes/platfolio/login/resources/img/favicon.ico identity-favicon.ico
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/realms/platfolio")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: text/html' "http://$address/realms/master/account/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: application/json' "http://$address/realms/master/account/")" = 401
@@ -221,7 +235,7 @@ jobs:
             sleep 1
           done
           start_identity() {
-            docker run -d --rm --name "$identity" --network identity-upgrade-smoke --publish 127.0.0.1::8080 \
+            docker run -d --rm --memory=2g --name "$identity" --network identity-upgrade-smoke --publish 127.0.0.1::8080 \
               -e KC_DB=postgres -e KC_DB_URL_HOST=identity-upgrade-db -e KC_DB_URL_DATABASE=keycloak \
               -e KC_DB_USERNAME=postgres -e KC_DB_PASSWORD=local-fixture-only -e PLATFOLIO_INSTALLATION_ROLE=hub \
               -e PLATFOLIO_SITE_ORIGIN -e PLATFOLIO_INSTALL_OWNER_EMAIL -e PLATFOLIO_INSTALL_OWNER_PASSWORD -e PLATFOLIO_INSTALL_OWNER_SUBJECT "$@"
@@ -254,9 +268,9 @@ jobs:
             curl --fail --silent "$origin$css_path" > admin-auth.css
             wordmark="$(grep -Eo 'platfolio-wordmark-[a-f0-9]{16}\.png' admin-auth.css)"
             curl --fail --silent "$origin${css_path%/css/*}/img/$wordmark" > admin-wordmark.png
-            cmp apps/site/public/platfolio-wordmark.png admin-wordmark.png
+            cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png admin-wordmark.png
             curl --fail --silent "$origin${css_path%/css/*}/img/favicon.ico" > admin-favicon.ico
-            cmp apps/site/public/favicon.ico admin-favicon.ico
+            cmp apps/identity/themes/platfolio/login/resources/img/favicon.ico admin-favicon.ico
             count="$(docker logs "$identity" 2>&1 | grep -Ec 'Platfolio operator profile migration [0-9]+ applied' || true)"
             test "$count" -eq "$((2 - attempt))"
           done
@@ -278,10 +292,12 @@ jobs:
           JWKS_PID=$!
           trap 'docker rm -f cp-smoke >/dev/null 2>&1 || true; kill "$JWKS_PID" 2>/dev/null || true' EXIT
           sleep 1
-          docker run -d --name cp-smoke -p 8080:8080 \
+          docker run -d --name cp-smoke -p 8080:8080 --add-host host.docker.internal:host-gateway \
             -e PLATFOLIO_IDENTITY_ISSUER=http://host.docker.internal:9911/realms/platfolio \
             -e PLATFOLIO_IDENTITY_AUDIENCE=platfolio-api \
             -e PLATFOLIO_IDENTITY_JWKS_URI=http://host.docker.internal:9911/realms/platfolio/protocol/openid-connect/certs \
+            -e PLATFOLIO_INSTALLATION_ROLE=hub -e PLATFOLIO_INSTALLATION_ID=ci-hub \
+            -e PLATFOLIO_API_ORIGIN=http://127.0.0.1:8080 -e PLATFOLIO_SITE_ORIGIN=http://127.0.0.1:4321 \
             -e HOST=0.0.0.0 -e PORT=8080 \
             platfolio-control-plane:build
           ok=""
@@ -290,36 +306,22 @@ jobs:
             sleep 2
           done
           if [ -z "$ok" ]; then echo "/status never returned ok"; docker logs cp-smoke; exit 1; fi
-          # Confirm /version serves the candidate commit and the anonymous data request receives HTTP 401.
+          # Confirm /version serves the candidate commit and the retired operator API is absent.
           version=$(docker exec cp-smoke node -e "fetch('http://127.0.0.1:8080/version').then(r=>r.text()).then(t=>process.stdout.write(t))")
           echo "  /version -> $version"
           jq -e --arg sha "$GITHUB_SHA" 'has("version") and .version == null and .commit == $sha' <<< "$version"
           code=$(docker exec cp-smoke node -e "fetch('http://127.0.0.1:8080/api/v1/instances').then(r=>process.stdout.write(String(r.status)))")
           echo "  unauthenticated GET /api/v1/instances -> $code"
-          [ "$code" = "401" ] || { echo "expected 401 from the auth guard, got $code -- routes are not registered or the guard is not applied"; docker logs cp-smoke; exit 1; }
+          [ "$code" = "404" ] || { echo "expected 404 for the retired operator API, got $code"; docker logs cp-smoke; exit 1; }
+          curl --fail --silent http://127.0.0.1:8080/api/v2/system | jq -e '.id == "ci-hub" and .role == "hub"'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/v2/account/session)" = 401
+          curl --fail --silent http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp | jq -e '.resource == "http://127.0.0.1:8080/mcp"'
           echo "container healthy"
 
-      - name: Smoke test the private installation worker
-        run: |
-          set -e
-          cleanup() { docker rm -f launch-worker-smoke >/dev/null 2>&1 || true; }
-          trap cleanup EXIT
-          docker run -d --name launch-worker-smoke --user 0 --tmpfs /launch-state \
-            -e PLATFOLIO_LAUNCH_STATE_DIR=/launch-state -e PLATFOLIO_LAUNCH_TEAM=ci-team \
-            -e PLATFOLIO_LAUNCH_WORKER_KEY="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')" \
-            -e PLATFOLIO_OPENBAO_WORKER_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')" \
-            -e PLATFOLIO_OPENBAO_URL=http://127.0.0.1:8200 \
-            -e PLATFOLIO_RAILWAY_OAUTH_CALLBACK=https://private-api.example.test/api/v1/railway/callback \
-            -e RAILWAY_WORKSPACE_ID=ci-workspace -e HOST=127.0.0.1 platfolio-control-plane:build \
-            sh -c "chown node:node /launch-state && exec su -s /bin/sh node -c 'node /app/scripts/customer-installation-worker.ts'"
-          for attempt in $(seq 1 15); do
-            if docker exec launch-worker-smoke node -e "fetch('http://127.0.0.1:8080/status').then(async r=>process.exit(r.ok && (await r.json()).status==='ok'?0:1)).catch(()=>process.exit(1))"; then
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs launch-worker-smoke
-          exit 1
+      - name: Smoke test the assembled private spoke images
+        env:
+          IDENTITY_IMAGE: ${{ steps.identity.outputs.image }}
+        run: pnpm exec tsx scripts/smoke-spoke-image.ts platfolio-control-plane:build "$IDENTITY_IMAGE" "$GITHUB_SHA"
 
       # PR builds have no publish step. Preview publication is an explicit branch dispatch.
       - name: Publish
@@ -409,6 +411,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/platfolio-hub-deploy
         with:
           target: ${{ inputs.deploy_preview && 'preview' || 'staging' }}
@@ -436,6 +439,9 @@ jobs:
           PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET || '' }}
           PLATFOLIO_HUB_ARTIFACT_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
           PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ !inputs.deploy_preview && vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
+          PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
+          PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
+          PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ !inputs.deploy_preview && vars.PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
           PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
           PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
           PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}

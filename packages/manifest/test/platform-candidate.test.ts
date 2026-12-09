@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { candidateArtifactResolver, parseReleaseCandidate, resolveCheckoutCandidate } from '../../../scripts/platform-candidate.ts';
+import { candidateArtifactResolver, checkoutReleaseTags, parseReleaseCandidate, resolveCheckoutCandidate } from '../../../scripts/platform-candidate.ts';
 import { buildPlan, parseCompose } from '../src/index.ts';
 import type { InstanceConfig } from '../src/build-plan.ts';
 
@@ -24,7 +24,9 @@ function candidate(digest: string, sourceCommit = commit) {
 
 function planFor(record: unknown, options: Pick<InstanceConfig, 'domains' | 'environment'> = {}) {
   const resolveArtifact = candidateArtifactResolver(parseReleaseCandidate(record), commit);
-  const parsed = parseCompose([composition], { resolveArtifact });
+  const parsed = parseCompose(composition, {
+    resolveArtifact: (service) => resolveArtifact(service === 'artifact-gateway' ? 'api' : service),
+  });
   assert.deepEqual(parsed.issues, []);
   assert.ok(parsed.manifest);
   return buildPlan(parsed.manifest, { instanceId: 'selfhost', teamId: 'platfolio', ...options });
@@ -79,6 +81,45 @@ test('the release candidate refuses a tag, a mismatched checkout, and a missing 
   assert.throws(() => candidateArtifactResolver(record, commit)('worker'), /no published image for service "worker"/);
 });
 
+test('the shared composition renders the pinned private installer with its own readiness checks', async (t) => {
+  const { renderRailwayInstaller } = await import('../../../scripts/render-railway-installer.ts');
+  const cwd = mkdtempSync(join(tmpdir(), 'platfolio-private-package-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const file = join(cwd, 'release-candidate.json');
+  writeFileSync(file, JSON.stringify(candidate(digestA)));
+
+  const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'production');
+  const services = Object.values(installer.serializedConfig.services);
+  const api = services.find(({ name }) => name === 'private-api-production');
+  const site = services.find(({ name }) => name === 'private-site-production');
+  const vault = services.find(({ name }) => name === 'openbao-production');
+  const storage = services.find(({ name }) => name === 'spoke-registry-backend-production');
+  const worker = services.find(({ name }) => name === 'installation-worker-production');
+  assert.equal(installer.sourceCommit, commit);
+  assert.equal(services.length, 7, 'the spoke package includes its private registry storage');
+  assert.ok(storage);
+  assert.ok(storage.source.image.startsWith('registry:3@sha256:'));
+  assert.equal(storage.networking, undefined);
+  assert.ok(Object.values(storage.volumeMounts ?? {}).some(({ mountPath }) => mountPath === '/var/lib/registry'));
+  assert.deepEqual(worker?.networking?.serviceDomains, { '<hasDomain>': { port: 8081 } });
+  assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
+  assert.equal(api?.source.image, image + '@' + digestA);
+  assert.equal(api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES, undefined);
+  const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'staging', 'on');
+  const optedIn = Object.values(rehearsal.serializedConfig.services).filter(({ variables }) =>
+    variables.PLATFOLIO_CROSS_SPOKE_SERVICES?.defaultValue === 'on');
+  assert.deepEqual(optedIn.map(({ name }) => name), ['private-api-staging']);
+  assert.equal(api?.deploy?.healthcheckPath, '/readyz');
+  assert.equal(site?.deploy?.healthcheckPath, '/status');
+  assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
+  assert.equal(vault.variables.PLATFOLIO_OPENBAO_SEAL_KEY.defaultValue, '${{secret(64, "0123456789abcdef")}}');
+  assert.deepEqual(JSON.parse(vault.variables.BAO_LOCAL_CONFIG.defaultValue).seal, {
+    static: { current_key_id: 'railway-initial', current_key: 'env://PLATFOLIO_OPENBAO_SEAL_KEY' },
+  });
+  assert.equal(services.filter(({ variables }) => 'PLATFOLIO_OPENBAO_SEAL_KEY' in variables).length, 1);
+  assert.ok(services.every(({ source }) => /@sha256:[a-f0-9]{64}$/.test(source.image)));
+});
+
 test('the candidate accepts a SemVer release tag only on its exact source commit', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'platfolio-release-tag-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -87,14 +128,17 @@ test('the candidate accepts a SemVer release tag only on its exact source commit
   ], { cwd, encoding: 'utf8' }).trim();
   git('init', '-q');
   git('commit', '-qm', 'Earlier release', '--allow-empty', '--no-gpg-sign');
+  const previousCommit = git('rev-parse', 'HEAD');
   git('tag', '1.2.2');
   git('commit', '-qm', 'Build candidate', '--allow-empty', '--no-gpg-sign');
   git('tag', '-am', 'Release candidate', '1.2.3-rc.1');
+  git('tag', 'staging');
   const sourceCommit = git('rev-parse', 'HEAD');
   const artifact = join(cwd, 'release-candidate.json');
   writeFileSync(artifact, JSON.stringify(candidate(digestA, sourceCommit)));
 
   assert.equal(resolveCheckoutCandidate(artifact, cwd).releaseTag, null);
+  assert.deepEqual(checkoutReleaseTags(cwd), { [previousCommit]: '1.2.2', [sourceCommit]: '1.2.3-rc.1' });
   assert.equal(resolveCheckoutCandidate(artifact, cwd, '1.2.3-rc.1').releaseTag, '1.2.3-rc.1');
   assert.throws(() => resolveCheckoutCandidate(artifact, cwd, '1.2.2'), /but the candidate was built from/);
   assert.throws(() => resolveCheckoutCandidate(artifact, cwd, '1.2.4'), /Fetch the tag before planning/);
@@ -135,6 +179,12 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     const raft = JSON.parse(vault!.env.find(({ name }) => name === 'BAO_LOCAL_CONFIG')!.literal!);
     assert.equal(raft.api_addr, `http://${physicalServiceName('openbao', environment)}.railway.internal:8200`);
     const api = placement.services.find(({ name }) => name === 'api');
+    const site = placement.services.find(({ name }) => name === 'site');
+    for (const service of [api, site]) {
+      assert.equal(service?.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
+        target === 'staging' ? 'platfolio_product' : 'platfolio');
+      assert.deepEqual(service?.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
+    }
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
@@ -192,13 +242,30 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
       'http://artifact-backend-staging.railway.internal:5000');
   }
   const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-releases' };
-  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2).environments[0]!;
+  const recoverySpoke = '22222222-2222-4222-8222-222222222222';
+  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
+    undefined, undefined, undefined, { recoverySpoke, stageSharedIdentity: true, crossSpokeServices: 'on' }).environments[0]!;
   const storage = r2Plan.services.find(({ name }) => name === 'artifact-backend')!;
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE')?.literal, 's3');
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE_S3_REGIONENDPOINT')?.literal, r2.origin);
   assert.deepEqual(storage.secrets.map(({ name }) => name), ['REGISTRY_STORAGE_S3_ACCESSKEY', 'REGISTRY_STORAGE_S3_SECRETKEY']);
   assert.ok(!r2Plan.volumes?.some(({ service }) => service === storage.name));
   const r2Api = r2Plan.services.find(({ name }) => name === 'api')!;
+  const r2Gateway = r2Plan.services.find(({ name }) => name === 'artifact-gateway')!;
+  const asEnv = (service: typeof r2Api) => Object.fromEntries(service.env.map(({ name, literal }) => [name, literal]));
+  const { artifactConfigFromEnv } = await import('../../../apps/control-plane/src/marketplace-artifacts.ts');
+  const { stagingCatalogRecovery } = await import('../../../apps/control-plane/src/catalog-recovery.ts');
+  const runtime = { ...asEnv(r2Api), PLATFOLIO_ARTIFACT_KEY: 'fixture-key'.repeat(5) };
+  const gatewayRuntime = { ...asEnv(r2Gateway), PLATFOLIO_ARTIFACT_KEY: runtime.PLATFOLIO_ARTIFACT_KEY };
+  assert.deepEqual(artifactConfigFromEnv(runtime)?.r2, r2);
+  assert.deepEqual(artifactConfigFromEnv(gatewayRuntime)?.r2, r2);
+  assert.equal(stagingCatalogRecovery('hub', artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
+  assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_STAGING_SHARED_IDENTITY')?.literal, 'on');
+  assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_CROSS_SPOKE_SERVICES')?.literal, 'on');
+  assert.throws(() => hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
+    undefined, undefined, undefined, { stageSharedIdentity: true }), /approved staging spoke/);
+  assert.throws(() => hubPlan('preview', pin, { ...hosts, artifacts: '' }, 'owner@example.com', undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined, { crossSpokeServices: 'on' }), /only on the staging pilot/);
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
   assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
   assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);

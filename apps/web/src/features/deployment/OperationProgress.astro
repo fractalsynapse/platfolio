@@ -1,0 +1,61 @@
+---
+interface Props { working: boolean; next?: string; revision?: string; watch?: boolean; }
+const { working, next, revision, watch } = Astro.props;
+---
+{(working || next || watch) && <p class:list={[revision ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress
+  data-next={next} data-revision={revision} data-watch={watch ? 'true' : undefined}>
+  {next ? 'Verified. Continuing to setup…' : 'Checking progress automatically…'}
+</p>}
+
+<script>
+  const notice = document.querySelector<HTMLElement>('[data-operation-progress]');
+  if (notice) {
+    let failures = 0;
+    let timer = 0;
+    function schedule(delay: number) {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void check(), delay);
+    }
+    async function check() {
+      if (!notice) return;
+      if (notice.dataset.next) {
+        location.replace(notice.dataset.next);
+        return;
+      }
+      if (!document.hidden) {
+        try {
+          const response = await fetch(location.pathname + location.search, {
+            headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10_000),
+          });
+          if (response.type === 'opaqueredirect' || response.status === 404) {
+            location.reload();
+            return;
+          }
+          if (!response.ok) throw new Error('Status unavailable');
+          const status = await response.json() as { working: boolean; next?: string; verified: number; checks: number; revision?: string };
+          if (status.next === '/dashboard/setup') {
+            location.replace(status.next);
+            return;
+          }
+          if (notice.dataset.revision !== status.revision || !status.working && notice.dataset.watch !== 'true') {
+            location.reload();
+            return;
+          }
+          failures = 0;
+          const summary = status.checks ? status.verified + ' of ' + status.checks + ' reported checks verified.' : 'Checking progress automatically…';
+          if (notice.textContent !== summary) notice.textContent = summary;
+        } catch {
+          failures++;
+          notice.textContent = 'Progress is temporarily unavailable. Platfolio will check again.';
+        }
+      }
+      schedule(Math.min(15_000, 2_500 * (failures + 1)));
+    }
+    schedule(notice.dataset.next ? 600 : 1000);
+    window.addEventListener('pagehide', () => window.clearTimeout(timer));
+    window.addEventListener('pageshow', ({ persisted }) => { if (persisted) schedule(100); });
+  }
+</script>
+<style>
+  .progress-background { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

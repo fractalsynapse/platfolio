@@ -15,7 +15,7 @@ const Service = z.object({
   image: z.string().min(3),
   /** Digest the release job pins. ":latest" and bare tags are rejected by validation. */
   digest: z.string().regex(/^sha256:[0-9a-f]{64}$/, 'digest must be sha256:<64 hex>'),
-  port: z.number().int().positive(),
+  port: z.number().int().min(1).max(65535).optional(),
   healthPath: z.string().startsWith('/').optional(),
   start: z.string().min(1).optional(),
   build: z.string().min(1).optional(),

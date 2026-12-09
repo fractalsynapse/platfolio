@@ -1,0 +1,38 @@
+---
+import Public from '../../layouts/Public.astro';
+import { articles, helpGroups } from '@platfolio/catalog/help';
+
+const slug = Astro.params.article ?? '';
+const article = Object.hasOwn(articles, slug) ? articles[slug] : undefined;
+if (!article) return Astro.rewrite('/404');
+---
+<Public title={article.title} description={article.summary}>
+  <div class="wrap help-layout">
+    <details class="panel panel-body help-sidebar" open>
+      <summary>Documentation</summary>
+      {helpGroups.map((group) => <section>
+        <h2>{group.title}</h2>
+        <ul class="help-links">{group.topics.map((topic) => <li>
+          <a href={'/docs/' + topic} aria-current={topic === slug ? 'page' : undefined}>{articles[topic]?.title}</a>
+        </li>)}</ul>
+      </section>)}
+    </details>
+    <article class="help-article">
+      <nav aria-label="Breadcrumb"><a href="/docs">Docs</a> <span aria-hidden="true">/</span> {article.title}</nav>
+      <h1 class="section-title">{article.title}</h1>
+      <p class="article-summary">{article.summary}</p>
+      {article.sections.map(({ title, body }) => <section><h2>{title}</h2><p>{body}</p></section>)}
+    </article>
+  </div>
+</Public>
+<style>
+  .help-layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); align-items: start; gap: 2.25rem; padding-block: 2.5rem 4rem; }
+  summary { font-weight: 650; }
+  .help-sidebar h2 { font-size: 1rem; margin-block: .9rem .4rem; }
+  .help-article { max-width: 70ch; }
+  .help-article nav { color: var(--muted); margin-bottom: 1.1rem; }
+  .help-article h2 { font-size: 1.4rem; margin-block: 1.6rem .55rem; }
+  .help-article p { color: var(--muted); }
+  .article-summary { font-size: 1.12rem; margin-top: .75rem; }
+  @container (width < 47rem) { .help-layout { grid-template-columns: 1fr; } }
+</style>

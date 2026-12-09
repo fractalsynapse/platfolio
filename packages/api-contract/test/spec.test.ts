@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { checkRouteManifest, checkSpec, declaredResponseKeys, loadSpec, operationsOf, validateResponse, type SpecDocument } from '../src/index.ts';
 
-const SPEC_PATH = path.resolve(import.meta.dirname, '../../../apps/control-plane/openapi.yaml');
+const SPEC_PATH = path.resolve(import.meta.dirname, '../../../apps/control-plane/backend-operation-schemas.yaml');
 const spec = loadSpec(await fs.readFile(SPEC_PATH, 'utf8'));
 
 /** Deep-copy then mutate, so each test breaks one thing in a real document rather than inventing a toy one. */
@@ -34,7 +34,10 @@ test('the shipped spec is internally true', () => {
     'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getSupportProject', 'getVersion',
     'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listProposalRanking', 'listSupportProposals',
   ], 'public catalog, proposals, and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
-  const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
+  const installationOperations = new Set([
+    'redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog',
+    'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'readMarketplaceReceiptArtifacts', 'issueMarketplacePullGrant', 'revokeEnrolledMarketplaceCredential',
+  ]);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
   const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment', 'getFeedbackCredits', 'putFeedbackCredits']);
   const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal', 'receiveProposalDelivery', 'relayProposalRecipients', 'settleFeedbackCredits']);

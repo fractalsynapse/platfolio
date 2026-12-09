@@ -1,0 +1,11 @@
+---
+import ScopeTabs from '../account/ScopeTabs.astro';
+
+interface Props { path: string; lifecycle?: boolean; active?: string | undefined }
+const { path, lifecycle, active = Astro.url.pathname } = Astro.props;
+const primary = [{ name: 'Overview', href: path }, { name: 'Deployments', href: path + '/deployments' }];
+const secondary = [{ name: 'Configuration', href: path + '/configuration' }, { name: 'Domains', href: path + '/domains' },
+  { name: 'Dependencies', href: path + '/dependencies' },
+  ...(lifecycle ? [{ name: 'Lifecycle', href: path + '/lifecycle' }] : [])];
+---
+<ScopeTabs label="Environment navigation" sections={primary} {secondary} {active} moreLabel="More environment sections" />

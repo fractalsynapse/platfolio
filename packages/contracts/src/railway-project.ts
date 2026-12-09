@@ -1,7 +1,20 @@
+import { HostingPlacementSchema } from './infra.ts';
 import type { RailwayCredential, RailwayTransport } from './railway-transport.ts';
 
 type ProjectAccess = { transport: RailwayTransport; credential: RailwayCredential };
 type Environment = { id: string; name: string };
+
+export async function readRailwayProjectPlacement({ transport, credential }: ProjectAccess, projectId: string, workspaceId: string) {
+  const { project } = await transport.graphql<{
+    project?: { id: string; name: string; workspaceId: string | null; workspace?: { id: string; name: string } | null };
+  }>({
+    operation: 'project.placement', credential, signal: AbortSignal.timeout(3000),
+    query: 'query DeploymentPlacement($id: String!) { project(id: $id) { id name workspaceId workspace { id name } } }',
+    variables: { id: projectId },
+  });
+  if (project?.id !== projectId || project.workspaceId !== workspaceId || project.workspace?.id !== workspaceId) return;
+  return HostingPlacementSchema.safeParse({ workspaceId, workspaceName: project.workspace.name, projectName: project.name }).data;
+}
 
 export async function createRailwayProject({ transport, credential }: ProjectAccess, input: {
   name: string; workspaceId: string; defaultEnvironmentName: string; description: string; prDeploys?: boolean;
@@ -29,12 +42,14 @@ export type RailwayProject = {
   id: string;
   name: string;
   description: string | null;
-  workspaceId: string;
+  workspaceId: string | null;
   environments: Edges<Environment>;
 };
 
 export async function listRailwayProjects({ transport, credential }: ProjectAccess, workspaceId: string): Promise<RailwayProject[]> {
   const projects: RailwayProject[] = [];
+  const seen = new Set<string>();
+  const cursors = new Set<string>();
   let after: string | null = null;
   do {
     const data: { projects: Edges<RailwayProject> & { pageInfo: { hasNextPage: boolean; endCursor: string | null } } } =
@@ -43,10 +58,20 @@ export async function listRailwayProjects({ transport, credential }: ProjectAcce
         query: 'query ($workspaceId: String!, $after: String) { projects(workspaceId: $workspaceId, first: 100, after: $after) { edges { node { id name description workspaceId environments { edges { node { id name } } } } } pageInfo { hasNextPage endCursor } } }',
         variables: { workspaceId, after },
       });
-    projects.push(...data.projects.edges.map(({ node }) => node));
+    if (!Array.isArray(data.projects?.edges) || typeof data.projects.pageInfo?.hasNextPage !== 'boolean') {
+      throw new Error('Could not verify the full Railway workspace');
+    }
+    for (const { node } of data.projects.edges) {
+      if (!node?.id || (node.workspaceId !== null && node.workspaceId !== workspaceId) || seen.has(node.id)) {
+        throw new Error('Could not verify the full Railway workspace');
+      }
+      seen.add(node.id);
+      projects.push(node);
+    }
     if (!data.projects.pageInfo.hasNextPage) return projects;
     const cursor = data.projects.pageInfo.endCursor;
-    if (!cursor || cursor === after) throw new Error('Could not verify the full Railway workspace');
+    if (!cursor || cursors.has(cursor)) throw new Error('Could not verify the full Railway workspace');
+    cursors.add(cursor);
     after = cursor;
   } while (after);
   return projects;

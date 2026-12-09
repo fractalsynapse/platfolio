@@ -63,7 +63,7 @@ public final class SecondaryEmailLink extends DefaultActionToken {
                 var callback = URI.create(callbacks.iterator().next());
                 if ("/callback".equals(callback.getPath()) && callback.getHost() != null && callback.getUserInfo() == null
                         && ("https".equals(callback.getScheme()) || ("http".equals(callback.getScheme())
-                            && "127.0.0.1".equals(callback.getHost())))) {
+                            && ("127.0.0.1".equals(callback.getHost()) || "localhost".equals(callback.getHost()))))) {
                     return Response.seeOther(callback.resolve("/dashboard/account/emails"))
                         .header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").build();
                 }

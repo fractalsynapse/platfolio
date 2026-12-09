@@ -1,0 +1,17 @@
+---
+import CatalogCover from './CatalogCover.astro';
+import { kindLabel, labelFor, listingHref, type Listing } from './catalog.ts';
+interface Props { listing: Listing; showFree?: boolean }
+const { listing, showFree } = Astro.props;
+const labels = [...listing.presentation?.topics ?? [], ...listing.presentation?.technologies ?? []];
+---
+<article class="panel catalog-card">
+  <CatalogCover kind={listing.kind} banner={listing.presentation?.bannerUrl} />
+  <div class="panel-body">
+    <h3><a href={listingHref(listing.id)}>{listing.title}<span aria-hidden="true">→</span></a></h3>
+    <a class="publisher-link" href={'/teams/' + encodeURIComponent(listing.publisher.handle)}>{listing.publisher.displayName}</a>
+    {listing.summary && <p>{listing.summary}</p>}
+    <div class="listing-tags"><span class:list={['kind-tag', listing.kind]}>{kindLabel[listing.kind]}</span>{showFree && <span>Free</span>}</div>
+    {!!labels.length && <p class="card-topics">{labels.map(labelFor).join(' · ')}</p>}
+  </div>
+</article>

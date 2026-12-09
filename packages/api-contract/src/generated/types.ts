@@ -3,8 +3,8 @@
  * packages/api-contract/src/generate-types.ts) and it is the only one: nothing here is worth editing by
  * hand, because every line reproduces from the specification.
  *
- * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/0b51c7dea8362e9b
+ * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
+ * Input digest: sha256/9e2eb8d4d4442461
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -477,6 +477,10 @@ export interface IssuedSpokeCiRegistryKey {
   repository: string;
   image: string;
   password: string;
+}
+
+export interface MarketplaceAcquisitionLookup {
+  id: string;
 }
 
 export interface MarketplaceArtifactAcquisition {
@@ -1689,6 +1693,11 @@ export interface StarterBrandChange {
 export interface StateSnapshot {
   instanceId: string;
   projectExternalId: string;
+  placement?: {
+    workspaceId: string;
+    workspaceName: string;
+    projectName: string;
+  };
   capturedAt: string;
   services: Array<{
     name: string;
@@ -1716,6 +1725,7 @@ export interface StateSnapshot {
       purpose: 'traffic' | 'ownership' | 'challenge' | 'unspecified';
     }>;
     targetService: string;
+    environment?: string;
   }>;
   ceilings: Array<{
     name: string;
@@ -1967,6 +1977,8 @@ export interface Version {
   version: (string | null);
   commit: string;
   buildTime: string;
+  /** Installation role enforced by the running control plane. */
+  installationRole?: 'hub' | 'private';
   providerContract: {
     name: 'infra.provider';
     version: string;
@@ -2092,10 +2104,6 @@ export interface ApiParameters {
   };
   /** PUT /api/v1/administration/mail */
   configureInstallationMail: Record<string, never>;
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: {
-    teamId: string;
-  };
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: {
     teamId: string;
@@ -2556,6 +2564,10 @@ export interface ApiParameters {
   putTeamProposalBallot: {
     teamId: string;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: {
+    installationId: string;
+  };
   /** GET /api/v1/instances/{instanceId}/release-updates */
   readStagingMarketplaceRelease: {
     instanceId: string;
@@ -2652,6 +2664,10 @@ export interface ApiParameters {
     instanceId: string;
     capability: string;
     toTeamId: string;
+  };
+  /** POST /api/v1/marketplace/installations/{installationId}/disconnect */
+  revokeEnrolledMarketplaceCredential: {
+    installationId: string;
   };
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: {
@@ -2826,14 +2842,6 @@ export interface ApiRequestBodies {
     password: string;
     from: string;
   };
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: {
-    host: string;
-    port: number;
-    user: string;
-    password: string;
-    from: string;
-  };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
     action?: 'apply' | 'check' | 'drift' | 'suspend' | 'export';
@@ -2983,6 +2991,8 @@ export interface ApiRequestBodies {
   };
   /** PUT /api/v1/teams/{teamId}/support/votes */
   putTeamProposalBallot: ProposalBallotInput;
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: MarketplaceAcquisitionLookup;
   /** PUT /api/v1/support/proposals/{proposalId}/delivery */
   receiveProposalDelivery: ProposalMilestone;
   /** PUT /api/v1/support/proposals/{proposalId}/status */
@@ -3340,15 +3350,6 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '503': Error;
-  };
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: {
-    '204': void;
-    '400': Error;
-    '401': Error;
-    '403': Error;
-    '404': Error;
-    '503': void;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: {
@@ -4465,6 +4466,13 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: {
+    '200': (MarketplacePlatformAcquisition | MarketplaceArtifactAcquisition);
+    '400': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/instances/{instanceId}/release-updates */
   readStagingMarketplaceRelease: {
     '200': StagingMarketplaceRelease;
@@ -4750,6 +4758,12 @@ export interface ApiResponses {
     };
     '401': Error;
     '403': Error;
+    '404': Error;
+  };
+  /** POST /api/v1/marketplace/installations/{installationId}/disconnect */
+  revokeEnrolledMarketplaceCredential: {
+    '204': void;
+    '400': Error;
     '404': Error;
   };
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
@@ -5125,8 +5139,6 @@ export const ENDPOINTS = {
   completeStarterRailwayAuthorization: { method: 'get', path: '/api/v1/railway/callback' },
   /** PUT /api/v1/administration/mail */
   configureInstallationMail: { method: 'put', path: '/api/v1/administration/mail' },
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: { method: 'put', path: '/api/v1/teams/{teamId}/setup/smtp' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
   /** POST /api/v1/teams/{teamId}/support/agent */
@@ -5373,6 +5385,8 @@ export const ENDPOINTS = {
   putSecret: { method: 'put', path: '/api/v1/instances/{instanceId}/secrets/{name}' },
   /** PUT /api/v1/teams/{teamId}/support/votes */
   putTeamProposalBallot: { method: 'put', path: '/api/v1/teams/{teamId}/support/votes' },
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/receipt-artifacts' },
   /** GET /api/v1/instances/{instanceId}/release-updates */
   readStagingMarketplaceRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates' },
   /** GET /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
@@ -5423,6 +5437,8 @@ export const ENDPOINTS = {
   reviewSupportReport: { method: 'post', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/review' },
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: { method: 'delete', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId}' },
+  /** POST /api/v1/marketplace/installations/{installationId}/disconnect */
+  revokeEnrolledMarketplaceCredential: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/disconnect' },
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: { method: 'delete', path: '/api/v1/teams/{teamId}/invitations/{invitationId}' },
   /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */

@@ -1,0 +1,60 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import { standardSmtpTransport } from './smtp-transport.ts';
+
+interface Props { relay: components['schemas']['MailStatus']; error?: string | undefined; setup?: boolean }
+const { relay, error, setup = false } = Astro.props;
+const port = relay.port ?? 465;
+const transport = standardSmtpTransport(port) ?? relay.transport ?? 'starttls';
+---
+{relay.state === 'ready' && <WorkspaceFacts>
+  <div><dt>SMTP host</dt><dd>{relay.host}</dd></div>
+  <div><dt>Port</dt><dd>{relay.port}</dd></div>
+  <div><dt>Username</dt><dd>{relay.username}</dd></div>
+  <div><dt>From email</dt><dd>{relay.from}</dd></div>
+</WorkspaceFacts>}
+{error && <p class="workspace-error" role="alert">{error}</p>}
+<form class="workspace-form" method="post" data-smtp-settings>
+  <input type="hidden" name="requestKey" value={randomUUID()} />
+  <p>Fields marked with an asterisk (*) are required.</p>
+  <label><span>SMTP host <span class="required-mark" aria-hidden="true">*</span></span><input name="host" value={relay.host} placeholder="smtp.example.com" maxlength="253" required /></label>
+  <div class="connection-fields">
+    <label><span>Port <span class="required-mark" aria-hidden="true">*</span></span><input name="port" type="number" value={port} min="1" max="65535" required aria-describedby="smtp-encryption-note" /></label>
+    <label data-custom-encryption><span>Encryption <span class="required-mark" aria-hidden="true">*</span></span><select name="transport" required>
+      <option value="tls" selected={transport === 'tls'}>TLS</option>
+      <option value="starttls" selected={transport === 'starttls'}>STARTTLS</option>
+    </select></label>
+  </div>
+  <p class="muted" id="smtp-encryption-note" aria-live="polite">Port 465 uses TLS. Port 587 uses STARTTLS.</p>
+  <label><span>Username <span class="required-mark" aria-hidden="true">*</span></span><input name="username" autocomplete="off" maxlength="254" value={relay.username} required /></label>
+  <label><span>Password <span class="required-mark" aria-hidden="true">*</span></span><input name="password" type="password" autocomplete="new-password" maxlength="4096" required /></label>
+  <label><span>From email <span class="required-mark" aria-hidden="true">*</span></span><input name="from" type="email" maxlength="254" value={relay.from} placeholder="notifications@example.com" required /></label>
+  <div class="workspace-actions"><button class="button primary" type="submit">Verify and save relay</button></div>
+  {setup && <p>You can update this relay later in Administration.</p>}
+</form>
+<style>
+  form { margin-block-start: .75rem; }
+  label[hidden] { display: none; }
+  .connection-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; }
+</style>
+<script>
+  import { standardSmtpTransport } from './smtp-transport.ts';
+
+  const form = document.querySelector<HTMLFormElement>('[data-smtp-settings]');
+  const port = form?.querySelector<HTMLInputElement>('[name="port"]');
+  const fields = form?.querySelector<HTMLElement>('[data-custom-encryption]');
+  const select = fields?.querySelector('select');
+  const note = form?.querySelector<HTMLElement>('#smtp-encryption-note');
+  if (port && fields && select && note) {
+    const update = () => {
+      const transport = standardSmtpTransport(port.valueAsNumber);
+      fields.hidden = select.disabled = Boolean(transport);
+      note.textContent = transport ? 'Port ' + port.value + ' uses ' + transport.toUpperCase() + ' automatically.'
+        : 'Choose the encryption your email provider uses on this port.';
+    };
+    port.addEventListener('input', update);
+    update();
+  }
+</script>

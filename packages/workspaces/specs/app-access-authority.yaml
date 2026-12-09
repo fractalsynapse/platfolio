@@ -1,0 +1,81 @@
+contract: platfolio.app-access-authority
+version: 1
+scope: [ installation, team, app, environment, applied_deployment, identity_approval, issuer, client, callback ]
+transport:
+  address: /api/platfolio/app-access
+  method: POST
+  origin: exact_public_https_origin_of_verified_callback
+  redirects: forbidden
+  proofHeader: Platfolio-App-Access-Proof
+  algorithm: HMAC-SHA256
+  key: HMAC-SHA256_of_utf8_platfolio-app-access-key-v1_using_the_confidential_OIDC_client_secret
+  transcript: utf8_json_array
+  fields: [ "platfolio-app-access-v1", direction, address, issuer, clientId, callback, nonce, expiresAt, exactJsonText ]
+  direction: [ request, response ]
+  proofEncoding: unpadded_base64url
+  windowSeconds: 60
+read:
+  request: [ action, nonce, expiresAt ]
+  action: read
+  nonce: 32_random_bytes_unpadded_base64url
+  workerPrerequisites: [ confirmed_vault_placement, distinct_application_realm, unchanged_hosting_deployment ]
+  response: [ mode, roles, enrollment, optional_defaultRole ]
+  modes: [ closed, invite_only, public ]
+  enrollment: [ unsupported, unverified, verified ]
+  custody: private_worker_and_deployed_application
+  excludes: [ secrets, role_grants, recipients, identity_tokens ]
+  authority: read_only
+invitations:
+  actor: interactive_owner_of_selected_app_environment
+  actions:
+    list: [ optional_after, limit ]
+    invite: [ idempotencyKey, address, role ]
+    claim_delivery: [ id, attempt ]
+    record_delivery: [ id, attempt, delivery ]
+  response:
+    list: [ items, optional_nextCursor ]
+    invite: [ grant ]
+  policy: require_invite_only_or_public_enrollment_and_declared_role
+  custody: application_database_partitioned_by_issuer_client_and_exact_callback
+  idempotency: same_scope_and_key_return_same_grant_conflicting_payload_is_rejected
+  delivery:
+    sender: spoke_installation_relay
+    claimant: a_single_attempt_per_pending_grant
+    receipt: only_the_elected_attempt_can_record_relay_acceptance_or_failure
+    uncertain: an_unconfirmed_queued_claim_ages_to_unknown_without_sending_a_duplicate
+  lifetimeDays: 7
+  acceptance:
+    link: /invite/{grantId}
+    authority: verified_oidc_issuer_subject_audience_and_email_with_browser_state_pkce_and_nonce
+    userAction: confirm_the_role_in_the_app_after_identity_proof
+    reuse: only_the_bound_subject_can_use_an_active_grant
+    appSession: check_grant_scope_and_state_when_access_is_used
+    excludes: [ workspace_membership, hub_access, other_app_roles ]
+revocation:
+  actor: interactive_owner_with_approved_plan
+  actions:
+    inspect_grant: [ id ]
+    revoke_grant: [ id, revision, operationId, approvedUntil ]
+  observation: [ grant, revision, optional_revocationId ]
+  revision: opaque_value_changed_by_first_acceptance_or_revocation
+  compareAndSet: lock_the_selected_grant_and_require_reviewed_revision_and_unexpired_approval
+  replay: the_same_operationId_may_read_back_its_revocation_after_expiry
+  verification: a_new_signed_observation_must_confirm_revoked_state_and_the_same_operationId
+  sessionCheck: app_rechecks_the_grant_on_protected_requests
+  journal: persist_the_approved_attempt_before_dispatch_and_record_verified_or_blocked_result
+  excludedEffects: [ identity_deletion, workspace_membership_change, other_app_role_change ]
+enrollment:
+  actor: interactive_owner_with_approved_plan
+  actions:
+    inspect_enrollment: []
+    change_enrollment: [ mode, optional_defaultRole, revision, operationId, approvedUntil ]
+  modes: [ closed, invite_only, public ]
+  observation: [ policy, revision, optional_operationId, admission ]
+  publicPrerequisites: [ separate_application_issuer, fresh_oidc_registration_discovery, verified_email_scoped_role_admission, exact_hosting_deployment ]
+  issuer: reuse_existing_account_creation_capability_without_changing_the_realm
+  registrationEntry: /register at the approved callback origin
+  appRegistration: use_oidc_prompt_create_with_pkce_and_nonce_then_check_verified_email_and_policy_revision
+  compareAndSet: lock_the_app_enrollment_policy_and_check_reviewed_revision_and_unexpired_approval
+  replay: the_same_operationId_may_read_back_its_policy_change_after_expiry
+  revokedAccounts: public_registration_cannot_restore_a_removed_grant
+  issuedRoles: only_the_configured_app_role_in_the_selected_issuer_client_and_callback_scope

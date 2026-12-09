@@ -1,0 +1,31 @@
+---
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
+
+interface Props { kind: 'password' | 'hub'; title: string; description: string }
+const { kind, title, description } = Astro.props;
+---
+<li class="sign-in-method">
+  <span class="method-icon" aria-hidden="true">
+    <LineIcon name={kind === 'password' ? 'password' : 'identity'} />
+  </span>
+  <div class="method-details">
+    <div class="method-label"><strong>{title}</strong><slot name="status" /></div>
+    <p>{description}</p>
+  </div>
+  {Astro.slots.has('action') && <div class="method-action"><slot name="action" /></div>}
+</li>
+
+<style>
+  .sign-in-method { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem .75rem; padding: .9rem 1rem; }
+  .sign-in-method + .sign-in-method { border-top: 1px solid var(--line); }
+  .method-icon { display: grid; place-items: center; align-self: start; inline-size: 2.125rem; block-size: 2.125rem;
+    background: var(--subtle); color: var(--link); border-radius: .5rem; }
+  .method-label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; line-height: 1.35; }
+  .method-details p { margin-block: .25rem 0; font-size: .875rem; line-height: 1.5; color: var(--muted); }
+  .method-action { justify-self: end; }
+  .method-action :global(.button) { font-size: .875rem; }
+  @container (width < 35rem) {
+    .sign-in-method { grid-template-columns: auto minmax(0, 1fr); padding-inline: .75rem; gap: .5rem .6rem; }
+    .method-action { grid-column: 2; justify-self: start; }
+  }
+</style>

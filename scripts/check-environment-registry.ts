@@ -62,6 +62,8 @@ const EXTERNAL = new Set([
   'EVENT_ACTION', 'REGISTRY',
   // Injected by Railway. These names describe the running service's scope.
   'RAILWAY_PROJECT_NAME', 'RAILWAY_ENVIRONMENT_NAME',
+  // Keycloak required action, shared by the owner credential generator and realm import.
+  'UPDATE_PASSWORD',
 ]);
 /** GitHub synthesises `INPUT_*` from an action's `with:` keys; the rest is the runner's own namespace. */
 const EXTERNAL_PREFIXES = ['INPUT_', 'GITHUB_', 'ACTIONS_'];
@@ -229,13 +231,17 @@ const HUMAN: Record<string, Partial<Entry>> = {
   PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'ci:env', note: 'Permits a reviewed branch dispatch to publish and deploy an isolated preview hub.' },
   PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['production'], deployedTo: 'ci:env', note: 'Permits a stable tag that passed the release policy to deploy the production hub.' },
   PLATFOLIO_PREVIEW_RAILWAY_TOKEN: { kind: 'secret', secret: true, environments: ['staging'], deployedTo: 'github:environment-secret', note: 'Dedicated Railway workspace grant for the reviewed preview environment.' },
+  PLATFOLIO_STAGING_RECOVERY_SPOKE: { kind: 'value', secret: false, environments: ['staging'], required: false, deployedTo: 'railway:variable', note: 'Existing Fractal Synapse staging spoke project ID for the reviewed Starter Web OCI 0.1.1 catalog recovery.' },
+  PLATFOLIO_STAGING_SHARED_IDENTITY: { kind: 'value', secret: false, environments: ['staging'], required: false, enum: ['on', 'off'], deployedTo: 'railway:variable', note: 'Prepare the reviewed unlisted Shared Identity release in the staging hub registry.' },
   PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset.' },
   PLATFOLIO_MARKETPLACE_ENABLED: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof.' },
+  PLATFOLIO_MARKETPLACE_ENROLLMENT: { kind: 'secret', secret: true, required: false, environments: ['production'], deployedTo: 'railway:variable', note: 'Placement-bound marketplace grant injected only on the private worker during the approved launch.' },
+  PLATFOLIO_CUSTOM_DOMAINS: { kind: 'value', secret: false, environments: 'all', required: false, enum: ['on', 'off'], deployedTo: 'railway:variable', note: 'Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable.' },
   PLATFOLIO_OPENBAO_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Private OpenBao service origin, supplied to the customer installation worker.' },
   PLATFOLIO_STARTER_HEALTH_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Optional private starter runtime health URL for the pilot worker.' },
   RAILWAY_RUN_UID: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Allows the OpenBao entrypoint to prepare its volume before dropping privileges.' },
   BAO_LOCAL_CONFIG: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'OpenBao private listener and Raft storage settings. Contains no recovery material.' },
-  PLATFOLIO_OPENBAO_SEAL_KEY: { kind: 'secret', secret: true, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Owner-provided sealed variable on the private OpenBao service only. Optional static seal. The installer and worker receive the reference name only.' },
+  PLATFOLIO_OPENBAO_SEAL_KEY: { kind: 'secret', secret: true, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Static seal key on the private OpenBao service only. Railway generates the key for new workspaces. Existing projects can supply their own sealed key for migration.' },
   RAILWAY_API_TOKEN: { kind: 'secret', secret: true, environments: ['development'], deployedTo: 'host:shell', note: 'Workspace token forwarded in memory to the customer-side Railway CLI process.' },
   // The tenant application reads it; platfolio never does. It is credential-bearing, and it is the reason
   // `references` exist instead of a typed URL (D4, OD13).
@@ -331,20 +337,17 @@ const HUMAN: Record<string, Partial<Entry>> = {
     kind: 'value', required: false, default: '', environments: 'all', service: 'api', deployedTo: 'railway:variable',
     note: 'comma-separated browser origins the UI is served from (scheme://host[:port] each). One list, both consumers: the API admits it as its CORS allow-list, and identity:seed writes it as the browser client\'s redirect URIs and webOrigins. Unset or empty means same-origin only -- the documented, safe default, and never `*`. A malformed entry is a boot failure, not a warning; the per-environment values belong in environmentValues (D56), in the platform description rather than in a script',
   },
-  // D65's shell. `apps/site` reads four names and two of them already exist (`PLATFOLIO_URL`, the control plane's
-  // base; `PLATFOLIO_IDENTITY_ISSUER`, the realm URL) -- reusing those was the point, because a second spelling of
-  // "where is the API" is the defect this registry exists to refuse. These two are the site's own, and neither is
-  // in `compose.yaml` yet: there is no site *service*, so nothing composes them and the emitter cannot see them.
-  // They are therefore declared by judgement, in the same table that declares the two the composition already
-  // carries, and the day the site becomes a service (D62's fourth platform) the composition becomes their source
-  // and these rows shrink to a note.
   PLATFOLIO_SITE_ORIGIN: {
-    kind: 'value', required: true, environments: 'all', deployedTo: 'host:shell',
-    note: 'the origin platfolio\'s own UI is served from, read by `apps/site` (D65). It is not `PLATFOLIO_ALLOWED_ORIGINS`: that is the list the API *admits*, this is the one address this document is published at, and the browser needs it because the realm\'s redirect URIs are `<origin>/callback` (`CALLBACK_PATH` in `scripts/browser-auth.ts`). A deploy that has not answered this question has no UI to point at, and `apps/site` refuses to build rather than invent one (D47)',
+    kind: 'value', required: true, environments: 'all', deployedTo: 'railway:variable',
+    note: 'Canonical installation site origin used by identity redirect configuration and hosting metadata.',
   },
-  PLATFOLIO_WEB_CLIENT_ID: {
-    kind: 'value', required: false, default: 'platfolio-web', environments: 'all', deployedTo: 'host:shell',
-    note: 'which public PKCE client `apps/site` authenticates as. Optional because the default is the policy constant `WEB_CLIENT_ID` in `packages/ui/src/web/browser-auth-policy.ts` -- the same value `identity:seed` writes into the realm -- and a deploy renames it only when its realm renamed the client. Not a secret: a browser client id is public by construction (D4), which is why `secret: false` is stated rather than guessed from the name',
+  PLATFOLIO_ADDITIONAL_SITE_ORIGIN: {
+    kind: 'value', required: false, environments: 'all', deployedTo: 'railway:variable',
+    note: 'One exact additional private workspace HTTPS origin shared by the web gateway and its Keycloak browser client.',
+  },
+  PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID: {
+    kind: 'value', required: false, environments: 'all', deployedTo: 'railway:variable',
+    note: 'Provider attachment ID for the optional private web origin and its installation-local sign-in evidence.',
   },
 };
 
@@ -371,7 +374,7 @@ function guess(name: string, places: Set<string>): Entry {
   // name. A prefix rule put RAILWAY_TOKEN in `railway:variable` when every workflow that reads it takes it from
   // a GitHub environment secret -- a registry whose only job is custody must not be right by guesswork.
   const inComposition = hosts.some((h) => /^compose\.(prod\.)?yaml/.test(h));
-  const sharedVariableDeclared = ['compose.yaml', 'compose.prod.yaml']
+  const sharedVariableDeclared = ['compose.yaml']
     .some((f) => fs.existsSync(path.join(ROOT, f)) && fs.readFileSync(path.join(ROOT, f), 'utf8').includes(`{ name: ${name}, source: shared-variable }`));
   const inWorkflows = hosts.some((h) => h.startsWith('.github/'));
   const deployedTo = secret
@@ -634,7 +637,7 @@ for (const e of entries) {
     // The four template composition files that used to be listed here are gone with the directory: a secret
     // declared only in a published template is that template's business, checked by the acceptance test against
     // the repository that ships it, not a claim this registry has to be able to see.
-    const declaredByComposition = ['compose.yaml', 'compose.prod.yaml', 'compose.dev.yaml', '.platfolio/environment.yaml'].some((f) => {
+    const declaredByComposition = ['compose.yaml', 'compose.dev.yaml', '.platfolio/environment.yaml'].some((f) => {
       const p = path.join(ROOT, f);
       return fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes(name);
     });

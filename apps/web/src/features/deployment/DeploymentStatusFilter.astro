@@ -1,0 +1,10 @@
+---
+import { historyStates } from './deployment-history.ts';
+
+interface Props { state?: (typeof historyStates)[number]['value'] | undefined }
+const { state } = Astro.props;
+---
+<label>Status<select name="state">
+  <option value="">Any status</option>
+  {historyStates.map(({ value, label }) => <option {value} selected={state === value}>{label}</option>)}
+</select></label>

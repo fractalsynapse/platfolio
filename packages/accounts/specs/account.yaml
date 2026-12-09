@@ -1,0 +1,18 @@
+package: "@platfolio/accounts"
+version: 0.1.0
+interfaces:
+  profile: ../../../docs/openapi.yaml#/components/schemas/AccountProfile
+  publicProfile: ../../../docs/openapi.yaml#/components/schemas/PublicPersonProfile
+  email: ../../../docs/openapi.yaml#/components/schemas/EmailEntry
+  emailPage: ../../../docs/openapi.yaml#/components/schemas/EmailEntryPage
+operations:
+  [ getProfile, updateProfile, uploadAvatar, getPublicPerson, listEmails, addEmail, removeEmail,
+    sendEmailVerification, confirmEmailVerification, setPrimaryEmail, sendPasswordReset ]
+policy:
+  profile: The installation stores one revisioned profile per verified local person. Public projection is opt-in.
+  sharedFollows:
+    consent: The person selects individual public listings they currently follow and saves the selection with the profile revision.
+    revocation: Unfollowing clears that selection. Following again requires a fresh opt-in.
+    projection: Check that both the profile and each selected listing are public before showing a link. A disconnected catalog contributes no public follows.
+  avatar: Current avatars are visible to the owner or through their current public profile. Uploads are decoded and re-encoded as WebP.
+  email: The installation's Keycloak realm controls proof, secondary addresses, the verified primary, and mail delivery.

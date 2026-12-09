@@ -1,116 +1,10 @@
 /**
- * `pnpm run identity:pkce:smoke` -- the browser sign-in path, proven end to end without a browser.
- *
- *   docker compose -f compose.yaml -f compose.dev.yaml up -d
- *   pnpm run identity:seed
- *   KC_PEER_REALM=platfolio-staging pnpm run identity:pkce:smoke
- *
- *   (a plain run leaves one check NOT RUN -- the cross-realm one -- and therefore exits 1; seed the peer
- *   realm with `pnpm run identity:seed --realm=platfolio-staging` to run the whole list)
- *
- * Exit codes: 0 means every check RAN and passed. A check the environment would not allow (no peer realm, no
- * master-realm admin token) prints NOT RUN and exits 1, because "green" must never mean "the interesting
- * assertion stayed quiet" -- the same ruling identity:smoke applies to an unset KC_PEER_REALM. On the hosted
- * box section E is not-runnable today (#248) and that is the honest answer, not a failure of the flow.
- *
- * WHAT THIS IS NOT: a PKCE test that cheats. `smoke-identity.ts` mints its tokens with
- * `grant_type=password` (ROPC) because it is testing the verifier, and ROPC needs a client secret. A browser
- * cannot hold that secret, so the path a UI takes is authorization code + PKCE, and until something walks it
- * -- authorize, log in, follow the redirect, exchange with the verifier -- nobody knows whether the realm is
- * configured for it. Every token asserted below comes from a real authorization code. The two password-grant
- * calls in section D2 are negative controls: they must FAIL.
- *
- * ============================================================================
- * TOKEN LIFECYCLE -- the contract a platfolio browser client implements.
- * This header is the documentation; `packages/contracts/test/browser-auth.test.ts` is the machine check.
- * ============================================================================
- *
- * 1. WHAT THE BROWSER HOLDS, AND WHERE
- *    The exchange returns three things: an ACCESS token (`typ: Bearer`, short-lived, addressed to
- *    `platfolio-api`), an ID token (profile only; read at sign-in, never sent anywhere), and a REFRESH token
- *    (the long one).
- *
- *    RECOMMENDED DEFAULT: keep the access token and the refresh token IN MEMORY, in the SPA's module scope,
- *    and accept that a page reload signs the user in again. The reload is nearly free, because an OIDC
- *    round trip against a live Keycloak session needs no interaction -- a hidden iframe, or a top-level
- *    authorize that comes straight back with a code.
- *
- *    `localStorage` and every other persistent browser store (sessionStorage for a refresh token, IndexedDB,
- *    cookies the SPA sets itself) are OUT for the refresh token. Stated plainly because it is the point rather
- *    than a footnote: **a bearer refresh token in `localStorage` is readable by any script the page ends up
- *    running, and it is a bearer token, so reading it IS possessing it** -- no audience check, no origin check
- *    and no replay detection defeats a stolen one. XSS then becomes a silent impersonation lasting the refresh
- *    window instead of the one-page-load nuisance a stolen access token is. The corollary: platfolio's UI, when
- *    it arrives, must not "persist the session" by persisting a token. Cross-tab continuity belongs to the IdP
- *    session, which is what an OIDC provider is for.
- *
- * 2. EXPIRY AND REFRESH -- DERIVED, NEVER HARD-CODED
- *    The token response says how long everything lasts: `expires_in` for the access token,
- *    `refresh_expires_in` for the refresh token. Nothing may assume 300 seconds. The realm's
- *    `accessTokenLifespan` is a value an operator changes (this realm currently answers 300 and 1800; the
- *    checks below read them from the response rather than naming them), and a UI that hard-codes the number
- *    refreshes on the wrong schedule and discovers it at 03:00.
- *
- *      accessExpiresAt  = now + expires_in          (must equal the `exp` claim -- asserted per response)
- *      refreshExpiresAt = now + refresh_expires_in  (0 or absent means no refresh window: do not schedule)
- *      refreshAt(t)     = expiry(t) - skew(t) - jitter(t),   skew(t) = max(5, min(60, floor(t / 4)))
- *    with jitter up to 20% of the remaining window, subtracted, so a fleet of tabs that loaded together does
- *    not arrive at the token endpoint in lockstep. Use a refresh token exactly once, REPLACE BOTH TOKENS from
- *    the response, and cancel the scheduled refresh whenever a refresh fails.
- *
- *    `refresh_expires_in` tracks the client-session idle window -- Keycloak: "the refresh token requests bump
- *    the idle timeout" -- so an active UI does not expire it by using it, and an abandoned one dies with the
- *    SSO session.
- *
- *    ROTATION, AND WHAT PLATFOLIO CANNOT PROMISE. A refresh returns a NEW refresh token, so a client must
- *    replace its copy. Whether the OLD one dies is a realm switch (`revokeRefreshToken`), not a client choice:
- *    with it off, rotation buys hygiene but not theft detection, because a stolen refresh token keeps working
- *    beside the rotated one. Section D4 reports which way this realm actually answered instead of asserting
- *    one -- a UI must never assume reuse detection.
- *
- * 3. EXPIRED, REFUSED, OVER
- *    A 401 from the control plane on an expired access token means "refresh and retry ONCE". A second 401, or
- *    any 403, means stop: 403 is the API's answer to "you are who you say you are and you may not do this"
- *    (`insufficient-scope`), and refreshing cannot change it. A refresh refusal (400 `invalid_grant`: session
- *    gone, token revoked, IdP restarted) ends the session -- drop both tokens and re-authenticate. Never
- *    queue-and-hope across a refresh failure, and never send a refresh token anywhere but the IdP token
- *    endpoint.
- *
- * 4. LOGOUT
- *    Logout is an OIDC call, not a client-side wipe:
- *
- *      GET {end_session_endpoint}?id_token_hint={id_token}&post_logout_redirect_uri={registered redirect}
- *
- *    `id_token_hint` is what makes it provable -- it names the session to end. The deprecated
- *    `refresh_token`+`client_id` form is not the contract. Going to that URL with the user's cookies IS the
- *    revocation; measured here: refresh -> 400 `Session not active`, userinfo -> 401, and a fresh authorize
- *    asks for credentials again. THEN the client clears its own copies -- access token, refresh token, ID
- *    token, cached claims, and any scheduled refresh -- because a token nobody holds cannot be misused by the
- *    next person to touch this laptop.
- *
- *    What platfolio must also clear, and what it cannot: the UI clears its state; the API holds nothing, so
- *    there is nothing to clear there, and there is deliberately no server-side session table to delete from.
- *    The ACCESS token stays cryptographically valid until `exp` -- measured in D5, and stated as design rather
- *    than defended as a bug. An access token is a claim, not a lease; revoking one before its expiry would
- *    require a live-token table consulted on every request, which is the database D4 forbids here. That is the
- *    argument for a short access lifespan, not for a logout endpoint that cannot deliver instant revocation.
- *
- * 5. THE D4 LINE
- *    A refresh token's destination is the IdP's token endpoint and nowhere else. Never a request body, never a
- *    query parameter other than that form field, never a header the control plane reads, never an audit value,
- *    never a log line, never a database row. The control plane sees one thing: `Authorization: Bearer {ACCESS
- *    token}`, which it verifies against JWKS and discards -- no token column exists in the schema, `whoami`
- *    echoes an allow-listed projection rather than the token, and audit rows carry subject ids. Enforced here:
- *    a refresh token presented AS a bearer credential is refused (D3), and the token-shaped-string guard in
- *    `packages/contracts/test/browser-auth.test.ts` refuses any new audit detail key that could hold one.
- *
- * 6. THE BROWSER MUST NOT HAVE A CLIENT SECRET. Not a style rule. `platfolio-web` is a public client: its
- *    `client_id` is public information, and the realm refuses to authenticate it as a client at all. If a UI
- *    build ever seems to need a secret, the design has regressed; the fix is a backend channel, not a secret in
- *    a bundle.
- * ============================================================================
+ * Exercise Keycloak's authorization-code flow and PKCE with HTTP requests.
+ * The focused loopback smoke uses the user created by identity:seed.
+ * The full suite also checks refresh, logout, and cross-realm token rejection.
  */
 import { parseArgs } from 'node:util';
+import { smokeIdentityVerifier } from './smoke-identity-verifier.ts';
 import { API_CLIENT_ID, LOGIN_SCOPES, LOOPBACK_UI_ORIGIN, PKCE_CHALLENGE_ATTRIBUTE, PKCE_METHOD, REQUIRED_SCOPE, WEB_CLIENT_ID, browserClientMappers, codeChallenge, createPkcePair, endSessionUrl, isPkceVerifier, refreshSkewSeconds } from './browser-auth.ts';
 import { isLoopback } from './identity-credentials.ts';
 import { OPERATOR_DISPLAY_NAME_ATTRIBUTE } from '../apps/identity/src/operator-profile.ts';
@@ -120,11 +14,7 @@ const { values: flags } = parseArgs({
   options: {
     base: { type: 'string', default: process.env.KC_BASE ?? 'http://localhost:8081' },
     realm: { type: 'string', default: process.env.KC_REALM ?? 'platfolio' },
-    api: { type: 'string', default: process.env.CONTROL_PLANE_BASE ?? 'http://localhost:8082' },
-    // The same variable the seed writes the realm's redirect URIs from, and the same one the API admits at boot:
-    // one list, so this smoke cannot pass by testing an origin the realm was never told about. Loopback stays
-    // the default because the local stack's UI is Vite on :5173 -- see `scripts/seed-identity.ts` and
-    // `compose.dev.yaml`, which name the same origin.
+    // Use the same allowed origin as the realm seed and local Compose stack.
     'ui-origin': { type: 'string', default: process.env.PLATFOLIO_ALLOWED_ORIGINS ?? LOOPBACK_UI_ORIGIN },
     'sign-in-only': { type: 'boolean' },
     'local-owner-profile': { type: 'boolean' },
@@ -143,7 +33,6 @@ const { values: flags } = parseArgs({
 
 const idp = flags.base as string;
 const realm = flags.realm as string;
-const api = flags.api as string;
 // The first declared origin is the one this run drives; a realm may hold several, and a code can only land at
 // one of them per round trip.
 const uiOrigin = (flags['ui-origin'] as string).split(',')[0]!.trim().replace(/\/$/, '');
@@ -168,7 +57,8 @@ if ((flags['expect-account-unavailable'] || flags['expect-verified-email'] || fl
 if (flags['local-owner-profile'] && (!isLoopback(idp) || !isLoopback(uiOrigin))) {
   throw new Error('The owner profile write smoke runs only against a disposable loopback realm');
 }
-if (focusedSignIn && (!process.env.KC_PKCE_USER || !process.env.KC_USER_PASSWORD)) {
+const usesLocalDefaults = flags['sign-in-only'] && !flags['local-owner-profile'] && isLoopback(idp) && isLoopback(uiOrigin);
+if (focusedSignIn && !usesLocalDefaults && (!process.env.KC_PKCE_USER || !process.env.KC_USER_PASSWORD)) {
   throw new Error('The candidate sign-in check needs KC_PKCE_USER and KC_USER_PASSWORD for a smoke user');
 }
 
@@ -293,13 +183,16 @@ async function authorize(opts: {
       throw new Error('The candidate sign-in form points outside its configured issuer');
     }
     if (recovery) {
-      const actions = /<div id="kc-form-buttons"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
-      const link = /<a[^>]*id="kc-forgot-password"[^>]*href="([^"]+)"/.exec(actions)?.[1];
+      const form = /<form id="kc-form-login"[^>]*>([\s\S]*?)<\/form>/.exec(html)?.[1] ?? '';
+      const recoveryField = /<a[^>]*id="kc-forgot-password"[^>]*href="([^"]+)"/.exec(form);
+      const button = form.indexOf('id="kc-login"');
+      const link = recoveryField?.[1];
       const destination = link && new URL(link.replace(/&amp;/g, '&'), u);
       const correct = recovery === 'email'
         ? destination && destination.origin === new URL(issuer).origin && destination.pathname === `/realms/${realm}/login-actions/reset-credentials`
         : link === '#kc-recovery-help' && html.includes('id="kc-recovery-help"');
-      check('Forgot password is beside Sign in and opens the correct recovery option', actions.includes('id="kc-login"') && Boolean(correct), recovery);
+      check('Forgot password precedes the Sign in button and opens the correct recovery option',
+        button >= 0 && recoveryField !== null && recoveryField.index < button && Boolean(correct), recovery);
     }
     if (registration) {
       const link = /<a[^>]*id="kc-register"[^>]*href="([^"]+)"/.exec(html)?.[1];
@@ -359,10 +252,7 @@ const exchange = async (code: string, verifier: string, overrides: Record<string
 const refreshWith = async (token: string) =>
   asJson(await postForm(disc.token_endpoint, { grant_type: 'refresh_token', client_id: WEB_CLIENT, refresh_token: token }));
 
-const callApi = async (path: string, token = '') => {
-  const r = await fetch(`${api}${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  return { status: r.status, text: await r.text() };
-};
+const verifyToken = smokeIdentityVerifier(issuer);
 
 /* ------------------------------------------------------------------ A */
 section('A. the realm advertises what this flow needs');
@@ -434,8 +324,8 @@ if (focusedSignIn) {
     }
     report();
   }
-  const who = await fetch(`${api}/api/v1/whoami`, { headers: { authorization: `Bearer ${accessToken}` }, redirect: 'error' });
-  check('candidate API accepted the browser access token', who.status === 200, `HTTP ${who.status}`);
+  const who = await verifyToken(accessToken);
+  check('the control-plane verifier accepted the browser access token', who.status === 200, `HTTP ${who.status}`);
   report();
 }
 
@@ -538,7 +428,7 @@ section('D. the refusals that make the code, the verifier and the audience mean 
     return { token: `${h}.${p}.${cand}`, changed: dec(s ?? '') !== dec(cand) };
   })();
   if (forged.changed) {
-    const no = await callApi('/api/v1/whoami', forged.token);
+    const no = await verifyToken(forged.token);
     check('the SAME access token with a mid-signature byte flipped is refused', no.status === 401, `HTTP ${String(no.status)} ${no.text.slice(0, 90)}`);
   } else {
     notRun('the SAME access token with a mid-signature byte flipped is refused', 'the flip decoded to identical bytes -- no forgery existed to test (see smoke-identity.ts on why this is refused rather than passed)');
@@ -563,21 +453,20 @@ section('D2. the public client is refused every grant that needs a secret');
   check('an unknown code is refused', bogus.status >= 400, `HTTP ${String(bogus.status)} ${errOf(bogus.j)}`);
 }
 
-section('D3. the browser token is accepted by the real control plane (read-only cross-check)');
+section('D3. the control-plane verifier accepts the live browser token');
 {
-  const who = await callApi('/api/v1/whoami', at);
+  const who = await verifyToken(at);
   let body: Record<string, unknown> = {};
   try { body = JSON.parse(who.text) as Record<string, unknown>; } catch { /* reported below */ }
-  check('(e) /api/v1/whoami accepts a PKCE-minted token', who.status === 200, `HTTP ${String(who.status)} ${who.text.slice(0, 150)}`);
-  check('whoami names the BROWSER client as the caller', body.clientId === WEB_CLIENT, `clientId=${String(body.clientId)}`);
-  check('whoami reports the verified subject', body.subject === atClaims.sub, `subject=${String(body.subject)}`);
-  check('whoami reports this realm as the issuer', body.issuer === issuer, `issuer=${String(body.issuer)}`);
-  check('whoami carries the required scope through', JSON.stringify(body.scope) === JSON.stringify([REQUIRED_SCOPE]), `scope=${JSON.stringify(body.scope)}`);
-  check('whoami asserts tenantAuthority false', body.tenantAuthority === false, `tenantAuthority=${String(body.tenantAuthority)}`);
-  check('whoami echoes NO token material', !who.text.includes(at.slice(0, 20)) && !('access_token' in body) && !('refresh_token' in body), `keys: ${Object.keys(body).join(', ')}`);
-  const asRefresh = await callApi('/api/v1/whoami', refresh0);
+  check('(e) the control-plane verifier accepts a PKCE-minted token', who.status === 200, `HTTP ${String(who.status)} ${who.text.slice(0, 150)}`);
+  check('the verifier names the BROWSER client as the caller', body.clientId === WEB_CLIENT, `clientId=${String(body.clientId)}`);
+  check('the verifier reports the verified subject', body.subject === atClaims.sub, `subject=${String(body.subject)}`);
+  check('the verifier reports this realm as the issuer', body.issuer === issuer, `issuer=${String(body.issuer)}`);
+  check('the verifier carries the required scope through', JSON.stringify(body.scope) === JSON.stringify([REQUIRED_SCOPE]), `scope=${JSON.stringify(body.scope)}`);
+  check('the verifier echoes NO token material', !who.text.includes(at.slice(0, 20)) && !('access_token' in body) && !('refresh_token' in body), `keys: ${Object.keys(body).join(', ')}`);
+  const asRefresh = await verifyToken(refresh0);
   check('(D4) a REFRESH token presented as a bearer credential is refused', asRefresh.status === 401, `HTTP ${String(asRefresh.status)} ${asRefresh.text.slice(0, 110)}`);
-  const asId = await callApi('/api/v1/whoami', idToken);
+  const asId = await verifyToken(idToken);
   check('an ID token presented as a bearer credential is refused too', asId.status === 401, `HTTP ${String(asId.status)} ${asId.text.slice(0, 110)}`);
 
   // Same path, different principal: the browser client is not a way around the scope check.
@@ -587,7 +476,7 @@ section('D3. the browser token is accepted by the real control plane (read-only 
   const nsTok = ns.code ? await exchange(ns.code, ns.verifier) : { status: 0, j: {} as Record<string, unknown> };
   const nsAt = (nsTok.j as Record<string, string>).access_token;
   if (nsAt) {
-    const denied = await callApi('/api/v1/whoami', nsAt);
+    const denied = await verifyToken(nsAt);
     check('a PKCE token for a user WITHOUT the role is 403, not 200', denied.status === 403, `HTTP ${String(denied.status)} ${denied.text.slice(0, 100)}`);
     const scopeClaim = JSON.stringify(claimsOf(nsAt).scope ?? null);
     check('because the token genuinely lacks the scope (not because the API is arbitrary)', scopeClaim === 'null' || !scopeClaim.includes(REQUIRED_SCOPE), `scope=${scopeClaim}`);
@@ -607,7 +496,7 @@ section('D4. refresh: it works, and what rotation ACTUALLY did in this realm');
   check('the refreshed access token carries this realm and the API audience', t1Claims.iss === issuer && (Array.isArray(t1Claims.aud) ? (t1Claims.aud as string[]).includes(API_CLIENT) : t1Claims.aud === API_CLIENT), `iss=${String(t1Claims.iss)} aud=${JSON.stringify(t1Claims.aud)}`);
   check('the refreshed token keeps the scope (a refresh must not quietly narrow it)', JSON.stringify(t1Claims.scope) === JSON.stringify([REQUIRED_SCOPE]), `scope=${JSON.stringify(t1Claims.scope)}`);
   check('the refresh response re-states expires_in, so the schedule is re-derived every time', Number.isFinite(Number(t1.expires_in)) && Number(t1.expires_in) > 0, `expires_in=${String(t1.expires_in)}`);
-  check('the refreshed access token is accepted by the control plane', (await callApi('/api/v1/whoami', t1.access_token ?? '')).status === 200, 'see (e) above for the shape');
+  check('the refreshed access token is accepted by the control plane', (await verifyToken(t1.access_token ?? '')).status === 200, 'see (e) above for the shape');
   const rotated = typeof t1.refresh_token === 'string' && t1.refresh_token !== refresh0;
   check('(d) the refresh token ROTATES: the client must replace its copy on every refresh', rotated,
     rotated ? `new refresh token ${shape(t1.refresh_token ?? '')}` : 'the realm handed back the SAME refresh token -- rotation is off, so a stolen one is indistinguishable from the live one');
@@ -628,7 +517,7 @@ section('D4. refresh: it works, and what rotation ACTUALLY did in this realm');
 
 section('D5. logout: exercised end to end, including what it does NOT undo');
 {
-  const live = await callApi('/api/v1/whoami', at);
+  const live = await verifyToken(at);
   const lo = await getRaw(endSessionUrl({ endSessionEndpoint: disc.end_session_endpoint, idToken, postLogoutRedirectUri: redirectUri, clientId: WEB_CLIENT }));
   const back = lo.headers.get('location');
   check('(f) the end_session call was accepted and returned to the registered redirect', (lo.status === 302 || lo.status === 200) && (back === null || back.startsWith(uiOrigin)),
@@ -637,7 +526,7 @@ section('D5. logout: exercised end to end, including what it does NOT undo');
   check('(f) after logout the refresh token is DEAD', afterRefresh.status >= 400 && !afterRefresh.j.access_token, `HTTP ${String(afterRefresh.status)} ${errOf(afterRefresh.j)}`);
   const ui = await fetch(disc.userinfo_endpoint, { headers: { authorization: `Bearer ${at}` } });
   check('after logout the access token no longer reaches /userinfo (it is session-backed)', ui.status === 401, `HTTP ${String(ui.status)}`);
-  const afterWho = await callApi('/api/v1/whoami', at);
+  const afterWho = await verifyToken(at);
   check('the ACCESS token still verifies until exp -- by design, and the reason the lifespan is short',
     afterWho.status === 200 && live.status === 200,
     `HTTP ${String(afterWho.status)}; an access token is a claim, not a lease. Instant revocation would need a live-token table on every request, which is the database D4 forbids here`);
@@ -738,7 +627,7 @@ section('F. cross-realm: a browser token from another realm is refused here');
       if (!peerAt) {
         notRun('a platfolio-web token from ANOTHER realm is refused', `no PKCE token could be minted in ${peer}: ${peerCode ? `token endpoint HTTP ${String(peerTok.status)} ${errOf(peerTok.j)}` : 'no authorization code came back -- is platfolio-web seeded there with this redirect URI?'}`);
       } else {
-        const cross = await callApi('/api/v1/whoami', peerAt);
+        const cross = await verifyToken(peerAt);
         const refusedAs = /unauthenticated:([\w-]+)/.exec(cross.text)?.[1] ?? 'none';
         check('a platfolio-web token from ANOTHER realm is refused', cross.status === 401 && refusedAs !== 'none',
           `HTTP ${String(cross.status)} refused as ${refusedAs} (peer iss=${String(claimsOf(peerAt).iss)}; same client id, same role name, different realm -- D56)`);

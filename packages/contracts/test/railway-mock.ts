@@ -25,6 +25,8 @@ export interface MockOptions {
   secretsPresent?: boolean;
   /** Polls before a deployment settles; lets the timeout path be tested. */
   settleAfter?: number;
+  /** The listed domains have a working route while ownership verification is pending. */
+  verifiedRoutingFor?: readonly string[];
   /** Status a deployment settles at. */
   outcome?: 'SUCCESS' | 'FAILED' | 'CRASHED';
   /** Buckets that exist when the project is deleted, to prove orphan reporting is honest. */
@@ -50,6 +52,10 @@ export interface MockOptions {
   workspaceReadFailsAfterDelete?: boolean;
   /** Fail the first N serviceDelete calls for template services, to test the retry. */
   templateDeleteFailures?: number;
+  /** Model a scheduled capture arriving for each newly enabled schedule. */
+  simulateScheduledBackup?: boolean;
+  /** Model the managed Postgres template's attached data volume. */
+  simulateDatabaseVolume?: boolean;
 }
 
 interface MockService { id: string; projectId: string; name: string }
@@ -77,6 +83,7 @@ interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: n
 
 export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly endpoint = RAILWAY_ENDPOINT;
+  readonly placementWorkspaces = new Map<string, { id: string; name: string }>();
   readonly projects = new Map<string, { id: string; name: string; description: string; workspaceId: string }>();
   readonly environments = new Map<string, { id: string; projectId: string; name: string }>();
   readonly services = new Map<string, MockService>();
@@ -108,6 +115,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly domainCreates: string[] = [];
   /** Template deploys recorded so tests can assert the composed name and the grant used. */
   volumes: { id: string; projectId: string; name: string; serviceId: string; environmentId: string; mountPath: string; pendingDeletion?: boolean }[] = [];
+  readonly volumeBackups = new Map<string, { id: string; name: string; createdAt: string; expiresAt: string; scheduleId?: string }[]>();
+  readonly backupSchedules = new Map<string, { id: string; kind: string; retentionSeconds: number }[]>();
   /** How many template-created services are still hidden (diagnostics for tests). */
   hiddenServiceCount(): number { return this.hiddenServices.size; }
   /** Services hidden until read N times, so single-shot lookups fail as they do live (#77). */
@@ -161,6 +170,9 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // templateNeverReveals looked "ignored" -- the guard was correct and never received the flag. A double
     // that drops its own configuration is the same failure class as a stub that passes vacuously.
     this.options = {
+      simulateScheduledBackup: options.simulateScheduledBackup ?? false,
+      simulateDatabaseVolume: options.simulateDatabaseVolume ?? false,
+      verifiedRoutingFor: options.verifiedRoutingFor ?? [],
       completedOnly: options.completedOnly ?? false,
       allowWorkspaceServiceActions: options.allowWorkspaceServiceActions ?? false,
       templateRevealAfter: options.templateRevealAfter ?? 2,
@@ -331,13 +343,16 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           throw new Error('Railway workspace inventory timed out');
         }
         const workspaceId = v.workspaceId as string;
-        const nodes = [...this.projects.values()].filter((p) => p.workspaceId === workspaceId)
-          .map((p) => ({ id: p.id, name: p.name, description: p.description }));
+        const nodes = [...this.projects.values()].filter((p) => p.workspaceId === workspaceId);
         return { projects: { edges: nodes.map((node) => ({ node })), pageInfo: { hasNextPage: false, endCursor: null } } } as T;
       }
       case 'project': {
         const found = [...this.projects.values()].find((p) => p.id === (v.id as string));
         return { project: found ? { id: found.id, name: found.name, description: found.description } : null } as T;
+      }
+      case 'project.placement': {
+        const found = this.projects.get(v.id as string);
+        return { project: found ? { ...found, workspace: this.placementWorkspaces.get(found.workspaceId) ?? null } : null } as T;
       }
       case 'projectCreate': {
         const input = v.input as { name: string; workspaceId: string; description?: string; defaultEnvironmentName?: string };
@@ -383,7 +398,9 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       }
       case 'environment.removableDeployments': {
         const edges = [...this.instances].filter(([key]) => key.startsWith(`${String(v.environmentId)}:`))
-          .map(([, instance]) => ({ node: {
+          .map(([key, instance]) => ({ node: {
+            id: instance.instanceId,
+            serviceId: key.slice(String(v.environmentId).length + 1),
             source: { image: instance.image },
             activeDeployments: [],
             latestDeployment: instance.deploymentId ? { id: instance.deploymentId, status: instance.status } : null,
@@ -394,7 +411,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         if (!this.projects.has(v.projectId as string)) throw new Error(`railway project.environments: Project not found [INTERNAL_SERVER_ERROR]`);
         const projectId = v.projectId as string;
         const nodes = [...this.environments.values()].filter((e) => e.projectId === projectId).map((node) => ({ node }));
-        return { project: { environments: { edges: nodes } } } as T;
+        return { project: { environments: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
       }
       case 'environmentCreate': {
         const input = v.input as { projectId: string; name: string; sourceEnvironmentId?: string };
@@ -456,12 +473,17 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         // what is mounted here must not answer with what is mounted somewhere else. The double used to filter
         // by project, which made production's surviving disk visible to staging's re-attach path.
         const environmentId = v.environmentId as string;
+        const attachments = this.volumes.filter((volume) => volume.environmentId === environmentId);
+        const offset = Number(v.after ?? 0);
+        const end = offset + 50;
         return {
           environment: {
             volumeInstances: {
-              edges: this.volumes.filter((x) => x.environmentId === environmentId).map((x) => ({
-                node: { volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath, volume: { name: x.name } },
+              edges: attachments.slice(offset, end).map((x) => ({
+                node: { id: 'attachment-' + x.id, volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
+                  volume: { name: x.name }, isPendingDeletion: x.pendingDeletion ?? false },
               })),
+              pageInfo: { hasNextPage: end < attachments.length, endCursor: end < attachments.length ? String(end) : null },
             },
           },
         } as T;
@@ -475,6 +497,36 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         target.serviceId = input.serviceId;
         target.mountPath = input.mountPath;
         return { volumeInstanceUpdate: true } as T;
+      }
+      case 'volumeInstanceBackupList':
+        return { volumeInstanceBackupList: [...this.volumeBackups.get(String(v.volumeInstanceId)) ?? []] } as T;
+      case 'volumeInstanceBackupCreate': {
+        const volume = String(v.volumeInstanceId);
+        if (!this.volumes.some(({ id }) => 'attachment-' + id === volume)) throw new Error('No such volume attachment');
+        const id = 'backup-' + this.sequence++;
+        const createdAt = new Date().toISOString();
+        const expiresAt = new Date(Date.now() + 6 * 86_400_000).toISOString();
+        this.volumeBackups.set(volume, [...this.volumeBackups.get(volume) ?? [], { id, name: String(v.name), createdAt, expiresAt }]);
+        return { volumeInstanceBackupCreate: { workflowId: id } } as T;
+      }
+      case 'volumeInstanceBackupScheduleList':
+        return { volumeInstanceBackupScheduleList: [...this.backupSchedules.get(String(v.volumeInstanceId)) ?? []] } as T;
+      case 'volumeInstanceBackupScheduleUpdate': {
+        const volume = String(v.volumeInstanceId);
+        if (!this.volumes.some(({ id }) => 'attachment-' + id === volume)) throw new Error('No such volume attachment');
+        const retention: Record<string, number> = { DAILY: 6, WEEKLY: 27, MONTHLY: 89 };
+        const current = this.backupSchedules.get(volume);
+        const schedules = (v.kinds as string[]).map((kind) => current?.find((entry) => entry.kind === kind) ??
+          ({ id: 'schedule-' + this.sequence++, kind, retentionSeconds: retention[kind]! * 86_400 }));
+        this.backupSchedules.set(volume, schedules);
+        if (this.options.simulateScheduledBackup) for (const schedule of schedules) {
+          if (current?.includes(schedule)) continue;
+          const now = Date.now();
+          const backup = { id: 'backup-' + this.sequence++, name: 'Scheduled', scheduleId: schedule.id,
+            createdAt: new Date(now).toISOString(), expiresAt: new Date(now + schedule.retentionSeconds * 1000).toISOString() };
+          this.volumeBackups.set(volume, [...this.volumeBackups.get(volume) ?? [], backup]);
+        }
+        return { volumeInstanceBackupScheduleUpdate: true } as T;
       }
       case 'volumeDelete': {
         const volumeId = v.volumeId as string;
@@ -502,7 +554,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         return { project: { services: { edges: nodes } } } as T;
       }
       case 'serviceCreate': {
-        const input = v.input as { projectId: string; environmentId: string; name: string; source: { image: string } };
+        const input = v.input as { projectId: string; environmentId: string; name: string; source?: { image: string } };
         // Measured against the live API: a name the project already holds is REFUSED, whatever environment the
         // call names -- `A service named "api" already exists in this project`. The double used to accept the
         // call and hand back the existing service, which is how a provider could "place" a second environment's
@@ -516,7 +568,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         this.instances.set(`${input.environmentId}:${id}`, {
           instanceId: `inst-${this.sequence++}`,
           status: null,
-          image: input.source.image,
+          image: input.source?.image ?? '',
           numReplicas: 1,
           domains: [],
           polls: 0,
@@ -610,6 +662,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           instanceId: `inst-${this.sequence++}`,
           status: 'DEPLOYING',
           image: spec.source?.image ?? '',
+          deploymentId: `template-dep-${serviceId}`,
+          deployedDigest: spec.source?.image?.split('@')[1] ?? `sha256:${'0'.repeat(64)}`,
           numReplicas: 1,
           domains: [],
           polls: 0,
@@ -618,6 +672,11 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           variables: new Set([...Object.keys(spec.variables ?? {}), ...TEMPLATE_DATABASE_VARIABLES]),
         });
         this.templateServiceIds.add(serviceId);
+        if (this.options.simulateDatabaseVolume && spec.source?.image?.includes('postgres')) {
+          const id = 'volume-' + this.sequence++;
+          this.volumes.push({ id, projectId: input.projectId, environmentId: input.environmentId, serviceId,
+            name: name + '-data', mountPath: '/var/lib/postgresql/data' });
+        }
         this.hiddenServices.set(serviceId, this.options.templateNeverReveals ? Number.MAX_SAFE_INTEGER : (this.options.templateRevealAfter ?? 2));
         return { templateDeployV2: { operationId: `op-${name}`, workflowId: `deployTemplate/${input.projectId}/mock` } } as T;
       }
@@ -745,8 +804,9 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
               id: instance.instanceId,
               serviceId: key.split(':')[1],
               numReplicas: instance.numReplicas,
-              source: { image: instance.image },
-              latestDeployment: { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } },
+              source: instance.image ? { image: instance.image } : null,
+              latestDeployment: instance.deploymentId
+                ? { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } } : null,
               // What is actually RUNNING. The real API returns this (measured 2026-11-12 on our own
               // deployment: a service whose process had exited still showed an older SUCCESS deployment as
               // active), and a mock that always invented an active deployment would let the provider keep
@@ -762,6 +822,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
                   // Nothing is published by the mock, so the honest default is "not yet verified":
                   // a fresh attach must look like work the tenant still has to do.
                   const verified = instance.verifiedDomains === true;
+                  const routed = verified || this.options.verifiedRoutingFor?.includes(domain);
                   const label = domain.split('.')[0] ?? domain;
                   const zone = domain.split('.').slice(-2).join('.');
                   return {
@@ -777,8 +838,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
                         fqdn: domain, hostlabel: label, zone,
                         recordType: 'DNS_RECORD_TYPE_CNAME',
                         requiredValue: 'verify-target.up.railway.app',
-                        ...(verified ? { currentValue: 'verify-target.up.railway.app' } : {}),
-                        status: verified ? 'DNS_RECORD_STATUS_PROPAGATED' : 'DNS_RECORD_STATUS_REQUIRES_UPDATE',
+                        ...(routed ? { currentValue: 'verify-target.up.railway.app' } : {}),
+                        status: routed ? 'DNS_RECORD_STATUS_PROPAGATED' : 'DNS_RECORD_STATUS_REQUIRES_UPDATE',
                         purpose: 'DNS_RECORD_PURPOSE_TRAFFIC_ROUTE',
                       }],
                     },
@@ -790,7 +851,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           });
           void svc;
         }
-        return { environment: { serviceInstances: { edges: nodes } } } as T;
+        return { environment: { serviceInstances: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
       }
       case 'serviceDomainCreate': {
         const input = v.input as { environmentId: string; serviceId: string };
@@ -804,6 +865,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         const instance = this.instances.get(`${input.environmentId}:${input.serviceId}`);
         instance?.domains.push(input.domain);
         return { customDomainCreate: { id: `dom-${this.sequence++}`, domain: input.domain } } as T;
+      }
+      case 'customDomainDelete': {
+        for (const instance of this.instances.values()) {
+          instance.domains = instance.domains.filter((host) => `cdom-${host}` !== v.id);
+        }
+        return { customDomainDelete: true } as T;
       }
       case 'serviceDelete': {
         // Measured, and narrower than my first version of this rule. A template-created database is refused

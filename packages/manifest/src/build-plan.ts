@@ -36,6 +36,10 @@ export interface InstanceConfig {
   environment?: string;
   environments?: readonly string[];
   inventory?: readonly InventoryEntry[];
+  /** Exact existing mounts selected for one environment. */
+  existingVolumes?: readonly { name: string; service: string; resourceId: string }[];
+  /** The public service whose hosting review reserves the managed identity inputs. */
+  sharedIdentityService?: string;
 }
 
 // Template documentation values, e.g. sha256:1111... or sha2222...: a single repeated character is not what a
@@ -59,6 +63,13 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
   const database = manifest.spec.resources?.database;
   const storage = manifest.spec.resources?.storage;
   const declaredVolumes = manifest.spec.resources?.volumes ?? [];
+  const bindings = config.existingVolumes ?? [];
+  if (bindings.length && (config.environment === undefined || selected.length !== 1 ||
+    new Set(bindings.map(({ resourceId }) => resourceId)).size !== bindings.length ||
+    new Set(bindings.map(({ name, service }) => service + '/' + name)).size !== bindings.length ||
+    bindings.some((binding) => !declaredVolumes.some((volume) => volume.name === binding.name && volume.service === binding.service)))) {
+    throw new Error('Each selected volume must name a different declared mount in the chosen environment');
+  }
   const stagingPrefix = manifest.spec.dns?.stagingPrefix ?? DEFAULT_STAGING_PREFIX;
   const verificationName = `${platform}-verify`;
 
@@ -74,6 +85,9 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
         if (PLACEHOLDER.test(digest)) {
           throw new Error(`service "${name}" has a placeholder digest (${digest.slice(0, 18)}…); pin it via the release pipeline before building a plan (issue #84)`);
         }
+        if (svc.port === undefined && (svc.public || svc.healthPath || svc.domains.length)) {
+          throw new Error(`An HTTPS route or HTTP health check needs a container port for service "${name}"`);
+        }
         const limits = svc.limits ?? { cpu: 1, memoryMB: 512 };
         return {
           name,
@@ -81,8 +95,8 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
           digest,
           ...(svc.start ? { command: svc.start } : {}),
           ...(svc.preDeploy ? { preDeployCommand: svc.preDeploy } : {}),
-          port: svc.port,
-          healthPath: svc.healthPath ?? '/',
+          ...(config.sharedIdentityService === name ? { sharedIdentity: true as const } : {}),
+          ...(svc.port !== undefined ? { port: svc.port, healthPath: svc.healthPath ?? '/' } : {}),
           // Staging is a duplicate that sleeps by default (D23): one replica, never the production count.
           replicas: envName === 'production' ? svc.replicas : 1,
           limits,
@@ -96,8 +110,10 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
       });
 
     const placedNames = new Set(services.map((s) => s.name));
+    if (bindings.some(({ service }) => !placedNames.has(service))) throw new Error('Selected volume service must be placed in the chosen environment');
     const domains = config.domains === 'omit' ? [] : services.flatMap((s) => {
       const svc = manifest.spec.services[s.name]!;
+      if (s.port === undefined) return [];
       if (config.domains === 'generated' || (config.domains === 'generated-public' && svc.public)) {
         return [{ host: `${s.name}.generated.up.railway.app`, service: s.name, port: s.port, verificationName: `${s.name}-verify` }];
       }
@@ -125,7 +141,12 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
       buckets: storage && placedNames.size ? [{ name: storage.name, ...(storage.region ? { region: storage.region } : {}) }] : [],
       volumes: declaredVolumes
         .filter((v) => placedNames.has(v.service))
-        .map((v) => ({ name: v.name, service: v.service, mountPath: v.mountPath, ...(v.sizeGB ? { sizeMB: v.sizeGB * 1024 } : {}), ...(v.retention ? { retention: v.retention } : {}) })),
+        .map((volume) => {
+          const { name, service, mountPath, sizeGB, retention } = volume;
+          const selected = bindings.find((binding) => binding.name === name && binding.service === service);
+          return { name, service, mountPath, ...(selected ? { existingVolumeId: selected.resourceId } : {}),
+            ...(sizeGB ? { sizeMB: sizeGB * 1024 } : {}), ...(retention ? { retention } : {}) };
+        }),
     };
   });
 

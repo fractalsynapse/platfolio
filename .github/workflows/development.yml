@@ -1,6 +1,5 @@
 name: Development
-# Feature branches and pull requests targeting staging. Fast gates only: the shared project checks.
-# The E9 experiment installs its own dependencies, so integration and production run it, not here.
+# Feature branches and pull requests targeting staging.
 on:
   push:
     branches-ignore:
@@ -34,14 +33,8 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Full gate set (docs lint, vendored tree, types, tests, contract drift)
+      - name: Verify the repository
         run: pnpm run verify
-
-      - name: Upstream drift (informational, never blocking)
-        run: |
-          pnpm run vendor:check \
-            && echo "vendored ref is the newest upstream tag" \
-            || echo "::notice::a newer upstream tag exists; run vendor-cordis plan/apply when convenient"
 
   # The persistence seam is only a claim if the second implementation runs in CI too. A conformance suite that
   # skips itself for want of a database is how a driver drifts from its interface without anyone noticing --
@@ -80,3 +73,44 @@ jobs:
 
       - name: Run the suite with the database present (nothing may skip silently)
         run: pnpm run test
+
+  local-product-acceptance:
+    name: Product acceptance (Compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: platfolio-ci-product
+      PLATFOLIO_STRIPE_MODE: 'off'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install workspace dependencies and Chromium
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+
+      # The host-side Astro process needs to write its generated files before the catalog container uses the checkout.
+      - name: Verify spoke setup, hub sign-in, shared services, and offline recovery
+        run: pnpm exec tsx apps/api/test/fixtures/private-setup.ts --with-hub-federation
+
+      - name: Start the product and prepare the local catalog
+        run: |
+          docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml up --build --wait --wait-timeout 240
+          pnpm run identity:seed
+          pnpm run identity:theme --enable-self-service --enable-account-profile --local-mailpit
+          pnpm exec tsx scripts/seed-local-catalog.ts "$COMPOSE_PROJECT_NAME"
+
+      - name: Verify the browser, HTTP, and MCP flows
+        run: |
+          pnpm exec tsx scripts/check-local-gateways.ts
+          pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
+          pnpm run test:browser
+
+      - name: Remove the catalog rehearsal stack
+        if: always()
+        run: docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml down --volumes

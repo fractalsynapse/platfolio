@@ -1,0 +1,36 @@
+{
+  "name": "@platfolio/deployments",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./drafts": "./src/app-drafts.ts",
+    "./builds": "./src/source-builds.ts",
+    "./execution": "./src/deployment-execution.ts",
+    "./environments": "./src/app-environments.ts",
+    "./configuration": "./src/app-configuration.ts",
+    "./app-access-target": "./src/app-access-target.ts",
+    "./app-access-reviews": "./src/app-access-reviews.ts",
+    "./checkpoints": "./src/app-checkpoints.ts",
+    "./backups": "./src/team-backups.ts",
+    "./domains": "./src/app-domains.ts",
+    "./health": "./src/app-health.ts",
+    "./worker-processing": "./src/worker-processing.ts",
+    "./registry-handover": "./src/registry-handover.ts",
+    "./handover-subject": "./src/handover-subject.ts",
+    "./service-drafts": "./src/service-drafts.ts",
+    "./service-publications": "./src/service-publications.ts",
+    "./service-retirements": "./src/service-retirements.ts",
+    "./service-requests": "./src/service-requests.ts",
+    "./service-binding-changes": "./src/service-binding-changes.ts",
+    "./service-binding-replacements": "./src/service-binding-replacements.ts",
+    "./identity-provider-target": "./src/identity-provider-target.ts",
+    "./history": "./src/deployment-history.ts",
+    "./reviews": "./src/deployment-reviews.ts",
+    "./starter-review": "./src/starter-review.ts"
+  },
+  "dependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/manifest": "workspace:*"
+  }
+}

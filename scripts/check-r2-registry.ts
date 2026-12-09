@@ -11,7 +11,7 @@ if (r2) {
   const access = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const key = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (!access || !key) throw new Error('Set this hub’s R2 object credentials before checking the registry.');
-  const compose = parse(readFileSync(new URL('../compose.marketplace-artifacts.yaml', import.meta.url), 'utf8')) as {
+  const compose = parse(readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8')) as {
     services: Record<string, { image: string }>;
   };
   const image = compose.services['artifact-backend']!.image;

@@ -1,4 +1,9 @@
 export * from './infra.ts';
+export { nextNotificationDigest } from './notification-schedule.ts';
+export { notificationDueAt, notificationEmailId, type NotificationMailLease, type NotificationRecipientDirectory } from './notification-delivery.ts';
+export { notificationKinds, notificationRequest, notificationRevision,
+  type NotificationRuleInput, type NotificationSettingsChange, type PersonalRule } from './personal-notifications.ts';
+export { inboxRequestKey, matchingInboxRule, type AvailabilityObservation, type InboxItem, type NotificationInbox } from './notification-inbox.ts';
 export * from './conformance.ts';
 export { FakeInfraProvider, type FakeOptions } from './fake-provider.ts';
 export * from './attestation.ts';
@@ -9,8 +14,7 @@ export * from './git-scm.ts';
 export * from './memory-scm.ts';
 export * from './scm-conformance.ts';
 export * from './railway-transport.ts';
-// The physical-name rule travels with the provider that applies it (D57): `scripts/platform-deploy.ts` renders it
-// for a dry run, and a second copy of the rule in a script would be a second answer to the same question.
+// The hub renderer and provider share the same physical naming rule (D57).
 export { RailwayInfraProvider, physicalServiceName, type RailwayProviderOptions } from './railway-provider.ts';
 export * from './railway-changeset.ts';
 export * from './secret-writer.ts';
@@ -58,7 +62,11 @@ export {
   type IdentityReport,
   type TokenOptions,
 } from './identity-conformance.ts';
-export type { HubSignInTrust, Person } from './persistence.ts';
+export type { HubSignInTrust, Person, TeamMember } from './persistence.ts';
+export { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
+export { ineligibleSharedFollows } from './person-profile.ts';
+export { initialTeamPresentation, lastOwnerRequired, staleMembership, staleTeamProfile,
+  type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 export {
   STORE_CONTRACT,
   STORE_CONTRACT_VERSION,
@@ -175,6 +183,8 @@ export { InstallationLaunchInputSchema, type InstallationProvider, type Installa
 export type { SourceReleaseHosting, SourceReleaseObserver } from './source-release-hosting.ts';
 
 export { MarketplaceReleaseSchema, MarketplaceReleaseSelectionSchema, MarketplaceReleasePublicationSchema, type MarketplaceReleaseSelection, type MarketplaceReleasePublication, type MarketplaceRelease } from './marketplace-release.ts';
+export type { MarketplaceCatalogPublication } from './marketplace-release.ts';
+export { RetainedCatalogReleaseSchema, type RetainedCatalogRelease, type CatalogRecoveryResult } from './marketplace-release.ts';
 export {
   MarketplacePlatformSchema, MarketplacePlatformReleaseSchema, MarketplacePlatformCreationSchema, MarketplacePublisherPlatformSchema,
   MarketplacePlatformPublicationSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformAcquisitionSchema,
@@ -183,6 +193,7 @@ export {
   MarketplaceArtifactAcquisitionSchema, MarketplaceAcquisitionReceiptSchema,
   type MarketplaceArtifactGrant,
 } from './marketplace-release.ts';
+export { MarketplaceAcquisitionLookupSchema } from './marketplace-release.ts';
 export {
   MarketplaceInstallInputSchema, MarketplaceInstallSchema, VerifiedMarketplaceInstallSchema,
   matchesMarketplaceRelease, type MarketplaceInstallInput, type VerifiedMarketplaceInstall,
@@ -232,3 +243,12 @@ export {
   type FeedbackCredit,
 } from './proposal-delivery.ts';
 export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './proposal-delivery.ts';
+
+export { ReviewedImageRollbackSchema, ImageRollbackResultSchema, type ReviewedImageRollback, type ImageRollbackResult } from './customer-hosting-commands.ts';
+export { AppBackupCommandSchema, type AppBackupCommand } from './customer-hosting-commands.ts';
+export { RetainedLifecycleCommandSchema, type RetainedLifecycleCommand } from './customer-hosting-commands.ts';
+export { EnvironmentRemovalCommandSchema, type EnvironmentRemovalCommand } from './customer-hosting-commands.ts';
+export { RailwayRetainedPlacementSchema, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
+export { RailwayEnvironmentRemovalSchema, RailwayEnvironmentRemovalResultSchema, type RailwayEnvironmentRemoval,
+  type RailwayEnvironmentRemovalResult } from './railway-environment-removal.ts';
+export * from './app-recovery.ts';

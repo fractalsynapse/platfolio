@@ -1,0 +1,28 @@
+---
+import LinkDisclosure from '../account/LinkDisclosure.astro';
+import { environmentName } from './app-overview.ts';
+
+interface Props {
+  environment: string;
+  environments: readonly string[];
+  destination: (environment: string) => string;
+}
+const { environment, environments, destination } = Astro.props;
+const label = environmentName(environment);
+const destinations = environments.map((name) => ({ name: environmentName(name), href: destination(name) }));
+---
+<div class="environment-actions">
+  <div class="environment-picker">
+    <span class="muted">Environment</span>
+    {destinations.length > 1
+      ? <LinkDisclosure label={label} accessibleLabel={'Environment: ' + label} {destinations} current={destination(environment)} />
+      : <span>{label}</span>}
+  </div>
+  <slot />
+</div>
+
+<style>
+  .environment-actions { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
+  .environment-picker { display: grid; gap: .25rem; min-inline-size: 7rem; max-inline-size: 100%; }
+  .environment-picker .muted { font-size: .8125rem; font-weight: 650; }
+</style>

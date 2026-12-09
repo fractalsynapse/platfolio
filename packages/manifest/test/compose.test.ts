@@ -3,9 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
-import { parseCompose, renderProdOverlay } from '../src/compose.ts';
+import { inspectComposeSource, parseCompose, renderProdOverlay } from '../src/compose.ts';
 import { validateManifest } from '../src/validate.ts';
-import { renderCompose } from '../src/render.ts';
 
 // Digests that look like registry output. buildPlan refuses a single repeated character as a template
 // placeholder (issue #84), so a fixture built from '2'.repeat(64) would trip the guard it means to exercise.
@@ -76,14 +75,13 @@ test('the generated overlay supplies the pin and the merge is clean', () => {
   assert.deepEqual(validateManifest(parsed.manifest!), [], JSON.stringify(validateManifest(parsed.manifest)));
 });
 
-test('Compose preserves an explicit health dependency when it renders the manifest', () => {
+test('the Compose adapter preserves an explicit health dependency', () => {
   const customer = 'services:\n  web:\n    depends_on:\n      worker:\n        condition: service_healthy\n';
   const { manifest, issues } = parseCompose([BASE, overlay(), customer]);
   assert.deepEqual(issues, []);
   assert.ok(manifest);
   assert.deepEqual(manifest.spec.services.web?.dependsOn, ['worker']);
   assert.deepEqual(manifest.spec.services.web?.dependencyConditions, { worker: 'service_healthy' });
-  assert.match(renderCompose(manifest).files['docker-compose.yml'] ?? '', /depends_on:\n      worker:\n        condition: service_healthy/);
 });
 
 test('the overlay pins tag AND digest, because a bare digest is accepted and never deploys (E26)', () => {
@@ -91,6 +89,18 @@ test('the overlay pins tag AND digest, because a bare digest is accepted and nev
     assert.ok(text.includes(`image: ghcr.io/acme/demo:1.0.0@sha256:${DIGEST_PIN}`), text);
   assert.match(text, /build: !reset null/);
   assert.match(text, /do not edit by hand/);
+});
+
+test('the handover overlay keeps dependencies between pinned workloads', () => {
+  const pin = { image: 'ghcr.io/acme/demo', tag: '1.0.0', digest: 'sha256:' + DIGEST_PIN };
+  const service = 'services:\n  web:\n    image: nginx\n';
+  const dependencies = '  worker:\n    image: postgres\n  dev-db:\n    image: postgres\n';
+  const render = (dependsOn: string) =>
+    renderProdOverlay(service + dependsOn + dependencies, { web: pin, worker: pin }, { includeOnlyPinned: true });
+  const mapping = render('    depends_on:\n      worker: { condition: service_healthy }\n      dev-db: { condition: service_started }\n');
+  assert.match(mapping, /depends_on: !override \{"worker":\{"condition":"service_healthy"\}\}/);
+  const sequence = render('    depends_on: [worker, dev-db]\n');
+  assert.match(sequence, /depends_on: !override \["worker"\]/);
 });
 
 test('fields that cannot be honoured are refused by name, not dropped', () => {
@@ -111,6 +121,33 @@ test('a bind mount is refused rather than silently turned into an empty volume',
   const withBind = BASE.replace('"cache:/data"', '"./host-dir:/data"');
   const got = parseCompose([withBind, overlay()]);
   assert.ok(got.issues.some((i) => i.code === 'compose-bind-mount'), JSON.stringify(got.issues));
+});
+
+test('standard long-form named mounts inspect and render the same plan as short-form mounts', () => {
+  const explicit = BASE.replace('"cache:/data"', '{ type: volume, source: cache, target: /data, read_only: false }');
+  assert.deepEqual(inspectComposeSource(explicit), inspectComposeSource(BASE));
+  const short = parseCompose([BASE, overlay()]);
+  const long = parseCompose([explicit, overlay()]);
+  assert.deepEqual(long.issues, []);
+  assert.ok(long.manifest);
+  const placement = { instanceId: 'i-1', teamId: 't-1' };
+  assert.deepEqual(buildPlan(long.manifest, placement), buildPlan(short.manifest!, placement));
+});
+
+test('mount settings that would change storage behavior fail both inspection and plan parsing', () => {
+  for (const declaration of [
+    '"cache:/data:ro"', '{ type: volume, source: cache, target: /data, read_only: true }',
+    '{ type: volume, source: cache, target: /data, volume: { subpath: data } }',
+    '{ type: volume, source: cache, target: /data, volume: { nocopy: true } }',
+    '{ type: bind, source: host-dir, target: /data }', '"/data"',
+  ]) {
+    const compose = BASE.replace('"cache:/data"', declaration);
+    const inspected = inspectComposeSource(compose);
+    assert.ok(inspected.issues.some(({ path }) => path === 'services.web.volumes.0'), declaration);
+    const parsed = parseCompose([compose, overlay()]);
+    assert.equal(parsed.manifest, undefined, declaration);
+    assert.deepEqual(parsed.issues, inspected.issues, declaration);
+  }
 });
 
 test('an unrecognised Compose field refuses instead of quietly vanishing', () => {
@@ -144,22 +181,16 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
     assert.fail('compose.yaml is the reference case for D29; it must stay in the tree');
   }
   const base = fs.readFileSync(path.join(dir, 'compose.yaml'), 'utf8');
-  const overlay = fs.readFileSync(path.join(dir, 'compose.prod.yaml'), 'utf8');
-  const parsed = parseCompose([base, overlay], {
-    resolveArtifact: (service) => ['site', 'identity'].includes(service) ? `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}` : undefined,
+  const parsed = parseCompose(base, {
+    resolveArtifact: (service) => `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}`,
   });
-  // This used to assert the OPPOSITE -- "the tree cannot describe a deployable self-host" -- because the
-  // overlay pinned a digest belonging to a deleted service and had no image of its own. #172 changed that:
-  // the pin is now read from the registry by scripts/render-platform-overlay.ts, so the composition renders.
-  // The assertion is inverted rather than deleted, and the history is here because the previous state was a
-  // real finding, not a mistake to erase.
   assert.deepEqual(parsed.issues.map((x) => x.code), [], JSON.stringify(parsed.issues.map((x) => x.code)));
   assert.ok(parsed.manifest, 'the self-host composition must produce a manifest');
   assert.equal(parsed.manifest.metadata.name, 'platfolio-control-plane');
   assert.equal(validateManifest(parsed.manifest).length, 0, JSON.stringify(validateManifest(parsed.manifest)));
 
   const services = Object.keys(parsed.manifest.spec.services).sort();
-  assert.deepEqual(services, ['api', 'identity', 'site']);
+  assert.deepEqual(services, ['api', 'artifact-backend', 'artifact-gateway', 'identity', 'openbao', 'site']);
 
   // 'selfhost' here is the INSTANCE id, which the provider turns into the Railway project name
   // `platfolio-selfhost` (measured, and the live project carries that name). It is not a path: renaming it
@@ -175,7 +206,7 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
     const s = byName.get(name);
     assert.ok(s, `${name} missing from the plan`);
     assert.match(s.digest, /^sha256:[0-9a-f]{64}$/, `${name} has no digest pin`);
-    assert.ok(s.healthPath.length > 0, `${name} has no health path, so the provider cannot tell live from present`);
+    assert.ok(s.healthPath?.length, `${name} has no health path, so the provider cannot tell live from present`);
   }
   // The command finding from #172: Keycloak is pointless without its start command, and the renderer had been
   // dropping every list-valued Compose `command` on the floor.

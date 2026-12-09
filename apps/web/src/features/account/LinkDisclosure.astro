@@ -1,0 +1,45 @@
+---
+interface Props {
+  label: string;
+  accessibleLabel?: string;
+  destinations: { name: string; href: string }[];
+  current?: string;
+  variant?: 'picker' | 'tab';
+}
+const { label, accessibleLabel, destinations, current, variant = 'picker' } = Astro.props;
+const active = variant === 'tab' && destinations.some(({ href }) => href === current);
+---
+<details class:list={['link-disclosure', variant, { active }]} data-link-disclosure>
+  <summary aria-label={accessibleLabel}>
+    <span>{label}</span><span aria-hidden="true">⌄</span>
+  </summary>
+  <div class="menu-panel">
+    {destinations.map(({ name, href }) => <a {href} aria-current={href === current ? 'page' : undefined}>{name}</a>)}
+  </div>
+</details>
+
+<script>
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !(event.target instanceof Element)) return;
+    const disclosure = event.target.closest<HTMLDetailsElement>('[data-link-disclosure][open]');
+    if (!disclosure) return;
+    event.preventDefault();
+    disclosure.open = false;
+    disclosure.querySelector('summary')?.focus();
+  });
+</script>
+
+<style>
+  .link-disclosure { position: relative; min-inline-size: 0; }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: .55rem; cursor: pointer; list-style: none; }
+  summary span:first-child, .menu-panel a { overflow-wrap: anywhere; }
+  summary::-webkit-details-marker { display: none; }
+  .picker summary { border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); padding: .45rem .7rem; }
+  .tab summary { color: var(--muted); font-weight: 650; padding-block: .6rem; border-block-end: 2px solid transparent; }
+  .tab summary:hover, .tab.active summary { color: var(--link); }
+  .tab.active summary { border-block-end-color: var(--primary); }
+  .menu-panel { inset-inline: auto 0; max-block-size: min(60dvh, 26rem); overflow-y: auto; }
+  .menu-panel a[aria-current='page'] { background: var(--selected); color: var(--link); font-weight: 650; }
+  @container (width < 40rem) { .picker .menu-panel { inset-inline: 0 auto; } }
+  @media (pointer: coarse) { summary { min-block-size: 2.75rem; } }
+</style>

@@ -1,0 +1,29 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+  stackStatus?: boolean;
+}
+const { title, description, stackStatus } = Astro.props;
+---
+<header class="workspace-heading workspace-heading-actions">
+  <div>
+    {Astro.slots.has('status') ? <div class:list={['title-status', stackStatus && 'stack-status']}><h1 class="workspace-title">{title}</h1><slot name="status" /></div>
+      : <h1 class="workspace-title">{title}</h1>}
+    {(description || Astro.slots.has('description')) && <p><slot name="description">{description}</slot></p>}
+  </div>
+  <slot />
+</header>
+
+<style>
+  .workspace-heading { align-items: end; padding-block-end: .95rem; margin-block-end: 1rem; }
+  p { font-size: .875rem; line-height: 1.5; }
+  .title-status { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .6rem; }
+  .stack-status + p { margin-block-start: .25rem; }
+  @container (width < 30rem) {
+    .stack-status { flex-direction: column; align-items: start; gap: .5rem; }
+    .stack-status h1 { font-size: 1.625rem; line-height: 1.12; }
+  }
+  .workspace-heading :global(.button) { min-block-size: 2.4rem; font-size: .875rem; }
+  @media (pointer: coarse) { .workspace-heading :global(.button) { min-block-size: 2.75rem; } }
+</style>

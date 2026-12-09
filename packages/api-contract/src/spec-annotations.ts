@@ -1,7 +1,7 @@
 /**
  * What the OpenAPI document knows that a StandardSchema does not (#247).
  *
- * **This file is where field prose lives.** `apps/control-plane/openapi.yaml` is generated for these
+ * **This file is where field prose lives.** `apps/control-plane/backend-operation-schemas.yaml` is generated for these
  * components by `scripts/gen-api-spec.ts`, which draws their shape from the zod definitions in
  * `packages/contracts` and their annotations from the maps below. Editing a `description:` or a `format:`
  * inside a generated component of the document is therefore a no-op that `pnpm run spec:check` will undo on

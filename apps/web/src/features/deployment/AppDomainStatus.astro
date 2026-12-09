@@ -1,0 +1,62 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import DomainChecks from './DomainChecks.astro';
+import ObservationTime from './ObservationTime.astro';
+import { recordPurpose } from './domain-records.ts';
+
+interface Props { domain: components['schemas']['Domain']; owner: boolean }
+const { domain, owner } = Astro.props;
+const dnsIssue = domain.records.some(({ status }) => status === 'action_needed');
+const remainingRecords = domain.records.filter(({ status }) => status !== 'verified');
+const routingVerified = domain.records.some((record) => record.status === 'verified' && recordPurpose(record, domain.hostname) === 'routing');
+const remainingRecord = remainingRecords.length === 1 ? remainingRecords[0] : undefined;
+const dnsMessage = routingVerified && remainingRecord?.status === 'action_needed' && recordPurpose(remainingRecord, domain.hostname) === 'ownership'
+  ? 'The routing CNAME is verified. Check the TXT ownership record at your DNS provider, then check again.'
+  : 'Check the required DNS records at your DNS provider, then check again.';
+const ready = domain.dns === 'verified' && domain.https === 'ready' && domain.endpoint === 'verified';
+const failed = [domain.dns, domain.https, domain.endpoint].includes('failed');
+const at = domain.evidence?.find(({ observedAt }) => observedAt)?.observedAt;
+const message = ready ? 'The custom hostname serves this app over HTTPS.' : domain.dns !== 'verified'
+  ? dnsMessage : domain.https === 'failed'
+    ? 'Railway reported a certificate issue. Check the DNS records and try again.' : domain.https !== 'ready'
+      ? 'DNS is verified. Railway is issuing the HTTPS certificate.' : domain.endpoint === 'pending'
+        ? 'DNS and HTTPS are ready. Verify the running deployment, then check again.'
+        : 'Check that the selected app is serving requests.';
+const checks = [
+  { label: 'DNS records', state: domain.dns, value: dnsIssue && domain.dns === 'pending' ? 'Action needed' : undefined },
+  { label: 'HTTPS certificate', state: domain.https, value: domain.dns !== 'verified' && domain.https === 'pending' ? 'Waiting for DNS' :
+    domain.https === 'pending' ? 'Issuing' : undefined },
+  { label: 'App endpoint', state: domain.endpoint, value: domain.endpoint === 'pending'
+    ? domain.https === 'ready' ? 'Awaiting verification' : 'Waiting for HTTPS'
+    : undefined },
+];
+---
+<section class="domain-status" aria-label={'Verification for ' + domain.hostname}>
+  <div class:list={['domain-status-banner', { ready, failed }]}>
+    <div>
+      <h3>{ready ? <a href={'https://' + domain.hostname}>{domain.hostname}</a> : domain.hostname}</h3>
+      <p>{message}</p>
+      {at && <small>Railway checked <ObservationTime value={at} /></small>}
+    </div>
+    {owner && <form method="post" id={'app-domain-action-' + domain.id}>
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="domainId" value={domain.id} />
+      <input type="hidden" name="hostname" value={domain.hostname} />
+      <input type="hidden" name="service" value={domain.service} />
+      <button type="submit" class="button secondary" name="action" value="probe">Check again</button>
+    </form>}
+  </div>
+  <DomainChecks {checks} />
+</section>
+
+<style>
+  .domain-status { margin-bottom: 1.05rem; }
+  .domain-status-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem;
+    padding: .7rem .8rem; background: var(--attention-bg); color: var(--attention); border-radius: var(--radius); }
+  .domain-status-banner.ready { background: var(--success-bg); color: var(--success); }
+  .domain-status-banner.failed { background: var(--danger-bg); color: var(--danger); }
+  .domain-status-banner h3, .domain-status-banner p { margin: 0; }
+  .domain-status-banner h3 { font-size: 1rem; overflow-wrap: anywhere; }
+  .domain-status-banner small { display: inline-block; margin-top: .2rem; }
+</style>

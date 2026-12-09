@@ -117,6 +117,32 @@ export interface MarketplacePublishedPlatformRelease {
   descriptor: MarketplacePlatformDescriptor;
 }
 
+export interface MarketplaceCatalogPublication extends MarketplacePublishedPlatformRelease {
+  publisher: string;
+  visibility: 'published' | 'unlisted' | 'retired';
+  summary: string;
+  presentation?: unknown;
+  firstPublishedAt: string;
+  releaseId: string;
+  publishedAt: string;
+  delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy';
+  composeDigest?: string;
+  changes?: string;
+  acquisitions: number;
+}
+
+/** Catalog recovery only accepts an already verified OCI release and its original publisher namespace. */
+export const RetainedCatalogReleaseSchema = z.strictObject({
+  platform: MarketplacePublisherPlatformSchema,
+  descriptor: MarketplacePlatformDescriptorSchema,
+  summary: z.string().trim().min(1).max(1200),
+  sourceCommit: MarketplaceReleaseSelectionSchema.shape.revision,
+  visibility: z.literal('unlisted').optional(),
+}).refine(({ platform, descriptor }) => platform.id === descriptor.platformId &&
+  platform.variant !== 'starter-template' && Boolean(descriptor.bundle?.deployment));
+export type RetainedCatalogRelease = z.infer<typeof RetainedCatalogReleaseSchema>;
+export type CatalogRecoveryResult = 'created' | 'existing' | 'conflict' | 'not-found';
+
 export const MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
   platformId: true, version: true, descriptorDigest: true,
 });
@@ -143,4 +169,7 @@ export const MarketplaceArtifactAcquisitionSchema = acquisition.extend({
 });
 // The private worker accepts both response shapes while each published HTTP operation retains its own contract.
 export const MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
+export const MarketplaceAcquisitionLookupSchema = MarketplaceAcquisitionReceiptSchema.pick({ id: true }).extend({
+  id: z.string().min(1).max(160).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+});
 export type MarketplacePlatformAcquisition = z.infer<typeof MarketplaceAcquisitionReceiptSchema>;

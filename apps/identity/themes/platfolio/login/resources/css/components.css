@@ -1,0 +1,164 @@
+/* Shared control styles used by the Keycloak theme. */
+
+.ui-workspace-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--ui-target-primary);
+  padding: 0.52rem 0.72rem;
+  border: 1px solid var(--ui-color-control-border);
+  border-radius: var(--ui-space-3);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font: inherit;
+}
+
+.ui-workspace-label {
+  font-size: var(--ui-font-label);
+  font-weight: 680;
+}
+
+.ui-workspace-input:focus-visible, .ui-auth-card a:focus-visible {
+  outline: 3px solid var(--ui-color-accent);
+  outline-offset: 3px;
+}
+
+.ui-hit-primary {
+  box-sizing: border-box;
+  min-inline-size: var(--ui-target-primary);
+  min-block-size: var(--ui-target-primary);
+}
+
+.ui-sr-only {
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  position: absolute;
+  white-space: nowrap;
+}
+
+.ui-workspace-header {
+  background: var(--ui-color-surface);
+  border-block-end: 1px solid var(--ui-color-border);
+}
+
+.ui-workspace-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  min-block-size: 4rem;
+  max-inline-size: var(--ui-workspace-width);
+  margin-inline: auto;
+  padding: 0.4rem 1rem;
+}
+
+.ui-workspace-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding-inline: var(--ui-space-3);
+  max-inline-size: 100%;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-space-3);
+  font: inherit;
+  font-weight: var(--ui-weight-title);
+  font-size: var(--ui-font-label);
+  cursor: pointer;
+}
+
+.ui-workspace-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ui-workspace-panel {
+  min-inline-size: 0;
+  padding: 1.13rem;
+  background: var(--ui-color-surface);
+  border: 1px solid var(--ui-color-border);
+  border-radius: 0.65rem;
+  box-shadow: var(--ui-panel-shadow);
+}
+
+.ui-workspace-panel h2 {
+  margin: 0 0 0.8rem;
+  font-size: 1.13rem;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
+}
+
+.ui-workspace-panel p {
+  margin: 0 0 0.8rem;
+  line-height: 1.55;
+}
+
+.ui-workspace-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--ui-color-border);
+  border-radius: 0.6rem;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  text-decoration: none;
+  font-size: 0.91rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.ui-workspace-secondary:hover {
+  background: var(--ui-color-accent-surface);
+}
+
+.ui-workspace-trigger:focus-visible, .ui-workspace-primary:focus-visible {
+  outline: 2px solid var(--ui-color-accent);
+  outline-offset: 2px;
+}
+
+.ui-workspace-meta {
+  color: var(--ui-color-textMuted);
+  font-size: var(--ui-font-caption);
+}
+
+.ui-auth-card {
+  margin: 2.25rem auto 3rem;
+  inline-size: min(calc(100% - 2rem), 30rem);
+  padding: clamp(1.2rem, 6%, 1.85rem);
+  box-sizing: border-box;
+}
+
+.ui-auth-card h1 {
+  margin: 0 0 1.4rem;
+  font-size: 1.88rem;
+  line-height: 1.12;
+  letter-spacing: -0.042em;
+  overflow-wrap: anywhere;
+}
+
+.ui-workspace-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.9rem;
+  text-decoration: none;
+  background: var(--ui-color-action);
+  color: var(--ui-color-onAccent);
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  font: inherit;
+  font-size: 0.91rem;
+  font-weight: 650;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.ui-workspace-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-color-action) 86%, black);
+}

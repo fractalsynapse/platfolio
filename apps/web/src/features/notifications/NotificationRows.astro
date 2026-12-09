@@ -1,0 +1,60 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from '../deployment/ObservationTime.astro';
+import { environmentName } from '../deployment/app-overview.ts';
+import { inboxHref } from './options.ts';
+import './inbox.css';
+
+type Notification = components['schemas']['Notification'];
+interface Props {
+  items: Notification[];
+  teams: Pick<components['schemas']['Team'], 'id' | 'displayName'>[];
+  critical?: boolean;
+  dashboard?: boolean;
+}
+const { items, teams, critical, dashboard } = Astro.props;
+const descriptions: Record<string, string> = {
+  incident_opened: 'The hosting provider reported two failed availability checks.',
+  incident_resolved: 'The hosting provider verified the applied workloads are running again.',
+  deployment_failed: 'Open the deployment to review why it failed.',
+  release_applied: 'Platfolio verified the image applied to this environment.',
+};
+const alertTypes = {
+  'workspace-launch': { label: 'Launch blocked', description: 'Open the launch to review what Railway verified and resume from the saved step.' },
+  'workspace-recovery': { label: 'Recovery required', description: 'Open the workspace to review the update and recover the saved deployment.' },
+} as const;
+---
+<ul class:list={['panel notification-rows', critical && 'notification-critical']}>
+  {items.map(({ id, event, read, alertState }) => {
+    const { teamId, environment } = event.target;
+    const workspace = event.link?.rel === 'workspace-launch' || event.link?.rel === 'workspace-recovery' ? alertTypes[event.link.rel] : undefined;
+    const scope = event.type === 'release_published' ? 'Followed platform' :
+      [teams.find(({ id: team }) => team === teamId)?.displayName, environment ? environmentName(environment) : undefined].filter(Boolean).join(' · ');
+    const description = workspace?.description ?? descriptions[event.type];
+    const kind = alertState === 'open' ? 'critical' : event.type === 'deployment_failed' ? 'problem' : event.type === 'incident_resolved' ? 'recovery' : 'update';
+    return <li class="notification-item">
+      <span class:list={['notification-icon', kind]} aria-hidden="true">{kind === 'recovery' ? '✓' : kind === 'update' ? '↓' : '!'}</span>
+      <form class="notification-item-body" method="post" action={dashboard ? inboxHref : undefined}>
+        <input type="hidden" name="id" value={id} /><input type="hidden" name="request" value={randomUUID()} />
+        <div class="notification-text">
+          <div class="notification-item-title">
+            {!read && <span class="notification-unread" aria-label="Unread" role="img"></span>}
+            {event.link ? <button type="submit" class="notification-link" name="action" value="open">{event.summary}</button> : <strong>{event.summary}</strong>}
+            {alertState === 'open' && !dashboard && <StatusChip tone="danger">{workspace?.label ?? 'Active outage'}</StatusChip>}
+            {alertState === 'resolved' && <StatusChip tone="success">Resolved</StatusChip>}
+          </div>
+          {scope && <p class="muted">{scope}</p>}
+          {description && <p>{description}</p>}
+        </div>
+        <div class="notification-item-actions">
+          <ObservationTime value={event.recordedAt} compact />
+          {!dashboard && <button class="notification-link mark" name="action" value={read ? 'unread' : 'read'}
+            aria-label={(read ? 'Mark unread: ' : 'Mark read: ') + event.summary}>{read ? 'Mark unread' : 'Mark read'}</button>}
+          {(critical || dashboard) && event.link && <button name="action" value="open" class:list={['button', dashboard ? 'secondary' : 'primary']}>{event.link.label ?? 'Open record'}</button>}
+        </div>
+      </form>
+    </li>;
+  })}
+</ul>

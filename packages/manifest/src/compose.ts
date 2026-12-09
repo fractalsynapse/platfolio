@@ -1,6 +1,9 @@
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ManifestSchema, type Manifest } from './schema.ts';
+import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
+
+export { mergeVolumes };
 
 /**
  * Compose as an input adapter (D29, [13](../../../docs/design/13-compose-first-and-execution.md)).
@@ -75,7 +78,7 @@ const REFUSED: Record<string, string> = {
   sysctls: 'not settable through the provider API surface we drive.',
   tmpfs: 'ephemeral mounts are not persistent storage; declare a volume or expect the filesystem to be writable.',
   extends: 'inherited definitions make the hosted shape unreadable; merge explicitly with -f overlays.',
-  include: 'platfolio needs the set of files explicit in its own record; merge overlays with -f instead.',
+  include: 'Supply a single Compose document with all required services before deployment.',
 };
 
 const MANAGED_KINDS: Record<string, 'postgres' | 'redis'> = { postgres: 'postgres', redis: 'redis' };
@@ -84,6 +87,15 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const asArr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const asNum = (v: unknown): number | undefined => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+
+function environmentEntries(value: unknown): [string, unknown][] {
+  if (isRec(value)) return Object.entries(value);
+  return asArr(value).flatMap((entry): [string, unknown][] => {
+    if (typeof entry !== 'string') return [];
+    const equals = entry.indexOf('=');
+    return equals < 0 ? [[entry, undefined]] : [[entry.slice(0, equals), entry.slice(equals + 1)]];
+  });
+}
 
 /** `registry/repo:tag@sha256:<hex>` -> { image, digest }. */
 function splitImage(value: string): { image: string; digest?: string } {
@@ -104,22 +116,17 @@ function healthPathOf(healthcheck: unknown): string | undefined {
   return undefined;
 }
 
-function portOf(svc: Rec): number | undefined {
-  for (const entry of asArr(svc.ports)) {
-    if (typeof entry === 'number') return entry;
-    if (typeof entry === 'string') {
-      const parts = entry.split(':');
-      const last = parts.at(-1) ?? '';
-      const port = asNum(last.split('/')[0]);
-      if (port) return port;
-    }
-    if (isRec(entry)) {
-      const cp = asNum(entry.container_port ?? entry.target);
-      if (cp) return cp;
-    }
-  }
-  const exposed = asArr(svc.expose).map((e) => asNum(String(e).split('/')[0])).filter((n): n is number => typeof n === 'number');
-  return exposed[0];
+/** TCP targets eligible for the provider's HTTP routing and health checks. */
+function hostingTcpPorts(svc: Rec): number[] {
+  const values = [...asArr(svc.ports), ...asArr(svc.expose)].flatMap((entry) => {
+    const [value, protocol = 'tcp'] = isRec(entry)
+      ? [entry.container_port ?? entry.target, entry.protocol]
+      : (String(entry).split(':').at(-1) ?? '').split('/');
+    if (protocol !== 'tcp') return [];
+    const port = asNum(value);
+    return port !== undefined && Number.isInteger(port) && port >= 1 && port <= 65535 ? [port] : [];
+  });
+  return [...new Set(values)];
 }
 
 /** Compose memory forms (`512m`, `1g`, bytes) to MB; anything unparseable is refused rather than guessed. */
@@ -134,10 +141,6 @@ function memoryMBOf(value: unknown, path: string, issues: ComposeIssue[]): numbe
   return Math.max(1, Math.round(n * (factor[unit] ?? 1)));
 }
 
-/**
- * Refuse anything we cannot honour, and collect what we can. Bind mounts get their own message because
- * they are the one field a silent downgrade would make data loss of: a host path is not a named volume.
- */
 function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
   const base = `services.${name}`;
   for (const key of Object.keys(svc)) {
@@ -145,16 +148,14 @@ function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
     if (REFUSED[key]) { issues.push({ path: `${base}.${key}`, code: 'compose-unsupported', message: REFUSED[key] }); continue; }
     if (!SERVICE_ACCEPTED.includes(key)) { issues.push({ path: `${base}.${key}`, code: 'compose-unknown-field', message: `Compose field "${key}" is not in the supported subset, so it would be dropped; refusing instead` }); }
   }
-  for (const vol of asArr(svc.volumes)) {
-    const spec = typeof vol === 'string' ? vol : isRec(vol) ? String(vol.source ?? '') : '';
-    if (spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('~')) {
-      issues.push({ path: `${base}.volumes`, code: 'compose-bind-mount', message: `bind mount "${spec}" has no hosted equivalent and would silently become an empty volume; declare a named volume instead` });
-    }
-  }
+  const deploy = isRec(svc.deploy) ? svc.deploy : {};
+  const resources = isRec(deploy.resources) ? deploy.resources : {};
+  const reservations = isRec(resources.reservations) ? resources.reservations : {};
+  if (asArr(reservations.devices).length) issues.push({ path: `${base}.deploy.resources.reservations.devices`,
+    code: 'compose-unsupported', message: 'This host cannot reserve devices or GPUs. Choose a host that supports this service.' });
 }
 
-/** Read a Compose document (or an ordered list of overlay documents, merged as Compose merges) into a manifest. */
-export function parseCompose(texts: string | string[], options: ComposeOptions = {}): ParsedCompose {
+function readComposeModel(texts: string | string[]) {
   const issues: ComposeIssue[] = [];
   const list = Array.isArray(texts) ? texts : [texts];
   const docs: Rec[] = [];
@@ -171,8 +172,8 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
   }
   if (issues.length) return { issues };
 
-  const merged: Rec = {};
-  const services: Rec = Object.create(null);
+  const merged: Rec = Object.create(null);
+  const services: Record<string, Rec> = Object.create(null);
   for (const doc of docs) {
     const docServices = isRec(doc.services) ? doc.services : {};
     for (const [name, svc] of Object.entries(docServices)) {
@@ -187,6 +188,74 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     }
     for (const [k, v] of Object.entries(doc)) if (k !== 'services') merged[k] = v;
   }
+
+  if (docs.some((doc) => Object.hasOwn(doc, 'include') && !(Array.isArray(doc.include) && doc.include.length === 0))) {
+    issues.push({ path: 'include', code: 'compose-unsupported', message: REFUSED.include! });
+  }
+
+  return { issues, merged, services };
+}
+
+type DetectedComposeService = {
+  name: string;
+  source: 'image' | 'build' | 'unresolved';
+  image?: string;
+  containerPorts: number[];
+  volumes: string[];
+  inputs: string[];
+};
+
+const composeName = /^[a-zA-Z0-9_.-]{1,128}$/;
+const imageReference = /^[a-zA-Z0-9][a-zA-Z0-9._/:\-]*(?:@sha256:[a-f0-9]{64})?$/;
+const names = (items: string[], valid: RegExp) => [...new Set(items.filter((item) => valid.test(item)))].sort();
+
+function dependencyEntries(dependencies: unknown): [string, unknown][] {
+  if (Array.isArray(dependencies)) return dependencies.map((name) => [String(name), undefined]);
+  return isRec(dependencies) ? Object.entries(dependencies) : [];
+}
+
+/** Project the source model for app setup before release artifacts or hosting mappings exist. */
+export function inspectComposeSource(texts: string | string[]) {
+  const model = readComposeModel(texts);
+  const issues = model.issues.map((issue) => issue.code === 'compose-yaml'
+    ? { ...issue, message: 'Fix the YAML syntax before inspecting this file.' } : issue);
+  const services: DetectedComposeService[] = [];
+  for (const [name, svc] of Object.entries(model.services ?? {})) {
+    if (!composeName.test(name)) {
+      issues.push({ path: 'services', code: 'compose-service-name', message: 'A service name has unsupported characters.' });
+      continue;
+    }
+    scanService(name, svc, issues);
+    const image = typeof svc.image === 'string' && svc.image.length <= 512 && imageReference.test(svc.image) ? svc.image : undefined;
+    const source = svc.build !== undefined && svc.build !== null ? 'build' : image ? 'image' : 'unresolved';
+    const environment = environmentEntries(svc.environment);
+    const secretName = /(?:^|_)(?:password|passwd|passphrase|secret|token|api_key|private_key)(?:$|_)/i;
+    const reference = /^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*(?::?\?[^}]*)?\})$/;
+    for (const [key, value] of environment) {
+      if (typeof key !== 'string' || value === null || value === undefined || value === '') continue;
+      const literal = String(value);
+      const uriPassword = /^[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s/@]+)@/i.exec(literal)?.[1];
+      if (!(secretName.test(key) && !reference.test(literal)) && !(uriPassword && !reference.test(uriPassword))) continue;
+      issues.push({ path: `services.${name}.environment.${key}`, code: 'compose-inline-credential',
+        message: 'Use an environment reference for this credential and enter its value in secret storage.' });
+    }
+    const env = environment.flatMap(([key]) => typeof key === 'string' ? [key] : []);
+    const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues).map((volume) => volume.name);
+    services.push({ name, source, ...(image ? { image } : {}), containerPorts: hostingTcpPorts(svc),
+      inputs: names(env, /^[A-Za-z_][A-Za-z0-9_]{0,127}$/), volumes: names(volumes, composeName) });
+  }
+  const dependencies = services.flatMap(({ name: service }) =>
+    dependencyEntries(model.services?.[service]?.depends_on).map(([dependency, options]) => ({
+      service, dependency, required: !isRec(options) || options.required !== false,
+      condition: isRec(options) && typeof options.condition === 'string' ? options.condition : 'service_started',
+    })));
+  return { services, issues, dependencies };
+}
+
+/** Read a Compose document and its overlays into a hosted manifest. */
+export function parseCompose(texts: string | string[], options: ComposeOptions = {}): ParsedCompose {
+  const { issues, merged, services } = readComposeModel(texts);
+  if (!merged || !services) return { issues };
 
   for (const name of options.configuration?.omitServices ?? []) {
     if (!Object.hasOwn(services, name)) {
@@ -219,10 +288,11 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
   // resources.volumes, so every mount pushed into it mutated the declaration. The dedupe then compared a
   // list against itself and reported one volume where the author wrote two views of one disk.
   const declaredVolumes: Rec[] = Array.isArray(resources.volumes) ? [...(resources.volumes as Rec[])] : [];
-  const mounts: Rec[] = [];
+  const mounts: { name: string; service: string; mountPath: string }[] = [];
   for (const [name, raw] of Object.entries(services)) {
     const svc = raw as Rec;
     scanService(name, svc, issues);
+    const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues);
     const svcX = isRec(svc['x-platfolio']) ? svc['x-platfolio'] as Rec : {};
 
     // A map-shaped `domains` is refused by name, not dropped. The field is a list of hosts; the per-environment
@@ -272,14 +342,14 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     }
     const deploy = isRec(svc.deploy) ? svc.deploy as Rec : {};
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
-    const port = portOf(svc);
-    if (!port) issues.push({ path: `services.${name}`, code: 'compose-port-missing', message: 'no container port discoverable from ports/expose' });
+    const port = hostingTcpPorts(svc)[0];
+    const healthPath = healthPathOf(svc.healthcheck);
 
     outServices[name] = {
       image: repo,
       digest,
-      port,
-      ...(healthPathOf(svc.healthcheck) ? { healthPath: healthPathOf(svc.healthcheck) } : {}),
+      ...(port ? { port } : {}),
+      ...(healthPath ? { healthPath } : {}),
       // A Compose `command` is canonically a LIST (`["start", "--x"]`), and a string is the other accepted
       // form. Reading only the string form silently dropped every list-valued command, which is how the
       // hosted Keycloak came up with no arguments at all and printed its own usage text -- the provider had a
@@ -306,7 +376,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(typeof svcX.rootDirectory === 'string' ? { rootDirectory: svcX.rootDirectory } : {}),
       ...(asNum(deploy.replicas) ? { replicas: asNum(deploy.replicas) } : {}),
       ...(limits ? { limits: { cpu: asNum(limits.cpus) ?? 1, ...(memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) ? { memoryMB: memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) } : {}) } } : {}),
-      env: Object.fromEntries(Object.entries(isRec(svc.environment) ? svc.environment as Rec : {}).map(([k, v]) => [k, String(v ?? '')])),
+      env: Object.fromEntries(environmentEntries(svc.environment).map(([key, value]) => [key, String(value ?? '')])),
       secrets: Array.isArray(svcX.secrets) ? svcX.secrets : [],
       references: Array.isArray(svcX.references) ? svcX.references : [],
       ...(Array.isArray(svcX.environments) ? { environments: svcX.environments } : {}),
@@ -317,16 +387,12 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(isRec(svcX.environmentDomains) ? { environmentDomains: svcX.environmentDomains as Record<string, string[]> } : {}),
       ...(typeof svcX.ownership === 'string' ? { ownership: svcX.ownership } : {}),
       domains: Array.isArray(svcX.domains) ? svcX.domains : [],
-      dependsOn: Array.isArray(svc.depends_on) ? svc.depends_on.map(String) : Object.keys(isRec(svc.depends_on) ? svc.depends_on as Rec : {}),
+      dependsOn: dependencyEntries(svc.depends_on).map(([dependency]) => dependency),
       ...(isRec(svc.depends_on) ? { dependencyConditions: Object.fromEntries(Object.entries(svc.depends_on).map(([dependency, value]) =>
         [dependency, isRec(value) ? value.condition ?? 'service_started' : 'service_started'])) } : {}),
       public: svcX.public === true,
     };
-    for (const vol of asArr(svc.volumes)) {
-      const spec = typeof vol === 'string' ? vol : '';
-      const [vname, mount] = spec.split(':');
-      if (vname && mount) mounts.push({ name: vname, service: name, mountPath: mount });
-    }
+    mounts.push(...volumes.map((volume) => ({ ...volume, service: name })));
   }
 
   const identity = isRec(xp.identity) ? xp.identity : { mode: 'none', clients: [] };
@@ -353,7 +419,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(Array.isArray(xp.capabilities) ? { capabilities: xp.capabilities } : {}),
       identity,
       environments: isRec(xp.environments) ? xp.environments : { production: { enabled: true }, staging: { enabled: false }, preview: { enabled: false } },
-      resources: { ...resources, volumes: mergeVolumes({ volumes: declaredVolumes }, mounts as { name: string; service: string; mountPath: string }[]) },
+      resources: { ...resources, volumes: mergeVolumes({ volumes: declaredVolumes }, mounts) },
       services: outServices,
       dns: isRec(xp.dns) ? xp.dns : {},
       lifecycle: isRec(xp.lifecycle) ? xp.lifecycle : { onSuspend: 'scale-to-zero', onEject: [], onDelete: { graceDays: 30, backupAgeOutDays: 90 } },
@@ -382,53 +448,39 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
  * no build sections. Generated output -- editing it by hand is the drift the regenerate-and-compare gate
  * exists to catch, which is why the header says so.
  */
-export function renderProdOverlay(baseText: string, pins: Record<string, { image: string; tag: string; digest: string }>): string {
+export function renderProdOverlay(baseText: string, pins: Record<string, { image: string; tag: string; digest: string }>,
+  options: { includeOnlyPinned?: boolean } = {}): string {
   const base = parseYaml(baseText, { uniqueKeys: true });
-  const services = isRec(base) && isRec((base as Rec).services) ? ((base as Rec).services) as Rec : {};
+  const services = isRec(base) && isRec(base.services) ? base.services : {};
   const lines: string[] = [
     '# GENERATED by the platfolio release pipeline -- do not edit by hand (D29).',
     '# Regenerate and compare: a hand edit here is a pinned image the release job did not build.',
     'services:',
   ];
   for (const [name, svc] of Object.entries(services)) {
-    const pin = pins[name];
-    if (!isRec(svc) || !pin) continue;
+    const pin = Object.hasOwn(pins, name) ? pins[name] : undefined;
+    if (!isRec(svc)) continue;
+    if (!pin) {
+      if (options.includeOnlyPinned) lines.push(`  ${name}:`, '    profiles: !override [platfolio-outside-handover]');
+      continue;
+    }
     lines.push(`  ${name}:`);
     // Tag AND digest, not digest alone: measured against the API, `repo@sha256:…` is accepted and then
     // never deploys (E26), so a generated overlay that omits the tag would look pinned and be inert.
     lines.push(`    image: ${pin.image}:${pin.tag}@${pin.digest}`);
+    if (options.includeOnlyPinned && svc.profiles !== undefined) lines.push('    profiles: !reset []');
+    if (options.includeOnlyPinned) {
+      const dependencies = dependencyEntries(svc.depends_on);
+      const included = dependencies.filter(([dependency]) => !Object.hasOwn(services, dependency) || Object.hasOwn(pins, dependency));
+      if (included.length !== dependencies.length) {
+        // The destination operator sets up excluded dependencies before starting the pinned workloads.
+        const replacement = Array.isArray(svc.depends_on) ? included.map(([dependency]) => dependency) : Object.fromEntries(included);
+        lines.push('    depends_on: !override ' + JSON.stringify(replacement));
+      }
+    }
     // !reset is Compose's own way to remove an inherited key; without it a dev build: section would leak
     // into the hosted model and the release job's digest would be ignored in favour of local source.
-    if (isRec(svc) && svc.build !== undefined) lines.push('    build: !reset null');
+    if (svc.build !== undefined) lines.push('    build: !reset null');
   }
   return `${lines.join('\n')}\n`;
-}
-
-/**
- * An explicit `x-platfolio.resources.volumes` entry and a Compose mount describe the same disk, so they must
- * become one plan entry. The earlier code concatenated both, and the duplicate built from the mount string
- * carries no `retention` — so a volume declared to survive also appeared as a plain entry that teardown was
- * free to delete, with whichever matched first deciding whether a tenant's state lived. That is a data-loss
- * bug shaped like a merge, and the template test found it by declaring both, which is exactly what an author
- * writing Compose would naturally do.
- */
-export function mergeVolumes(
-  declared: { volumes?: Record<string, unknown>[] },
-  derived: { name: string; service: string; mountPath: string }[],
-): Record<string, unknown>[] {
-  const explicit = (declared.volumes ?? []).map((v) => ({ ...v }));
-  const byMount = new Map<string, number>();
-  explicit.forEach((v, index) => { if (typeof v.mountPath === 'string') byMount.set(v.mountPath, index); });
-  for (const mount of derived) {
-    const at = byMount.get(mount.mountPath);
-    if (at !== undefined) {
-      // The declaration wins every field it states; the mount only supplies what is absent.
-      const existing = explicit[at]!;
-      if (typeof existing.service !== 'string') existing.service = mount.service;
-      if (typeof existing.name !== 'string') existing.name = mount.name;
-      continue;
-    }
-    explicit.push({ ...mount });
-  }
-  return explicit;
 }

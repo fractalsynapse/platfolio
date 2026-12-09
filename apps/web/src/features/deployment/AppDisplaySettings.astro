@@ -1,0 +1,62 @@
+---
+import { randomUUID } from 'node:crypto';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+interface Props {
+  heading: string; environment: string; value: string; owner: boolean; address: string; editing: boolean; revision: string;
+  target: { pin: string; deployment: string; service: string }; error?: string | undefined;
+}
+const { heading, environment, value, owner, address, editing, revision, target, error } = Astro.props;
+const editor = editing && owner;
+---
+<div class="workspace-launch-layout display-settings" id="app-settings">
+  <section aria-labelledby="display-setting">
+    <h2 id="display-setting">Display</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {editor ? <form method="post" class="panel workspace-form display-editor" aria-label="Edit header label" data-label-editor>
+      <input type="hidden" name="configurationRevision" value={revision} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="appliedPin" value={target.pin} />
+      <input type="hidden" name="deployment" value={target.deployment} />
+      <input type="hidden" name="service" value={target.service} />
+      <label>Public header label
+        <input name="variableValue" value={value} maxlength="60" required aria-describedby="header-label-help" />
+      </label>
+      <p id="header-label-help" class="muted">This label appears in the public app header. Applying it redeploys {target.service} with the current image.</p>
+      <div class="workspace-actions">
+        <button type="submit" class="button primary" name="intent" value="review-display-setting">Review change</button>
+        <a href={address}>Cancel</a>
+      </div>
+    </form> : <>
+      <WorkspaceFacts stacked>
+        <div><dt>Saved public header label</dt><dd>{value || 'App default'}</dd></div>
+        <div><dt>Applies to</dt><dd>{environment} only</dd></div>
+        <div><dt>Who can edit</dt><dd>Workspace team owners</dd></div>
+      </WorkspaceFacts>
+      {owner && <div class="workspace-actions"><a class="button primary" href={address + '&edit=display'}>Edit header label</a></div>}
+    </>}
+  </section>
+  <section aria-labelledby="display-preview">
+    <h2 id="display-preview">{editor ? 'Preview of draft' : 'Preview'}</h2>
+    <div class="panel display-preview">
+      <strong data-label-preview data-fallback={heading}>{value || heading}</strong>
+      <p class="muted">Running on Platfolio. This page and the JSON API are served by the same process.</p>
+    </div>
+    <p class="muted">The running app changes after an approved deployment.</p>
+  </section>
+</div>
+
+<script>
+  const field = document.querySelector<HTMLInputElement>('[data-label-editor] input[name="variableValue"]');
+  const preview = document.querySelector<HTMLElement>('[data-label-preview]');
+  if (field && preview) field.addEventListener('input', () => { preview.textContent = field.value || preview.dataset.fallback || ''; });
+</script>
+
+<style>
+  .display-settings { margin-block: 1rem; }
+  .display-settings h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  .display-settings :is(.workspace-actions, .display-preview + p) { margin-top: 1rem; }
+  .display-editor { padding: .85rem; max-width: none; }
+  .display-preview { overflow: hidden; }
+  .display-preview strong { display: block; padding: .75rem; background: var(--subtle); overflow-wrap: anywhere; }
+  .display-preview p { padding: .75rem; margin: 0; border-top: 1px solid var(--line); }
+</style>

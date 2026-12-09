@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { pbkdf2Sync } from 'node:crypto';
 import { test } from 'node:test';
 import { installationBootstrap } from '../src/installation-bootstrap.ts';
-import { installationOwnerHash } from '../../../packages/ui/src/web/installation-owner-policy.ts';
+import { installationOwnerHash } from '../../identity/src/installation-owner-policy.ts';
 
 test('a hub owner can recover a distinct Keycloak-compatible temporary password for each environment', async () => {
   const key = 'test-key-'.repeat(5);

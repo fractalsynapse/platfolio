@@ -1,0 +1,149 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props {
+  page: string;
+  app: string;
+  appHref: string;
+  team: string;
+  workspace: string;
+  environment: string;
+  service?: components['schemas']['ServiceContract'] | undefined;
+  binding?: components['schemas']['Binding'] | undefined;
+  requestKey: string;
+  owner: boolean;
+  error?: string | undefined;
+  successors?: { id: string; name: string; version: string }[];
+  candidateCursor?: string | undefined;
+}
+const { page, app, appHref, team, workspace, environment, service, binding, requestKey, owner, error, successors, candidateCursor } = Astro.props;
+const target = app + ' · ' + environment;
+const provider = service?.provider?.displayName;
+const serviceName = service?.name ?? 'Shared service';
+const waiting = binding?.state === 'requested';
+const identity = service?.capability === 'identity' || service?.capability === 'oidc';
+const connection = identity && (binding?.state === 'approved' || binding?.state === 'ready' || binding?.state === 'verifying');
+const operation = binding?.evidence?.find(({ source }) => source === 'worker')?.reference;
+const successorOperation = binding?.evidence?.find(({ link }) => link?.rel === 'successor_operation')?.link;
+const replace = owner && binding?.state === 'ready' ? page + '?' + new URLSearchParams({ binding: binding.id, replace: '1' }) : undefined;
+const revoke = !successorOperation && (binding?.state === 'ready' || (binding?.state === 'failed' && operation !== undefined));
+const statusByState = {
+  approved: { title: 'Access approved', description: 'The provider approved this environment. Verify the connection before using the service.', tone: 'success', chip: 'Approved' },
+  verifying: { title: 'Checking connection', description: 'The private worker is verifying placement and the app sign-in path.', tone: 'info', chip: 'Verifying' },
+  ready: { title: 'Identity connection verified', description: 'The app uses the verified sign-in connection for ' + target + '.', tone: 'success', chip: 'Connected' },
+  revoked: { title: 'Identity access revoked', description: 'This app environment can request a new connection.', tone: 'neutral', chip: 'Revoked' },
+  failed: { title: 'Access request needs attention', description: 'Open the saved operation for details when available.', tone: 'attention', chip: 'Unavailable' },
+} as const;
+const status = binding?.state === 'requested'
+  ? { title: binding.evidence?.some(({ result }) => result === 'pending') ? 'Request saved' : 'Access request sent',
+      description: 'The provider reviews access for ' + target + '.', tone: 'info', chip: 'Awaiting approval' } as const
+  : binding ? statusByState[binding.state] : undefined;
+---
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{status && <p class:list={['workspace-notice', status.tone === 'success' && 'success']} role="status">
+  <strong>{status.title}</strong><br />{status.description}
+</p>}
+<div class:list={['request-columns', connection && 'connection-columns']}>
+  <section aria-labelledby="request-service">
+    {waiting ? <>
+      <h2 id="request-service">App requirements</h2>
+      <div class="panel requirement">
+        <strong>{service?.capability ?? 'Shared service'}</strong>
+        <StatusChip>Not connected</StatusChip>
+        <a class="button secondary" href={page + '?discover=1'}>Find a service</a>
+      </div>
+      <h2>Pending requests</h2>
+      <div class="panel requirement">
+        <strong>{serviceName}</strong>
+        <StatusChip tone="attention">Awaiting approval</StatusChip>
+      </div>
+    </> : connection ? <>
+    <h2 id="request-service">Team sign-in</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Provider</dt><dd>{serviceName}</dd></div>
+      {service && <div><dt>Contract</dt><dd>OpenID Connect · {service.version}</dd></div>}
+      <div><dt>Consumer</dt><dd>{target}</dd></div>
+      {status && <div><dt>Status</dt><dd><StatusChip tone={status.tone}>{status.chip}</StatusChip></dd></div>}
+    </WorkspaceFacts>
+    </> : <>
+    <h2 id="request-service">{serviceName}</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Service</dt><dd>Running shared service</dd></div>
+      {provider && <div><dt>Publisher</dt><dd>{provider}</dd></div>}
+      {service && <div><dt>Contract</dt><dd>{service.capability} · {service.version}</dd></div>}
+      {binding?.credentialPresence && <div><dt>Client credential</dt><dd>Verified in {binding.credentialPresence.destination}</dd></div>}
+      {status ? <div><dt>Status</dt><dd><StatusChip tone={status.tone}>{status.chip}</StatusChip></dd></div>
+        : <div><dt>Request includes</dt><dd>The selected workspace, team, app, environment, and contract version</dd></div>}
+    </WorkspaceFacts>
+    </>}
+  </section>
+  <section aria-labelledby="request-scope">
+    <h2 id="request-scope">{connection ? 'What this connection provides' : binding ? 'Environment scope' : 'Requesting environment'}</h2>
+    {connection ? <WorkspaceFacts stacked>
+      <div><dt>Use</dt><dd>Sign-in for users of the deployed app</dd></div>
+      <div><dt>Client registration</dt><dd>One client for this app environment</dd></div>
+      <div><dt>Identity settings</dt><dd>{binding?.credentialPresence ? 'Credential verified in ' + binding.credentialPresence.destination : 'Available after connection verification'}</dd></div>
+    </WorkspaceFacts> : <WorkspaceFacts stacked>
+      <div><dt>Private workspace</dt><dd>{workspace}</dd></div>
+      <div><dt>Team</dt><dd>{team}</dd></div>
+      <div><dt>App</dt><dd>{app}</dd></div>
+      <div><dt>Environment</dt><dd>{environment}</dd></div>
+    </WorkspaceFacts>}
+  </section>
+</div>
+{replace && successors && <section class="successor-picker" aria-labelledby="successor-picker">
+  <h2 id="successor-picker">Choose a successor</h2>
+  {successors.length ? <form method="post" class="workspace-form">
+    <input type="hidden" name="key" value={requestKey} />
+    <label for="replacement-service">Approved service (required)</label>
+    <select id="replacement-service" name="replacementServiceId" required>
+      <option value="">Select a service</option>
+      {successors.map(({ id, name, version }) => <option value={id}>{name} · {version}</option>)}
+    </select>
+    <div class="workspace-actions"><button class="button primary" name="action" value="review-binding-replacement">Review identity replacement</button></div>
+  </form> : <p>Request access to another identity service for this environment before you replace the connection.</p>}
+  <div class="workspace-actions">
+    <a href={page + '?discover=1'}>Find a shared service</a>
+    {candidateCursor && <a href={replace + '&candidateCursor=' + encodeURIComponent(candidateCursor)}>More approved services</a>}
+  </div>
+</section>}
+{!binding && service ? <>
+  <p class="muted">The service owner must approve this request before {app} can connect.</p>
+  <form method="post" class="workspace-actions">
+    <input type="hidden" name="key" value={requestKey} />
+    <input type="hidden" name="contractVersion" value={service.version} />
+    <button class="button primary" name="action" value="send-access-request">Send access request</button>
+    <a href={page + '?discover=1'}>Back to results</a>
+  </form>
+</> : <div class="workspace-actions">
+  {binding?.state === 'requested' && <a class="button secondary" href={page + '?binding=' + encodeURIComponent(binding.id)}>Refresh status</a>}
+  {binding?.environmentUrl && <a class="button primary" href={binding.environmentUrl}>Open app</a>}
+  {owner && (binding?.state === 'approved' || revoke) && <form method="post">
+    <input type="hidden" name="key" value={requestKey} />
+    <button type="submit" class:list={['button', revoke ? 'secondary' : 'primary']} name="action"
+      value={revoke ? 'review-binding-revocation' : 'review-binding-connection'}>
+      {revoke ? 'Review revocation' : 'Review and connect'}
+    </button>
+  </form>}
+  {operation && <a href={'/dashboard/operations/' + encodeURIComponent(operation)}>View operation</a>}
+  {owner && successorOperation && <a href={new URL(successorOperation.href).pathname}>View successor verification</a>}
+  {replace && !successors && <a class="button secondary" href={replace}>Replace identity service</a>}
+  {binding?.state === 'approved' ? <a href={appHref}>View app overview</a> : <a href={page}>Back to Dependencies</a>}
+</div>}
+
+<style>
+  .request-columns { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 1rem; }
+  .connection-columns { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  h2 { font-size: 1.1rem; margin-block: 0 .55rem; }
+  .workspace-notice { margin-block-end: 1rem; }
+  .request-columns :global(dt) { color: var(--muted); font-size: .8125rem; }
+  .request-columns :global(dd) { font-size: .875rem; }
+  .requirement { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; padding: .7rem .85rem; }
+  .requirement + h2 { margin-block-start: 1rem; }
+  .request-columns + .workspace-actions { margin-block-start: 1rem; }
+  .successor-picker { margin-block: 1rem; }
+  .success { color: var(--success); background: var(--success-bg); }
+  @container (width < 38rem) { .request-columns { grid-template-columns: minmax(0, 1fr); } }
+</style>

@@ -1,0 +1,62 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import ConnectionRows from '../../../../../features/account/ConnectionRows.astro';
+import { connectionLabels, readConnections } from '../../../../../features/account/connections.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { installationRole } from '../../../../../server/installation.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const hub = installationRole() === 'hub';
+const [items, registry] = await Promise.all([
+  readConnections(client, team.id),
+  hub ? undefined : client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } })
+    .then(({ data }) => data).catch(() => undefined),
+]);
+if (!items) Astro.response.status = 503;
+const providers = items?.filter(({ integrationId }) => integrationId !== 'marketplace') ?? [];
+const marketplace = items?.find(({ integrationId }) => integrationId === 'marketplace');
+const connected = marketplace?.status === 'verified';
+const registryReady = registry?.evidence?.some(({ reference, result }) => reference === 'Registry storage endpoint' && result === 'verified');
+const tones = { pending: 'info', verified: 'success', expired: 'attention', revoked: 'neutral', failed: 'danger' } as const;
+const providerItems = providers.map((item) => {
+  const name = item.label ?? item.integrationId;
+  const { integrationId, status } = item;
+  const description = integrationId === 'railway' ? hub ? 'Launch and update private workspaces' : 'Hosting for this workspace’s apps'
+    : integrationId === 'github' ? 'Source and build access for selected repositories' : 'Provider access for this team';
+  return { name, glyph: integrationId === 'github' ? '⌘' : '↔', description, status: connectionLabels[status], tone: tones[status],
+    ...(item.evidence?.observedAt ? { checked: item.evidence.observedAt } : {}),
+    href: base + '/connections/' + encodeURIComponent(item.id), action: status === 'verified' ? 'View connection' : 'Review access',
+    accessibleAction: `Review ${name} access` };
+});
+---
+<Workspace title="Connections" team={team} teams={teams}>
+  <WorkspaceHeading title="Connections" description={hub ? 'Review the provider grants this team uses to launch and manage private Platfolio.'
+    : 'Manage integrations used by this team’s apps and deployments.'}>
+    <a class="button primary" href="/integrations">Browse integrations</a>
+  </WorkspaceHeading>
+  <section class="workspace-block workspace-full">
+    <h2>Connected providers</h2>
+    {providerItems.length ? <ConnectionRows items={providerItems} /> : items ? <p>No connections have been recorded for this team.</p> :
+      <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
+  </section>
+  {!hub && <section class="workspace-block workspace-full">
+    <h2>Included services</h2>
+    <ConnectionRows items={[
+      { name: 'Container registry', glyph: '▣', description: 'Private registry for this workspace',
+        status: registryReady ? 'Ready' : registry ? 'Check registry' : 'Status unavailable', tone: registryReady ? 'success' : 'attention',
+        href: base + '/connections/registry', action: 'Open registry', accessibleAction: 'Open registry' },
+      { name: 'Platfolio marketplace', glyph: '◇', description: connected ? `Connected as ${marketplace?.label ?? team.displayName}` : 'Catalog and acquired releases',
+        status: connected ? 'Connected' : marketplace ? connectionLabels[marketplace.status] : 'Connect from setup', tone: connected ? 'success' : 'neutral',
+        href: marketplace ? base + '/connections/' + encodeURIComponent(marketplace.id) : '/dashboard/setup',
+        action: 'Open marketplace', accessibleAction: 'Open marketplace connection' },
+    ]} />
+  </section>}
+  <p class="muted">{hub ? 'Provider access is scoped to the resources shown on each connection.'
+    : 'Reuse a verified connection during deployment. Provider credentials stay on this private installation.'}</p>
+</Workspace>

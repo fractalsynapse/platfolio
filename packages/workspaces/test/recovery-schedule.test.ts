@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { mkdtemp, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { test } from 'node:test';
+import { captureSpokeRecovery } from '../src/recovery-bundle.ts';
+import { publishRecoveryInventory, recoveryInventoryReader } from '../src/recovery-inventory.ts';
+import { spokeRecoveryPolicies } from '../src/recovery-policy.ts';
+import { runSpokeRecoverySchedule } from '../src/recovery-schedule.ts';
+import { spokeRecoveryStatus } from '../src/recovery-status.ts';
+
+test('due captures advance the schedule and expire only verified scoped copies after a successful replacement', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'platfolio-due-backup-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = 'one-workspace';
+  const directory = join(root, 'backup');
+  const policyDirectory = join(root, 'policy');
+  const signingKey = join(root, 'signer');
+  const output = join(root, 'inventory.json');
+  await mkdir(policyDirectory, { mode: 0o700 });
+  const keys = generateKeyPairSync('ed25519');
+  await writeFile(signingKey, keys.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const image = 'sha256:' + 'a'.repeat(64);
+  const archiveKey = randomBytes(32);
+  const shape = { project: 'approved-source', uncovered: [], images: { database: image, identity: image, vault: image, registry: image } };
+  const save = (scope: string) => captureSpokeRecovery(directory, { ...shape, workspace: scope }, archiveKey,
+    () => ({ stream: Readable.from(['saved state']), done: Promise.resolve() }), async () => {});
+  const original = await save(workspace);
+  const foreign = await save('other-workspace');
+  await publishRecoveryInventory(directory, workspace, archiveKey, signingKey, output);
+  const policies = spokeRecoveryPolicies(policyDirectory, workspace);
+  const input = { enabled: true, cadenceMinutes: 30, retentionDays: 1, coverage: [], storageConnectionId: 'owner-recovery-storage' };
+  const first = await policies.save('owner', input, 'first-key', policies.etag(), async () => true);
+  assert.ok('row' in first);
+  const config = { workspace, directory, policyDirectory, archiveKey, signingKey, output };
+  let locks = 0;
+  let releases = 0;
+  const reserve = async () => { locks++; return async () => { releases++; }; };
+  assert.deepEqual(await runSpokeRecoverySchedule(config, () => save(workspace), reserve), { scheduled: 'not_due' });
+  assert.equal(locks, 0);
+  // A committed copy survives a failure to publish the inventory. Reusing it avoids a second capture.
+  await rm(output);
+  const replay = await runSpokeRecoverySchedule(config, () => { throw new Error('Duplicate capture'); }, reserve);
+  assert.equal(replay.scheduled, 'captured');
+  assert.equal(replay.point, original.id);
+  const clock = () => new Date(Date.parse(original.createdAt) + 2 * 86_400_000);
+  const overdue = await spokeRecoveryStatus(workspace, output, publicKey, clock, policies).status();
+  assert.match(JSON.stringify(overdue.body.gaps), /scheduled backup is overdue/);
+  await assert.rejects(runSpokeRecoverySchedule(config, async () => { throw new Error('Capture unavailable'); }, reserve, clock), /Capture unavailable/);
+  assert.deepEqual(new Set(await readdir(directory)), new Set([original.id, foreign.id]));
+  const completed = await runSpokeRecoverySchedule(config, () => save(workspace), reserve, clock);
+  assert.equal(completed.scheduled, 'captured');
+  assert.equal(locks, releases);
+  assert.deepEqual(new Set(await readdir(directory)), new Set([completed.point, foreign.id]));
+  assert.equal((await recoveryInventoryReader(workspace, output, publicKey)(clock())).points[0]?.id, completed.point);
+
+  const pause = await policies.save('owner', { ...input, enabled: false }, 'pause', policies.etag(first.row), async () => false);
+  assert.ok('row' in pause);
+  assert.deepEqual(await runSpokeRecoverySchedule(config, () => save(workspace), reserve, clock), { scheduled: 'not_due' });
+  assert.equal(locks, 3);
+  await rename(policyDirectory, policyDirectory + '.offline');
+  const readOnly = spokeRecoveryStatus(workspace, output, publicKey, clock, policies);
+  assert.match(JSON.stringify((await readOnly.status()).body.gaps), /backup policy cannot be read/);
+  assert.equal((await readOnly.list(undefined, 30)).body.items[0]?.id, completed.point);
+});

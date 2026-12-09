@@ -1,4 +1,4 @@
-import { API_CLIENT_ID, CALLBACK_PATH, PKCE_METHOD, WEB_CLIENT_ID } from '../packages/ui/src/web/browser-auth-policy.ts';
+import { API_CLIENT_ID, CALLBACK_PATH, PKCE_METHOD, WEB_CLIENT_ID } from '../apps/identity/src/browser-auth-policy.ts';
 
 /**
  * The field that makes PKCE MANDATORY is a client ATTRIBUTE, not a representation field.

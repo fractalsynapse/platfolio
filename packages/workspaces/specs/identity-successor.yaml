@@ -1,0 +1,47 @@
+contract: platfolio.identity-successor
+scope: [ installation, team, app, environment, applied_deployment, image, active_binding_approval, successor_binding_approval ]
+placement:
+  authority: private_installation_worker_after_owner_approval
+  custody: consumer_vault_and_selected_web_service
+  candidateInputs: [ OIDC_SUCCESSOR_CLIENT, OIDC_SUCCESSOR_CHECK ]
+  activeInputs: preserved
+  accountPolicy: must_already_be_configured_on_the_active_deployment
+  journal: before_provider_registration_and_placement
+  registry: original_image_pin
+  reconcile: compare_the_live_challenge_and_recorded_hosting_deployment
+application:
+  start: /auth/verify-successor
+  callback: /auth/callback
+  callbackIssuer: required_for_active_and_successor_when_test_enabled
+  accountMatch: same_app_account_via_explicit_issuer_and_subject_links
+  verificationAccountSelection: application_policy_only
+  roleMatch: exact_app_role_from_verified_id_token
+  existingSession: unchanged_by_candidate_authentication
+  missingEvidence: leave_active_binding_in_place
+  afterSwitch: create_real_session_only_for_the_reviewed_account_and_role
+evidence:
+  address: /api/identity-transition
+  method: GET
+  authority: per_attempt_read_only_bearer_held_by_the_private_worker
+  keyAndChallengeFormat: 32_bytes_unpadded_base64url
+  transport: exact_public_https_app_origin_without_redirects
+  fields: [ challenge, observedAt, verdict, policyTag ]
+  policyTag: hmac_of_verification_account_and_expected_role_with_a_private_per_preparation_key
+  verdicts: [ pending, verified, account_mismatch, role_mismatch ]
+  expiry: no_more_than_15_minutes
+  excluded: [ subject, email, app_account, app_role, identity_tokens, identity_client_credentials ]
+  promotion: separate_owner_decision_with_current_deployment_and_evidence
+cutover:
+  journal: before_switching_the_runtime_inputs
+  activeProof: fresh_challenge_bound_to_cutover_review_hosted_deployment_and_activated_client
+  revocationPrerequisites: [ unchanged_hosted_deployment, active_sign_in_verified, matching_policy_tag ]
+  predecessorRevocation: [ verify_provider_result, recheck_successor, erase_only_predecessor_vault_credential ]
+  retry: original_revocation_key_after_confirmed_proof_and_current_placement
+  completion: publish_both_binding_states_in_one_store_transaction
+  restoration:
+    authority: owner_or_scoped_cancellation_grant
+    irreversibleBoundary: worker_journals_predecessor_revocation_before_contacting_provider
+    prerequisites: [ unchanged_hosted_deployment, provider_confirms_predecessor_still_placed, predecessor_credential_in_consumer_vault ]
+    inputs: restore_only_previous_client_inputs_and_clear_the_candidate_runtime_input
+    verification: [ exact_original_image, fresh_deployment_challenge, original_app_sign_in_redirect ]
+    completion: keep_previous_binding_ready_and_successor_approval_available_for_a_fresh_review

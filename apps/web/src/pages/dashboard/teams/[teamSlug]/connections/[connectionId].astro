@@ -1,0 +1,138 @@
+---
+import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import { connectionLabels } from '../../../../../features/account/connections.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { siteOrigin } from '../../../../../server/oidc.ts';
+import { installationRole } from '../../../../../server/installation.ts';
+import { openProviderFlow } from '../../../../../server/provider-flow.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const path = { teamId: team.id, connectionId: Astro.params.connectionId! };
+const result = await client.GET('/teams/{teamId}/connections/{connectionId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const item = result.data;
+const name = item.label ?? item.integrationId;
+const railway = item.integrationId === 'railway';
+const hub = installationRole() === 'hub';
+const github = !hub && item.integrationId === 'github';
+const githubRegistered = github && Boolean(item.evidence?.reference);
+const editGithubScope = githubRegistered && item.status !== 'pending';
+const reauthorize = railway || github;
+const marketplace = item.integrationId === 'marketplace';
+const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
+const start = github ? !githubRegistered : railway && !hub && (item.status === 'pending' || item.status === 'failed');
+const renewal = Astro.url.searchParams.get(item.integrationId);
+let registration: ReturnType<typeof githubBrowserRegistration>;
+let error: string | undefined;
+if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'disconnect' && disconnect) {
+    const plan = marketplace ? await client.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
+      params: { path: { teamId: team.id }, header },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/connection-plans', {
+      params: { path: { teamId: team.id }, header }, body: { action: 'disconnect', connectionId: item.id },
+    }).catch(() => null);
+    if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
+    error = plan?.error?.detail ?? 'Platfolio couldn’t prepare the disconnection review.';
+  } else if (reauthorize) {
+    const resource = github && start ? String(form?.get('kind') ?? '') + ':' + String(form?.get('account') ?? '').trim() : undefined;
+    const consent = start ? await client.POST('/teams/{teamId}/connections', {
+      params: { path: { teamId: team.id }, header }, body: { integrationId: item.integrationId, label: name, continuation: 'connection-detail', ...(resource ? { resource } : {}) },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+      params: { path, header }, body: { continuation: 'connection-detail' },
+    }).catch(() => null);
+    const href = consent?.data?.href;
+    if (href && resource) {
+      const api = process.env.PLATFOLIO_URL;
+      if (api) registration = githubBrowserRegistration(href, resource, siteOrigin(), api, base + '/connections/github');
+      if (registration) {
+        Astro.response.headers.set('Cache-Control', 'no-store');
+        Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+      }
+    } else {
+      const handoff = openProviderFlow(href);
+      if (handoff) return handoff;
+    }
+    if (!registration) error = consent?.error?.detail ?? `Platfolio couldn’t open ${name} authorization.`;
+  }
+}
+---
+<Workspace title={name} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/connections'}>Connections</a> /
+    <span aria-current="page">{name}</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">{name}</h1>
+    <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {railway && !hub && renewal === 'retry' && <p class="workspace-error" role="status">
+    Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
+  </p>}
+  {marketplace && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    Marketplace disconnected. Installed apps and verified retained copies stay available in this workspace.
+  </p>}
+  {railway && !hub && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    Railway disconnected. Running deployments stay in Railway. Reconnect to make deployment or domain changes.
+  </p>}
+  {github && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    GitHub disconnected. Connect a GitHub account when this workspace needs repository access again.
+  </p>}
+  {github && renewal === 'retry' && <p class="workspace-error" role="status">
+    GitHub did not confirm the new App. Check the account and organization, then try again.
+  </p>}
+  {githubRegistered && item.status !== 'verified' && <p class="workspace-notice" role="status">
+    Select the repositories this workspace can use. Preparing a starter writes its initial commit and workflows only after you approve the change.
+  </p>}
+  {editGithubScope && <p class="muted">GitHub opens in a new tab. After saving the repository selection, return here to check access.</p>}
+  {item.allowedResources?.length && <section class="workspace-block">
+    <h2>Authorized resources</h2>
+    <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
+  </section>}
+  {item.evidence?.observedAt && <p>Last checked <time datetime={item.evidence.observedAt}>{item.evidence.observedAt.replace('T', ' ').slice(0, 16)} UTC</time></p>}
+  {item.usedBy?.length && <section class="workspace-block">
+    <h2>Private workspaces using this connection</h2>
+    <ul class="panel workspace-list">{item.usedBy.map(({ spokeId }) => spokeId &&
+      <li><a href={base + '/spokes/' + encodeURIComponent(spokeId)}>View workspace</a><span>{spokeId}</span></li>)}</ul>
+  </section>}
+  {registration ? <form method="post" action={registration.href} class="workspace-actions">
+    <input type="hidden" name="manifest" value={registration.manifest} />
+    <button class="button primary" type="submit">Continue to GitHub</button>
+  </form> : (reauthorize || disconnect) && <form method="post" class={github && start ? 'workspace-form' : 'workspace-actions'}>
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    {github && start && <>
+      <label>GitHub account type <select name="kind">
+        <option value="organization">Organization</option><option value="personal">Personal account</option>
+      </select></label>
+      <label>GitHub account name <input name="account" required maxlength="39" autocomplete="off" /></label>
+    </>}
+    {reauthorize && <button class="button primary" name="action" value="reconnect" type="submit"
+      formtarget={editGithubScope ? '_blank' : undefined} data-github-scope={editGithubScope ? '' : undefined}>
+      {githubRegistered && item.status === 'pending' ? 'Choose repositories in GitHub'
+        : editGithubScope && item.status === 'verified' ? 'Manage repositories in GitHub' : start ? `Connect ${name}` : `Reconnect ${name}`}
+    </button>}
+    {disconnect && <button class="button secondary" name="action" value="disconnect" type="submit">Review disconnection</button>}
+  </form>}
+  {githubRegistered && item.status !== 'verified' && <a href={base + '/connections/github'}>Verify GitHub access</a>}
+  {marketplace && item.status !== 'revoked' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}
+</Workspace>
+<script>
+  document.querySelector('button[data-github-scope]')?.addEventListener('click', () => {
+    function refreshScope() {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', refreshScope);
+      window.removeEventListener('focus', refreshScope);
+      window.location.reload();
+    }
+    document.addEventListener('visibilitychange', refreshScope);
+    window.addEventListener('focus', refreshScope);
+  }, { once: true });
+</script>

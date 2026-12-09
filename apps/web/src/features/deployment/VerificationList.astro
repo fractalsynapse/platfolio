@@ -1,0 +1,36 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from './ObservationTime.astro';
+import { verifiedServiceImage } from './service-image.ts';
+
+interface Props {
+  observations: components['schemas']['Observation'][];
+  label: string;
+  showTime?: boolean;
+  summarizeImages?: boolean;
+}
+const { observations, label, showTime, summarizeImages } = Astro.props;
+const labels = { verified: 'Verified', failed: 'Failed', unknown: 'Unconfirmed', pending: 'In progress' };
+const checks = observations.map((observation) => ({ ...observation,
+  image: summarizeImages ? verifiedServiceImage(observation) : undefined }));
+---
+{observations.length > 0 && <ul class="panel workspace-list" aria-label={label}>
+  {checks.map(({ reference, result, observedAt, image }) => image ? <li class="service-image">
+    <span class="workspace-glyph" aria-hidden="true">✓</span>
+    <div><strong>{image.name}</strong><small class="muted">Matched the reviewed image digest.</small></div>
+    <StatusChip tone="success">Verified</StatusChip>
+  </li> : <li>
+    <div><strong class="workspace-wrap-code">{reference ?? 'Provider check'}</strong>
+      <span>{labels[result ?? 'pending']}
+        {showTime && observedAt && <> · <ObservationTime value={observedAt} /></>}
+      </span>
+    </div>
+  </li>)}
+</ul>}
+
+<style>
+  .service-image { flex-wrap: wrap; }
+  .service-image > div { margin-inline-end: auto; min-inline-size: 0; overflow-wrap: anywhere; }
+  .service-image .workspace-glyph { inline-size: 2rem; block-size: 2rem; }
+</style>

@@ -1,0 +1,10 @@
+---
+interface Props { value: string; compact?: boolean }
+const { value, compact } = Astro.props;
+const date = new Date(value);
+const detailed = date.toLocaleString('en', { timeZone: 'UTC', timeZoneName: 'short' });
+const today = new Date().toISOString().slice(0, 10) === value.slice(0, 10);
+const label = !compact ? detailed : date.toLocaleString('en', { timeZone: 'UTC', ...(today
+  ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }) });
+---
+<time datetime={value} title={compact ? detailed : undefined}>{label}</time>

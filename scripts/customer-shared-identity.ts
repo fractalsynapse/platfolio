@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import type { IdentityClientPlacement, IdentityClientRequest } from '../packages/contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 
-type Provider = { issuer: string; clientId: string; clientSecret: string };
+import { applicationRealm, identityResponse, realmClientManager, SharedIdentityWorkerError, verifyRealmManagerGrant,
+  type RealmManager } from './keycloak-application-realm.ts';
+import { realmManagerSlot } from './customer-identity-provider.ts';
+
+export { SharedIdentityWorkerError } from './keycloak-application-realm.ts';
 type Consumer = { redirectUri: string };
 type Inputs = Consumer & { providerInstanceId: string; providerEnvironment: string; boundAt: string };
 type Placement = {
@@ -21,7 +25,7 @@ type Checkpoint = {
   railway?: NonNullable<IdentityClientRequest['railway']>;
 };
 const runtimeKey = (target?: IdentityClientRequest['railway']) => target && JSON.stringify([target.name, target.planHash, target.image]);
-type Deliver = (target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Placement | 'check') => Promise<void>;
+type Deliver = (target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Placement | 'check') => Promise<string>;
 type Client = {
   id: string;
   clientId: string;
@@ -36,10 +40,8 @@ type Client = {
   attributes?: Record<string, string>;
 };
 
-export class SharedIdentityWorkerError extends Error {}
-
 function readRealmGrant(contents: string) {
-  const grant = JSON.parse(contents) as Partial<Pick<Provider, 'clientId' | 'clientSecret'>> | null;
+  const grant = JSON.parse(contents) as Partial<Pick<RealmManager, 'clientId' | 'clientSecret'>> | null;
   if (!grant || typeof grant.clientId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(grant.clientId) ||
       typeof grant.clientSecret !== 'string' || grant.clientSecret.length < 24 || grant.clientSecret.length > 180 ||
       Object.keys(grant).length !== 2) throw new SharedIdentityWorkerError('Supply the encrypted application realm manager grant');
@@ -58,11 +60,8 @@ function endpoint(raw: string) {
 export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['identity'], request: typeof fetch = fetch, deliver?: Deliver, openEnvelope?: (ciphertext: string) => string) {
   const busy = new Set<string>();
 
-  async function call(url: URL | string, init: RequestInit = {}) {
-    return request(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) });
-  }
-
-  return async function run({ action, target, controlPlaneIssuer, railway, setup }: IdentityClientRequest): Promise<IdentityClientPlacement | undefined> {
+  return async function run({ action, target, controlPlaneIssuer, railway, setup }: IdentityClientRequest,
+    approvedCallback?: string): Promise<IdentityClientPlacement | undefined> {
     const { consumerInstanceId, providerInstanceId, teamId, environment, providerEnvironment, boundAt, clientType } = target;
     const slot = consumerInstanceId + '/' + environment;
     const digest = createHash('sha256').update(JSON.stringify([teamId, providerInstanceId, providerEnvironment, slot, boundAt])).digest('hex').slice(0, 32);
@@ -73,7 +72,7 @@ export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['
       const saved = await bao.read<Checkpoint>('state', consumerInstanceId, environment);
       const previous = saved.grant;
       if (previous && previous.clientId !== clientId && (previous.phase !== 'revoked' || boundAt <= previous.boundAt)) return;
-      if (action === 'status') {
+      if (action === 'status' && !approvedCallback) {
         return previous?.clientId === clientId ? { state: previous.phase === 'revoking' ? 'pending' : previous.phase, clientId } : { state: 'pending' };
       }
       if (previous?.clientId === clientId && previous.phase === 'revoked') {
@@ -90,7 +89,8 @@ export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['
       }
 
       const [providerRecord, inputRecord] = await Promise.all([
-        bao.read<Provider>('providers', providerInstanceId, providerEnvironment),
+        approvedCallback ? bao.read<RealmManager>('state', realmManagerSlot(providerInstanceId), providerEnvironment)
+          : bao.read<RealmManager>('providers', providerInstanceId, providerEnvironment),
         bao.read<Inputs>('inputs', digest, environment),
       ]);
       const submittedProvider = setup && openEnvelope && action === 'place' ? {
@@ -106,12 +106,12 @@ export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['
       if (configured && (configured.providerInstanceId !== providerInstanceId || configured.providerEnvironment !== providerEnvironment ||
           configured.boundAt !== boundAt || submittedInput && submittedInput.redirectUri !== configured.redirectUri)) return;
       const provider = previousProvider ?? submittedProvider;
-      const consumer = configured ?? (await bao.read<Consumer>('consumers', consumerInstanceId, environment)).grant;
+      const consumer = configured ?? (approvedCallback ? { redirectUri: approvedCallback }
+        : (await bao.read<Consumer>('consumers', consumerInstanceId, environment)).grant);
       if (!provider || !consumer) return { state: 'unconfigured' };
       const issuer = endpoint(provider.issuer);
       const redirectUri = endpoint(consumer.redirectUri);
-      const realm = /^\/realms\/([A-Za-z0-9_-]{1,100})$/.exec(issuer.pathname)?.[1];
-      if (!realm || realm.toLowerCase() === 'master' || issuer.href === controlPlaneIssuer ||
+      if (!applicationRealm(issuer.href, controlPlaneIssuer) ||
           redirectUri.pathname !== '/auth/callback' || issuer.origin === redirectUri.origin) {
         throw new SharedIdentityWorkerError('Configure a separate application realm and an exact Starter Web callback');
       }
@@ -121,37 +121,26 @@ export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['
         await deliver(hosting, environment, redirectUri.href, 'check');
       }
 
-      const protocol = issuer.href + '/protocol/openid-connect';
-      const tokenEndpoint = protocol + '/token';
-      const jwks = protocol + '/certs';
-      const discovery = await call(issuer.href + '/.well-known/openid-configuration');
-      if (!discovery.ok) throw new SharedIdentityWorkerError('Application issuer discovery failed');
-      const metadata = await discovery.json() as { issuer?: string; jwks_uri?: string; token_endpoint?: string; authorization_endpoint?: string };
-      if (metadata.issuer !== issuer.href || metadata.jwks_uri !== jwks || metadata.token_endpoint !== tokenEndpoint ||
-          metadata.authorization_endpoint !== protocol + '/auth') throw new SharedIdentityWorkerError('Application issuer discovery did not match its configured realm');
-
-      const token = await call(tokenEndpoint, { method: 'POST', body: new URLSearchParams({
-        grant_type: 'client_credentials', client_id: provider.clientId, client_secret: provider.clientSecret,
-      }) });
-      if (!token.ok) throw new SharedIdentityWorkerError('Keycloak did not authorize the realm client manager');
-      const { access_token: access } = await token.json() as { access_token?: string };
-      if (!access) throw new SharedIdentityWorkerError('Keycloak did not issue a client management grant');
-      const clients = new URL('/admin/realms/' + realm + '/clients', issuer).href;
-      const admin = (url: string, method = 'GET', body?: object) => call(url, {
-        method, headers: { authorization: 'Bearer ' + access, ...(body ? { 'content-type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+      const session = await realmClientManager(provider, controlPlaneIssuer, request);
+      if (approvedCallback && action !== 'revoke' && !await verifyRealmManagerGrant(session, provider)) {
+        throw new SharedIdentityWorkerError('Verify the application realm manager before registering a client');
+      }
+      const { jwks, clients, admin } = session;
 
       async function find() {
         const response = await admin(clients + '?search=false&clientId=' + clientId);
-        if (!response.ok) throw new SharedIdentityWorkerError('Keycloak could not find the application client');
-        const found = (await response.json() as Client[]).filter((client) => client.clientId === clientId);
+        const responseBody = await identityResponse(response);
+        if (!Array.isArray(responseBody)) throw new SharedIdentityWorkerError('Keycloak could not find the application client');
+        const found = (responseBody as Client[]).filter((client) => client?.clientId === clientId);
         if (found.length > 1 || (found[0] && (found[0].attributes?.['platfolio.binding'] !== digest ||
             !/^[A-Za-z0-9_-]+$/.test(found[0].id)))) throw new SharedIdentityWorkerError('The client ID is already used outside this binding');
         return found[0];
       }
 
       let client = await find();
+      if (action === 'status') {
+        return client?.enabled && previous?.phase === 'placed' ? { state: 'placed', clientId } : { state: 'pending' };
+      }
       if (submittedProvider && !previousProvider) {
         await bao.write('providers', providerInstanceId, providerEnvironment, submittedProvider, providerRecord.version);
       }

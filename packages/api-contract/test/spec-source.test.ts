@@ -14,7 +14,7 @@ import { checkSpecSource, parseSpecSource } from '../src/spec-source.ts';
  */
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
-const SPEC_REL = 'apps/control-plane/openapi.yaml';
+const SPEC_REL = 'apps/control-plane/backend-operation-schemas.yaml';
 const specText = await fs.readFile(path.join(ROOT, SPEC_REL), 'utf8');
 
 test('a document that does not parse is reported, never crashed', () => {
@@ -34,7 +34,7 @@ test('a document that does not parse is reported, never crashed', () => {
   assert.equal(result.problems.length, 1, `one problem, not a stack trace, got ${JSON.stringify(result.problems)}`);
   const finding = result.problems[0] ?? '';
   assert.match(finding, /does not parse/);
-  assert.match(finding, /openapi\.yaml/);
+  assert.ok(finding.includes(SPEC_REL));
   assert.match(finding, new RegExp(`line ${expectedLine}, column \\d+`));
   assert.match(finding, /the line reads:/);
   assert.match(finding, /quote the value/i);

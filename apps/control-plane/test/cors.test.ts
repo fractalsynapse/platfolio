@@ -224,7 +224,7 @@ test('the whole wire: the environment variable reaches a response header through
     assert.equal(listed.headers.get('access-control-allow-origin'), UI, 'the value typed into the environment is the value on the response');
     const stranger = await fetch(`${wired.base}/healthz`, { headers: { origin: 'https://somewhere-else.example' } });
     assert.equal(stranger.headers.get('access-control-allow-origin'), null, 'and an origin that was not typed gets nothing');
-    const preflight = await fetch(`${wired.base}/api/v1/instances`, {
+    const preflight = await fetch(`${wired.base}/api/v1/attestations`, {
       method: 'OPTIONS', headers: { origin: STAGING_UI, 'access-control-request-method': 'POST' },
     });
     assert.equal(preflight.status, 204, 'the preflight path is live too, off the real route table');
@@ -240,14 +240,32 @@ test('with the variable unset, the API behaves exactly as it did before CORS exi
   // Asserting only the absent-block spelling would leave the one the deployment really uses unchecked.
   const wired = await startViaBoot();
   try {
-    const crossOrigin = await fetch(`${wired.base}/api/v1/whoami`, { headers: { origin: UI, authorization: `Bearer ${wired.token}` } });
-    assert.equal(crossOrigin.status, 200, 'the request is still served to a caller bearing a valid token');
+    const crossOrigin = await fetch(`${wired.base}/status`, { headers: { origin: UI, authorization: `Bearer ${wired.token}` } });
+    assert.equal(crossOrigin.status, 200, 'the machine endpoint remains reachable');
     assert.equal(crossOrigin.headers.get('access-control-allow-origin'), null, 'but nothing is granted, which is what makes a browser refuse it');
     assert.equal(crossOrigin.headers.get('vary'), null, 'and no Vary is claimed, because the answer does not depend on Origin');
-    const preflight = await fetch(`${wired.base}/api/v1/instances`, {
+    const preflight = await fetch(`${wired.base}/api/v1/attestations`, {
       method: 'OPTIONS', headers: { origin: UI, 'access-control-request-method': 'POST' },
     });
     assert.equal(preflight.status, 404, 'a preflight is still not an operation -- no phantom OPTIONS surface');
+  } finally {
+    await wired.app.stop();
+  }
+});
+
+test('the runtime accepts machine ingress and leaves operator routes unmounted', async () => {
+  const wired = await startViaBoot();
+  try {
+    const headers = { authorization: `Bearer ${wired.token}` };
+    for (const path of ['/api/v1/whoami', '/api/v1/instances']) {
+      const result = await fetch(wired.base + path, { headers });
+      assert.equal(result.status, 404, path);
+    }
+    const machine = await fetch(`${wired.base}/api/v1/attestations`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    assert.equal(machine.status, 400);
+    assert.equal((await machine.json() as { error: string }).error, 'invalid-attestation');
   } finally {
     await wired.app.stop();
   }

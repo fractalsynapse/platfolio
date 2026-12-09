@@ -1,0 +1,171 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import { AppSecretForm } from './AppSecretForm.tsx';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  data: components['schemas']['Configuration'];
+  owner: boolean;
+  revision: string;
+  address: string;
+  edit: string | null;
+  suggestedNames: string[];
+  references: { name: string; from: string; to: string }[];
+  history: string;
+  saved: boolean;
+  savedName: string | null;
+  reviewVariable: string | null;
+  deployed: boolean;
+  error?: string | undefined;
+  conflict: boolean;
+  submittedName?: string | undefined;
+  applyTarget?: { pin: string; deployment: string; services: string[] } | undefined;
+  applyError?: string | undefined;
+  secret?: {
+    edit: string | null; saved: string | null; error?: string | undefined; key?: string | undefined;
+    teamId: string; appId: string; environment: string; connection: string;
+  } | undefined;
+}
+
+const { data, owner, revision, address, edit, suggestedNames, references, history, saved, savedName, reviewVariable, deployed, error, conflict,
+  submittedName, applyTarget, applyError, secret: editor } = Astro.props;
+const selected = data.nonsecretValues.find(({ name }) => name === edit);
+const editing = owner && !conflict && (edit === '' || Boolean(selected) || submittedName !== undefined);
+const variableEditor = (name: string) => address + '?variable=' + encodeURIComponent(name) + '#variable-editor';
+const savedVariable = conflict && data.nonsecretValues.find(({ name }) => name === submittedName);
+const canReview = owner && Boolean(applyTarget?.services.length);
+const reviewName = reviewVariable ?? (saved ? savedName : null);
+const pendingVariable = canReview ? data.nonsecretValues.find(({ name }) => name === reviewName) : undefined;
+const status = { set: 'Set', missing: 'Missing', unverifiable: 'Unverified' };
+const confirmed = editor?.saved && data.secrets.some((item) => item.name === editor.saved && item.status === 'set');
+const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =>
+  presence === 'set' && (!deployed || restartRequired));
+---
+<div class="config-values">
+  {(saved || pendingVariable) && <div class="config-saved config-variable-review" id="variable-review">
+    {saved && <p role="status"><strong>Variable saved for the next deployment.</strong>
+      {deployed && ' The running environment keeps its current configuration until an approved deployment.'}</p>}
+    {pendingVariable && applyTarget && <form method="post" class="workspace-actions" aria-label="Review saved setting">
+      {!saved && <p class="workspace-wrap-code"><code>{pendingVariable.name}</code> <span>·</span> <code>{pendingVariable.value}</code></p>}
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="variableName" value={pendingVariable.name} />
+      <input type="hidden" name="appliedPin" value={applyTarget.pin} />
+      <input type="hidden" name="deployment" value={applyTarget.deployment} />
+      {applyTarget.services.length === 1 ? <input type="hidden" name="service" value={applyTarget.services[0]} /> :
+        <label>Service <select name="service" required><option value="">Choose a service</option>
+          {applyTarget.services.map((service) => <option value={service}>{service}</option>)}
+        </select></label>}
+      <button type="submit" class="button secondary" name="intent" value="review-variable">Review apply</button>
+      {!saved && <a href={address + '#environment-variables'}>Cancel</a>}
+    </form>}
+  </div>}
+  {applyError && <p class="workspace-error" role="alert">{applyError}</p>}
+  {owner && (confirmed || pendingApply) && <div class="config-saved config-confirmed">
+    <p role="status"><strong>{confirmed ? 'Secret presence verified.' : 'Secret change ready to apply.'}</strong>
+      <span>Review the next deployment to use the new value.</span></p>
+    <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" name="intent" value="review-secret" class="button secondary">Review apply</button>
+    </form>
+  </div>}
+  {editor?.saved && !confirmed && <p class="config-saved" role="status">Secret presence could not be rechecked.
+    <a href={editor.connection}>Check Railway access</a> before applying.</p>}
+  <section aria-labelledby="environment-variables">
+    <header class="config-heading">
+      <h2 id="environment-variables">Variables</h2>
+      {owner && <a class="button secondary" href={variableEditor('')}>Add variable</a>}
+    </header>
+    <p class="muted">Use variables for settings like names, feature flags, or logging.</p>
+    {conflict && <div class="config-saved" role="alert">
+      <p><strong>Configuration changed while you were editing.</strong> Open the latest configuration before editing again.</p>
+      <a class="button secondary" href={savedVariable ? variableEditor(savedVariable.name) : address + '#environment-variables'}>
+        {savedVariable ? 'Review current value' : 'Review variables'}
+      </a>
+    </div>}
+    {data.nonsecretValues.length > 0 ? <ul class="panel workspace-list config-list">
+      {data.nonsecretValues.map(({ name, value }) => <li>
+        <div><code>{name}</code><span class="muted">Saved configuration</span></div>
+        <code>{value}</code>
+        {owner && <div class="workspace-actions">
+          {canReview && pendingVariable?.name !== name && <a class="button secondary" aria-label={'Review apply for ' + name}
+            href={address + '?reviewVariable=' + encodeURIComponent(name) + '#variable-review'}>Review apply</a>}
+          <a class="button secondary" aria-label={'Edit ' + name} href={variableEditor(name)}>Edit</a>
+        </div>}
+      </li>)}
+    </ul> : <p class="muted">This environment has no saved variable overrides.</p>}
+    {editing && <form id="variable-editor" class="panel workspace-form" method="post" aria-labelledby="variable-heading">
+      <h3 id="variable-heading">{selected ? 'Edit variable' : 'Add variable'}</h3>
+      {error && <p class="workspace-error" role="alert">{error}</p>}
+      <input type="hidden" name="configurationRevision" value={revision} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Variable name
+        <input name="variableName" spellcheck="false" value={submittedName ?? selected?.name ?? ''} maxlength="128"
+          readonly={Boolean(selected)} list={suggestedNames.length ? 'mapped-variable-names' : undefined} required />
+      </label>
+      {suggestedNames.length > 0 && <datalist id="mapped-variable-names">{suggestedNames.map((name) => <option value={name} />)}</datalist>}
+      <label>Value <input name="variableValue" value={selected?.value ?? ''} maxlength="4096" required
+        aria-describedby="variable-custody" /></label>
+      <p class="muted" id="variable-custody">Use this field for public or nonsensitive settings. Saved changes take effect on the next approved deployment.</p>
+      <div class="workspace-actions">
+        <button class="button primary" type="submit" name="intent" value="variable">Save variable</button>
+        <a href={address}>Cancel</a>
+      </div>
+    </form>}
+  </section>
+  <section aria-labelledby="environment-secrets">
+    <h2 id="environment-secrets">Secrets</h2>
+    <p class="muted">Values stay with their configured destination.</p>
+    {data.secrets.length || references.length ? <ul class="panel workspace-list config-list">
+      {data.secrets.map((secret) => <>
+        <li>
+          <div><code>{secret.name}</code>{secret.destination && <span class="muted">{secret.destination}</span>}</div>
+          <div><span class="config-state" data-state={secret.status}>{status[secret.status]}</span>
+            {secret.status === 'set' && secret.evidence?.observedAt &&
+              <small class="muted">Presence verified at <ObservationTime value={secret.evidence.observedAt} /></small>}
+            {secret.restartRequired && <small class="muted">Deploy to use the new value.</small>}
+            {secret.status === 'unverifiable' && <small class="muted">Presence has not been confirmed.</small>}</div>
+          {owner && editor && <a class="button secondary" aria-label={(secret.status === 'set' ? 'Replace ' : 'Set ') + secret.name}
+            href={address + '?secret=' + encodeURIComponent(secret.name) + '#secret-editor'}>{secret.status === 'set' ? 'Replace' : 'Set secret'}</a>}
+        </li>
+        {owner && editor?.edit === secret.name && <li class="config-secret-editor" id="secret-editor">
+          {editor.error && <p class="workspace-error" role="alert">{editor.error}</p>}
+          {editor.key ? <AppSecretForm client:load workerKey={editor.key} teamId={editor.teamId} appId={editor.appId}
+            environment={editor.environment} name={secret.name} requestKey={randomUUID()} cancel={address + '#environment-secrets'}
+            replace={secret.status === 'set'} />
+            : <p class="workspace-error" role="status">Refresh Configuration to read the worker key. If it is unavailable,
+              <a href={editor.connection}>check the Railway connection</a>.</p>}
+        </li>}
+      </>)}
+      {references.map(({ name, from, to }) => <li>
+        <div><code>{name}</code><span class="muted">{from} → {to}</span></div>
+        <div><span class="config-state" data-state="set">Managed reference</span><small class="muted">Resolved by the deployment plan.</small></div>
+      </li>)}
+    </ul> : <p class="muted">No secret inputs are declared for this environment.</p>}
+    <a href={history}>Deployment history</a>
+  </section>
+</div>
+
+<style>
+  .config-values { display: grid; gap: 1.15rem; margin-block: 1rem 1.25rem; }
+  .config-values section { display: grid; gap: .65rem; }
+  .config-values h2, .config-values h3 { margin: 0; font-size: 1.1rem; }
+  .config-heading { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; }
+  .config-list { margin: 0; }
+  .config-list > li { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; overflow-wrap: anywhere; }
+  .config-state { width: fit-content; border-radius: .8rem; padding: .05rem .45rem; font-size: .75rem; font-weight: 650; background: var(--subtle); }
+  .config-state[data-state="set"] { background: var(--success-bg); color: var(--success); }
+  .config-state[data-state="missing"] { background: var(--attention-bg); color: var(--attention); }
+  .config-saved { border-radius: var(--radius); padding: .65rem .75rem; background: var(--attention-bg); color: var(--attention); }
+  .config-confirmed, .config-variable-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+  .config-confirmed { background: var(--success-bg); color: var(--success); }
+  .config-confirmed p, .config-variable-review p { margin: 0; }
+  .config-confirmed p span { display: block; }
+  .config-list > .config-secret-editor { grid-template-columns: minmax(0, 1fr); background: var(--subtle); }
+  .config-secret-editor :global(textarea.secret-entry) { -webkit-text-security: disc; }
+  form.panel { padding: .85rem; }
+  @container (width < 36rem) {
+    .config-list > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .config-list > li > a { justify-self: start; }
+  }
+</style>

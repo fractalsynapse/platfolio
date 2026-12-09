@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { EnvironmentPlanSchema, InfraPlanSchema, planIssues } from '@platfolio/contracts';
 import { RailwayInfraProvider } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { buildPlan, parse, validateManifest } from '../src/index.ts';
+import { buildPlan, parse, sameImageReleaseRecipe, validateManifest } from '../src/index.ts';
 
 // Tests run from the repository root (pnpm test); the fixtures live under this package's test tree, and they are
 // fixtures -- not the published templates, which are repositories read through the source-control seam
@@ -37,6 +37,23 @@ test('a manifest becomes a plan the contract accepts', () => {
   assert.equal(plan.provider, 'railway');
   assert.equal(plan.manifestRef.template, 'example-web-app');
   assert.match(plan.planHash, /^[a-f0-9]{16,64}$/, 'planHash is a real digest, so re-applies are idempotent');
+});
+
+test('image-only release comparison accepts new pins and refuses changes to deployment behavior', () => {
+  const config = { instanceId: 'inst-release', teamId: 'team-a1', environment: 'production' };
+  const current = buildPlan(webApp, { ...config, images: pinned(['api', 'worker']) }).environments[0]!;
+  const candidate = buildPlan(webApp, { ...config, images: pinned(['api', 'worker'], '1.5.0') }).environments[0]!;
+  assert.notEqual(candidate.services[0]!.digest, current.services[0]!.digest);
+  assert.equal(sameImageReleaseRecipe(current, candidate), true);
+  assert.equal(sameImageReleaseRecipe(current, undefined), false);
+  for (const incompatible of [
+    { ...candidate, services: candidate.services.slice(1) },
+    { ...candidate, volumes: [{ name: 'new-volume', service: 'api', mountPath: '/new' }] },
+    { ...candidate, services: candidate.services.map((service) => ({ ...service, replicas: service.replicas + 1 })) },
+    { ...candidate, services: candidate.services.map((service) => ({ ...service, preDeployCommand: 'run-migrations' })) },
+  ]) {
+    assert.equal(sameImageReleaseRecipe(current, incompatible), false);
+  }
 });
 
 test('placement and replicas follow the environment model, and no environment is declared as a copy of another', () => {
@@ -74,7 +91,9 @@ test('planHash describes the plan the provider receives, not the builder’s int
 });
 
 test('resources carry over: database, bucket with region, volume in MB on its service', () => {
-  const plan = buildPlan(webApp, { instanceId: 'inst-a3', teamId: 'team-a3', images: pinned(['api', 'worker']) });
+  const placement = { instanceId: 'inst-a3', teamId: 'team-a3', images: pinned(['api', 'worker']) };
+  const plan = buildPlan(webApp, placement);
+  assert.deepEqual(buildPlan(webApp, placement), plan, 'the same inputs reproduce the plan and hash');
   const prod = plan.environments[0]!;
   assert.deepEqual(prod.databases, [{ name: 'app-db', kind: 'postgres' }]);
   assert.deepEqual(prod.buckets, [{ name: 'repo-checkouts', region: 'iad' }]);
@@ -82,6 +101,15 @@ test('resources carry over: database, bucket with region, volume in MB on its se
   assert.ok(volume, 'declared volume reaches the plan');
   assert.equal(volume.sizeMB, 20 * 1024, 'sizeGB is converted to the provider unit');
   assert.equal(volume.mountPath, '/var/cache/example-web-app');
+});
+
+test('deployment plans preserve explicit service resource limits', () => {
+  const plan = buildPlan(fullStack, { instanceId: 'limits', teamId: 'team', images: pinned(Object.keys(fullStack.spec.services)) });
+  for (const environment of plan.environments) {
+    for (const { name, limits } of environment.services) {
+      assert.deepEqual(limits, fullStack.spec.services[name]!.limits, `${name} in ${environment.name}`);
+    }
+  }
 });
 
 test('domains are per placement, staging-derived, and only for public services', () => {

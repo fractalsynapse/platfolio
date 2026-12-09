@@ -1,0 +1,41 @@
+package: "@platfolio/workspaces"
+version: 0.1.0
+interfaces:
+  package: ../../../docs/openapi.yaml#/components/schemas/SpokePackage
+  packagePage: ../../../docs/openapi.yaml#/components/schemas/SpokePackagePage
+  workspace: ../../../docs/openapi.yaml#/components/schemas/Spoke
+  workspacePage: ../../../docs/openapi.yaml#/components/schemas/SpokePage
+  flow: ../../../docs/openapi.yaml#/components/schemas/BrowserFlow
+  connection: ../../../docs/openapi.yaml#/components/schemas/Connection
+  review: ../../../docs/openapi.yaml#/components/schemas/Plan
+  approval: ../../../docs/openapi.yaml#/components/schemas/Approval
+  operation: ../../../docs/openapi.yaml#/components/schemas/Operation
+  domain: ../../../docs/openapi.yaml#/components/schemas/Domain
+  domainPlan: ../../../docs/openapi.yaml#/components/schemas/DomainPlan
+operations:
+  - listSpokePackages
+  - getSpokePackage
+  - listSpokes
+  - getSpoke
+  - beginConnection
+  - completeIntegration
+  - listConnections
+  - planSpokeChange
+  - getPlan
+  - approvePlan
+  - applyPlan
+  - getOperation
+  - retryOperation
+  - listSpokeDomains
+  - planSpokeDomain
+  - probeSpokeDomain
+policy:
+  source: The hub's verified installer artifact binds the source revision, canonical recipe digest, and image pins.
+  projection: Export release identity and image digests. Exclude provider configuration, installer variables, and authorization material.
+  role: A hub operator or a scoped tool acting for a known hub operator can read the package.
+  journals: Active product installations are visible through current team membership. Checkpoints and leases fence concurrent or resumed work.
+  authorization: The initiating owner and team scope the Railway grant. Provider authorization is single-use, with credentials held in memory until expiry or process restart.
+  review: Bind the exact pinned release, target workspace, initiating owner, and production scope. Repeated applications reuse the saved operation.
+  domainReview: Finish an existing attachment using the same hostname, service, and current provider domain ID. Preview may use MCP. An interactive owner approves and applies the change.
+  domainEvidence: Observe DNS ownership, certificate, pinned endpoint, and sign-in separately. The HTTPS version probe asks for a result scoped to the exact provider domain ID.
+  domainRemoval: Clear the alternate callback and verify redeployment of the pinned Site and Keycloak images before releasing the hostname.

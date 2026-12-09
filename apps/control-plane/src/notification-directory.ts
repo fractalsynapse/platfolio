@@ -1,9 +1,7 @@
-import { EmailAddressSchema } from '@platfolio/contracts';
+import { EmailAddressSchema, type NotificationRecipientDirectory } from '@platfolio/contracts';
 
-export interface NotificationDirectory {
+export interface NotificationDirectory extends NotificationRecipientDirectory {
   ready?(): Promise<boolean>;
-  issuer: string;
-  verifiedPrimary(subject: string): Promise<string | undefined>;
 }
 
 export function keycloakNotificationDirectory(issuer: string, client: string, secret: string, request: typeof fetch): NotificationDirectory {

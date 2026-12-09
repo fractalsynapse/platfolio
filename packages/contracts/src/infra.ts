@@ -113,9 +113,12 @@ export const ServicePlanSchema = z.object({
   /** Digest-pinned by the release job; ":latest" is rejected. */
   digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
   command: z.string().optional(),
-  port: z.number().int().positive(),
-  healthPath: z.string().startsWith('/'),
+  /** Absent for private background workers with no HTTP listener. */
+  port: z.number().int().min(1).max(65535).optional(),
+  healthPath: z.string().startsWith('/').optional(),
   preDeployCommand: z.string().optional(),
+  /** Owner-approved reservation. The binding worker places the inputs after a separate review. */
+  sharedIdentity: z.literal(true).optional(),
   replicas: z.number().int().min(1),
   limits: z.object({ cpu: z.number().positive(), memoryMB: z.number().int().positive() }),
   env: z.array(z.object({ name: NameSchema, literal: z.string().optional() }).strict()),
@@ -130,6 +133,13 @@ export const DomainPlanSchema = z.object({
   /** TXT verification token expected at the tenant DNS, never a secret value. */
   verificationName: NameSchema,
 });
+
+export const ExistingVolumeSelectionSchema = z.strictObject({
+  resourceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+  service: NameSchema,
+  mountPath: z.string().startsWith('/'),
+});
+export type ExistingVolumeSelection = z.infer<typeof ExistingVolumeSelectionSchema>;
 
 /**
  * One environment of an instance, described completely: the provider provisions it from this declaration and
@@ -164,7 +174,8 @@ export const EnvironmentPlanSchema = z.object({
   volumes: z.array(z.object({
     name: NameSchema,
     service: NameSchema,
-    mountPath: z.string().startsWith('/'),
+    mountPath: ExistingVolumeSelectionSchema.shape.mountPath,
+    existingVolumeId: ExistingVolumeSelectionSchema.shape.resourceId.optional(),
     sizeMB: z.number().int().positive().optional(),
     /**
      * Optional rather than defaulted: `InfraPlan` is the schema's *output* type, so a `.default()` here
@@ -174,6 +185,11 @@ export const EnvironmentPlanSchema = z.object({
     retention: z.enum(['instance', 'survive']).optional(),
   })).optional(),
 });
+
+export function existingVolumeSelections(environment: Pick<z.infer<typeof EnvironmentPlanSchema>, 'volumes'>): ExistingVolumeSelection[] {
+  return (environment.volumes ?? []).flatMap(({ existingVolumeId, service, mountPath }) =>
+    existingVolumeId ? [{ resourceId: existingVolumeId, service, mountPath }] : []);
+}
 
 export const InfraPlanSchema = z.object({
   instanceId: NameSchema,
@@ -238,12 +254,22 @@ export const ServiceStateSchema = z.object({
   numReplicas: z.number().int().min(0),
 });
 
+export const HostingPlacementSchema = z.strictObject({
+  workspaceId: z.string().min(1).max(160),
+  workspaceName: z.string().trim().min(1).max(120),
+  projectName: z.string().trim().min(1).max(120),
+});
+
 export const StateSnapshotSchema = z.object({
   instanceId: NameSchema,
   projectExternalId: z.string().min(1),
+  placement: HostingPlacementSchema.optional(),
   capturedAt: z.string().min(1),
   services: z.array(ServiceStateSchema),
-  domains: z.array(DomainStateSchema),
+  domains: z.array(DomainStateSchema.extend({
+    /** The provider environment that serves this address, when observed. */
+    environment: NameSchema.optional(),
+  })),
   /** Provider-native ceilings the tenant is billed against; for display, never for billing. */
   ceilings: z.array(z.object({ name: NameSchema, cpu: z.number(), memoryMB: z.number() })),
 });
@@ -474,7 +500,7 @@ export function planIssues(plan: unknown): Issue[] {
   const names = data.environments.map((e) => e.name);
   if (new Set(names).size !== names.length) issues.push({ path: ['environments'], code: 'duplicate-environment', message: 'environment names must be unique' });
   for (const env of data.environments) {
-    const services = new Set(env.services.map((s) => s.name));
+    const services = new Map(env.services.map((s) => [s.name, s]));
     // Uniqueness of the DECLARED names, not of the resolved ones. The provider maps a logical name to a
     // physical service name deterministically (`{name}-{environment}`), so two declarations that differ can
     // never resolve to one service, and the only remaining way to ask for the same Railway service twice is
@@ -494,6 +520,10 @@ export function planIssues(plan: unknown): Issue[] {
 
     const databases = new Set(env.databases.map((d) => d.name));
     for (const service of env.services) {
+      if (service.port === undefined && service.healthPath) {
+        issues.push({ path: ['environments', env.name, 'services', service.name, 'healthPath'],
+          code: 'health-port-required', message: 'An HTTP health check needs a declared container port.' });
+      }
       for (const reference of service.references ?? []) {
         if (!databases.has(reference.database)) {
           issues.push({ path: ['environments', env.name, 'services', service.name, 'references', reference.variable], code: 'unknown-database', message: `references database "${reference.database}" is not declared by "${env.name}"` });
@@ -506,8 +536,12 @@ export function planIssues(plan: unknown): Issue[] {
       }
     }
     for (const d of env.domains) {
-      if (!services.has(d.service)) {
+      const service = services.get(d.service);
+      if (!service) {
         issues.push({ path: ['environments', env.name, 'domains', d.host], code: 'unknown-service', message: `domain targets service "${d.service}" which is not in environment "${env.name}"` });
+      } else if (service.port === undefined) {
+        issues.push({ path: ['environments', env.name, 'domains', d.host], code: 'domain-port-mismatch',
+          message: `A domain needs a declared container port on service "${d.service}".` });
       }
     }
     for (const s of env.services) {

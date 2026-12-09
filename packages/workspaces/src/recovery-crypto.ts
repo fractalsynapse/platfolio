@@ -1,0 +1,52 @@
+type RecoveryAction = 'initialize' | 'unlock' | 'migrate_seal';
+
+const rsa = { name: 'RSA-OAEP', hash: 'SHA-256' };
+const encode = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const decode = (bytes: string) => Uint8Array.from(atob(bytes), (character) => character.charCodeAt(0));
+
+export async function makeVaultOwnerKey() {
+  const key = await crypto.subtle.generateKey({ ...rsa, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
+  return { publicKey: encode(await crypto.subtle.exportKey('spki', key.publicKey)),
+    privateKey: encode(await crypto.subtle.exportKey('pkcs8', key.privateKey)) };
+}
+
+export async function decryptVaultRecovery(privateKey: string, encrypted: string) {
+  const key = await crypto.subtle.importKey('pkcs8', decode(privateKey), rsa, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt('RSA-OAEP', key, decode(encrypted)));
+}
+
+async function encryptWorkerHandoff(workerPublicKey: string, purpose: string, value: string) {
+  const worker = await crypto.subtle.importKey('spki', decode(workerPublicKey), rsa, false, ['wrapKey']);
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const [wrapped, payload] = await Promise.all([
+    crypto.subtle.wrapKey('raw', key, worker, 'RSA-OAEP'),
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(purpose) }, key, new TextEncoder().encode(value)),
+  ]);
+  return ['v1', encode(wrapped), encode(iv), encode(payload)].join('.');
+}
+
+export const encryptVaultHandoff = (workerPublicKey: string, action: RecoveryAction, value: string) =>
+  encryptWorkerHandoff(workerPublicKey, 'platfolio-vault:' + action, value);
+
+export const encryptRegistryHandoff = (workerPublicKey: string,
+  input: { origin: string; repository: string; digest: string; username: string; password: string }) =>
+  encryptWorkerHandoff(workerPublicKey, 'platfolio-registry:attach', JSON.stringify(input));
+
+type AppSecretAddress = { teamId: string; appId: string; environment: string; name: string; requestKey: string };
+
+export function appSecretPurpose({ teamId, appId, environment, name, requestKey }: AppSecretAddress) {
+  return JSON.stringify(['platfolio-app-secret', teamId, appId, environment, name, requestKey]);
+}
+
+export const encryptAppSecret = (workerPublicKey: string, address: AppSecretAddress, value: string) =>
+  encryptWorkerHandoff(workerPublicKey, appSecretPurpose(address), value);
+
+type RealmHandoff = { teamId: string; appId: string; environment: string; deploymentId: string; realm: string; requestKey: string };
+
+export function realmManagerPurpose({ teamId, appId, environment, deploymentId, realm, requestKey }: RealmHandoff) {
+  return JSON.stringify(['platfolio-realm-manager', teamId, appId, environment, deploymentId, realm, requestKey]);
+}
+
+export const encryptRealmManager = (workerPublicKey: string, address: RealmHandoff, credential: { clientId: string; clientSecret: string }) =>
+  encryptWorkerHandoff(workerPublicKey, realmManagerPurpose(address), JSON.stringify(credential));

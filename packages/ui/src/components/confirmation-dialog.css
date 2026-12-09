@@ -1,0 +1,14 @@
+.confirmation-dialog {
+  inline-size: min(27.5rem, calc(100% - 2.25rem));
+  max-block-size: calc(100% - 2.25rem);
+  margin: auto;
+  padding: 1.35rem;
+  overflow: auto;
+}
+.confirmation-dialog[open]:not(:modal) { position: static; inline-size: 100%; margin: 1rem 0 0; }
+.confirmation-dialog::backdrop { background: rgb(15 25 42 / .53); }
+.confirmation-dialog h2 { margin-block: 0 .65rem; font-size: 1.45rem; line-height: 1.25; letter-spacing: -.025em; }
+.confirmation-dialog p { color: var(--muted); margin-block: 0 .75rem; }
+.confirmation-dialog p[role='alert'] { color: var(--danger); }
+.confirmation-dialog .button-row { margin: 0; gap: .6rem; }
+.confirmation-dialog .button { font-size: .875rem; }

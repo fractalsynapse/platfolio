@@ -1,0 +1,77 @@
+---
+import { randomUUID } from 'node:crypto';
+import { avatarInputType, avatarLimit, readBoundedBody } from '@platfolio/api-contract/avatars';
+import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { readPlatformFollows } from '../../../server/notification-settings.ts';
+import ProfileEditor from '../../../features/account/ProfileEditor.tsx';
+import Account from '../../../layouts/Account.astro';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const [loaded, follows] = await Promise.all([client.GET('/account/profile').catch(() => null), readPlatformFollows(client)]);
+const revision = loaded?.response.headers.get('ETag');
+if (!loaded?.data || !revision) return sessionUnavailable();
+let profile = loaded.data;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+  const bytes = await readBoundedBody(Astro.request.body, avatarLimit + 4096).catch(() => null);
+  const content = Astro.request.headers.get('Content-Type')!;
+  const form = bytes ? await new Response(bytes, { headers: { 'Content-Type': content } }).formData().catch(() => null) : null;
+  const file = form?.get('avatar');
+  const media = file instanceof File ? avatarInputType(file.type) : undefined;
+  if (file instanceof File && media && file.size > 0 && file.size <= avatarLimit) {
+    const uploaded = await client.POST('/account/avatar', {
+      params: { header: { 'Idempotency-Key': String(form?.get('idempotency') ?? '') } },
+      headers: { 'Content-Type': media },
+      body: '',
+      bodySerializer: () => file,
+    }).catch(() => null);
+    if (uploaded?.data) return redirect('/dashboard/account?saved=avatar');
+    Astro.response.status = uploaded?.response.status ?? 503;
+    error = uploaded?.error?.title ?? 'Platfolio couldn’t upload your profile image.';
+  } else {
+    Astro.response.status = 400;
+    error = 'Choose a PNG, JPEG, or WebP image under 1 MB.';
+  }
+} else if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const value = (name: string) => String(form?.get(name) ?? '').trim();
+  const avatarUrl = value('avatarUrl');
+  const website = value('website');
+  const bio = value('bio');
+  profile = {
+    handle: value('handle'), displayName: value('displayName'), public: form?.get('public') === 'yes',
+    ...(avatarUrl ? { avatarUrl } : {}), ...(website ? { website } : {}), ...(bio ? { bio } : {}),
+    ...(form?.get('sharingAvailable') === 'yes' ? { sharedFollowIds: form.getAll('sharedFollow').map(String) } : {}),
+  };
+  const saved = await client.PUT('/account/profile', { params: { header: {
+    'If-Match': value('revision'), 'Idempotency-Key': value('idempotency'),
+  } }, body: profile }).catch(() => null);
+  if (saved?.data) return redirect('/dashboard/account?saved=1');
+  Astro.response.status = saved?.response.status ?? 503;
+  if (!profile.sharedFollowIds && loaded.data.sharedFollowIds) profile.sharedFollowIds = loaded.data.sharedFollowIds;
+  error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t save your profile.';
+}
+const saved = Astro.url.searchParams.get('saved');
+---
+<Account title="Profile" name={profile.displayName} {...(profile.avatarUrl ? { avatar: profile.avatarUrl } : {})}>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Profile</h1>
+    <p>Manage your name, avatar, and public profile.</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!error && (saved === '1' || saved === 'avatar') && <p class="account-saved" role="status">{saved === 'avatar' ? 'Avatar saved.' : 'Profile saved.'}</p>}
+  <ProfileEditor client:load {profile} {revision} request={randomUUID()} {...(follows ? { follows } : {})}
+    {...(loaded.data.public ? { savedHandle: loaded.data.handle } : {})}
+    {...(saved === 'avatar' ? { avatarDisclosure: 'upload' as const } :
+      error ? { avatarDisclosure: Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data') ? 'upload' as const : 'link' as const } : {})} />
+  <form method="post" enctype="multipart/form-data" id="upload-avatar">
+    <input type="hidden" name="idempotency" value={randomUUID()} />
+  </form>
+  <section class="account-appearance" id="appearance">
+    <div class="workspace-actions"><h2>Appearance</h2><ThemeControl client:load /></div>
+  </section>
+</Account>

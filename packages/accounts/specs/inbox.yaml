@@ -1,0 +1,22 @@
+inbox:
+  scope: current installation and person
+  signals:
+    deployment: A persisted failed or verified application deployment transition.
+    incident: Consecutive provider observations of an applied workload with a confirmed outage or recovery.
+    workspace: A failed hub launch or update, including an expired provisioning lease. Retry keeps the alert open until the workspace is verified.
+    release: An exact published release in the currently public marketplace catalog, with a matching follow and rule active at publication.
+  delivery:
+    critical: Open incidents reach current authorized operators even without an email rule.
+    routine: A matching active rule creates one inbox entry per person and signal.
+    email:
+      scope: At most one email occurrence per eligible person and signal on this installation.
+      relay: The installation's configured account SMTP relay.
+      schedule: Immediate, daily, or weekly. Digests use 9 AM America/New_York, with weekly dispatch on Monday.
+      recipient: Resolve the local account's verified primary or explicitly selected verified address at send time.
+      custody: Queue records retain event and person IDs, schedule, lease, and state. Addresses and message bodies are transient.
+      attempts: Reclaim interrupted preparation. Fence the SMTP attempt and mark interruption or an ambiguous outcome failed without replay.
+      preferences: Recheck rule selection, listing visibility or team access, and verification before sending.
+  readState: Durable per-person state. Replaying the same request does not undo a newer read state.
+  resolution: Independent of read state. A resolved incident leaves the critical view.
+  environment: Fresh provider checks describe current health. Deployment evidence still identifies the applied pin.
+  authorization: Recheck current team membership for operational events and the current published listing and release for marketplace events.

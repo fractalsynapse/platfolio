@@ -1,0 +1,44 @@
+---
+import Public from '../layouts/Public.astro';
+import { installationRole } from '../server/installation.ts';
+import '../features/public/marketing.css';
+
+const outage = Astro.locals.catalogUnavailable === true;
+Astro.response.status = outage ? 503 : 404;
+const title = outage ? 'Marketplace temporarily unavailable' : 'Page unavailable';
+---
+<Public title={title}>
+  <div class="unavailable wrap">
+    <section class="panel unavailable-panel">
+      <div class="unavailable-copy">
+        <span class="example-state">{Astro.response.status}</span>
+        <h1 class="section-title">{title}</h1>
+        <p>{outage ? 'Try again in a moment to load this platform.' : 'The address may be incorrect, or the page may have moved.'}</p>
+        <a class="button primary" href="/">Go to homepage <span aria-hidden="true">→</span></a>
+        <nav aria-label="Other destinations">
+          {installationRole() === 'hub' && <a href="/marketplace">Explore marketplace <span aria-hidden="true">→</span></a>}
+          <a href="/docs">Browse documentation <span aria-hidden="true">→</span></a>
+        </nav>
+      </div>
+      <div class="unavailable-art" aria-hidden="true"><span></span><span></span></div>
+    </section>
+  </div>
+</Public>
+
+<style>
+  .unavailable { min-height: calc(100dvh - 7.625rem); display: grid; place-items: center; padding-block: 3rem; }
+  .unavailable-panel { width: min(100%, 67rem); display: grid; grid-template-columns: 1.45fr 1fr; }
+  .unavailable-copy { padding: clamp(1.35rem, 4vw, 2.5rem); }
+  h1 { margin-block: .65rem .55rem; }
+  p { color: var(--muted); font-size: 1.08rem; max-width: 46ch; margin-bottom: 1.2rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.2rem; padding-top: .65rem; border-top: 1px solid var(--line); }
+  nav a { font-weight: 600; }
+  .unavailable-art { position: relative; min-height: 19rem; }
+  .unavailable-art span { position: absolute; width: 40%; height: 35%; top: 28%; left: 15%; border: 1px solid #8eb9f4aa; border-radius: .65rem; background: linear-gradient(145deg, #5484bf71, #416b9f18); transform: rotate(-12deg); }
+  .unavailable-art span:first-child::before { content: '● ● ●'; color: #abc9f6; border-bottom: 1px solid #8eb9f47a; display: block; padding: .4rem; font-size: .42rem; }
+  .unavailable-art span + span { inset: 48% auto auto 49%; border-style: dashed; opacity: .7; transform: rotate(-14deg); }
+  @container (width < 42rem) {
+    .unavailable-panel { grid-template-columns: 1fr; }
+    .unavailable-art { min-height: 12rem; }
+  }
+</style>

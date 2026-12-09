@@ -1,6 +1,12 @@
 # Production commerce rollout
 
-Use the existing production hub at `platfolio.dev`, rebuild our private Platfolio from the hub's pinned installer, and verify one first-party release purchase end to end. Production public checkout, subscriptions and Connect each need a later go-live decision. See the [Phase 4 plan](23-checkout-and-seller-settlement-phase-four.md) and [release policy](../MAINTAINING.md#official-hub-and-private-spoke-release).
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
+The first-party live pilot requires a separately approved release, a verified
+production hub and spoke, and an attended transaction. Keep payments off
+until that approval. Production public checkout, subscriptions and Connect
+each need a separate go-live decision. [Release policy](../MAINTAINING.md#official-hub-and-private-spoke-release)
 
 ## 1. Prove the payment controls in staging
 
@@ -10,29 +16,20 @@ Live checkout defaults to paused. An open pilot requires a restricted live key a
 
 Prove through the staging UI and the resulting Stripe state that a permitted checkout creates one payable order and one session, a member or another team cannot buy or read it, and a changed quote or second order cannot reach Stripe. Rehearse a concurrent double-submit, a lost session response, a duplicate signed notification, and pause during payment. Verify a webhook can still deliver the receipt when paused. Check staging subscription and Connect coverage separately before considering those features for live use. Record the candidate commit, digest, Stripe sandbox references and corresponding order or receipt IDs in the release record.
 
-## 2. Inventory, back up, and remove the approved projects
+## 2. Verify the provider inventory
 
-The Railway inventory on December 3, 2026 showed these projects in **Internal Platfolio**. Re-read the inventory and match exact IDs before using any destructive action. Keep the production hub online. Keep the staging hub as the sandbox and CI target through rehearsal. Retiring staging too would require moving that validation first. Confirm the exact wipe list and data disposition with the maintainer before proceeding.
-
-| Railway project | ID | Disposition |
-| --- | --- | --- |
-| `platfolio-hub-production` | `b452edb1-5c73-46a3-8bd8-a5ebd73b9f93` | Keep the existing hub, DNS, identity, database and OpenBao |
-| `platfolio-hub` | `2820463d-42b9-4034-8496-19ebd9b665b8` | Keep as the staging hub and Stripe sandbox target |
-| `platfolio-spoke-production` | `6b6ef378-bd8c-4aa0-bbe0-7ea8ef7cda2a` | Wipe after approval and verification of replacement prerequisites |
-| `platfolio-spoke-staging` | `42a0806b-280b-4c9c-9ea2-06264ab97367` | Wipe after hosted rehearsal and approval |
-| `platfolio-spoke-4c-staging` | `0ce8a0d0-b0d1-4073-9447-8d805337d203` | Wipe the temporary spoke after approval |
-| `starter-web-paid-016` | `c1f21d23-99a6-4096-a59c-aee178822b9f` | Wipe both test environments after approval |
-| `starter-web` | `0007bbae-6ad6-4f01-968d-b49b8c31a663` | Retire the original staging 0.1.0 deployment only with explicit confirmation. Preserve its published digest and pin evidence. |
-
-1. Identify the owning hub team and spoke for each project. Record approved data exports or explicit disposal for databases, OpenBao and registry volumes. Verify off-project backups and record receipt and image pin references, pending billing work, DNS, and GitHub and Railway connection ownership. Keep recovery material in the operator's private storage.
-2. Remove apps first through the owning spoke UI, using its permanent removal option only for approved data. In the owning hub team's **Connections**, use **Remove installation** for the spoke and authorize the correct Railway workspace. Verify the provider confirms removal. Use **Forget removed installation** only after that read-back and when the hub record no longer needs to be kept. If a leftover project has no usable Platfolio record, remove it as a separately recorded Railway fallback and reconcile its Platfolio record and grants. Railway permanently removes a project's data. [Railway project deletion](https://docs.railway.com/cli/delete)
-3. Re-inventory Railway. Confirm only the retained hub projects remain, their origins and data are healthy, and targeted obsolete DNS records and credentials are retired. Keep production hub OAuth, Keycloak, Stripe records, the catalog and published release digests.
+Read the current Railway inventory before preparing the pilot. Record the
+approved hub and spoke target IDs and confirm that the workspace has no
+unneeded rehearsal deployments. Any removal requires an explicit scope,
+verified backups or approved data disposition, and a provider inventory
+check afterward. The [December 3 rehearsal inventory](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/24-production-commerce-rollout.md#2-inventory-back-up-and-remove-the-approved-projects)
+is historical evidence.
 
 ## 3. Release with payments off and build the production spoke
 
 1. Pin the staging candidate, obtain approval for that exact release, and follow the `main` and stable-tag CI checks. Take a production hub database backup first and validate the forward migration on a production-shaped copy. Confirm the running origin, issuer and candidate digest after deployment. Keep Stripe mode `off` and verify the staging hub still uses its own sandbox. Check hub registration and sign-in, team membership and the catalog through the production UI.
-2. From the production hub's `fractalsynapse` team, authorize only the intended Railway workspace and launch one Production spoke. Verify the expected installer package and digests before approving any apply. Follow the UI's exact DNS instructions, use the first-sign-in password once, then set a new local password and verify SMTP. Initialize the spoke's own OpenBao, save recovery material privately, verify auto-unseal after restart, and enroll it in the hub marketplace through the UI. Verify hub identity alone grants no spoke access and local owner sign-in still works independently.
-3. Configure the production publisher and registry before attempting payment. The existing production hub has no Railway artifact gateway in its inventory. In `production-hub`, set `PLATFOLIO_HUB_ARTIFACT_HOST`, `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` and the production-only R2 bucket settings and secrets listed in the [environment registry](../../environment.yaml). CI checks a private OCI push and pull before applying the registry. Use the resulting Railway DNS report and confirm public TLS, anonymous pull denial for the private artifact and approved publisher access. Publish a free immutable release from our spoke first. Verify digests and deploy it through the spoke UI. Prove private-image recovery using the spoke's own registry while its hub access is interrupted. Keep sandbox offers, credentials, receipts and test clocks in staging.
+2. From the production hub's authorized publisher team, authorize only the intended Railway workspace and launch one Production spoke. Verify the expected installer package and digests before approving any apply. Follow the UI's exact DNS instructions, use the first-sign-in password once, then set a new local password and verify SMTP. Initialize the spoke's own OpenBao, save recovery material privately, verify auto-unseal after restart, and enroll it in the hub marketplace through the UI. Verify hub identity alone grants no spoke access and local owner sign-in still works independently.
+3. Configure the production publisher and registry before attempting payment. Verify the registry target in the current inventory. In `production-hub`, set `PLATFOLIO_HUB_ARTIFACT_HOST`, `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` and the production-only R2 bucket settings and secrets listed in the [environment registry](../../environment.yaml). CI checks a private OCI push and pull before applying the registry. Use the resulting Railway DNS report and confirm public TLS, anonymous pull denial for the private artifact and approved publisher access. Publish a free immutable release from our spoke first. Verify digests and deploy it through the spoke UI. Prove private-image recovery using the spoke's own registry while its hub access is interrupted. Keep sandbox offers, credentials, receipts and test clocks in staging.
 
 ## 4. One attended live purchase
 

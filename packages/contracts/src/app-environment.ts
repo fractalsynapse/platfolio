@@ -1,0 +1,61 @@
+import { z } from 'zod';
+import { AppDeploymentServiceSchema } from './app-deployment.ts';
+
+const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+const namedInput = z.string().min(1).max(128);
+const nonsecretValue = z.strictObject({ name: namedInput, value: z.string().min(1).max(4096) });
+const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const serviceName = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
+const runtime = z.enum(['container', 'managed_postgres', 'managed_redis']);
+const readinessPath = z.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
+
+export const AppHostingMappingsSchema = z.strictObject({
+  definitionDigest: digest,
+  connectionId: id.optional(),
+  services: z.array(z.strictObject({
+    service: serviceName, runtime, exposure: z.enum(['private', 'https']),
+    containerPort: z.number().int().min(1).max(65535).optional(),
+    healthPath: readinessPath.optional(),
+    sharedIdentity: z.literal(true).optional(),
+    inputs: z.array(z.union([
+      z.strictObject({ input: namedInput, source: z.enum(['secret', 'variable']), name: namedInput }),
+      z.strictObject({ input: namedInput, source: z.literal('resource'), service: serviceName,
+        output: z.enum(['connection_url', 'host', 'port']) }),
+    ])).max(100),
+    volumes: z.array(z.union([
+      z.strictObject({ volume: serviceName, storage: z.literal('new') }),
+      z.strictObject({ volume: serviceName, storage: z.literal('existing'), resourceId: id }),
+    ])).max(100),
+  })).max(100),
+});
+export type AppHostingMappings = z.infer<typeof AppHostingMappingsSchema>;
+
+export const AppEnvironmentDraftSchema = z.strictObject({
+  teamId: id, appId: z.uuid(),
+  name: z.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  revision: z.string().min(1).max(180),
+  mappings: AppHostingMappingsSchema,
+  nonsecretValues: z.array(nonsecretValue).max(100).optional(),
+  secretPlacements: z.array(z.strictObject({
+    name: namedInput, key: z.string().length(64), requestHash: z.string().length(64),
+    requestedAt: z.iso.datetime(), confirmedAt: z.iso.datetime().optional(),
+    previousDeployments: AppDeploymentServiceSchema.pick({ service: true, deploymentId: true }).array().max(100),
+  })).max(100).optional(),
+});
+export type AppEnvironmentDraft = z.infer<typeof AppEnvironmentDraftSchema>;
+export type AppEnvironmentCreate = {
+  draft: AppEnvironmentDraft;
+  actorId: string;
+  key: string;
+  requestHash: string;
+};
+export type AppEnvironmentWrite = AppEnvironmentCreate & { previousRevision: string };
+export type AppEnvironmentWriteResult =
+  | { status: 'saved'; draft: AppEnvironmentDraft }
+  | { status: 'missing' | 'forbidden' | 'conflict' | 'stale' | 'limit' };
+
+export function appEnvironmentReplay(
+  prior: Pick<AppEnvironmentCreate, 'requestHash' | 'draft'>, requestHash: string,
+): AppEnvironmentWriteResult {
+  return prior.requestHash === requestHash ? { status: 'saved', draft: prior.draft } : { status: 'conflict' };
+}

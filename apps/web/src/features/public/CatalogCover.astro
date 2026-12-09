@@ -1,0 +1,8 @@
+---
+import type { Kind } from './catalog.ts';
+interface Props { kind: Kind; banner?: string | undefined }
+const { kind, banner } = Astro.props;
+---
+<div class:list={['catalog-cover', kind]} aria-hidden="true">
+  {banner ? <img src={banner} alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer" /> : <><span></span><span></span><span></span></>}
+</div>
