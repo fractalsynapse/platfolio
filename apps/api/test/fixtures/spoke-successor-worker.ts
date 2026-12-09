@@ -61,7 +61,8 @@ globalThis.fetch = async (input, init) => {
       const state = command.body.mode === 'restore' ? 'restored' : command.body.mode === 'retire' && verdict === 'verified' ? 'retired' : verdict;
       const observedAt = new Date().toISOString();
       return Response.json(ServiceBindingSuccessorResultSchema.parse({ state, observedAt,
-        expiresAt: new Date(Date.now() + 600_000).toISOString() }));
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        ...(state === 'restored' || state === 'retired' ? { deploymentId: 'fixture-' + command.body.planId } : {}) }));
     }
   }
   return original(input, init);

@@ -17,7 +17,7 @@ type Activation = {
 };
 export type SuccessorJournal = { scope: string; planId: string; check: IdentitySuccessorCheck; previousDeployment: string;
   hostedDeployment?: string; activation?: Activation; restoration?: { planId: string; from: string; check: IdentitySuccessorCheck;
-    completedAt?: string } };
+    completedAt?: string; deploymentId?: string } };
 type Command = ServiceBindingSuccessorCommand & { preparationPlanId: string };
 type Vault = ReturnType<typeof customerOpenBao>['identity'];
 type Deliver = ReturnType<typeof privateRailwayExecution>['configureIdentitySuccessor'];
@@ -61,10 +61,12 @@ export async function activateServiceBinding(input: Command, preparation: Succes
   }
   if (!policyTag) return conflict;
 
-  const retired = (at: string, activation: Activation) => success({ state: 'retired', observedAt: at, expiresAt: activation.check.expiresAt });
+  const retired = (at: string, check: IdentitySuccessorCheck, deploymentId: string) =>
+    success({ state: 'retired', observedAt: at, expiresAt: check.expiresAt, deploymentId });
   if (prior?.retiredAt) {
+    if (!prior.hostedDeployment) return conflict;
     await live();
-    return retired(prior.retiredAt, prior);
+    return retired(prior.retiredAt, prior.check, prior.hostedDeployment);
   }
 
   const refresh = prior?.hostedDeployment === hosted && expires(prior.check) && mode === 'activate' && !prior.retirementStarted;
@@ -122,5 +124,5 @@ export async function activateServiceBinding(input: Command, preparation: Succes
     { scope: formerScope, state: 'revoked' }, formerState.version);
   const at = new Date(now()).toISOString();
   await record({ ...activation, retiredAt: at });
-  return retired(at, activation);
+  return retired(at, check, current);
 }

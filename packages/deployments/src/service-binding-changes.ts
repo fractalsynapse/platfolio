@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import type { ServiceBindingConsumerCommand } from '../../contracts/src/customer-hosting-commands.ts';
@@ -7,13 +6,12 @@ import { sameServiceEnvironment, type ServiceAddress } from '../../contracts/src
 import type { ServiceBindingConsumerResult } from '../../contracts/src/service-binding-peer.ts';
 import type { ConsumerBindingAction, ConsumerBindingWork, SpokeServiceRequest } from '../../contracts/src/spoke-service-requests.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
-import { bindingHostingTarget } from './service-binding-target.ts';
+import { bindingHostingTarget, currentBindingDeployment, recordBindingDeployment, type BindingHostingSelection } from './service-binding-target.ts';
 
 type DTO = components['schemas'];
 type Plan = DTO['Plan'];
-type Target = NonNullable<Awaited<ReturnType<typeof bindingHostingTarget>>>;
 export type ServiceBindingReview = { kind: 'service-binding'; bindingId: string; intent: ConsumerBindingAction; plan: Plan;
-  selection: Target; approval: string; providerOrigin: string; details: string[] };
+  selection: BindingHostingSelection; approval: string; providerOrigin: string; details: string[] };
 type Worker = (command: ServiceBindingConsumerCommand) => Promise<ServiceBindingConsumerResult | undefined>;
 export type BindingReviewStore = Pick<Store, 'serviceRequests' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'latestAppDeployment' |
   'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'hasAppRemovalFence' | 'findWorkspaceReviewByRequest' |
@@ -69,24 +67,7 @@ export function serviceBindingChanges(store: BindingReviewStore, installationId:
     if (record.direction !== 'outgoing' || !sameServiceEnvironment(address, record.scope) || record.decision?.choice !== 'approve' ||
         review.approval !== record.decision.messageId || review.providerOrigin !== record.decision.providerApiOrigin ||
         review.selection.callback !== record.bindingCallback || await owner(address) !== 200) return false;
-    const selected = await bindingHostingTarget(store, address);
-    if (isDeepStrictEqual(review.selection, selected)) return true;
-    if (!selected || selected.revision !== review.selection.revision + 1 ||
-        !isDeepStrictEqual(review.selection, { ...selected, revision: review.selection.revision })) return false;
-    const latest = await store.latestAppDeployment(address);
-    return latest?.id === selected.deploymentId && latest.revision === selected.revision && latest.bindingOperationId === review.plan.id;
-  }
-
-  async function recordDeployment(review: ServiceBindingReview, address: ServiceAddress, providerDeploymentId: string) {
-    const { selection, plan } = review;
-    const latest = await store.latestAppDeployment(address);
-    if (!latest || latest.id !== selection.deploymentId || latest.state !== 'succeeded') return false;
-    const service = latest.observed?.find((row) => row.service === (selection.target.service ?? 'web'));
-    if (service?.digest !== selection.digest) return false;
-    if (latest.bindingOperationId === plan.id) return latest.revision === selection.revision + 1 && service.deploymentId === providerDeploymentId;
-    if (latest.revision !== selection.revision || service.deploymentId === providerDeploymentId) return false;
-    return Boolean(await store.writeAppDeployment({ ...latest, revision: latest.revision + 1, updatedAt: currentTime(), bindingOperationId: plan.id,
-      observed: latest.observed?.map((row) => row.service === service.service ? { ...row, deploymentId: providerDeploymentId } : row) }));
+    return currentBindingDeployment(store, address, review.selection, review.plan.id);
   }
 
   async function otherConnection(address: ServiceAddress, id: string) {
@@ -111,7 +92,7 @@ export function serviceBindingChanges(store: BindingReviewStore, installationId:
           await current(review, address, known)) {
         const result = await worker(fromReview(review, known, action === 'bind' ? 'place' : 'revoke')).catch(() => undefined);
         if (result?.state === (action === 'bind' ? 'placed' : 'revoked') && result.deploymentId) {
-          verified = await recordDeployment(review, address, result.deploymentId);
+          verified = await recordBindingDeployment(store, address, review.selection, review.plan.id, result.deploymentId, currentTime());
         }
       }
       await records.update(id, undefined, (row) => {

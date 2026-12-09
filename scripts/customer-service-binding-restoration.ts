@@ -20,7 +20,10 @@ export async function restoreServiceBinding(input: ServiceBindingSuccessorComman
   if (input.mode !== 'restore' || journal.planId !== input.preparationPlanId || !staged ||
       (activation && activation.planId !== planId) || (restoration && restoration.planId !== planId)) return conflict;
   if (activation?.retirementStarted) return success({ state: 'irreversible', expiresAt: activation.check.expiresAt });
-  if (restoration?.completedAt) return success({ state: 'restored', observedAt: restoration.completedAt, expiresAt: restoration.check.expiresAt });
+  if (restoration?.completedAt) {
+    if (!restoration.deploymentId || await deliver(target, environment, callback, { mode: 'verify' }) !== restoration.deploymentId) return conflict;
+    return success({ state: 'restored', observedAt: restoration.completedAt, expiresAt: restoration.check.expiresAt, deploymentId: restoration.deploymentId });
+  }
 
   const former = { ...input, ...previous };
   const checkpoint = (await vault.read<BindingCheckpoint>('state', previous.requestId, environment)).grant;
@@ -63,6 +66,6 @@ export async function restoreServiceBinding(input: ServiceBindingSuccessorComman
       await deliver(target, environment, callback, { mode: 'verify' }) !== deployed) return unavailable;
   await network.verifyApp(callback, original.OIDC_ISSUER, original.OIDC_CLIENT_ID);
   const completedAt = new Date(now()).toISOString();
-  await save({ ...journal, restoration: { ...attempt, completedAt } });
-  return success({ state: 'restored', observedAt: completedAt, expiresAt: attempt.check.expiresAt });
+  await save({ ...journal, restoration: { ...attempt, completedAt, deploymentId: deployed } });
+  return success({ state: 'restored', observedAt: completedAt, expiresAt: attempt.check.expiresAt, deploymentId: deployed });
 }

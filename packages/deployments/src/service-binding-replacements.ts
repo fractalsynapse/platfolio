@@ -7,13 +7,12 @@ import type { ServiceBindingSuccessorResult } from '../../contracts/src/service-
 import type { ConsumerSuccessorWork, SpokeServiceRequest } from '../../contracts/src/spoke-service-requests.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import { bindingReviewDigest, bindingReviewOwner, type BindingReviewStore } from './service-binding-changes.ts';
-import { bindingHostingTarget } from './service-binding-target.ts';
+import { bindingHostingTarget, currentBindingDeployment, recordBindingDeployment, type BindingHostingSelection } from './service-binding-target.ts';
 
 type DTO = components['schemas'];
-type Target = NonNullable<Awaited<ReturnType<typeof bindingHostingTarget>>>;
 type Peer = ServiceBindingSuccessorCommand['previous'];
 export type ServiceReplacementReview = { kind: 'service-binding'; intent: 'replace'; plan: DTO['Plan'];
-  bindingId: string; successorId: string; previous: Peer; successor: Peer; selection: Target; preparationPlanId?: string };
+  bindingId: string; successorId: string; previous: Peer; successor: Peer; selection: BindingHostingSelection; preparationPlanId?: string };
 type Worker = (command: ServiceBindingSuccessorCommand) => Promise<ServiceBindingSuccessorResult | undefined>;
 const conflict = { status: 409, reason: 'The binding, its replacement, or the deployed app changed. Review Dependencies again.' } as const;
 const transportIssue = 'Check that Railway and the approved identity provider are reachable, then retry.';
@@ -48,7 +47,7 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
     return Boolean(successor?.direction === 'outgoing' && !successor.placement && sameServiceEnvironment(successor.scope, address) &&
       successor.bindingCallback === active.bindingCallback && active.bindingCallback === review.selection.callback &&
       isDeepStrictEqual(coordinates(successor), review.successor) &&
-      isDeepStrictEqual(await bindingHostingTarget(store, address), review.selection));
+      await currentBindingDeployment(store, address, review.selection, review.plan.id));
   }
 
   function operation(review: ServiceReplacementReview, work: ConsumerSuccessorWork, cutoverWork?: ConsumerSuccessorWork) {
@@ -231,11 +230,12 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
         if (!active || work?.state !== 'queued' || work.planId !== row[slot]?.planId) return;
         const saved = await store.readWorkspaceReview(work.planId, work.actorId);
         const review = saved?.document as ServiceReplacementReview | undefined;
+        const address = { ...active.scope, personId: work.actorId };
         let proof: ServiceBindingSuccessorResult | undefined;
         if (saved?.approvalId === work.approvalId && review?.kind === 'service-binding' && review.intent === 'replace' &&
             review.bindingId === active.id && review.successorId === work.successorId &&
             workSlot(review) === slot && (!review.preparationPlanId || review.preparationPlanId === active.successorWork?.planId) &&
-            await current(review, { ...active.scope, personId: work.actorId }, active)) {
+            await current(review, address, active)) {
           const { target, callback, deploymentId } = review.selection;
           const phase = review.preparationPlanId ? { mode: work.restoring ? 'restore'
             : work.proof?.state === 'verified' || work.proof?.state === 'irreversible' ? 'retire' : 'activate', preparationPlanId: review.preparationPlanId } as const
@@ -248,9 +248,14 @@ export function serviceBindingReplacements(store: BindingReviewStore, installati
         if (proof && (work.restoring
           ? proof.state !== 'restored' && proof.state !== 'irreversible'
           : proof.state === 'restored' || proof.state === 'irreversible')) proof = undefined;
-        if (slot === 'successorCutover' && proof?.state === 'retired') {
-          if (await records.completeCutover({ ...lookup, successorId: work.successorId, planId: work.planId, proof, observedAt: currentTime() })) return;
-          proof = undefined;
+        if (proof?.state === 'retired' || proof?.state === 'restored') {
+          const verified = slot === 'successorCutover' && review && proof.deploymentId &&
+            await recordBindingDeployment(store, address, review.selection, work.planId, proof.deploymentId, currentTime());
+          if (!verified) proof = undefined;
+          else if (proof.state === 'retired') {
+            if (await records.completeCutover({ ...lookup, successorId: work.successorId, planId: work.planId, proof, observedAt: currentTime() })) return;
+            proof = undefined;
+          }
         }
         const state = !proof || proof.state === 'expired' || proof.state === 'irreversible' ? 'uncertain'
           : proof.state === 'restored' || proof.state === 'verified' && slot === 'successorWork' ? 'succeeded' : 'queued';

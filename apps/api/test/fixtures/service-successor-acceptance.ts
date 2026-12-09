@@ -26,7 +26,7 @@ type Buyer = {
   grants: ReturnType<typeof fixtureAppAccessGrants>;
 };
 
-export function fixtureSuccessorDelivery() {
+export function fixtureSuccessorDelivery(observeDeployment: (id: string) => void) {
   const calls: ServiceBindingSuccessorCommand[] = [];
   let verdict: ServiceBindingSuccessorResult['state'] = 'pending';
   let drop = true;
@@ -40,7 +40,11 @@ export function fixtureSuccessorDelivery() {
       if (drop) { drop = false; return; }
       if (command.mode === 'restore' && dropRestore) { dropRestore = false; return; }
       const state = command.mode === 'restore' ? 'restored' : command.mode === 'retire' && verdict === 'verified' ? 'retired' : verdict;
-      return { state, expiresAt: expiry, observedAt: new Date().toISOString() };
+      const proof = { state, expiresAt: expiry, observedAt: new Date().toISOString() };
+      if (state !== 'restored' && state !== 'retired') return proof;
+      const deploymentId = 'fixture-web-' + state;
+      observeDeployment(deploymentId);
+      return { ...proof, deploymentId };
     },
   };
 }
@@ -222,6 +226,16 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   const restored = await switchCheck('cancelled');
   assert.equal(restored.cancellable, false);
   assert.deepEqual(restored.observed, deployment.pin);
+  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.observed?.[0]?.deploymentId, 'fixture-web-restored');
+  const checkHealth = async () => {
+    const result = await buyer.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
+      headers: buyer.auth(), params: { path: buyer.path, header: header() }, body: { kind: 'health' },
+    });
+    assert.equal(result.response.status, 202, JSON.stringify(result.error));
+    assert.equal(result.data?.state, 'succeeded');
+    assert.deepEqual(result.data?.before, deployment.pin);
+  };
+  await checkHealth();
   assert.ok(restored.evidence.some(({ reference }) => reference === 'Previous sign-in restored on the reviewed release'));
   assert.deepEqual((await cancel(switching.id, 'owner', key)).data, restored);
   assert.equal((await buyer.store().serviceRequests.get(lookup))?.placement, 'placed');
@@ -241,7 +255,21 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   assert.equal(nextSwitch.action, 'switch_service_successor');
   assert.notEqual(nextSwitch.id, switching.id);
   const nextApproval = await approve(nextSwitch);
+  const requests = buyer.store().serviceRequests;
+  const completeCutover = requests.completeCutover.bind(requests);
+  requests.completeCutover = async (intent) => {
+    assert.equal(intent.planId, nextSwitch.id);
+    requests.completeCutover = completeCutover;
+    return false;
+  };
   assert.equal((await apply(nextSwitch, nextApproval.data!.id)).data?.state, 'queued');
+  await awaitOperation(nextSwitch.id, 'uncertain');
+  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.observed?.[0]?.deploymentId, 'fixture-web-retired');
+  if (restart) await restart();
+  const resumedSwitch = await buyer.client().POST('/operations/{operationId}/retries', {
+    headers: buyer.auth(), params: { path: { operationId: nextSwitch.id }, header: header() },
+  });
+  assert.equal(resumedSwitch.data?.state, 'queued');
   const done = await awaitOperation(nextSwitch.id, 'succeeded');
   assert.deepEqual(done.observed, deployment.pin);
   assert.ok(done.evidence.some(({ reference }) => reference === 'Previous client revoked and its Vault copy removed'));
@@ -256,5 +284,8 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   assert.equal(preparationHistory?.state, 'succeeded');
   assert.ok(!preparationHistory.evidence.some(({ link }) => link?.rel === 'review_cutover'));
   assert.ok(preparationHistory.evidence.some(({ link }) => link?.rel === 'successor_cutover' && link.href.endsWith('/' + nextSwitch.id)));
-  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.id, deployment.id);
+  const current = await buyer.store().latestAppDeployment(buyer.scope);
+  assert.equal(current?.id, deployment.id);
+  assert.equal(current?.observed?.[0]?.deploymentId, 'fixture-web-retired');
+  await checkHealth();
 }

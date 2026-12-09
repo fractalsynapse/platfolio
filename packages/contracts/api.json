@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "version": "46.10.0",
-  "bump": "MINOR 46.9.0 -> 46.10.0 (surface diff: 0 removed, 0 widened, 4 added, 0 reordered)",
-  "digest": "cb18aced4e3185ea",
+  "bump": "NONE 46.10.0 -> 46.10.0 (surface diff: 0 removed, 0 widened, 0 added, 0 reordered)",
+  "digest": "1a2e60d8b3b9dcbc",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -18880,6 +18880,7 @@
     "service-binding-peer.d.ts: controlPlaneIssuer: z.ZodString;",
     "service-binding-peer.d.ts: controlPlaneIssuer: z.ZodString;",
     "service-binding-peer.d.ts: credentialEnvelope: z.ZodOptional<z.ZodString>;",
+    "service-binding-peer.d.ts: deploymentId: z.ZodOptional<z.ZodString>;",
     "service-binding-peer.d.ts: deploymentId: z.ZodOptional<z.ZodString>;",
     "service-binding-peer.d.ts: deploymentId: z.ZodUUID;",
     "service-binding-peer.d.ts: deploymentId: z.ZodUUID;",
