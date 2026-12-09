@@ -4,8 +4,8 @@ import type { Client } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { createProductClient } from '@platfolio/ui/sdk';
 
-export const draftCompose = ['# Source file is shown unchanged.', 'services:', '  web:', '    build: .',
-    '    ports: ["8080:8080", "5353:53/udp"]', '    environment:', '      DATABASE_URL: ${DATABASE_URL}',
+export const draftCompose = ['# Source file is shown unchanged.', 'x-app-env: &app-env', '  DATABASE_URL: ${DATABASE_URL}',
+    'services:', '  web:', '    build: .', '    ports: ["8080:8080", "5353:53/udp"]', '    environment:', '      <<: *app-env',
     '  db:', '    image: postgres:17', '    volumes: [data:/var/lib/postgresql/data]', 'volumes:', '  data:', ''].join('\r\n');
 
 export const composeInclude = 'include:\r\n  - ./worker.yaml\r\n';

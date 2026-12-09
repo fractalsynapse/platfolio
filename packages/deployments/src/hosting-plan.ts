@@ -8,6 +8,7 @@ import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts
 import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
 import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
+import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
 
 type Issue = components['schemas']['Issue'];
 type Compilation = { issues: Issue[]; plan?: InfraPlan };
@@ -16,7 +17,8 @@ type ManifestService = Manifest['spec']['services'][string];
 type HostOptions = NonNullable<Parameters<typeof parseCompose>[1]>;
 type HostingConfiguration = NonNullable<HostOptions['configuration']>;
 
-const outputs = { connection_url: 'DATABASE_URL', host: 'PGHOST', port: 'PGPORT' };
+const outputs = { connection_url: 'DATABASE_URL', host: 'PGHOST', port: 'PGPORT',
+  database: 'POSTGRES_DB', username: 'POSTGRES_USER', password: 'POSTGRES_PASSWORD' };
 const hostedName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const issue = (message: string, field: string, code: Issue['code'] = 'invalid_request'): Issue =>
   ({ code, message, field: field.slice(0, 160) });
@@ -101,6 +103,11 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
   const issues: Issue[] = [];
   const identityIssue = sharedIdentityMappingIssue(environment.mappings.services, release.definition.services, true);
   if (identityIssue) return { issues: [identityIssue] };
+  const selected = new Map(environment.mappings.services.map((mapping) => [mapping.service, mapping]));
+  for (const mapping of selected.values()) {
+    const problem = placementMappingIssue(mapping, selected, true);
+    if (problem) return { issues: [issue(problem, 'services.' + mapping.service + '.placement', 'unsupported_capability')] };
+  }
   const seen = new Set<string>();
   for (const mapping of environment.mappings.services) {
     const field = 'services.' + mapping.service;
@@ -138,10 +145,12 @@ function configuredValues(environment: AppEnvironmentDraft) {
     variables.has(name) && safeConfigurationValue(name, value)).map(({ name, value }) => [name, value]));
 }
 
-function serviceConfiguration(mapping: Mapping): NonNullable<HostingConfiguration['services']>[string] {
-  if (mapping.runtime === 'managed_postgres') return { hosting: { managed: 'postgres' } };
-  return { hosting: { public: mapping.exposure === 'https' },
-    ...(mapping.containerPort ? { compose: { ports: [], expose: [mapping.containerPort] } } : {}) };
+function serviceConfiguration(mapping: Mapping, preDeploy: string | undefined, dependsOn: unknown): NonNullable<HostingConfiguration['services']>[string] {
+  if (mapping.runtime === 'managed_postgres') return { hosting: { managed: 'postgres' }, unset: mapping.omitDevelopmentSettings ?? [] };
+  return { hosting: { public: mapping.exposure === 'https', ...(preDeploy ? { preDeploy } : {}) },
+    compose: { ...(mapping.containerPort ? { ports: [], expose: [mapping.containerPort] } : {}),
+      ...(dependsOn === undefined ? {} : { depends_on: dependsOn }) },
+    unset: mapping.omitDevelopmentSettings ?? [] };
 }
 
 function mapInputs(name: string, service: ManifestService, mapping: Mapping, values: Map<string, string>, issues: Issue[]) {
@@ -184,10 +193,15 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
     return { issues: [issue('Railway supports the production and staging targets here.', 'environment', 'unsupported_capability')] };
   }
   const inspected = inspectComposeSource(compose.text);
-  const issues: Issue[] = inspected.issues.map(({ path, message }) => issue(message, path, 'unsupported_capability'));
+  const selected = new Map(mappings.services.map((mapping) => [mapping.service, mapping]));
+  const ignored = new Set(mappings.services.flatMap(({ service, omitDevelopmentSettings }) =>
+    (omitDevelopmentSettings ?? []).map((setting) => `services.${service}.${setting}`)));
+  const omitted = mappings.services.filter(({ placement }) => placement).map(({ service }) => 'services.' + service + '.');
+  const issues: Issue[] = inspected.issues.filter(({ code, path }) => code === 'compose-inline-credential' ||
+    !ignored.has(path) && !omitted.some((prefix) => path.startsWith(prefix)))
+    .map(({ path, message }) => issue(message, path, 'unsupported_capability'));
   const identityIssue = sharedIdentityMappingIssue(mappings.services, inspected.services);
   if (identityIssue) issues.push(identityIssue);
-  const selected = new Map(mappings.services.map((mapping) => [mapping.service, mapping]));
   const known = new Set(inspected.services.map((service) => service.name));
   if (selected.size !== mappings.services.length || [...selected.keys()].some((name) => !known.has(name))) {
     issues.push(issue('Choose one mapping per service in this Compose file.', 'services'));
@@ -204,6 +218,9 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
       issues.push(issue('Save hosting settings for this Compose service.', field));
       continue;
     }
+    const placementIssue = placementMappingIssue(mapping, selected, false);
+    if (placementIssue) issues.push(issue(placementIssue, field + '.placement'));
+    if (mapping.placement) continue;
     if (mapping.runtime === 'managed_redis') {
       issues.push(issue('This Railway connection cannot provision managed Redis. Use a digest-pinned Redis container.', field,
         'unsupported_capability'));
@@ -231,6 +248,8 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
     }
   }
   if (issues.length) return { issues: issues.slice(0, 100) };
+  const placement = resolveComposePlacement(compose.text, selected, inspected.dependencies);
+  if (placement.issues.length) return { issues: placement.issues.map(({ field, message }) => issue(message, field, 'unsupported_capability')) };
 
   const publicService = mappings.services.some(({ exposure }) => exposure === 'https');
   const configuration: HostingConfiguration = {
@@ -239,7 +258,9 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
         kind: publicService ? 'web' : 'worker', mode: 'development' },
       environments: { production: { enabled: true }, staging: { enabled: true, branch: 'staging' }, preview: { enabled: false } },
     },
-    services: Object.fromEntries(mappings.services.map((mapping) => [mapping.service, serviceConfiguration(mapping)])),
+    omitServices: placement.omitServices,
+    services: Object.fromEntries(mappings.services.filter(({ placement: choice }) => !choice).map((mapping) =>
+      [mapping.service, serviceConfiguration(mapping, placement.preDeploy.get(mapping.service), placement.dependsOn.get(mapping.service))])),
   };
   const built = new Set(inspected.services.filter(({ source }) => source === 'build').map(({ name }) => name));
   const parsed = parseCompose(compose.text, { configuration,

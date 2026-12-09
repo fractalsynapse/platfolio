@@ -7,13 +7,21 @@ type Input = components['schemas']['HostingInputMapping'];
 
 export const inputOutputs = [
   ['connection_url', 'Connection URL'], ['host', 'Host'], ['port', 'Port'],
+  ['database', 'Database name'], ['username', 'Database username'], ['password', 'Database password'],
 ] as const;
+export const developmentSettings = [['extra_hosts', 'Local host gateway alias'], ['memswap_limit', 'Local swap limit']] as const;
 
 export function hostingForm(form: FormData, definition: Definition, current: Mappings): Mappings | undefined {
   const read = (name: string) => String(form.get(name) ?? '');
   const services: Mapping[] = [];
   for (const [index, source] of definition.services.entries()) {
     const runtime = read(index + '-runtime');
+    if (runtime === 'omit' || runtime.startsWith('pre-deploy:')) {
+      const placement = runtime === 'omit' ? { kind: 'omit' as const }
+        : { kind: 'pre_deploy' as const, consumerService: runtime.slice('pre-deploy:'.length) };
+      services.push({ service: source.name, runtime: 'container', exposure: 'private', placement, inputs: [], volumes: [] });
+      continue;
+    }
     if (runtime !== 'container' && runtime !== 'managed_postgres' && runtime !== 'managed_redis') return;
     const exposure = read(index + '-exposure');
     if (exposure !== 'private' && exposure !== 'https') return;
@@ -26,8 +34,9 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       if (choice === 'variable' || choice === 'secret') {
         inputs.push({ input, source: choice, name: read(field + '-name').trim() || input });
       } else if (choice) {
-        const [service, output] = choice.split(':');
-        if (!service || (output !== 'connection_url' && output !== 'host' && output !== 'port')) return;
+        const [service, requestedOutput] = choice.split(':');
+        const output = inputOutputs.find(([name]) => name === requestedOutput)?.[0];
+        if (!service || !output) return;
         inputs.push({ input, source: 'resource', service, output });
       }
     }
@@ -41,8 +50,10 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       else if (storage.startsWith('disk:')) volumes.push({ volume, storage: 'existing', resourceId: storage.slice(5) });
       else if (storage !== '' || entry?.storage === 'existing') return;
     }
+    const omitDevelopmentSettings = developmentSettings.flatMap(([name]) => form.has(index + '-omit-' + name) ? [name] : []);
     services.push({ service: source.name, runtime, exposure, ...(containerPort ? { containerPort } : {}),
       ...(healthPath ? { healthPath } : {}),
+      ...(omitDevelopmentSettings.length ? { omitDevelopmentSettings } : {}),
       ...(form.has(index + '-sharedIdentity') ? { sharedIdentity: true } : {}), inputs, volumes });
   }
   const connectionId = read('connectionId');

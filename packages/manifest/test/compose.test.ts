@@ -84,6 +84,27 @@ test('the Compose adapter preserves an explicit health dependency', () => {
   assert.deepEqual(manifest.spec.services.web?.dependencyConditions, { worker: 'service_healthy' });
 });
 
+test('Compose fragments preserve inherited inputs and explicit overrides', () => {
+  const authored = BASE.replace('name: demo', 'name: demo\nx-env: &database\n  PGHOST: db\n  APP_PASSWORD: ${APP_PASSWORD}\n  LOG_LEVEL: warn')
+    .replace('    environment: { LOG_LEVEL: info }', '    environment:\n      <<: *database\n      LOG_LEVEL: info');
+  const inspected = inspectComposeSource(authored);
+  assert.deepEqual(inspected.issues, []);
+  assert.deepEqual(inspected.services.find(({ name }) => name === 'web')?.inputs.sort(), ['APP_PASSWORD', 'LOG_LEVEL', 'PGHOST']);
+  const { manifest, issues } = parseCompose([authored, overlay()]);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(manifest?.spec.services.web?.env, { PGHOST: 'db', APP_PASSWORD: '${APP_PASSWORD}', LOG_LEVEL: 'info' });
+
+  const unsafe = inspectComposeSource(authored.replace('${APP_PASSWORD}', 'fixture-inline-value'));
+  const credential = unsafe.issues.find(({ path }) => path === 'services.web.environment.APP_PASSWORD');
+  assert.equal(credential?.code, 'compose-inline-credential');
+  assert.doesNotMatch(credential!.message, /fixture-inline-value/);
+
+  const databaseDefault = inspectComposeSource(authored.replace('APP_PASSWORD: ${APP_PASSWORD}', 'PGPASSWORD: ${PGPASSWORD:-fixture-inline-value}'));
+  const password = databaseDefault.issues.find(({ path }) => path === 'services.web.environment.PGPASSWORD');
+  assert.equal(password?.code, 'compose-inline-credential');
+  assert.doesNotMatch(password!.message, /fixture-inline-value/);
+});
+
 test('the overlay pins tag AND digest, because a bare digest is accepted and never deploys (E26)', () => {
   const text = overlay();
     assert.ok(text.includes(`image: ghcr.io/acme/demo:1.0.0@sha256:${DIGEST_PIN}`), text);
@@ -101,6 +122,9 @@ test('the handover overlay keeps dependencies between pinned workloads', () => {
   assert.match(mapping, /depends_on: !override \{"worker":\{"condition":"service_healthy"\}\}/);
   const sequence = render('    depends_on: [worker, dev-db]\n');
   assert.match(sequence, /depends_on: !override \["worker"\]/);
+  const inherited = renderProdOverlay('x-base: &base\n  depends_on: [worker, dev-db]\n' + service +
+    '    <<: *base\n' + dependencies, { web: pin, worker: pin }, { includeOnlyPinned: true });
+  assert.match(inherited, /depends_on: !override \["worker"\]/);
 });
 
 test('fields that cannot be honoured are refused by name, not dropped', () => {

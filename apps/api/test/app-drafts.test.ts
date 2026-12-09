@@ -8,6 +8,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
+import { verifyComposePlacement } from './fixtures/compose-placement.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
@@ -364,6 +365,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
   const tools = (await mcp.listTools()).tools;
+  await verifyComposePlacement(client(), mcp, teamId, auth('draft-owner'));
   assert.ok(tools.every(({ name }) => name !== 'platfolio_get_app_compose_source' && !name.includes('registry_key')));
   const keyPath = { teamId };
   const issueRequest = { params: { path: keyPath, header: { 'Idempotency-Key': randomUUID() } },

@@ -27,6 +27,11 @@ The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.
 
+Compose anchors and merge keys resolve before field validation. Inspection
+includes inherited input names, preserves explicit overrides, and checks
+inherited credentials the same way as inline declarations. The source file
+and its digest are preserved for review. [Docker Compose fragments](https://docs.docker.com/reference/compose-file/fragments/)
+
 In a private workspace, an owner can set an HTTP readiness path in an app
 environment’s hosting settings. The override applies to the selected public
 container and port. It appears in the deployment review and leaves the original

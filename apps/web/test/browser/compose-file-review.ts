@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
+import { placedCompose } from '../../../api/test/fixtures/compose-placement.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 
@@ -84,4 +85,37 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
   await page.getByRole('link', { name: 'Back to configuration' }).click();
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
+
+  await page.goto(addApp);
+  await page.getByLabel('App name', { exact: true }).fill('Compose placement');
+  await page.getByLabel('App URL name').fill('compose-placement');
+  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(placedCompose) });
+  await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('memswap_limit');
+  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await page.getByLabel('Hosting connection').selectOption('railway');
+  await web.getByLabel('Public access').selectOption('https');
+  await web.getByLabel('Container port').selectOption('8080');
+  await web.getByLabel('Source for PGPASSWORD').selectOption('db:password');
+  await db.getByLabel('Runtime').selectOption('managed_postgres');
+  const migrate = page.getByRole('group', { name: 'migrate', exact: true });
+  await migrate.getByLabel('Runtime').selectOption('pre-deploy:web');
+  await expect(migrate.getByLabel('Public access')).toBeHidden();
+  await page.getByRole('group', { name: 'mail', exact: true }).getByLabel('Runtime').selectOption('omit');
+  await web.getByLabel('Omit local host gateway alias').check();
+  await web.getByLabel('Omit local swap limit').check();
+  const placedSettings = page.url();
+  await page.getByRole('button', { name: 'Save hosting settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
+  await page.goto(placedSettings);
+  await expect(migrate.getByLabel('Runtime')).toHaveValue('pre-deploy:web');
+  await expect(web.getByLabel('Source for PGPASSWORD')).toHaveValue('db:password');
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Keep the original development Compose.');
+  await captureLayout(page, info, 'compose-service-placements');
+  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
+  await expect(page.getByText('Leave mail out of this deployment.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Run migrate before web deploys, using the consumer image and mapped inputs.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toBeVisible();
+  await captureLayout(page, info, 'compose-service-placement-review');
 }
