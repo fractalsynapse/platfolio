@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { CustomerHostingCommandSchema } from '@platfolio/contracts';
 import { AppAccessWorkerReadSchema } from '../../../../packages/contracts/src/app-access-authority.ts';
 import { ServiceBindingSuccessorResultSchema } from '../../../../packages/contracts/src/service-binding-peer.ts';
@@ -51,6 +52,15 @@ globalThis.fetch = async (input, init) => {
       grants.registrations(mode === 'invite-only');
       const result = grants(command.body.intent);
       return result ? Response.json(result) : new Response(null, { status: 503 });
+    }
+    if (request.action === 'service-binding-consumer') {
+      const command = CustomerHostingCommandSchema.parse(request);
+      assert.equal(command.action, 'service-binding-consumer');
+      assert.equal(command.body.action, 'check');
+      assert.equal(command.body.target.name, 'starter-web-identity');
+      assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
+      await delay(5_500, undefined, { signal: init.signal ?? undefined });
+      return Response.json({ state: 'unconfigured' });
     }
     if (request.action === 'service-binding-successor') {
       const command = CustomerHostingCommandSchema.parse(request);

@@ -143,7 +143,10 @@ if (Astro.request.method === 'POST') {
     }
   } else if ((action === 'review-binding-connection' || action === 'review-binding-revocation') && binding) {
     const intent = action === 'review-binding-revocation' ? 'revoke' : 'bind';
-    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+    // A binding review checks both Railway and the remote provider before it can show a result.
+    const reviewClient = intent === 'bind' && identity.state === 'authenticated'
+      ? productClient(Astro.request, identity.access, 60_000) : client;
+    const reviewed = await reviewClient.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
       params: { path, header }, body: { action: intent, bindingId: binding.id, ...(intent === 'bind' ? { serviceId: binding.serviceId } : {}) },
     }).catch(() => null);
     if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
