@@ -26098,8 +26098,13 @@ var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ c
 var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
   state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired", "retired", "restored", "irreversible"]),
   observedAt: external_exports.iso.datetime({ offset: true }).optional(),
-  expiresAt: external_exports.iso.datetime({ offset: true })
-}).refine(({ state, expiresAt, observedAt }) => state === "expired" || state === "irreversible" || observedAt !== void 0 && (state === "retired" || state === "restored" || Date.parse(observedAt) <= Date.parse(expiresAt)));
+  expiresAt: external_exports.iso.datetime({ offset: true }),
+  deploymentId: external_exports.string().min(1).max(160).optional()
+}).refine(({ state, expiresAt, observedAt, deploymentId }) => {
+  if (state === "retired" || state === "restored") return observedAt !== void 0 && deploymentId !== void 0;
+  if (deploymentId !== void 0) return false;
+  return state === "expired" || state === "irreversible" || observedAt !== void 0 && Date.parse(observedAt) <= Date.parse(expiresAt);
+});
 var activeIdentityInputs = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
 var successorIdentityInputs = ["OIDC_SUCCESSOR_CLIENT", "OIDC_SUCCESSOR_CHECK"];
 var ServiceBindingConsumerPeerSchema = external_exports.strictObject({

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Store } from '@platfolio/contracts';
 import type { ServiceAddress } from '../../contracts/src/service-drafts.ts';
 import type { ServiceBindingConsumerCommand } from '../../contracts/src/customer-hosting-commands.ts';
@@ -55,4 +56,28 @@ export async function bindingHostingTarget(store: Evidence, address: ServiceAddr
     web.secrets.some(({ name, source }) => name === input && (source === 'customer-held' || source === 'preserve')));
   return { target, callback: matched.callback, pin, digest: web.digest, deploymentId: record.id, revision: record.revision, supportsSuccessor,
     mappingRevision: review.mappingRevision, name: app.displayName, slug: app.slug };
+}
+
+export type BindingHostingSelection = NonNullable<Awaited<ReturnType<typeof bindingHostingTarget>>>;
+
+export async function currentBindingDeployment(store: Evidence, address: ServiceAddress, reviewed: BindingHostingSelection, operationId: string) {
+  const selected = await bindingHostingTarget(store, address);
+  if (isDeepStrictEqual(reviewed, selected)) return true;
+  if (!selected || selected.revision !== reviewed.revision + 1 ||
+      !isDeepStrictEqual(reviewed, { ...selected, revision: reviewed.revision })) return false;
+  // A lost response can leave the verified restart recorded before the binding operation finishes.
+  const latest = await store.latestAppDeployment(address);
+  return latest?.id === selected.deploymentId && latest.revision === selected.revision && latest.bindingOperationId === operationId;
+}
+
+export async function recordBindingDeployment(store: Pick<Store, 'latestAppDeployment' | 'writeAppDeployment'>,
+  address: ServiceAddress, selection: BindingHostingSelection, operationId: string, providerDeploymentId: string, observedAt: string) {
+  const latest = await store.latestAppDeployment(address);
+  if (!latest || latest.id !== selection.deploymentId || latest.state !== 'succeeded') return false;
+  const service = latest.observed?.find((row) => row.service === (selection.target.service ?? 'web'));
+  if (service?.digest !== selection.digest) return false;
+  if (latest.bindingOperationId === operationId) return latest.revision === selection.revision + 1 && service.deploymentId === providerDeploymentId;
+  if (latest.revision !== selection.revision || service.deploymentId === providerDeploymentId) return false;
+  return Boolean(await store.writeAppDeployment({ ...latest, revision: latest.revision + 1, updatedAt: observedAt, bindingOperationId: operationId,
+    observed: latest.observed?.map((row) => row.service === service.service ? { ...row, deploymentId: providerDeploymentId } : row) }));
 }

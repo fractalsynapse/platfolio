@@ -77,7 +77,7 @@ export function fixtureConsumerDelivery(teamId: string, marketplace: ReturnType<
     return Response.redirect(protocol + '/auth?' + params, 302);
   });
   return { execute, vault, counts, placeKeys, visible(value: boolean) { showApp = value; }, values: () => values,
-    replaceOutsidePlatfolio() { providerDeployment = 'fixture-web-unreviewed'; },
+    observeDeployment(id: string) { providerDeployment = id; },
     health(input: AppDomainTarget) {
       assert.equal(input.projectId, 'consumer-project');
       assert.equal(input.environment, 'production');
@@ -231,7 +231,7 @@ export async function verifyConsumerDelivery(t: TestContext, { buyer, bindingId,
   assert.equal(current?.observed?.[0]?.deploymentId, 'fixture-web-revoked');
   assert.equal(await buyer.store().latestAppDeployment({ ...buyer.scope, environment: 'staging' }), undefined);
   assert.equal((await health()).data?.state, 'succeeded');
-  delivery.replaceOutsidePlatfolio();
+  delivery.observeDeployment('fixture-web-unreviewed');
   const changed = await health();
   assert.equal(changed.data?.state, 'uncertain');
   assert.match(changed.data?.blockers[0]?.message ?? '', /applied deployment changed/i);

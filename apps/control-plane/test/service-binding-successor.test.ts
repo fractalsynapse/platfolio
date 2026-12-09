@@ -196,8 +196,12 @@ test('the private successor worker verifies, restores, and retires sign-in on th
   assert.equal(restorations, 1);
   const restored = await worker()(restorePlan);
   assert.deepEqual(restored, { status: 200, body: { state: 'restored',
-    observedAt: new Date(time).toISOString(), expiresAt: challenge!.expiresAt } });
+    observedAt: new Date(time).toISOString(), expiresAt: challenge!.expiresAt, deploymentId: hostedDeployment } });
   assert.deepEqual(await worker()(restorePlan), restored);
+  const restoredDeployment = hostedDeployment;
+  hostedDeployment = 'unreviewed-after-restore';
+  assert.equal((await worker()(restorePlan)).status, 409);
+  hostedDeployment = restoredDeployment;
   assert.equal(restorations, 1);
   assert.ok(providerChecks >= 2);
   assert.deepEqual(revocations, []);
@@ -226,6 +230,7 @@ test('the private successor worker verifies, restores, and retires sign-in on th
   time = Date.parse(challenge!.expiresAt) + 1;
   const retired = await worker()(freshRetirement);
   assert.ok('body' in retired && retired.body.state === 'retired');
+  assert.equal(retired.body.deploymentId, hostedDeployment);
   assert.deepEqual(await worker()(freshRetirement), retired);
   assert.equal(revocations.length, 2);
   assert.equal(revocations[0], revocations[1]);

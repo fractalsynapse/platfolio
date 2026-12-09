@@ -330,7 +330,7 @@ async function verifyWorkspaceRetirement(t: TestContext, spoke: Awaited<ReturnTy
 export async function verifySpokeServiceRequests(t: TestContext, provider: Enrollment, consumer: Enrollment, database?: string) {
   const publisher = await startSpoke(t, 'provider', provider, database);
   const delivery = fixtureConsumerDelivery('team-local-consumer', consumer.worker, publisher.api, publisher.localOrigin);
-  const successor = fixtureSuccessorDelivery();
+  const successor = fixtureSuccessorDelivery(delivery.observeDeployment);
   const buyer = await startSpoke(t, 'consumer', consumer, database, delivery, successor);
   const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner, 'frontend');
   const { contract: input, deploymentId } = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
