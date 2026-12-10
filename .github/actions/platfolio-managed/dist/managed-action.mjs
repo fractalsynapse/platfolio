@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "47.3.0";
+var CONTRACT_VERSION = "47.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26010,6 +26010,31 @@ async function writeRailwayVariable({ transport, credential }, input2) {
     variables: { input: { skipDeploys: true, ...input2 } }
   });
   if (result.variableUpsert !== true) throw new Error("Railway refused the configuration write");
+}
+async function readRailwayServiceVariableNames({ transport, credential }, placement, requireConfig = true, requireRedaction = true) {
+  const { projectId, environmentId, serviceId } = placement;
+  const data = await transport.graphql({
+    operation: "environment.config",
+    credential,
+    query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { config } }",
+    variables: { projectId, environmentId }
+  });
+  const service2 = data.environment?.config?.services?.[serviceId];
+  if (requireConfig && !service2) throw new Error("Railway did not return the scoped service configuration");
+  const variables = service2?.variables ?? {};
+  if (requireRedaction && Object.values(variables).some((entry) => typeof entry !== "object" || entry === null || !("value" in entry) || entry.value !== null)) {
+    throw new Error("Railway did not return redacted variable metadata");
+  }
+  return Object.keys(variables);
+}
+async function deleteRailwayVariable({ transport, credential }, input2) {
+  const result = await transport.graphql({
+    operation: "variableDelete",
+    credential,
+    query: "mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }",
+    variables: { input: input2 }
+  });
+  if (result.variableDelete !== true) throw new Error("Railway refused the configuration removal");
 }
 async function writeRailwayServiceVariables({ transport, credential }, placement, variables) {
   const result = await transport.graphql({
@@ -28312,13 +28337,7 @@ var RailwayInfraProvider = class {
     } else {
       const existing = await readNames();
       for (const name2 of names.filter((key) => existing.includes(key))) {
-        const result2 = await this.transport.graphql({
-          operation: "variableDelete",
-          credential,
-          query: "mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }",
-          variables: { input: { ...scope, name: name2 } }
-        });
-        if (result2.variableDelete !== true) throw new Error("Railway refused the identity removal");
+        await deleteRailwayVariable({ transport: this.transport, credential }, { ...scope, name: name2 });
       }
     }
     const present = await readNames();
@@ -28988,20 +29007,12 @@ var RailwayInfraProvider = class {
   }
   async configVariableNames(projectId, environmentId, serviceId, requireConfig = false, requireRedaction = false) {
     const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
-    const data = await this.transport.graphql({
-      operation: "environment.config",
-      credential: token,
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { config } }",
-      variables: { projectId, environmentId }
-    });
-    if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
-      throw new Error("Railway did not return the scoped service configuration");
-    }
-    const variables = data.environment?.config?.services?.[serviceId]?.variables ?? {};
-    if (requireRedaction && Object.values(variables).some((entry) => typeof entry !== "object" || entry === null || !("value" in entry) || entry.value !== null)) {
-      throw new Error("Railway did not return redacted variable metadata");
-    }
-    return Object.keys(variables);
+    return readRailwayServiceVariableNames(
+      { transport: this.transport, credential: token },
+      { projectId, environmentId, serviceId },
+      requireConfig,
+      requireRedaction
+    );
   }
   async environmentName(projectId, environmentId) {
     const credential = await this.credentials.workspace();

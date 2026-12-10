@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse as parseYaml, stringify } from 'yaml';
 import { parseCompose, parseComposeDeploymentConfiguration, validateManifest, buildPlan } from '../packages/manifest/src/index.ts';
+import { retireRailwayServiceVariable } from '../packages/contracts/src/railway-service.ts';
 import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult } from '../packages/contracts/src/index.ts';
 import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
@@ -140,7 +141,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   }
   if (mail) manifest.spec.services.identity!.secrets.push({ name: 'PLATFOLIO_SMTP_PASSWORD', source: 'preserve' });
   if (launcher) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
-  manifest.spec.services.site!.secrets.push({ name: 'PLATFOLIO_WEB_SESSION_KEY', source: 'preserve' });
+  for (const name of ['site', 'api']) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_WEB_SESSION_KEY', source: 'preserve' });
   if (artifacts) {
     const gateway = manifest.spec.services['artifact-gateway']!;
     const backend = manifest.spec.services['artifact-backend']!;
@@ -180,7 +181,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     { name: 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET', source: 'preserve' },
   );
   const settings = {
-    api: { host: api, env: { ...role, ...productStore, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
+    api: { host: api, env: { ...role, ...productStore, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
       PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: installation,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
@@ -195,7 +196,8 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
       ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
-    site: { host: site, env: { ...role, ...productStore, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer,
+    site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer,
+      PLATFOLIO_INTERNAL_API_ORIGIN: `http://${physicalServiceName('api', environment)}.railway.internal:${manifest.spec.services.api!.port}`,
       ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
     identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
       PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
@@ -402,6 +404,7 @@ async function main() {
   const artifactKey = artifacts ? randomBytes(32).toString('base64url') : undefined;
   const secretReferences = [
     { sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_MAIL_RELAY_KEY' },
+    { sourceService: 'site', targetService: 'api', name: 'PLATFOLIO_WEB_SESSION_KEY' },
     ...(installer ? [{ sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_HUB_SIGN_IN_KEY' }] : []),
     ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
   ];
@@ -453,6 +456,7 @@ async function main() {
     service.name === name && service.environment === environment && service.status === 'live' &&
     (!expected.has(name) || service.image === expected.get(name))));
   if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
+  await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail));
   if (target !== 'preview') {
     const priorIds = new Set(workspace.map(({ id }) => id));
     const after = await listRailwayProjects({ transport, credential }, workspaceId);
@@ -461,9 +465,15 @@ async function main() {
     if (snapshot.projectExternalId !== verified.existingId || after.some(({ id }) => !priorIds.has(id))) {
       throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
     }
+    const site = snapshot.services.find(({ name }) => name === physicalServiceName('site', environment))!;
+    await retireRailwayServiceVariable({ transport, credential }, {
+      projectId: verified.existingId, environmentId: verified.environment.id, serviceId: site.externalId,
+    }, 'PLATFOLIO_DB_URL');
+    const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';
+    console.log(databaseBoundary);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, databaseBoundary + '\n');
     console.log('Verified the shared Railway hub and selected environment. No projects were created.');
   }
-  await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail));
   if (crossSpokeServices === 'on') {
     const response = await fetch(`https://${hosts.api}/api/v2/system`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
     const system = await response.json() as { capabilities?: string[] };

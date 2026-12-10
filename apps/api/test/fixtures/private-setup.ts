@@ -330,7 +330,11 @@ async function rehearse() {
       '--import', './apps/api/test/fixtures/spoke-successor-worker.ts', 'apps/api/src/index.ts'],
       { ...state, ...recoveryInventory?.env, ...appIdentity?.apiEnv, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk),
         PLATFOLIO_TEST_SUCCESSOR_PROOF: successorProof }));
-    runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
+    const web: NodeJS.ProcessEnv = { ...state };
+    delete web.PLATFOLIO_DB_URL;
+    delete web.PLATFOLIO_DB_SCHEMA;
+    delete web.PLATFOLIO_DB_MIGRATE;
+    runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], web));
     await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   }
   await startRuntime(stateDirectory);

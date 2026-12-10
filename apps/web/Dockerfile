@@ -12,7 +12,7 @@ COPY packages/web-session/package.json packages/web-session/
 COPY packages/workspaces/package.json packages/workspaces/
 RUN pnpm install --frozen-lockfile --filter @platfolio/web...
 COPY apps/web ./apps/web
-COPY apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
+COPY apps/identity/src/browser-identity.ts apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
 COPY apps/identity/themes/platfolio/login/resources/img ./apps/identity/themes/platfolio/login/resources/img
 COPY packages/ui ./packages/ui
 COPY packages/web-session ./packages/web-session

@@ -51,6 +51,11 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Accept when** The person reaches the original authorized scope. An expired link or separate browser has a direct recovery path.
 
+**Session boundary** The site uses an authenticated installation-local API for browser session data and domain sign-in evidence.
+The API retains the existing encrypted records and verification binding. Acceptance covers sign-in, return to the original page,
+and rejection of unauthenticated session requests with no PostgreSQL connection in the site. [Internal session contract](../packages/web-session/specs/session.yaml)
+
+
 #### 1.4 Create, join, and switch teams
 
 **Workflow** [Create, join, and switch teams](workflows.md#create-join-and-switch-teams)

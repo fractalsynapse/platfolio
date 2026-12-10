@@ -1,5 +1,5 @@
 import type { AstroCookies } from 'astro';
-import { isOpaqueCredential } from '@platfolio/web-session';
+import { isOpaqueCredential } from '@platfolio/web-session/protocol';
 import { siteOrigin } from './oidc.ts';
 import { productClient } from './product.ts';
 import { redirect, resolveRequestIdentity, sessionActionKey } from './session.ts';

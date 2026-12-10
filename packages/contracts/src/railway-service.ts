@@ -23,6 +23,44 @@ export async function writeRailwayVariable({ transport, credential }: Access, in
   if (result.variableUpsert !== true) throw new Error('Railway refused the configuration write');
 }
 
+export async function readRailwayServiceVariableNames({ transport, credential }: Access, placement: ServicePlacement & { projectId: string },
+  requireConfig = true, requireRedaction = true): Promise<string[]> {
+  const { projectId, environmentId, serviceId } = placement;
+  const data = await transport.graphql<{ environment: { config: { services?: Record<string, { variables?: Record<string, unknown> }> } | null } | null }>({
+    operation: 'environment.config', credential,
+    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { config } }',
+    variables: { projectId, environmentId },
+  });
+  const service = data.environment?.config?.services?.[serviceId];
+  if (requireConfig && !service) throw new Error('Railway did not return the scoped service configuration');
+  const variables = service?.variables ?? {};
+  if (requireRedaction && Object.values(variables).some((entry) =>
+    typeof entry !== 'object' || entry === null || !('value' in entry) || entry.value !== null)) {
+    throw new Error('Railway did not return redacted variable metadata');
+  }
+  return Object.keys(variables);
+}
+
+export async function deleteRailwayVariable({ transport, credential }: Access, input: ServicePlacement & { projectId: string; name: string }) {
+  const result = await transport.graphql<{ variableDelete: boolean }>({
+    operation: 'variableDelete', credential,
+    query: 'mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }',
+    variables: { input },
+  });
+  if (result.variableDelete !== true) throw new Error('Railway refused the configuration removal');
+}
+
+export async function retireRailwayServiceVariable(access: Access, placement: ServicePlacement & { projectId: string },
+  name: string, beforeWrite: () => Promise<void> = async () => {}) {
+  if ((await readRailwayServiceVariableNames(access, placement)).includes(name)) {
+    await beforeWrite();
+    await deleteRailwayVariable(access, { ...placement, name });
+    if ((await readRailwayServiceVariableNames(access, placement)).includes(name)) {
+      throw new Error('Railway still reports the retired configuration variable');
+    }
+  }
+}
+
 export async function writeRailwayServiceVariables({ transport, credential }: Access, placement: ServicePlacement & { projectId: string },
   variables: Record<string, string>): Promise<void> {
   const result = await transport.graphql<{ variableCollectionUpsert: boolean }>({

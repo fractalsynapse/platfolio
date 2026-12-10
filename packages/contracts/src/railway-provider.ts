@@ -14,7 +14,7 @@ import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomai
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
-import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, placeNamedRailwayServiceDomain, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
@@ -1514,12 +1514,7 @@ export class RailwayInfraProvider implements InfraProvider {
     } else {
       const existing = await readNames();
       for (const name of names.filter((key) => existing.includes(key))) {
-        const result = await this.transport.graphql<{ variableDelete: boolean }>({
-          operation: 'variableDelete', credential,
-          query: 'mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }',
-          variables: { input: { ...scope, name } },
-        });
-        if (result.variableDelete !== true) throw new Error('Railway refused the identity removal');
+        await deleteRailwayVariable({ transport: this.transport, credential }, { ...scope, name });
       }
     }
     const present = await readNames();
@@ -2293,21 +2288,8 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async configVariableNames(projectId: string, environmentId: string, serviceId: string, requireConfig = false, requireRedaction = false): Promise<string[]> {
     const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
-    const data = await this.transport.graphql<{ environment: { config: { services?: Record<string, { variables?: Record<string, unknown> }> } | null } | null }>({
-      operation: 'environment.config',
-      credential: token,
-      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { config } }',
-      variables: { projectId, environmentId },
-    });
-    if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
-      throw new Error('Railway did not return the scoped service configuration');
-    }
-    const variables = data.environment?.config?.services?.[serviceId]?.variables ?? {};
-    if (requireRedaction && Object.values(variables).some((entry) =>
-      typeof entry !== 'object' || entry === null || !('value' in entry) || entry.value !== null)) {
-      throw new Error('Railway did not return redacted variable metadata');
-    }
-    return Object.keys(variables);
+    return readRailwayServiceVariableNames({ transport: this.transport, credential: token },
+      { projectId, environmentId, serviceId }, requireConfig, requireRedaction);
   }
 
   private async environmentName(projectId: string, environmentId: string): Promise<string> {

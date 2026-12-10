@@ -69,7 +69,6 @@ services:
       PLATFOLIO_SITE_ORIGIN: *production-site-origin
       PLATFOLIO_URL: https://api.platfolio.dev
       PLATFOLIO_IDENTITY_ISSUER: *production-issuer
-      PLATFOLIO_DB_SCHEMA: platfolio
       PORT: *site-port
     build:
       context: .
@@ -80,7 +79,6 @@ services:
       resources:
         limits: { cpus: '1', memory: 256M }
     x-platfolio:
-      references: *api-database-references
       public: true
       domains: [platfolio.dev]
       environmentDomains:
@@ -203,7 +201,6 @@ x-platfolio-hub:
     site:
       hosting:
         public: true
-        references: *api-database-references
     identity:
       compose:
         entrypoint: ['/opt/keycloak/bin/platfolio-entrypoint.sh']

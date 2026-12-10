@@ -6,7 +6,7 @@ import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces 
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
 import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
-import { configureRailwayService, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, deployRailwayService, retireRailwayServiceVariable, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
 import { installationRegistryImage as registryImage, isSpokeSupportWorker, readInstallationRemovalInventory, readInstallationServices as readServices } from './railway-installation-inventory.ts';
 import { HttpRailwayTransport } from './railway-transport.ts';
@@ -374,6 +374,16 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const names = customerInstallationNames(action.environment);
   const api = desired.find(({ name }) => name === names.api);
   const apiImage = api?.source?.image;
+  const site = desired.find(({ name }) => name === names.site);
+  const apiOrigin = site?.variables?.PLATFOLIO_INTERNAL_API_ORIGIN as { defaultValue?: unknown } | undefined;
+  const sessionKeyName = 'PLATFOLIO_WEB_SESSION_KEY';
+  const sessionReference = api?.variables?.[sessionKeyName] as { defaultValue?: unknown } | undefined;
+  const sessionKeyReference = '${{' + names.site + '.' + sessionKeyName + '}}';
+  const privateApiOrigin = 'http://${{' + names.api + '.RAILWAY_PRIVATE_DOMAIN}}:8080';
+  const sessionsBehindApi = sessionReference !== undefined;
+  if (sessionsBehindApi && (sessionReference.defaultValue !== sessionKeyReference || apiOrigin?.defaultValue !== privateApiOrigin)) {
+    throw new Error('The reviewed installer has an invalid web session configuration');
+  }
   const sharedServices = api?.variables?.PLATFOLIO_CROSS_SPOKE_SERVICES as { defaultValue?: unknown } | undefined;
   const sharedServicesSetting = sharedServices?.defaultValue;
   if (sharedServices !== undefined && sharedServicesSetting !== 'on' && sharedServicesSetting !== 'off') {
@@ -402,6 +412,16 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
       await beforeWrite();
       await writeRailwayVariable(access, { projectId: verified.id, ...scope, ...privateInstallationRole });
     }
+    if (sessionsBehindApi && name === names.api) {
+      await beforeWrite();
+      await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope },
+        { [sessionKeyName]: sessionKeyReference, HOST: '::' });
+    }
+    if (sessionsBehindApi && name === names.site) {
+      await beforeWrite();
+      await writeRailwayVariable(access, { projectId: verified.id, ...scope,
+        name: 'PLATFOLIO_INTERNAL_API_ORIGIN', value: privateApiOrigin });
+    }
     if (name === names.api && target.hubSignInRegistration) {
       await beforeWrite();
       await writeRailwayVariable(access, { projectId: verified.id, ...scope,
@@ -417,6 +437,9 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     await beforeWrite();
     await deployRailwayService(access, scope);
     await waitForServiceDeployment(access, verified.id, scope, current.latestDeployment?.id, image, sleep);
+    if (sessionsBehindApi && name === names.site) {
+      await retireRailwayServiceVariable(access, { projectId: verified.id, ...scope }, 'PLATFOLIO_DB_URL', beforeWrite);
+    }
     await observe.step(label, 'READY');
   }
   const origin = await readyOrigin(access, verified.id, placement.id, action.environment, plan, request, sleep, config.revision, true);
