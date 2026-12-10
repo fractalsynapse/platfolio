@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.23
+  version: 0.1.24
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1883,6 +1883,46 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BootstrapCredential" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in:
+    post:
+      operationId: revealSpokeIdentityAdmin
+      summary: Reveal the spoke Identity administrator bootstrap in the owner browser
+      tags: [ Spokes ]
+      description: The original verified workspace owner must confirm their hub sign-in and return in the same
+        browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind
+        disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse
+        after the first password change. The console URL uses the verified active Identity origin. No MCP binding.
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: spokes:write, effect: handoff }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: spokeId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityAdminBootstrap" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -9770,6 +9810,18 @@ components:
             minLength: 1,
             description: "One-time operator bootstrap only. No caching, logging, telemetry, or agent projection."
           }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    IdentityAdminBootstrap:
+      type: object
+      additionalProperties: false
+      required: [ username, temporaryPassword, consoleUrl, expiresAt ]
+      properties:
+        username: { type: string, const: admin }
+        temporaryPassword:
+          type: string
+          minLength: 1
+          description: One-time Identity administrator bootstrap. No caching, logging, telemetry, or agent projection.
+        consoleUrl: { type: string, format: uri, maxLength: 2048 }
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
     MailStatus:
       type: object
