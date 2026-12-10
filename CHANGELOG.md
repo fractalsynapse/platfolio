@@ -8,7 +8,8 @@ change; entries describe merged intent, not aspirations.
 ### Fixed — Use the active workspace address in hub links (#288)
 
 The workspace directory, Domains page, and links to private apps and backups
-use the same verified Site address. Services switch independently after verification.
+use the same verified Site address. Site activation keeps the private API’s
+required single browser origin so the existing workspace can start and verify sign-in.
 
 ### Fixed — Launch named workspaces with the Railway workspace grant (#288)
 
