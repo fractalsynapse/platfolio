@@ -1,3 +1,4 @@
+import type { RailwayTransport } from '../../contracts/src/railway-transport.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -313,4 +314,42 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, event: 'pull_request' }, commit, null), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('staging', staging, '3'.repeat(40), null), /exact source commit/);
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, actions: undefined }, commit, null), /Apply the hub from CI/);
+});
+
+test('hub retirement checks the pinned site and scopes removal to its stable Railway service ID', async () => {
+  const { retireHubSiteDatabaseReference } = await import('../../../scripts/deploy-hub.ts');
+  const deployment = { projectId: 'platfolio-hub', environmentId: 'staging-id', environment: 'staging' as const,
+    siteImage: image + '@' + digestA };
+  const scope = { projectId: deployment.projectId, environmentId: deployment.environmentId };
+  const site = { id: 'instance-site', serviceId: 'service-site', serviceName: 'site-staging',
+    source: { image: deployment.siteImage }, latestDeployment: { status: 'SUCCESS' } };
+  const calls: string[] = [];
+  let attached = true;
+  const transport = {
+    async graphql({ operation, variables }) {
+      calls.push(operation);
+      switch (operation) {
+        case 'installationServices':
+          assert.deepEqual(variables, scope);
+          return { environment: { serviceInstances: { edges: [{ node: site }], pageInfo: { hasNextPage: false } } } };
+        case 'environment.config':
+          assert.deepEqual(variables, scope);
+          return { environment: { config: { services: {
+            'service-site': { variables: attached ? { PLATFOLIO_DB_URL: { value: null } } : {} },
+          } } } };
+        case 'variableDelete':
+          assert.deepEqual(variables, { input: { ...scope, serviceId: 'service-site', name: 'PLATFOLIO_DB_URL' } });
+          attached = false;
+          return { variableDelete: true };
+        default: throw new Error('Unexpected operation ' + operation);
+      }
+    },
+  } as RailwayTransport;
+  const access = { transport, credential: { kind: 'workspace' as const, token: 'fixture-grant' } };
+  await assert.rejects(retireHubSiteDatabaseReference(access, { ...deployment, siteImage: image + '@' + digestB }),
+    /did not return the running site/);
+  await retireHubSiteDatabaseReference(access, deployment);
+  await retireHubSiteDatabaseReference(access, deployment);
+  assert.equal(calls.filter((operation) => operation === 'variableDelete').length, 1);
+  assert.equal(attached, false);
 });
