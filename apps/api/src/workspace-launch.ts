@@ -122,6 +122,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const apiOrigins = new Map<'production', string>();
     runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
       id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
+      ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
       firstSignIn: (environment) => bootstrap.verifier(row, environment),
       ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>

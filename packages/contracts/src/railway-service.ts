@@ -51,3 +51,48 @@ export async function createRailwayServiceDomain({ transport, credential }: Acce
   if (!result.serviceDomainCreate?.domain) throw new Error('Railway did not return the allocated domain');
   return result.serviceDomainCreate.domain;
 }
+
+export async function renameRailwayServiceDomain({ transport, credential }: Access,
+  input: ServicePlacement & { serviceDomainId: string; domain: string; targetPort?: number }): Promise<void> {
+  const result = await transport.graphql<{ serviceDomainUpdate: boolean }>({
+    operation: 'serviceDomainUpdate', credential,
+    query: 'mutation ($input: ServiceDomainUpdateInput!) { serviceDomainUpdate(input: $input) }',
+    variables: { input },
+  });
+  if (result.serviceDomainUpdate !== true) throw new Error('Railway could not reserve ' + input.domain + '. Choose a different app name.');
+}
+
+export async function checkRailwayServiceHostname(access: Access, hostname: string) {
+  const result = await access.transport.graphql<{ serviceDomainAvailable: { available: boolean } }>({
+    ...access, operation: 'serviceDomainAvailable',
+    query: 'query ($domain: String!) { serviceDomainAvailable(domain: $domain) { available } }',
+    variables: { domain: hostname },
+  });
+  if (result.serviceDomainAvailable?.available !== true) throw new Error('Railway cannot reserve ' + hostname + '. Choose a different app name.');
+}
+
+
+export async function placeNamedRailwayServiceDomain(access: Access, scope: ServicePlacement,
+  domain: { host: string; port: number },
+  read: () => Promise<{ domainHosts: string[]; domainIds: Record<string, string> } | null>,
+  allocate: () => Promise<string>, sleep: (milliseconds: number) => Promise<unknown>) {
+  const routes = (await read())?.domainHosts.filter((host) => /^[a-z0-9-]+\.up\.railway\.app$/.test(host)) ?? [];
+  if (routes.includes(domain.host)) return domain.host;
+  if (routes.length > 1) throw new Error('More than one generated hostname is bound to the reviewed service');
+  await checkRailwayServiceHostname(access, domain.host);
+  const original = routes[0] ?? await allocate();
+  let id: string | undefined;
+  for (let attempt = 0; attempt < 10 && !id; attempt++) {
+    const observed = await read();
+    if (observed?.domainHosts.includes(domain.host)) return domain.host;
+    id = observed?.domainIds[original];
+    if (!id) await sleep(1000);
+  }
+  if (!id) throw new Error('Railway did not return the approved service address');
+  await renameRailwayServiceDomain(access, { ...scope, serviceDomainId: id, domain: domain.host, targetPort: domain.port });
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if ((await read())?.domainHosts.includes(domain.host)) return domain.host;
+    await sleep(1500);
+  }
+  throw new Error('Railway has not settled the reviewed hostname');
+}

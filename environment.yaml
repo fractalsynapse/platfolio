@@ -1108,6 +1108,12 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "which driver is live: git | github-app | none (D51/D50)"
+  - name: PLATFOLIO_PRIMARY_SITE_DOMAIN_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Verified custom site attachment ID used to bind first sign-in evidence to the primary address."
   - name: PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID
     kind: value
     secret: false

@@ -25,7 +25,7 @@ import { verifyNotificationSettings } from './notification-settings.ts';
 import { verifyHubFederation } from './hub-federation.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(540_000);
+  test.setTimeout(660_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');

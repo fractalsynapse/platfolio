@@ -4,7 +4,7 @@ import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, typ
 import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { compileAcquiredPlan, compileHostingPlan, sameDeploymentRecipe } from './hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import { reviewAppConfiguration } from './app-configuration-review.ts';
 import { receiptEvidenceLink } from './deployment-evidence.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
@@ -80,16 +80,13 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       environment, selections,
     })) blockers.push({ code: 'precondition_failed', message: 'Check that each selected disk still belongs to its app and mount before deploying.' });
   }
-
   async function reserve(review: DeploymentReview, address: Address, requestKey: string, intentDigest: string) {
     const { id, digest, expiresAt } = review.plan;
     const { teamId, personId: actorId } = address;
     const saved = await store.reserveWorkspaceReview({ id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document: review });
     return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
   }
-
   const retained = retainedLifecycleReviews(store, siteOrigin, readConnection, reserve, inspectRetainedLifecycle);
-
   async function redeploy(address: Address, input: Intent, requestKey: string, mappingRevision: string) {
     const current = await store.latestAppDeployment(address);
     const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
@@ -364,11 +361,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const compiled = compileHostingPlan(app, settings, (name) => images.get(name));
     const blockers = [...compiled.issues];
     const original = applied.providerPlan?.environments[0];
-    if (compiled.plan && (!sameDeploymentRecipe(original, compiled.plan.environments[0]) ||
-      !buildImagesMatchPlan(compiled.plan, 'production', verified.images))) {
+    const providerPlan = original && nameDeploymentDomains(compiled.plan, '', app.slug, original);
+    if (providerPlan && (!sameDeploymentRecipe(original, providerPlan.environments[0]) ||
+      !buildImagesMatchPlan(providerPlan, 'production', verified.images))) {
       blockers.push({ code: 'unsupported_capability', message: 'This source build changes the production recipe. Review its settings and storage before upgrading.' });
     }
-    return { buildId: build.id, blockers, ...(compiled.plan ? { providerPlan: compiled.plan } : {}) };
+    return { buildId: build.id, blockers, ...(providerPlan ? { providerPlan } : {}) };
   }
 
   return async function preview(address: Address, input: Intent, key: string) {
@@ -431,7 +429,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
     const images = new Map(verified?.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
     const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release) : compileHostingPlan(app, settings, (name) => images?.get(name));
+    const team = await store.getTeam(teamId);
+    if (!team.ok) return { status: 404 } as const;
+    const configured = applied?.providerPlan?.environments[0];
+    const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured);
     const blockers = [...compiled.issues];
+    if (compiled.plan && !named) blockers.push({ code: 'invalid_request', message: 'Shorten the team or service name to fit the Railway address.' });
     if (verified && compiled.plan && !buildImagesMatchPlan(compiled.plan, environment, verified.images)) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Match each verified build image to a container in this environment.' });
     }
@@ -441,7 +444,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (prior) {
       if (!verified) blockers.push({ code: 'artifact_verification_failed', message: 'Build and verify the source images for staging first.' });
       if (target !== applied?.providerTarget) blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by staging.' });
-      if (compiled.plan && !sameDeploymentRecipe(applied?.providerPlan?.environments[0], compiled.plan.environments[0])) {
+      if (compiled.plan && !sameDeploymentRecipe(applied?.providerPlan?.environments[0], named?.environments[0])) {
         blockers.push({ code: 'unsupported_capability', message: 'This build changes the staging recipe. Review its configuration and storage before upgrading.' });
       }
     }
@@ -456,7 +459,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       : [`Review the exact saved definition ${settings.mappings.definitionDigest} for ${environment}.`];
     if (target && observed?.label) changes.unshift(`Use the verified Railway connection ${observed.label}.`);
     const proposed = release?.source ?? verified ?? source;
-    const providerPlan = compiled.plan;
+    const providerPlan = named;
     if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
     if (providerPlan && !prior) {
       for (const { service, placement, omitDevelopmentSettings } of settings.mappings.services) {
@@ -469,6 +472,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
           `${service.name} uses container port ${service.port}.`);
         if (service.sharedIdentity) changes.push(`${service.name} reserves Shared Identity. Credentials require a separate binding approval.`);
       }
+      for (const { host, service } of providerPlan.environments[0]!.domains) changes.push(`Reserve ${host} for ${service}.`);
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }
     const artifactReceiptId = release && packageRecord?.receipt.id;

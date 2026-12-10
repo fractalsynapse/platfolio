@@ -2,6 +2,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { appDrafts, AppDraftScope } from '@platfolio/deployments/drafts';
 import { appEnvironments } from '@platfolio/deployments/environments';
+import type { appDomains } from '@platfolio/deployments/domains';
 import { appConfiguration, type AppSecretWorker } from '@platfolio/deployments/configuration';
 import { AppSecretEnvelopeSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { deploymentReviews } from '@platfolio/deployments/reviews';
@@ -32,7 +33,8 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
 export function bindAppEnvironments(contract: ProductContract, context: KernelContext,
   inspect: ReturnType<typeof appDrafts>['inspect'],
   hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3],
-  listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker) {
+  listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker,
+  activeWebAddress?: ReturnType<typeof appDomains>['activeWebAddress']) {
   const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes);
   const configuration = appConfiguration(context.store, secretWorker);
   const app = (personId: string, path: Record<string, unknown>) =>
@@ -49,8 +51,11 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
         return body ? { status: 200, body } : { status: 404 };
       }),
       bindOperatorReader(contract, context, 'getEnvironment', async (personId, { path }) => {
-        const body = await environments.read(target(personId, path));
-        return body ? { status: 200, body } : { status: 404 };
+        const address = target(personId, path);
+        const body = await environments.read(address);
+        if (!body) return { status: 404 };
+        const custom = body.webUrl && await activeWebAddress?.(address).catch(() => undefined);
+        return { status: 200, body: custom ? { ...body, webUrl: custom } : body };
       }),
       bindOperatorReader(contract, context, 'getHostingMappings', (personId, { path }) =>
         environments.readMappings(target(personId, path))),

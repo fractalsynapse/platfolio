@@ -176,3 +176,39 @@ test('a reviewed disconnect discards the grant and fences an in-flight callback 
   assert.equal(await late, false);
   assert.equal((await oauth.credential()).token, 'new-access');
 });
+
+test('a new API address updates the existing public Railway client and preserves its grant', async () => {
+  const before = 'https://old-api.example.test/api/v1/railway/callback';
+  const managementUrl = 'https://backboard.railway.com/oauth/register/fixture-client';
+  let saved: RailwayOAuthClient = { callback: before, id: 'fixture-client', managementUrl, managementToken: 'fixture-management' };
+  const requests: string[] = [];
+  let redirected = before;
+  const vault = {
+    async readRailwayClient() { return { version: 1, grant: saved }; },
+    async writeRailwayClient(next: RailwayOAuthClient, version: number) {
+      assert.equal(version, 1);
+      saved = next;
+    },
+    async readGrant() { return { version: 0, grant: undefined }; },
+    async writeGrant() { assert.fail('Changing the callback does not erase or replace the grant'); },
+  };
+  const oauth = customerRailwayOAuth(options, vault, async (input, init) => {
+    assert.equal(String(input), managementUrl);
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-management');
+    requests.push(init?.method ?? 'GET');
+    if (init?.method === 'PUT') {
+      const request = JSON.parse(String(init.body));
+      assert.equal(request.client_id, saved.id);
+      assert.deepEqual(request.redirect_uris, [callback]);
+      assert.equal(request.token_endpoint_auth_method, 'none');
+      redirected = callback;
+    }
+    return Response.json({ client_id: saved.id, redirect_uris: [redirected], token_endpoint_auth_method: 'none' });
+  });
+  const authorize = new URL(await oauth.begin());
+  assert.equal(authorize.searchParams.get('client_id'), saved.id);
+  assert.equal(authorize.searchParams.get('redirect_uri'), callback);
+  assert.equal(saved.callback, callback);
+  await oauth.begin();
+  assert.deepEqual(requests, ['GET', 'PUT']);
+});

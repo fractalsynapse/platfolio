@@ -14,7 +14,7 @@ import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomai
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
-import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, placeNamedRailwayServiceDomain, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
@@ -560,10 +560,12 @@ export class RailwayInfraProvider implements InfraProvider {
         // Measured: serviceDomainCreate is NOT idempotent -- re-applying created a second hostname for the
         // same service, so the plan looked satisfied while the tenant had two URLs. Check first.
         const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
+        const named = domain.host.startsWith('platfolio-') && railwayIngress(domain.host);
         const reused = already?.domainHosts.find((h) => h === domain.host)
-          ?? (domain.host.endsWith('.up.railway.app') ? already?.domainHosts.find((h) => h.endsWith('.up.railway.app')) : undefined);
+          ?? (!named && domain.host.endsWith('.up.railway.app') ? already?.domainHosts.find((h) => h.endsWith('.up.railway.app')) : undefined);
         const placed = reused
           ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? ('pending' as const) }
+          : named ? await this.placeNamedAppDomain(projectId, environmentId, targetServiceId, domain, token, failures)
           : await this.createDomain(projectId, environmentId, targetServiceId, domain, token, failures);
         // Read the provider's state rather than assuming issuance follows creation: a custom domain waits
         // on DNS the tenant owns, and a Railway one waits on the deployment settling.
@@ -2449,6 +2451,23 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async instanceStatus(projectId: string, environmentId: string, serviceId: string, credential: RailwayCredential): Promise<InstanceInfo | null> {
     return (await this.environmentInstances(projectId, environmentId, credential)).get(serviceId) ?? null;
+  }
+
+  private async placeNamedAppDomain(projectId: string, environmentId: string, serviceId: string, domain: { host: string; port: number },
+    credential: RailwayCredential, failures: ApplyResult['failures']) {
+    const transport = this.transport;
+    const scope = { environmentId, serviceId };
+    try {
+      const host = await placeNamedRailwayServiceDomain({ transport, credential }, scope, domain,
+        () => this.instanceStatus(projectId, environmentId, serviceId, credential),
+        () => createRailwayServiceDomain({ transport, credential }, scope, domain.port),
+        this.sleep);
+      return { host, dnsStatus: 'pending' as const };
+    } catch {
+      failures.push({ step: `domains.${domain.host}`, code: 'domain-not-available',
+        message: 'Railway could not confirm the reviewed hostname. Check its availability before retrying.' });
+      return { host: domain.host, dnsStatus: 'failed' as const };
+    }
   }
 
   private async createDomain(projectId: string, environmentId: string, serviceId: string, domain: { host: string; port: number }, credential: RailwayCredential, failures: ApplyResult['failures']): Promise<{ host: string; dnsStatus: 'pending' | 'verified' | 'failed' }> {

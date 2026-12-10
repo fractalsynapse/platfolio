@@ -3642,3 +3642,51 @@ The maintainer approved this contract change on December 8, 2026, for OpenAPI `0
 On staging, use `/realms/master` for Railway and check issuer discovery and signing keys independently over the public HTTPS address. Verify the original image digest, saved hostname, bootstrap secret presence, and database attachment. Refuse stale approvals and leave the immutable release recipe intact.
 
 The additive `healthPath` field advances the package contract to `46.9.0`. The API and worker packages deploy together for the hosted check.
+
+
+### Proposed public service addresses
+
+The [Workspace domains](#spoke-domains) and [App domains](#app-domains) pages cover
+[private workspace launch](#21-launch-or-resume-a-spoke-from-the-hub) and
+[configuring secrets and domains](#43-configure-secrets-and-domains). The workspace
+page currently covers only the site. The app page already scopes attachments to
+each deployed public service. Both pages should use the same service grouping,
+DNS record list, verification states, and reviewed change layout.
+
+- **Starting addresses.** For an app's primary web service use
+  `platfolio-{team}-{app}-{env}.up.railway.app`. For additional public services
+  include the service in the app segment, for example
+  `platfolio-fractalsynapse-portal-api-production.up.railway.app`. Derive names from
+  the approved team, app, service, and environment slugs. Validate DNS label limits
+  and provider availability and show the exact provisioned hostname. Report a
+  naming conflict with a next action. The private Platfolio workspace has one
+  Production environment and public Site, API, Identity, and Registry endpoints.
+  The hub's own addresses are supplied by CI for its selected environment.
+- **One custom hostname per public service.** Show the approved service and port,
+  active address, and provider-supplied CNAME and TXT records. Verify DNS, TLS, and
+  the exact service before using the custom hostname in links or configuration.
+  Stage a replacement separately until it can take over. A domain mismatch or an
+  unverified fallback blocks removal. Database, Vault, worker control, and registry
+  storage stay on private networking.
+- **Activation.** Keep `listSpokeDomains`, `planSpokeDomain`, and `probeSpokeDomain`
+  on the hub's existing team-scoped routes. Add active address evidence per service
+  to both domain listings. The workspace plan selects Site, API, Identity, or
+  Registry and can attach, activate, or detach. Apply through the existing
+  reviewed-plan approval. MCP exposes the same read and preview operations, with
+  changes applied by a human. Keep the app deployment pin and original Compose file.
+- **Functional checks.** For Site and API, check generated links, page access,
+  origin policy, and a real browser round trip. For Identity, verify discovery,
+  signing keys, exact redirects, and existing local and linked users. For Registry,
+  verify the OCI authentication challenge and cold pull the existing digest.
+  Change public OAuth callback and registry references with their dependencies.
+  Existing images and clients must remain recoverable when addresses change.
+- **Migration and rollback.** Read the exact service IDs and installed pins before
+  a write. Keep the previous effective address and necessary callbacks during
+  verification. Commit the active address only when the checks pass. A failed
+  change restores the previous configuration and reports the failed check. Check
+  retries, stale reviews, tenant isolation, and the verified end state through
+  the staging UI, HTTP, and MCP on existing resources.
+
+The maintainer approved contract revision `6e9fca834744fe660d870433dbb788d3c9db5f00`
+for Sitemap `0.1.3`, OpenAPI `0.1.23`, and MCP `0.1.12`. The approved single-site
+mockups document the DNS and verification pattern for each service.

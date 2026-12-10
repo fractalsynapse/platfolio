@@ -4,7 +4,7 @@ import type { Store } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { compileAcquiredPlan, sameDeploymentRecipe } from './hosting-plan.ts';
+import { compileAcquiredPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.ts';
 
 type Scope = Pick<DeploymentAddress, 'teamId' | 'personId'>;
@@ -44,7 +44,8 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
     { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release);
   const blockers: Issue[] = [...compiled.issues];
   const originalPlan = applied.providerPlan.environments.find(({ name }) => name === address.environment);
-  if (compiled.plan && !sameDeploymentRecipe(originalPlan, compiled.plan.environments[0])) {
+  const providerPlan = originalPlan && nameDeploymentDomains(compiled.plan, '', app.slug, originalPlan);
+  if (providerPlan && !sameDeploymentRecipe(originalPlan, providerPlan.environments[0])) {
     blockers.push({ code: 'unsupported_capability', message: 'This release changes the hosting recipe. Review its services, configuration and storage before upgrading.' });
   }
   const before = prior.manifest.spec;
@@ -61,5 +62,5 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   if (!current.projectId) {
     blockers.push({ code: 'precondition_failed', message: 'Reverify the current deployment to record its Railway project before upgrading.' });
   }
-  return { acquisition, release, blockers, ...(compiled.plan ? { providerPlan: compiled.plan } : {}) };
+  return { acquisition, release, blockers, ...(providerPlan ? { providerPlan } : {}) };
 }

@@ -33,7 +33,7 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
-const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number }>();
+const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; canonical?: boolean }>();
 const domainSignIn = candidate === 'domain-sign-in';
 const removed = new Set<string>();
 const interruptedUpdates = new Set<string>();
@@ -108,14 +108,21 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
       async domains(target, command, beforeWrite) {
         if (target.projectId !== 'fixture-' + target.id || target.workspaceId !== 'local-workspace' ||
           target.siteOrigin !== 'https://staged-fixture-site.up.railway.app') throw new Error('Wrong web service');
+        const service = command.service ?? 'site';
+        const id = service === 'site' ? target.id : target.id + '-' + service;
         if (command.action !== 'list') await beforeWrite();
-        if (command.action === 'attach') domains.set(target.id, { hostname: command.hostname, checked: false });
-        if (command.action === 'detach') domains.delete(target.id);
-        const current = domains.get(target.id);
+        if (command.action === 'attach') domains.set(id, { hostname: command.hostname, checked: false });
+        if (command.action === 'detach') domains.delete(id);
+        const current = domains.get(id);
         if (!current) return [];
-        if (command.action === 'activate' && domainSignIn && current.checked) current.activationChecks = 0;
+        if (command.action === 'activate' && domainSignIn && current.checked) {
+          if (service === 'site') current.activationChecks = 0;
+          else current.canonical = true;
+        }
         if (command.action === 'list') current.checked = true;
-        return [{ id: target.id, host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
+        return [{ id, host: current.hostname, ...(service === 'site' ? {} : {
+          service, canonical: Boolean(current.canonical), ingressOrigin: 'https://staged-fixture-' + service + '.up.railway.app',
+        }), dnsStatus: current.checked ? 'verified' : 'pending',
           certificateStatus: current.checked ? domainSignIn ? 'issued' : 'failed' : 'pending', records: [
             { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
               status: current.checked ? 'propagated' : 'requires-update', purpose: 'traffic' },

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.22
+  version: 0.1.23
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1894,7 +1894,8 @@ paths:
   /teams/{teamId}/spokes/{spokeId}/domains:
     get:
       operationId: listSpokeDomains
-      summary: Read this private installation’s HTTPS and DNS evidence
+      summary: Read the workspace’s active addresses and per-service DNS and HTTPS evidence
+      description: Covers Site, API, Identity, and Registry. Private services have no public address.
       tags: [ Spokes ]
       x-installation: hub
       security:
@@ -1926,7 +1927,10 @@ paths:
   /teams/{teamId}/spokes/{spokeId}/domain-plans:
     post:
       operationId: planSpokeDomain
-      summary: Review attaching or detaching a spoke’s web hostname
+      summary: Review a private workspace hostname change for one public service
+      description: Attach a hostname to Site, API, Identity, or Registry. Activate it after the required
+        checks pass, or detach the exact current hostname with a verified fallback. An approved change
+        updates the active service address only after its dependent routes and clients have passed verification.
       tags: [ Spokes ]
       x-installation: hub
       security:
@@ -1952,7 +1956,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/DomainPlan" }
+            schema: { $ref: "#/components/schemas/WorkspaceDomainPlan" }
       responses:
         "201":
           description: Created review or resource
@@ -10576,6 +10580,22 @@ components:
         hostname: { type: string, minLength: 1, maxLength: 253 }
         service: { $ref: "#/components/schemas/Slug" }
         currentDomainId: { $ref: "#/components/schemas/Id" }
+    WorkspaceDomainPlan:
+      type: object
+      additionalProperties: false
+      required: [ action, hostname, service ]
+      properties:
+        action:
+          type: string
+          enum: [ attach, activate, detach ]
+          description: Attach prepares DNS and HTTPS. Activate makes the verified hostname canonical.
+            Detach requires a verified fallback if the domain is active.
+        hostname: { type: string, minLength: 1, maxLength: 253 }
+        service: { type: string, enum: [ site, api, identity, registry ] }
+        currentDomainId:
+          $ref: "#/components/schemas/Id"
+          description: Required for activation and removal. Existing site activation requests that
+            use attach with this ID continue to address the same pending site hostname.
     ServiceContract:
       type: object
       additionalProperties: false
@@ -12259,6 +12279,20 @@ components:
               url: { $ref: "#/components/schemas/WebUrl" }
               https: { type: string, enum: [ pending, ready, failed ] }
               observedAt: { $ref: "#/components/schemas/Timestamp" }
+        activeAddresses:
+          type: array
+          readOnly: true
+          maxItems: 100
+          description: Effective HTTPS address for each public service. The named provider
+            address is used until a custom address passes all activation checks.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ service, url, source ]
+            properties:
+              service: { $ref: "#/components/schemas/Slug" }
+              url: { $ref: "#/components/schemas/WebUrl" }
+              source: { type: string, enum: [ provider, custom ] }
     IntegrationPage:
       type: object
       additionalProperties: false

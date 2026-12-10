@@ -2,6 +2,8 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 import { openEnvironmentSection } from './section-link.ts';
 
+export const starterWebProductionOrigin = 'https://platfolio-workspace-starter-web-oci-production.up.railway.app';
+
 export async function openAcquiredConfiguration(page: Page, info: TestInfo) {
   await expect(page.getByText('Pinned release image')).toBeVisible();
   await page.getByRole('button', { name: 'Configure environment' }).click();
@@ -61,7 +63,7 @@ export async function verifyHeaderLabelReview(page: Page, info: TestInfo) {
   const previousDeployment = page.url();
   const openApp = page.getByRole('link', { name: 'Open app', exact: true });
   const endpoint = (await openApp.getAttribute('href'))!;
-  expect(endpoint).toMatch(/^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
+  expect(endpoint).toBe(starterWebProductionOrigin);
   await page.getByText('Show exact pins').click();
   const applied = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).innerText();
   await page.goto(configuration);

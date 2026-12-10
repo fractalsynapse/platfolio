@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { InstallationLaunchInputSchema } from './installation-provider.ts';
+import { InstallationLaunchInputSchema, installationPublicServices } from './installation-provider.ts';
 import { HostedCustomDomainSchema } from './infra.ts';
 
 const domain = HostedCustomDomainSchema.extend({ id: z.string().min(1).max(160), observedAt: z.iso.datetime(),
+  service: z.enum(installationPublicServices).optional(), ingressOrigin: z.url({ protocol: /^https$/ }).optional(), canonical: z.boolean().optional(),
   endpoint: z.enum(['pending', 'verified', 'failed']), identityManaged: z.boolean().optional(),
   identityConfigured: z.boolean().optional(), identityVerified: z.boolean().optional() }).strict();
 export type InstallationDomainEvidence = z.infer<typeof domain>;
@@ -10,7 +11,9 @@ export type InstallationDomainEvidence = z.infer<typeof domain>;
 const installationEnvironment = InstallationLaunchInputSchema.shape.environments.element;
 const safeId = z.string().min(1).max(128).regex(/^[A-Za-z0-9_/-]+$/);
 const readyEnvironment = z.object({ name: installationEnvironment, origin: z.url({ protocol: /^https$/ }),
-  apiOrigin: z.url({ protocol: /^https$/ }).optional(), revision: z.string().regex(/^[a-f0-9]{40}$/).optional() }).strict();
+  apiOrigin: z.url({ protocol: /^https$/ }).optional(),
+  providerOrigins: z.record(z.enum(installationPublicServices), z.url({ protocol: /^https$/ })).optional(),
+  revision: z.string().regex(/^[a-f0-9]{40}$/).optional() }).strict();
 
 export const InstallationJournalSchema = z.object({
   id: z.uuid(),

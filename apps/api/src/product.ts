@@ -321,7 +321,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
-        }, checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined);
+        }, checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined, domains?.activeWebAddress);
       const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
