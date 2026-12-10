@@ -3687,5 +3687,6 @@ DNS record list, verification states, and reviewed change layout.
   retries, stale reviews, tenant isolation, and the verified end state through
   the staging UI, HTTP, and MCP on existing resources.
 
-Review the locked candidate before implementation. The approved single-site
-mockups still document the DNS and verification pattern for each service.
+The maintainer approved contract revision `6e9fca834744fe660d870433dbb788d3c9db5f00`
+for Sitemap `0.1.3`, OpenAPI `0.1.23`, and MCP `0.1.12`. The approved single-site
+mockups document the DNS and verification pattern for each service.
