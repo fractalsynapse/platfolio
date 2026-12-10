@@ -14,6 +14,12 @@ export interface InstallationAuthorization {
   inspectRemoval?(target: InstallationTarget): Promise<InstallationRemovalInventory>;
   domains?(target: InstallationDomainTarget, action: InstallationDomainCommand, beforeWrite: () => Promise<void>): Promise<InstallationDomain[]>;
 }
+export const identityBootstrapVerifier = z.object({
+  verifier: z.string().regex(/^[A-Za-z0-9+/]{86}==$/),
+  salt: z.string().regex(/^[A-Za-z0-9+/]{22}==$/),
+}).strict();
+export type IdentityBootstrapVerifier = z.infer<typeof identityBootstrapVerifier>;
+
 export interface InstallationTarget {
   id: string;
   projectId: string;
@@ -21,6 +27,7 @@ export interface InstallationTarget {
   workspaceId: string;
   requested: readonly InstallationEnvironment[];
   hubSignInRegistration?: string;
+  identityAdministrator?: IdentityBootstrapVerifier;
 }
 export type InstallationMaintenance =
   | { action: 'update'; environment: InstallationEnvironment }
@@ -48,8 +55,7 @@ export const InstallationLaunchInputSchema = z.object({
     .refine((values) => new Set(values).size === values.length).meta({ uniqueItems: true }),
   // The provider supports variable interpolation in template values.
   ownerEmail: z.string().max(254).regex(/^[^\s${}"\\@]+@[^\s${}"\\@]+\.[^\s${}"\\@]+$/).meta({ format: 'email' }),
-  verifier: z.string().regex(/^[A-Za-z0-9+/]{86}==$/),
-  salt: z.string().regex(/^[A-Za-z0-9+/]{22}==$/),
+  ...identityBootstrapVerifier.shape,
 }).strict();
 export type InstallationLaunchInput = z.infer<typeof InstallationLaunchInputSchema>;
 export interface InstallationObserver {
@@ -73,7 +79,7 @@ export interface InstallationRecovery {
   projectId?: string;
   verified: readonly InstallationEnvironment[];
   submitted: readonly InstallationEnvironment[];
-  firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;
+  firstSignIn?(environment: InstallationEnvironment): Promise<IdentityBootstrapVerifier & Pick<InstallationTarget, 'identityAdministrator'>>;
   hubSignInRegistration?(environment: InstallationEnvironment): string;
   marketplaceEnrollment?(projectId: string): string;
   observeApiOrigin?(environment: InstallationEnvironment, origin: string): void;

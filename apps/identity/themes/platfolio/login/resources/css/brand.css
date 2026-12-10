@@ -1,0 +1,27 @@
+/* Use the original ring pixels and the wordmark's transparency as separate layers. */
+:root { --platfolio-wordmark-ink: #000; }
+:root[data-theme='dark'] { --platfolio-wordmark-ink: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) { --platfolio-wordmark-ink: #fff; }
+}
+
+.platfolio-ring, .ui-auth-wordmark::before {
+  display: block;
+  flex: none;
+  block-size: var(--platfolio-ring-size, 1.6rem);
+  aspect-ratio: 116 / 110;
+  background: url('../img/platfolio-wordmark.png') no-repeat;
+  background-size: calc(831 / 116 * 100%) calc(246 / 110 * 100%);
+  background-position: calc(50 / 715 * 100%) calc(55 / 136 * 100%);
+}
+
+.platfolio-wordmark, .ui-auth-wordmark::after {
+  display: block;
+  flex: none;
+  block-size: var(--platfolio-wordmark-size, 1.21rem);
+  aspect-ratio: 602 / 144;
+  background: var(--platfolio-wordmark-ink);
+  mask: url('../img/platfolio-wordmark.png') no-repeat;
+  mask-size: calc(831 / 602 * 100%) calc(246 / 144 * 100%);
+  mask-position: calc(178 / 229 * 100%) calc(50 / 102 * 100%);
+}

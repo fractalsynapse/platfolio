@@ -9,7 +9,7 @@ interface Props {
 const { label, accessibleLabel, destinations, current, variant = 'picker' } = Astro.props;
 const active = variant === 'tab' && destinations.some(({ href }) => href === current);
 ---
-<details class:list={['link-disclosure', variant, { active }]} data-link-disclosure>
+<details class:list={['link-disclosure', variant, { active }]} data-dismiss-menu>
   <summary aria-label={accessibleLabel}>
     <span>{label}</span><span aria-hidden="true">⌄</span>
   </summary>
@@ -17,17 +17,6 @@ const active = variant === 'tab' && destinations.some(({ href }) => href === cur
     {destinations.map(({ name, href }) => <a {href} aria-current={href === current ? 'page' : undefined}>{name}</a>)}
   </div>
 </details>
-
-<script>
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !(event.target instanceof Element)) return;
-    const disclosure = event.target.closest<HTMLDetailsElement>('[data-link-disclosure][open]');
-    if (!disclosure) return;
-    event.preventDefault();
-    disclosure.open = false;
-    disclosure.querySelector('summary')?.focus();
-  });
-</script>
 
 <style>
   .link-disclosure { position: relative; min-inline-size: 0; }

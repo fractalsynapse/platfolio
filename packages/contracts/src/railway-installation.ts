@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { installationPublicServices } from './installation-provider.ts';
+import { identityBootstrapVerifier, installationPublicServices } from './installation-provider.ts';
 import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames, workspaceSignInReady } from './railway-installation-addresses.ts';
 import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
@@ -17,6 +17,12 @@ const scope = 'workspace:admin';
 const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
 const roles = Object.keys(services) as (keyof typeof services)[];
 
+function identityAdminSettings(input?: InstallationTarget['identityAdministrator']) {
+  if (!input) return {};
+  const { verifier, salt } = identityBootstrapVerifier.parse(input);
+  return Object.fromEntries([['PLATFOLIO_IDENTITY_ADMIN_VERIFIER', verifier], ['PLATFOLIO_IDENTITY_ADMIN_SALT', salt]]);
+}
+
 function setTemplateValue(variables: Record<string, unknown>, name: string, defaultValue: string) {
   variables[name] = { defaultValue };
 }
@@ -31,8 +37,8 @@ export interface RailwayInstallationConfig {
   verifyServiceAddress?: typeof verifyRuntimeAddress;
 }
 
-function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment, input?: InstallationLaunchInput,
-  hubSignInRegistration?: string, hostnames?: Record<string, string>) {
+function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment,
+  input?: InstallationLaunchInput & Pick<InstallationTarget, 'identityAdministrator'>, hubSignInRegistration?: string, hostnames?: Record<string, string>) {
   const names = customerInstallationNames(environment);
   const staging = customerInstallationNames('staging');
   const source = config.services ?? {};
@@ -78,6 +84,9 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
       setTemplateValue(variables, 'PLATFOLIO_INSTALL_OWNER_EMAIL', input.ownerEmail);
       setTemplateValue(variables, 'PLATFOLIO_INSTALL_OWNER_VERIFIER', input.verifier);
       setTemplateValue(variables, 'PLATFOLIO_INSTALL_OWNER_SALT', input.salt);
+      for (const [name, value] of Object.entries(identityAdminSettings(input.identityAdministrator))) {
+        setTemplateValue(variables, name, value);
+      }
     }
     if (input && logical === 'worker') {
       setTemplateValue(variables, 'RAILWAY_WORKSPACE_ID', input.workspaceId);
@@ -422,6 +431,10 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     const scope = { environmentId: placement.id, serviceId: current.serviceId };
     const label = `Update ${name}`;
     await observe.step(label, 'WORKING');
+    if (name === names.identity && target.identityAdministrator) {
+      await beforeWrite();
+      await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope }, identityAdminSettings(target.identityAdministrator));
+    }
     if (name === names.site) {
       await beforeWrite();
       await writeRailwayVariable(access, { projectId: verified.id, ...scope, ...privateInstallationRole });

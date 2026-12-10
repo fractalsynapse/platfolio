@@ -290,6 +290,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
               ? { name: 'database', status: 'ok' }
               : { name: 'database', status: 'failed', detail: 'the store could not be reached, or the schema is not migrated' });
           }
+          if (deps.installationRole === 'private') checks.push({ name: 'identity-address-change', status: 'ok' });
           const body = { status: checks.some((c) => c.status === 'failed') ? 'not-ready' : 'ready', checks } as const;
           return send('getReady', body.status === 'ready' ? 200 : 503, body);
         },

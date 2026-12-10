@@ -42,7 +42,7 @@ if (review && federation?.data && Astro.request.method === 'POST') {
   error = result.error;
 }
 ---
-<InstallationAdministration title={identityView ? 'Sign-in' : 'Administration'} federation={identityView} showSignIn={Boolean(federation?.data)}>
+<InstallationAdministration title={identityView ? 'Sign-in' : 'Administration'}>
   {identityView ? <>
     <WorkspaceHeading title="Sign-in" description="Private workspace" />
     {error && <p class="workspace-error" role="alert">{error}</p>}

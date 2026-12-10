@@ -16,26 +16,17 @@ async function signIn(target: Page, name: string, password: string) {
 }
 
 async function verifyAccountNavigation(page: Page) {
-  const nav = page.getByRole('navigation', { name: 'Account settings' });
-  const picker = nav.getByLabel('Account section: Sign-in methods');
+  const picker = page.getByLabel('Account menu', { exact: true });
+  const nav = page.getByRole('group', { name: 'Account settings' });
   const active = nav.getByRole('link', { name: 'Sign-in methods', exact: true });
-  if (page.viewportSize()!.width === 360) {
-    await expect(picker).toBeVisible();
-    await expect(active).toHaveCount(0);
-    await picker.press('Enter');
-    await expect(active).toHaveAttribute('aria-current', 'page');
-    await expect(nav.getByRole('link')).toHaveCount(5);
-    await picker.press('Enter');
-    await picker.blur();
-    await expect(active).toHaveCount(0);
-  } else {
-    await expect(picker).toBeHidden();
-    await expect(nav.getByRole('link')).toHaveCount(5);
-    await expect(active).toHaveAttribute('aria-current', 'page');
-    await expect(active.locator('svg')).toHaveAttribute('aria-hidden', 'true');
-    const prefs = nav.getByRole('link', { name: 'Notification preferences' });
-    expect((await prefs.boundingBox())!.height).toBeLessThanOrEqual(44);
-  }
+  await expect(picker).toBeVisible();
+  await expect(nav).toBeHidden();
+  await picker.press('Enter');
+  await expect(active).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await picker.press('Escape');
+  await expect(nav).toBeHidden();
+  await expect(picker).toBeFocused();
 }
 
 async function verifyManagedClient(page: Page, hub: { issuer: string; name: string; password: string;

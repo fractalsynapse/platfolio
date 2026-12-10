@@ -34,11 +34,7 @@ export function ThemeControl() {
   }
 
   return (
-    <details className="theme-control" ref={detail} onKeyDown={(event) => {
-      if (event.key !== 'Escape' || !detail.current?.open) return;
-      detail.current.open = false;
-      detail.current.querySelector('summary')?.focus();
-    }}>
+    <details className="theme-control" ref={detail} data-dismiss-menu="">
       <summary aria-label="Theme" title="Theme"><span className="theme-icon" aria-hidden="true" /></summary>
       <div className="menu-panel" aria-label="Appearance">
         {choices.map((option) => <button key={option} type="button" disabled={!ready} aria-pressed={choice === option} onClick={() => select(option)}>{option}</button>)}

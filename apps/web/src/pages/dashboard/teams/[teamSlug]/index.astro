@@ -17,7 +17,7 @@ const spokes = atHub ? await client.GET('/teams/{teamId}/spokes', { params: { pa
   <header class="workspace-heading workspace-heading-actions">
     <div><h1 class="workspace-title">Overview</h1>
       <p>{atHub ? 'Manage the team and its private workspaces.' : 'Manage the team and its apps.'}</p></div>
-    {atHub && team.role === 'owner' && <a class="button primary" href={base + '/spokes/new'}>Launch private workspace</a>}
+    {team.role === 'owner' && <a class="button primary" href={base + (atHub ? '/spokes/new' : '/apps/new')}>{atHub ? 'Launch private workspace' : 'Add app'}</a>}
   </header>
   {atHub ? <section class="team-workspaces">
     <h2>Private workspaces</h2>

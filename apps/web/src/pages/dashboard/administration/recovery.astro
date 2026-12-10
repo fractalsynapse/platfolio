@@ -88,7 +88,7 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
   'Check sign-in, Vault and a retained image pull at the recovered address before changing DNS.',
 ].join('\n') + '\n');
 ---
-<InstallationAdministration {title} recovery>
+<InstallationAdministration {title}>
   <WorkspaceHeading {title} description={requirements ? 'Keep these instructions outside this private workspace.' : 'Prepare for recovery of the whole private workspace.'} />
   {notice && !editing && !requirements && !point && !reviewId && <BackupAttention {notice}
     action={{ href: href + '?view=requirements', label: 'View recovery requirements' }} />}

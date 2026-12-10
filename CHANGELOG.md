@@ -5,6 +5,27 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Private Keycloak administrator handoff (#288)
+
+The verified workspace owner can confirm hub sign-in, copy a temporary
+Keycloak admin password, and open the active Identity console. Keycloak
+retires the temporary password after the first change. Existing administrator
+credentials are preserved.
+
+### Fixed — Verify and list the active address of every public workspace service (#288)
+
+The hub shows copyable active links for Site, API, Identity, and Registry.
+The Identity hostname switch preserves local owners, team memberships, and
+notification preferences and checks the sign-in redirect before it reports success.
+
+### Fixed — Open the private workspace directly and organize header menus (#288)
+
+Private workspace home opens sign-in or the dashboard. The main menu contains
+workspace and team destinations, and the avatar menu contains account and
+installation actions. Popups close when a visitor follows a link, clicks
+outside, or uses Escape. Platfolio and Keycloak share a four-color ring and a
+wordmark that follows the selected theme.
+
 ### Fixed — Use the active workspace address in hub links (#288)
 
 The workspace directory, Domains page, and links to private apps and backups

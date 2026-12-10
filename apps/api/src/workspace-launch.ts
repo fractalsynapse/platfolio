@@ -73,7 +73,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const run = grant.maintain.bind(grant);
-    const placement = registration ? { ...target, hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : target;
+    const placement = { ...target,
+      ...(registration ? { hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : {}),
+      ...(bootstrap ? { identityAdministrator: await bootstrap.verifier(row, maintenance.environment, 'identity-admin') } : {}),
+    };
     runInstallation(store, next, active, (observer, beforeWrite) => run(placement, maintenance, observer, beforeWrite));
     return reply(review, next);
   }
@@ -134,7 +137,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
       ...(recipe ? { recipe } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
-      firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      firstSignIn: async (environment) => ({ ...await bootstrap.verifier(row, environment),
+        identityAdministrator: await bootstrap.verifier(row, environment, 'identity-admin') }),
       ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>
         registration.enrollment(row, environment) } : {}),
       ...(config.marketplaceEnabled ? { marketplaceEnrollment: (projectId: string) => marketplaceEnrollmentPlacement(secret,

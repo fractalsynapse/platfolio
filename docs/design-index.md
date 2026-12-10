@@ -3696,9 +3696,9 @@ The maintainer approved contract revision `6e9fca834744fe660d870433dbb788d3c9db5
 for Sitemap `0.1.3`, OpenAPI `0.1.23`, and MCP `0.1.12`. The approved single-site
 mockups document the DNS and verification pattern for each service.
 
-### Proposed private workspace Identity administrator handoff
+### Private workspace Identity administrator handoff
 
-The [Private Platfolio record](#spoke) would add **Identity administration** to
+The [Private Platfolio record](#spoke) adds **Identity administrator** to
 [workspace setup](#22-complete-first-sign-in-mail-and-vault-readiness). Its
 console link uses the workspace’s active Identity address.
 
@@ -3716,4 +3716,6 @@ console link uses the workspace’s active Identity address.
   it from MCP. Keep the secret out of URLs, operational evidence, registry data,
   and logs. Verify first sign-in, forced rotation, and refusal after rotation.
 
-Status: Proposed. The locked contracts require a maintainer review before use.
+The maintainer approved contract revision `7604c40ad9673854181cb84b5e518a6000999eea`
+for Sitemap `0.1.4`, OpenAPI `0.1.24`, and MCP `0.1.13`. The handoff uses the
+reviewed First sign-in dialog pattern on the existing workspace record.
