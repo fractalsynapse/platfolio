@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { installationPublicServices } from './installation-provider.ts';
-import { checkWorkspaceRailwayHostname, verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames, workspaceSignInReady } from './railway-installation-addresses.ts';
-import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
+import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames, workspaceSignInReady } from './railway-installation-addresses.ts';
+import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
@@ -106,6 +106,22 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
   } catch {
     return;
   }
+}
+
+/** Restore an older image inventory only when it reproduces the entire approved template. */
+export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: InstallationRecipePin) {
+  if (!config.installer || !/^[a-f0-9]{40}$/.test(pin.revision) || !/^[a-f0-9]{64}$/.test(pin.templateDigest) ||
+      pin.images.length !== roles.length || railwayTemplateDigest(config.installer) !== config.templateDigest) return;
+  const staging = customerInstallationNames('staging');
+  const sources = new Map(roles.map((role) => [staging[role], pin.images.find(({ service }) => service === role)]));
+  const entries = Object.entries(config.installer.services ?? {});
+  if (entries.length !== sources.size || entries.some(([, service]) => !sources.get(String(service.name))?.repository)) return;
+  const installer = { ...config.installer, services: Object.fromEntries(entries.map(([id, service]) => {
+    const pinned = sources.get(String(service.name))!;
+    return [id, { ...service, source: { image: pinned.repository + '@' + pinned.digest } }];
+  })) };
+  const replay = { ...config, installer, revision: pin.revision, templateDigest: pin.templateDigest };
+  return inspectRailwayInstaller(replay) ? replay : undefined;
 }
 
 async function readyOrigin(access: RailwayAccess, projectId: string, environmentId: string, environment: InstallationEnvironment,
@@ -241,7 +257,9 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>, recovery?: InstallationRecovery) {
   const { step, project, environment } = observe;
   await step('Verify the pinned installer', 'WORKING');
-  const { templateId, serializedConfig } = await pinnedInstaller(access, config);
+  const installer = recovery?.recipe ? replayRailwayInstaller(config, recovery.recipe) : config;
+  if (!installer) throw new Error('The approved installer cannot be reproduced');
+  const { templateId, serializedConfig } = await pinnedInstaller(access, installer);
   const plans = await Promise.all(input.environments.filter((name) => !recovery?.verified.includes(name))
     .map(async (name) => {
       const hostnames = recovery?.teamSlug && workspaceRailwayHostnames(recovery.teamSlug, input.name, name);
@@ -249,11 +267,7 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
       return { name, hostnames, config: forEnvironment(serializedConfig, name,
         { ...input, ...await recovery?.firstSignIn?.(name) }, recovery?.hubSignInRegistration?.(name), hostnames || undefined) };
     }));
-  for (const { name, hostnames } of plans) {
-    if (hostnames && !recovery?.submitted.includes(name)) {
-      await Promise.all(Object.values(hostnames).map((hostname) => checkWorkspaceRailwayHostname(access, hostname)));
-    }
-  }
+  // Railway authorizes the exact rename in the created project. Its global availability query is outside the installation grant.
   await step('Verify the pinned installer', 'READY');
 
   const { name, workspaceId } = input;
@@ -309,7 +323,7 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
     if (plan.hostnames && recovery) {
       await verifyWorkspaceRailwayHostnames(access, id, placement.id, plan.hostnames, () => recovery.beforeWrite(), sleep);
     }
-    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, config.revision, false, Boolean(plan.hostnames));
+    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, installer.revision, false, Boolean(plan.hostnames));
     recovery?.observeApiOrigin?.(plan.name, origin.api);
     await environment(plan.name, origin.site);
     await observe.addresses?.(plan.name, origin);

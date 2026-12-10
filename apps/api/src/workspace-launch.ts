@@ -9,6 +9,7 @@ import { domainAction, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
+import { replayRailwayInstaller } from '@platfolio/contracts/railway-installation';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -91,10 +92,18 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return 'row' in result ? reply(review, result.row) : result;
     }
     if (!release) return { status: 503 } as const;
-    if (review.release.id !== release.id || review.release.pin.recipeDigest !== release.pin.recipeDigest) {
+    const currentPackage = review.release.id === release.id && review.release.pin.recipeDigest === release.pin.recipeDigest;
+    if ('target' in review) {
+      return currentPackage ? update(review, owner, Boolean(existing))
+        : { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
+    }
+    const { sourceCommit, recipeDigest, images } = review.release.pin;
+    const recipe = !currentPackage && existing?.packageReleaseId === review.release.id && existing.revision === sourceCommit &&
+      sourceCommit && recipeDigest && images
+      ? { revision: sourceCommit, templateDigest: recipeDigest.slice('sha256:'.length), images } : undefined;
+    if (!currentPackage && (!recipe || !config.installation || !replayRailwayInstaller(config.installation.configuration, recipe))) {
       return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }
-    if ('target' in review) return update(review, owner, Boolean(existing));
     if (!secret || !bootstrap) return { status: 503 } as const;
     const email = operator.claims.emailVerified ? operator.claims.email : undefined;
     if (!email || addressFingerprint(secret, owner.personId, email) !== review.ownerAddressFingerprint) {
@@ -105,7 +114,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     if (!grant?.recover) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
     const row: InstallationJournal = {
       ...existing, id: review.id, ...owner, name, workspaceId: providerWorkspace, provider: 'railway',
-      revision: review.release.pin.sourceCommit!, packageReleaseId: release.id,
+      revision: review.release.pin.sourceCommit!, packageReleaseId: review.release.id,
       requested: ['production'], submitted: existing?.submitted ?? [], environments: existing?.environments ?? [],
       events: existing?.events ?? [], state: 'running', managedFirstSignIn: ['production'],
       version: existing ? existing.version + 1 : 0, leaseUntil: leaseDeadline(),
@@ -123,6 +132,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
       id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
       ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
+      ...(recipe ? { recipe } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
       firstSignIn: (environment) => bootstrap.verifier(row, environment),
       ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>

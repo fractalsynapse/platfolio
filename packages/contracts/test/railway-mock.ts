@@ -857,14 +857,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         }
         return { environment: { serviceInstances: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
       }
-      case 'serviceDomainAvailable':
-        return { serviceDomainAvailable: { available: !Array.from(this.instances.values())
-          .some(({ domains }) => domains.includes(String(v.domain))) } } as T;
       case 'serviceDomainUpdate': {
         const input = v.input as { environmentId: string; serviceId: string; serviceDomainId: string; domain: string };
         const instance = this.instances.get(`${input.environmentId}:${input.serviceId}`);
         const index = instance?.domains.findIndex((host) => `sdom-${host}` === input.serviceDomainId) ?? -1;
-        if (!instance || index < 0) return { serviceDomainUpdate: false } as T;
+        const taken = [...this.instances.values()].some(({ domains }) => domains.includes(input.domain));
+        if (!instance || index < 0 || taken) return { serviceDomainUpdate: false } as T;
         instance.domains[index] = input.domain;
         return { serviceDomainUpdate: true } as T;
       }

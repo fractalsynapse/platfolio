@@ -100,16 +100,6 @@ export async function renameRailwayServiceDomain({ transport, credential }: Acce
   if (result.serviceDomainUpdate !== true) throw new Error('Railway could not reserve ' + input.domain + '. Choose a different app name.');
 }
 
-export async function checkRailwayServiceHostname(access: Access, hostname: string) {
-  const result = await access.transport.graphql<{ serviceDomainAvailable: { available: boolean } }>({
-    ...access, operation: 'serviceDomainAvailable',
-    query: 'query ($domain: String!) { serviceDomainAvailable(domain: $domain) { available } }',
-    variables: { domain: hostname },
-  });
-  if (result.serviceDomainAvailable?.available !== true) throw new Error('Railway cannot reserve ' + hostname + '. Choose a different app name.');
-}
-
-
 export async function placeNamedRailwayServiceDomain(access: Access, scope: ServicePlacement,
   domain: { host: string; port: number },
   read: () => Promise<{ domainHosts: string[]; domainIds: Record<string, string> } | null>,
@@ -117,7 +107,6 @@ export async function placeNamedRailwayServiceDomain(access: Access, scope: Serv
   const routes = (await read())?.domainHosts.filter((host) => /^[a-z0-9-]+\.up\.railway\.app$/.test(host)) ?? [];
   if (routes.includes(domain.host)) return domain.host;
   if (routes.length > 1) throw new Error('More than one generated hostname is bound to the reviewed service');
-  await checkRailwayServiceHostname(access, domain.host);
   const original = routes[0] ?? await allocate();
   let id: string | undefined;
   for (let attempt = 0; attempt < 10 && !id; attempt++) {

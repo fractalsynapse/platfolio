@@ -80,7 +80,7 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Product MCP** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_operation`](mcp.yaml#L1712) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
-**Accept when** One pinned production-only workspace is verified on the authorized Railway target. A blocked launch resumes the same record.
+**Accept when** One pinned production-only workspace is verified on the authorized Railway target. A blocked launch resumes the same record. A hub upgrade can resume that launch only when the approved image inventory reproduces the exact original installer digest. Starting addresses are confirmed on the owned Railway services after placement.
 
 #### 2.2 Complete first sign-in, mail, and vault readiness
 
