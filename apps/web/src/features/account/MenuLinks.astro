@@ -1,0 +1,12 @@
+---
+interface Props {
+  label: string;
+  links: { name: string; href: string; match?: boolean }[];
+}
+const { label, links } = Astro.props;
+const current = links.find((link) => link.match ?? link.href === Astro.url.pathname + Astro.url.search);
+---
+<div class="menu-group" role="group" aria-label={label}>
+  <span class="menu-caption" aria-hidden="true">{label}</span>
+  {links.map((link) => <a href={link.href} aria-current={link === current ? 'page' : undefined}>{link.name}</a>)}
+</div>

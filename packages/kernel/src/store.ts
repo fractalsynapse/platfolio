@@ -270,6 +270,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   changeTeamMember(...args: Parameters<Store['changeTeamMember']>) { return this.inner.changeTeamMember(...args); }
   teamsForPerson(...args: Parameters<Store['teamsForPerson']>) { return this.inner.teamsForPerson(...args); }
   resolvePerson(...args: Parameters<Store['resolvePerson']>) { return this.inner.resolvePerson(...args); }
+  rebindLocalIdentityIssuer(...args: Parameters<Store['rebindLocalIdentityIssuer']>) { return this.inner.rebindLocalIdentityIssuer(...args); }
   getPerson(...args: Parameters<Store['getPerson']>) { return this.inner.getPerson(...args); }
   readPersonProfile(...args: Parameters<Store['readPersonProfile']>) { return this.inner.readPersonProfile(...args); }
   readPublicPersonProfile(...args: Parameters<Store['readPublicPersonProfile']>) { return this.inner.readPublicPersonProfile(...args); }

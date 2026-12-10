@@ -814,6 +814,8 @@ export interface Store {
    * than trusting a caller to name one.
    */
   resolvePerson(input: { issuer: string; subject: string; kind?: Person['kind']; label?: string }): Promise<StoreResult<{ person: Person; created: boolean }>>;
+  /** Preserve the local realm's subject mappings when its public issuer address changes. */
+  rebindLocalIdentityIssuer(previous: string, current: string): Promise<void>;
   getPerson(id: string): Promise<StoreResult<Person>>;
   readPersonProfile(personId: string): Promise<import('./person-profile.ts').ProfileSnapshot | undefined>;
   readPublicPersonProfile(handle: string): Promise<import('./person-profile.ts').PersonProfile | undefined>;

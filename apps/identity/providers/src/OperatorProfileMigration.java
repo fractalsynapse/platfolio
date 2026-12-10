@@ -113,7 +113,12 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
 
         var provider = session.getProvider(UserProfileProvider.class);
         applyLoginTheme(realm);
-        applyLoginTheme(session.realms().getRealmByName(Config.getAdminRealm()));
+        var master = session.realms().getRealmByName(Config.getAdminRealm());
+        applyLoginTheme(master);
+        if (privateInstallation) {
+            InstallationAdministrator.provision(session, master);
+            session.getContext().setRealm(realm);
+        }
         applyDeploymentPolicy(session, realm, provider, operator, selfService);
         if (privateInstallation) PrivateBrowserOrigins.apply(web, policy.callbackPath());
         applySessionMigration(realm, policy.sessionSeconds());

@@ -1,23 +1,22 @@
 ---
 import { installationRole } from '../../server/installation.ts';
-import type { LineIconName } from '@platfolio/ui/components/LineIcon.tsx';
-import SectionNavigation from './SectionNavigation.astro';
+import MenuLinks from './MenuLinks.astro';
 
-interface Props { slug: string; owner?: boolean; backups?: boolean; path?: string | undefined }
+interface Props { slug: string; name: string; owner?: boolean; backups?: boolean; path?: string | undefined }
 const base = '/dashboard/teams/' + encodeURIComponent(Astro.props.slug);
 const pathname = Astro.props.path ?? Astro.url.pathname;
-const workspace = [{ name: 'Overview', href: base, group: 'Workspace', icon: 'workspace' as const }];
-const team: { name: string; href: string; group: string; icon?: LineIconName }[] = [
-  { name: 'Members', href: base + '/members', group: 'Team', icon: 'person' },
-  { name: 'Activity', href: base + '/activity', group: 'Team', icon: 'activity' },
-  ...(Astro.props.backups ? [{ name: 'Backups', href: base + '/backups', group: 'Team' }] : []),
-  ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team', icon: 'identity' as const },
-    { name: 'Settings', href: base + '/settings', group: 'Team', icon: 'settings' as const }] : [])];
-const spoke = [{ name: 'Apps', href: base + '/apps', group: 'Workspace' },
-  { name: 'Deployments', href: base + '/deployments', group: 'Workspace' },
-  { name: 'Marketplace', href: base + '/marketplace', group: 'Workspace' }];
+const workspace = [{ name: 'Overview', href: base }];
+const team = [
+  { name: 'Members', href: base + '/members' },
+  { name: 'Activity', href: base + '/activity' },
+  ...(Astro.props.backups ? [{ name: 'Backups', href: base + '/backups' }] : []),
+  ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections' },
+    { name: 'Settings', href: base + '/settings' }] : [])];
+const spoke = [{ name: 'Apps', href: base + '/apps' },
+  { name: 'Deployments', href: base + '/deployments' },
+  { name: 'Marketplace', href: base + '/marketplace' }];
 const destinations = [...workspace, ...(installationRole() === 'spoke' ? spoke : []), ...team].map((item) => ({
   ...item, match: pathname === item.href || (item.href === base ? pathname.startsWith(base + '/spokes/') : pathname.startsWith(item.href + '/')),
 }));
 ---
-<SectionNavigation label="Team navigation" selector="Team section" {destinations} />
+<MenuLinks label={Astro.props.name} links={destinations} />

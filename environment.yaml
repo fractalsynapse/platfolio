@@ -436,6 +436,13 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "who an access token must be addressed to; staging overrides it per environment (D56)"
+  - name: PLATFOLIO_PREVIOUS_IDENTITY_ISSUER
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "the previous local Keycloak issuer during a reviewed private workspace hostname change"
   - name: PLATFOLIO_IDENTITY_JWKS_URI
     kind: value
     secret: false
@@ -728,6 +735,20 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Installation-local generated initial operator password for the opt-in private Keycloak realm import."
+  - name: PLATFOLIO_IDENTITY_ADMIN_VERIFIER
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "private Keycloak verifier for the installation's first Identity administrator; never the password"
+  - name: PLATFOLIO_IDENTITY_ADMIN_SALT
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "private Keycloak salt paired with the first Identity administrator verifier"
   - name: PLATFOLIO_INSTALL_OWNER_VERIFIER
     kind: secret
     secret: true

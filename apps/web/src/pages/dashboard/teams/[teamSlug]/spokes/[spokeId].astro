@@ -7,7 +7,7 @@ import SpokeFirstSignIn from '../../../../../features/setup/SpokeFirstSignIn.ast
 import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
 import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
 import { installationRole, spokePackageLabel } from '../../../../../server/installation.ts';
-import { confirmFirstSignIn, firstSignInActionKey, redirect, resumeFirstSignIn, sessionActionKey, sessionUnavailable } from '../../../../../server/session.ts';
+import { confirmFirstSignIn, firstSignInActionKey, redirect, resumeFirstSignIn, sessionActionKey, sessionUnavailable, type FirstSignInPurpose } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 import { marketplaceWorkspaceHref, recalledMarketplaceSelection } from '../../../../../server/marketplace-deployment.ts';
@@ -34,12 +34,18 @@ const firstSignInComplete = spoke.evidence?.some(({ source, reference, result })
   source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
 const setupKey = owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
   firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname);
+const adminSetupKey = owner && spoke.site && !removal && spoke.state === 'succeeded' &&
+  firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname, 'identity-admin');
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
-const [installed, available] = await Promise.all([
+const [installed, available, domainAddresses] = await Promise.all([
   client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId } } }).then(({ data }) => data).catch(() => undefined),
   owner && !removal && spoke.state === 'succeeded' ? client.GET('/spoke-packages').then(({ data }) => data?.items[0]).catch(() => undefined) : undefined,
+  adminSetupKey ? client.GET('/teams/{teamId}/spokes/{spokeId}/domains', { params: { path: { teamId: team.id, spokeId: spoke.id } } })
+    .then(({ data }) => data?.activeAddresses).catch(() => undefined) : undefined,
 ]);
+const identityAddress = domainAddresses?.find(({ service }) => service === 'identity')?.url;
+const consoleUrl = identityAddress ? new URL('/admin/master/console/', identityAddress).href : undefined;
 const revision = (installed?.pin ?? recordedSpokePin(spoke.packageReleaseId))?.sourceCommit;
 const installer = spokePackageLabel(installed?.version, revision);
 const deploymentLabels: Partial<Record<typeof spoke.state, string>> = { succeeded: 'Deployment verified', failed: 'Deployment failed',
@@ -50,7 +56,11 @@ let error: string | undefined;
 let firstSignInError: string | undefined;
 let reconnect = false;
 let firstSignIn: components['schemas']['BootstrapCredential'] | undefined;
+let identityAdmin: components['schemas']['IdentityAdminBootstrap'] | undefined;
+let identityAdminError: string | undefined;
 const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, setupKey);
+const resumeAdmin = Astro.request.method === 'GET' && !!adminSetupKey &&
+  resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, adminSetupKey, 'identity-admin');
 if (owner && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
@@ -61,21 +71,36 @@ if (owner && Astro.request.method === 'POST') {
       status: 409, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
     });
   }
-  if (action === 'confirm-identity' && setupKey) return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, setupKey);
-  if (action === 'first-sign-in') {
-    if (!setupKey) return sessionUnavailable();
-    const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params: {
-      path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': setupKey },
-    } }).catch(() => null);
-    firstSignIn = result?.data;
+  const purpose: FirstSignInPurpose = action === 'identity-admin' || action === 'confirm-identity-admin' ? 'identity-admin' : 'first-sign-in';
+  const requestedKey = purpose === 'identity-admin' ? adminSetupKey : setupKey;
+  if ((action === 'confirm-identity' || action === 'confirm-identity-admin') && requestedKey) {
+    return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, requestedKey, purpose);
+  }
+  if (action === purpose) {
+    if (!requestedKey) return sessionUnavailable();
+    const params = { path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': requestedKey } };
+    const result = await (purpose === 'identity-admin'
+      ? client.POST('/teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in', { params })
+      : client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params })).catch(() => null);
+    const credential = result?.data;
     const confirm = result?.error?.code === 'verification_required';
-    if (!firstSignIn) firstSignInError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
+    const disclosureError = credential ? undefined
+      : result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
     if (Astro.request.headers.get('Accept') === 'application/json') {
-      return Response.json({ credential: firstSignIn, error: firstSignInError, confirm }, {
+      return Response.json({ credential, error: disclosureError, confirm }, {
         status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
       });
     }
-    if (confirm) return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, setupKey);
+    if (confirm) return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, requestedKey, purpose);
+    if (purpose === 'identity-admin') {
+      identityAdmin = credential?.username === 'admin' && 'consoleUrl' in credential && typeof credential.consoleUrl === 'string'
+        ? { ...credential, username: 'admin', consoleUrl: credential.consoleUrl } : undefined;
+      identityAdminError = disclosureError;
+    } else {
+      firstSignIn = credential;
+      firstSignInError = disclosureError;
+    }
+    Astro.response.headers.set('Cache-Control', 'no-store');
     Astro.response.headers.set('Referrer-Policy', 'same-origin');
   } else if (action === 'reconnect') {
     const result = await client.POST('/teams/{teamId}/connections', { params,
@@ -118,6 +143,8 @@ if (owner && Astro.request.method === 'POST') {
     <a class="button primary" href={spoke.site}>Open private workspace</a>
     {deploymentUrl && <a class="button secondary" href={deploymentUrl}>Continue to the selected release</a>}
   </section> : <SpokeFirstSignIn site={spoke.site} {deploymentUrl} credential={firstSignIn} error={firstSignInError} {resume} />)}
+  {adminSetupKey && spoke.site && <SpokeFirstSignIn site={spoke.site} purpose="identity-admin" credential={identityAdmin}
+    error={identityAdminError} resume={resumeAdmin} {consoleUrl} />}
   {spoke.site && <section class="workspace-block details-section">
     <h2>Workspace address</h2>
     <WorkspaceFacts>

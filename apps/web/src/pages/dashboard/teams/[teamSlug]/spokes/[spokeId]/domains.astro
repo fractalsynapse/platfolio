@@ -1,5 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
+import CopyText from '@platfolio/ui/components/CopyText.astro';
 import DomainChecks from '../../../../../../features/deployment/DomainChecks.astro';
 import DomainRecords from '../../../../../../features/deployment/DomainRecords.astro';
 import ObservationTime from '../../../../../../features/deployment/ObservationTime.astro';
@@ -61,8 +62,7 @@ if (Astro.request.method === 'POST') {
     reconnect = result?.response.status === 422;
   }
 }
-const customAddressActive = domains.data.activeAddresses?.some((address) =>
-  address.service === 'site' && address.source === 'custom' && address.url === spoke.data?.site);
+const activeAddresses = domains.data.activeAddresses ?? [];
 const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][number]) =>
   domain.evidence?.some(({ reference, result }) => reference === 'Workspace sign-in configuration' && result === 'verified');
 ---
@@ -75,6 +75,19 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
     <input type="hidden" name="key" value={randomUUID()} />
     <button class="button secondary" type="submit" name="action" value="reconnect">Reconnect Railway</button>
   </form>}
+  <section class="workspace-block">
+    <h2>Active service addresses</h2>
+    {activeAddresses.length ? <dl class="workspace-form">
+      {activeAddresses.map(({ service, url }) => <div>
+        <dt>{label(service)}</dt>
+        <dd class="workspace-actions">
+          <a class="workspace-wrap-code" id={'active-address-' + service} href={url}>{url}</a>
+          <CopyText target={'active-address-' + service} label={'Copy ' + label(service) + ' address'} text="Copy address" />
+        </dd>
+      </div>)}
+    </dl> : <p>Finish launching the workspace to see its addresses.</p>}
+    {progress && <p><a href={progress.href}>Domain progress</a></p>}
+  </section>
   {domains.data.items.map((domain) => {
     const site = domain.service === 'site';
     const configured = site && signInConfigured(domain);
@@ -91,7 +104,6 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
     return <section class="workspace-block workspace-full">
     <h2>{label(domain.service)}</h2>
     <p>{domain.hostname}</p>
-    {!site && address && <p>Active address <a class="workspace-wrap-code" href={address.url}>{address.url}</a></p>}
     <p class:list={['workspace-domain-notice', { ready: domain.identityVerified, failed }]}>{message}</p>
     <DomainChecks checks={[
       { label: 'DNS records', state: domain.dns },
@@ -133,11 +145,7 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
       <button class="button primary" type="submit" name="action" value="attach">Review domain</button>
     </form>
   </section>}
-  <section class="workspace-block">
-    <h2>{customAddressActive ? 'Workspace address' : 'Railway address'}</h2>
-    {spoke.data.site ? <a class="workspace-wrap-code" href={spoke.data.site}>{spoke.data.site}</a> : <p>Finish launching the workspace to see its address.</p>}
-    {progress && <p><a href={progress.href}>Domain progress</a></p>}
-  </section>
+
 </Workspace>
 
 <style>

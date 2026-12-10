@@ -15,6 +15,8 @@ const readyEnvironment = z.object({ name: installationEnvironment, origin: z.url
   providerOrigins: z.record(z.enum(installationPublicServices), z.url({ protocol: /^https$/ })).optional(),
   revision: z.string().regex(/^[a-f0-9]{40}$/).optional() }).strict();
 
+const disclosure = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), expiresAt: z.iso.datetime() }).strict().optional();
+
 export const InstallationJournalSchema = z.object({
   id: z.uuid(),
   teamId: safeId,
@@ -31,7 +33,8 @@ export const InstallationJournalSchema = z.object({
   submitted: z.array(installationEnvironment).max(2),
   environments: z.array(readyEnvironment).max(2),
   managedFirstSignIn: z.array(installationEnvironment).max(2).optional(),
-  bootstrapDisclosure: z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), expiresAt: z.iso.datetime() }).strict().optional(),
+  bootstrapDisclosure: disclosure,
+  identityAdminDisclosure: disclosure,
   events: z.array(z.object({
     at: z.iso.datetime(),
     step: z.string().min(1).max(120),

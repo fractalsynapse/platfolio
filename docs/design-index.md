@@ -3695,3 +3695,27 @@ DNS record list, verification states, and reviewed change layout.
 The maintainer approved contract revision `6e9fca834744fe660d870433dbb788d3c9db5f00`
 for Sitemap `0.1.3`, OpenAPI `0.1.23`, and MCP `0.1.12`. The approved single-site
 mockups document the DNS and verification pattern for each service.
+
+### Private workspace Identity administrator handoff
+
+The [Private Platfolio record](#spoke) adds **Identity administrator** to
+[workspace setup](#22-complete-first-sign-in-mail-and-vault-readiness). Its
+console link uses the workspace’s active Identity address.
+
+- Add the browser-only `POST /teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in`
+  on the hub. Require the original verified owner, a fresh interactive hub
+  sign-in, and a disclosure bound to the same setup browser. Return `admin`,
+  its temporary password, the console link, and the reveal expiry with
+  `Cache-Control: no-store`. Keep this separate from the Platfolio owner password.
+- Seed `admin` in the existing spoke’s own Keycloak administrator realm through
+  the reviewed installation or update. Deliver a workspace-specific password
+  verifier to Keycloak. Require a password change on first use and preserve an
+  existing administrator and their password. Disclose the password only while
+  the spoke confirms the managed bootstrap credential is still active.
+- Include the handoff on the existing workspace route and explicitly exclude
+  it from MCP. Keep the secret out of URLs, operational evidence, registry data,
+  and logs. Verify first sign-in, forced rotation, and refusal after rotation.
+
+The maintainer approved contract revision `7604c40ad9673854181cb84b5e518a6000999eea`
+for Sitemap `0.1.4`, OpenAPI `0.1.24`, and MCP `0.1.13`. The handoff uses the
+reviewed First sign-in dialog pattern on the existing workspace record.

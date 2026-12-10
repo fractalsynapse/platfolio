@@ -4,7 +4,7 @@ import '@platfolio/ui/styles/public.css';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
 import SignInControl from '../features/account/SignInControl.astro';
 import { installationRole } from '../server/installation.ts';
-import mark from '../../../identity/themes/platfolio/login/resources/img/platfolio-wordmark.png';
+import '../../../identity/themes/platfolio/login/resources/css/brand.css';
 import favicon from '../../../identity/themes/platfolio/login/resources/img/favicon.ico?url';
 
 interface Props {
@@ -13,13 +13,12 @@ interface Props {
   role?: 'hub' | 'spoke';
   workspace?: boolean;
   setup?: boolean | undefined;
-  administration?: boolean;
+  administration?: boolean | undefined;
   account?: { name: string; avatar?: string | undefined } | undefined;
 }
 
 const { title, description, role = installationRole(), workspace, setup, administration, account } = Astro.props;
 const navigation = workspace ? [
-  { label: 'Your workspaces', href: '/dashboard' },
   ...(role === 'hub' ? [{ label: 'Marketplace', href: '/marketplace' }] : []),
   { label: 'Integrations', href: '/integrations' },
   { label: 'Invitations', href: '/dashboard/invitations' },
@@ -55,19 +54,17 @@ const active = (href: string) => current === href || href === '/integrations' &&
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="wrap site-header-inner">
-        {!setup && <details class="site-menu">
-          <summary aria-label="Menu" title="Menu"><span aria-hidden="true"></span></summary>
+        {!setup && <details class="site-menu" data-dismiss-menu>
+          <summary aria-label="Menu" title="Menu"><span class="platfolio-ring" aria-hidden="true"></span><span class="hamburger-bars" aria-hidden="true"></span></summary>
           <nav aria-label="Menu destinations" class="menu-panel">
             <a href={workspace ? '/dashboard' : '/'}>{workspace ? 'Dashboard' : 'Home'}</a>
             {navigation.map(({ label, href }) => <a href={href} aria-current={active(href) ? 'page' : undefined}>{label}</a>)}
             <slot name="workspace-menu" />
-            {administration && <a href="/dashboard/administration" aria-current={active('/dashboard/administration') ? 'page' : undefined}>Administration</a>}
             {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
             <a href="/docs">Help and documentation</a>
-            {Astro.locals.identity.state === 'authenticated' && <a href="/dashboard/account">Account settings</a>}
           </nav>
         </details>}
-        <a href={workspace ? '/dashboard' : '/'} class="brand" aria-label="Platfolio home"><img src={mark.src} alt="" width={mark.width} height={mark.height} /></a>
+        <a href={workspace ? '/dashboard' : '/'} class="brand" aria-label="Platfolio home">{setup && <span class="platfolio-ring" aria-hidden="true"></span>}<span class="platfolio-wordmark" aria-hidden="true"></span></a>
         {workspace && !setup && <slot name="workspace-navigation" />}
         {!workspace && <nav aria-label="Primary navigation" class="header-links">
           {navigation.map(({ label, href }) => <a href={href} aria-current={active(href) ? 'page' : undefined}>{label}</a>)}
@@ -76,7 +73,7 @@ const active = (href: string) => current === href || href === '/integrations' &&
         <div class="header-end">
           <slot name="workspace-tools" />
           <ThemeControl client:load />
-          <SignInControl {account} {setup} />
+          <SignInControl {account} {setup} {administration} />
         </div>
       </div>
     </header>
@@ -93,3 +90,7 @@ const active = (href: string) => current === href || href === '/integrations' &&
     </footer>
   </body>
 </html>
+
+<script>
+  import '../features/account/menu-dismiss.ts';
+</script>

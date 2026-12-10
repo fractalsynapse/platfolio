@@ -7,6 +7,7 @@ import { createPkcePair } from '../../../../scripts/browser-auth.ts';
 import { hubSignInScope, hubSignInService } from '../../../control-plane/src/hub-sign-in-service.ts';
 import { captureLayout } from './capture-layout.ts';
 import { site } from './local-mail.ts';
+import { openSection } from './section-link.ts';
 
 async function signIn(target: Page, name: string, password: string) {
   await expect(target.locator('#username')).toBeVisible({ timeout: 10_000 });
@@ -16,26 +17,17 @@ async function signIn(target: Page, name: string, password: string) {
 }
 
 async function verifyAccountNavigation(page: Page) {
-  const nav = page.getByRole('navigation', { name: 'Account settings' });
-  const picker = nav.getByLabel('Account section: Sign-in methods');
+  const picker = page.getByLabel('Account menu', { exact: true });
+  const nav = page.getByRole('group', { name: 'Account settings' });
   const active = nav.getByRole('link', { name: 'Sign-in methods', exact: true });
-  if (page.viewportSize()!.width === 360) {
-    await expect(picker).toBeVisible();
-    await expect(active).toHaveCount(0);
-    await picker.press('Enter');
-    await expect(active).toHaveAttribute('aria-current', 'page');
-    await expect(nav.getByRole('link')).toHaveCount(5);
-    await picker.press('Enter');
-    await picker.blur();
-    await expect(active).toHaveCount(0);
-  } else {
-    await expect(picker).toBeHidden();
-    await expect(nav.getByRole('link')).toHaveCount(5);
-    await expect(active).toHaveAttribute('aria-current', 'page');
-    await expect(active.locator('svg')).toHaveAttribute('aria-hidden', 'true');
-    const prefs = nav.getByRole('link', { name: 'Notification preferences' });
-    expect((await prefs.boundingBox())!.height).toBeLessThanOrEqual(44);
-  }
+  await expect(picker).toBeVisible();
+  await expect(nav).toBeHidden();
+  await picker.press('Enter');
+  await expect(active).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await picker.press('Escape');
+  await expect(nav).toBeHidden();
+  await expect(picker).toBeFocused();
 }
 
 async function verifyManagedClient(page: Page, hub: { issuer: string; name: string; password: string;
@@ -122,7 +114,7 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
     await signIn(target, hub.name, hub.password);
   };
   await page.setViewportSize({ width: 1440, height: 920 });
-  await page.getByRole('link', { name: 'Sign-in', exact: true }).click();
+  await openSection(page, 'Account', 'Hub sign-in');
   await expect(page.getByRole('heading', { name: 'Workspace sign-in' })).toBeVisible();
   await captureLayout(page, info, 'federation-disabled');
   await page.getByRole('link', { name: 'Open account sign-in methods' }).click();

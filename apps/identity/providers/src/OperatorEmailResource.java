@@ -86,6 +86,13 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
         }
 
         @GET
+        @Path("identity-administrator")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response identityAdministrator(@HeaderParam("Authorization") String credential) {
+            return InstallationAdministrator.read(session, realm, credential);
+        }
+
+        @GET
         @Path("relay")
         @Produces(MediaType.APPLICATION_JSON)
         public Response relay() {

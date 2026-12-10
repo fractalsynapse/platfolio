@@ -12,7 +12,7 @@ export type WorkspaceDeploymentWait = (access: RailwayAccess, projectId: string,
 type OriginService = InstallationPublicService;
 type WorkspaceRole = 'api' | 'site' | 'identity' | 'worker';
 
-function runtimeSettings(service: OriginService, origin: string, ingress: string, siteDomainId: string | undefined): Partial<Record<WorkspaceRole, Record<string, string>>> {
+function runtimeSettings(service: OriginService, origin: string, ingress: string, previousOrigin: string, siteDomainId: string | undefined): Partial<Record<WorkspaceRole, Record<string, string>>> {
   switch (service) {
     case 'site': {
       const fallback = origin === ingress ? '' : ingress;
@@ -33,7 +33,8 @@ function runtimeSettings(service: OriginService, origin: string, ingress: string
       const issuer = origin + '/realms/platfolio';
       return {
         identity: { KC_HOSTNAME: origin },
-        api: { PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs' },
+        api: { PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_PREVIOUS_IDENTITY_ISSUER: previousOrigin + '/realms/platfolio',
+          PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs' },
         site: { PLATFOLIO_IDENTITY_ISSUER: issuer },
       };
     }
@@ -68,14 +69,17 @@ async function probeAt(ingressOrigin: string, origin: string, path: string, site
   });
 }
 
-export async function verifyRuntimeAddress(service: OriginService, ingress: string, origin: string, siteDomainId?: string) {
+export async function verifyRuntimeAddress(service: OriginService, ingress: string, origin: string, siteDomainId?: string,
+  identityChange?: { expectedIssuerOrigin?: string; support?: boolean }) {
   try {
     switch (service) {
       case 'site': {
         const redirect = await probeAt(ingress, origin, '/sign-in');
         const authorization = redirect.location && URL.parse(redirect.location);
         if (redirect.status !== 303 || !authorization ||
-            authorization.protocol !== 'https:' || authorization.pathname !== '/realms/platfolio/protocol/openid-connect/auth' ||
+            authorization.protocol !== 'https:' ||
+            (identityChange?.expectedIssuerOrigin && authorization.origin !== identityChange.expectedIssuerOrigin) ||
+            authorization.pathname !== '/realms/platfolio/protocol/openid-connect/auth' ||
             authorization.searchParams.get('client_id') !== 'platfolio-web' ||
             authorization.searchParams.get('redirect_uri') !== origin + '/callback') return false;
         if (!siteDomainId || origin === ingress) return true;
@@ -95,7 +99,8 @@ export async function verifyRuntimeAddress(service: OriginService, ingress: stri
       case 'api': {
         const ready = await probeAt(ingress, origin, '/readyz');
         const body = ready.body as { checks?: { name: string; status: string }[] } | undefined;
-        return ready.status === 200 && body?.checks?.some(({ name, status }) => name === 'database' && status === 'ok') === true;
+        const passed = (check: string) => body?.checks?.some(({ name, status }) => name === check && status === 'ok') === true;
+        return ready.status === 200 && passed('database') && (!identityChange?.support || passed('identity-address-change'));
       }
       case 'registry': {
         const challenge = await probeAt(ingress, origin, '/v2/');
@@ -113,7 +118,7 @@ export async function setWorkspaceRuntimeAddress(input: {
   verify?: typeof verifyRuntimeAddress;
 }) {
   const { access, projectId, environmentId, service, origin, ingress, previousOrigin, siteDomainId, placement, readCurrent, beforeWrite, sleep, wait, verify = verifyRuntimeAddress } = input;
-  const roles = Object.keys(runtimeSettings(service, origin, ingress, siteDomainId)) as WorkspaceRole[];
+  const roles = Object.keys(runtimeSettings(service, origin, ingress, previousOrigin, siteDomainId)) as WorkspaceRole[];
   const placements = roles.map((role) => {
     const entry = placement[role];
     if (!entry?.latestDeployment?.id || !/@sha256:[a-f0-9]{64}$/.test(entry.source?.image ?? '')) {
@@ -121,8 +126,20 @@ export async function setWorkspaceRuntimeAddress(input: {
     }
     return { role, entry };
   });
-  const apply = async (address: string) => {
-    const settings = runtimeSettings(service, address, ingress, siteDomainId);
+  const providerAddress = (role: 'site' | 'api') => {
+    const domains = placement[role]?.domains.serviceDomains;
+    return domains?.length === 1 ? 'https://' + domains[0]!.domain : undefined;
+  };
+  const api = service === 'identity' ? providerAddress('api') : undefined;
+  const site = service === 'identity' ? providerAddress('site') : undefined;
+  if (service === 'identity' && (!api || !site || !await verify('api', api, api, undefined, { support: true }))) {
+    throw new Error('Update the private workspace before changing its sign-in address');
+  }
+  const verifyAddress = async (address: string) => await verify(service, ingress, address, siteDomainId) &&
+    (!api || await verify('api', api, api, undefined, { support: true })) &&
+    (!site || await verify('site', site, site, undefined, { expectedIssuerOrigin: address }));
+  const apply = async (address: string, previous: string) => {
+    const settings = runtimeSettings(service, address, ingress, previous, siteDomainId);
     for (const { role, entry: previous } of placements) {
       const current = (await readCurrent()).find(({ serviceId }) => serviceId === previous.serviceId);
       if (!current?.latestDeployment?.id || current.source?.image !== previous.source?.image) {
@@ -137,12 +154,12 @@ export async function setWorkspaceRuntimeAddress(input: {
     }
   };
   try {
-    await apply(origin);
-    if (!await verify(service, ingress, origin, siteDomainId)) throw new Error('The service did not verify its new address');
+    await apply(origin, previousOrigin);
+    if (!await verifyAddress(origin)) throw new Error('The service did not verify its new address');
   } catch (error) {
     if (origin !== previousOrigin) {
-      await apply(previousOrigin);
-      if (!await verify(service, ingress, previousOrigin, siteDomainId)) throw new Error('The previous service address could not be verified');
+      await apply(previousOrigin, origin);
+      if (!await verifyAddress(previousOrigin)) throw new Error('The previous service address could not be verified');
     }
     throw error;
   }
