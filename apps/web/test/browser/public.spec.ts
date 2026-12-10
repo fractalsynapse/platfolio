@@ -78,7 +78,7 @@ test('the menu dismisses on its launcher, link, outside click, and Escape', asyn
   await menu.click();
   await expect(destinations).toBeHidden();
   await menu.click();
-  await page.getByRole('link', { name: 'Platfolio home', exact: true }).click();
+  await page.getByRole('contentinfo').getByText('Platfolio · Open source', { exact: true }).click();
   await expect(destinations).toBeHidden();
   await menu.focus();
   await menu.press('Enter');
@@ -98,11 +98,11 @@ test('changing the header theme recolors the text and keeps the same four-color 
   const wordmark = page.locator('.brand .platfolio-wordmark');
   const theme = page.getByLabel('Theme', { exact: true });
   const style = await ring.evaluate((element) => getComputedStyle(element).backgroundImage);
-  expect(style).toMatch(/platfolio-wordmark/);
-  for (const [mode, color] of [['Dark', 'rgb(255, 255, 255)'], ['Light', 'rgb(0, 0, 0)']] as const) {
+  expect(style).toMatch(/favicon/);
+  for (const [mode, inversion] of [['Dark', '1'], ['Light', '0']] as const) {
     await theme.click();
     await page.getByRole('button', { name: mode, exact: true }).click();
-    await expect(wordmark).toHaveCSS('background-color', color);
+    await expect(wordmark).toHaveCSS('filter', new RegExp('invert\\(' + inversion + '\\)'));
     await expect(ring).toHaveCSS('background-image', style);
     await expect(ring).toHaveCSS('filter', 'none');
   }
