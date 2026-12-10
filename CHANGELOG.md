@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show verified private workspace launch milestones (#288)
+
+The hub shows the workspace, pinned installer, Railway milestones, and launch
+record after approval. The page refreshes its evidence automatically. Hub and
+spoke navigation use the same permission check for Administration.
+
 ### Fixed — Bootstrap staging hub mail and expose Administration (#288)
 
 Staging CI can verify and seed the hub’s first SMTP relay. Hub installation

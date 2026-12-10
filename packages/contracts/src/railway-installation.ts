@@ -285,6 +285,7 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
       }
       await recovery?.beforeWrite(plan.name);
       await deployRailwayTemplate(access, { projectId: id, environmentId: placement.id, workspaceId, templateId, serializedConfig: plan.config });
+      await step('Deploy ' + plan.name + ' services', 'READY');
     }
     const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, config.revision);
     recovery?.observeApiOrigin?.(plan.name, origin.api);

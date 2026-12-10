@@ -1,8 +1,8 @@
 ---
-interface Props { working: boolean; next?: string; revision?: string; watch?: boolean; }
-const { working, next, revision, watch } = Astro.props;
+interface Props { working: boolean; next?: string; revision: string; watch?: boolean; quiet?: boolean; }
+const { working, next, revision, watch, quiet } = Astro.props;
 ---
-{(working || next || watch) && <p class:list={[revision ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress
+{(working || next || watch) && <p class:list={[quiet ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress
   data-next={next} data-revision={revision} data-watch={watch ? 'true' : undefined}>
   {next ? 'Verified. Continuing to setup…' : 'Checking progress automatically…'}
 </p>}
@@ -32,7 +32,7 @@ const { working, next, revision, watch } = Astro.props;
             return;
           }
           if (!response.ok) throw new Error('Status unavailable');
-          const status = await response.json() as { working: boolean; next?: string; verified: number; checks: number; revision?: string };
+          const status = await response.json() as { working: boolean; next?: string; verified: number; checks: number; revision: string };
           if (status.next === '/dashboard/setup') {
             location.replace(status.next);
             return;
