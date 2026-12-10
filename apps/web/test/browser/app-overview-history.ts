@@ -7,6 +7,7 @@ import { verifyScopedSearch } from './scoped-search.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyActivityPagination } from './activity-pagination.ts';
+import { starterWebProductionOrigin } from './environment-configuration.ts';
 
 async function seedOverdueEndpointCheck() {
   const { database, teamId } = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE!) as { database: string; teamId: string };
@@ -58,7 +59,7 @@ async function verifyDatabaseHealth(page: Page, info: TestInfo, fixture: Awaited
 export async function verifyDailyOperations(page: Page, info: TestInfo, receiptUrl: string) {
   const actions = page.getByRole('navigation', { name: 'Deployment actions' });
   const openApp = actions.getByRole('link', { name: 'Open app', exact: true });
-  await expect(openApp).toHaveAttribute('href', /^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
+  await expect(openApp).toHaveAttribute('href', starterWebProductionOrigin);
   await expect(openApp).toHaveAttribute('target', '_blank');
   const endpoint = (await openApp.getAttribute('href'))!;
   await expect(page.getByText('Images verified at deployment.', { exact: true })).toBeVisible();
