@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
-import { railwayInstallationProvider } from '../src/railway-installation.ts';
+import { inspectRailwayInstaller, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
 import { spokeRegistryBackendName, spokeRegistryPort } from '../src/customer-installation-services.ts';
 import { railwayIssuer } from '../src/railway-oauth.ts';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railway-template.ts';
@@ -207,8 +207,6 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
             buckets: page([]), volumes: { ...page(removalVolumes), pageInfo: { hasNextPage: incompleteRemovalInventory } },
           } } as T;
         }
-        case 'serviceDomainAvailable':
-          return { serviceDomainAvailable: { available: true } } as T;
         case 'serviceDomainUpdate': {
           const { domain, serviceId, serviceDomainId, environmentId } = variables?.input as Record<string, string>;
           assert.equal(environmentId, 'env-production');
@@ -434,8 +432,23 @@ test('a reviewed workspace uses team and app names on all four public Railway se
   assert.deepEqual((api?.variables as Record<string, unknown> | undefined)?.PLATFOLIO_API_ORIGIN, {
     defaultValue: 'https://platfolio-fractalsynapse-platfolio-api-production.up.railway.app',
   });
-  assert.equal(run.calls.filter((operation) => operation === 'serviceDomainAvailable').length, 4);
+  assert.ok(!run.calls.includes('serviceDomainAvailable'));
   assert.equal(run.calls.filter((operation) => operation === 'serviceDomainUpdate').length, 4);
+});
+
+test('a hub upgrade can restore only an installer matching the approved recipe digest', () => {
+  const prior = { clientId: 'fixture-client', callback, templateCode: 'pinned-template', installer: raw,
+    revision: 'a'.repeat(40), templateDigest: railwayTemplateDigest(raw) };
+  const images = inspectRailwayInstaller(prior)!;
+  const pin = { revision: prior.revision, templateDigest: prior.templateDigest, images };
+  const newer = structuredClone(raw);
+  newer.services[0]!.source.image = 'example.test/new-site@sha256:' + 'd'.repeat(64);
+  const current = { ...prior, installer: newer, revision: 'd'.repeat(40), templateDigest: railwayTemplateDigest(newer) };
+  assert.deepEqual(replayRailwayInstaller(current, pin), prior);
+  assert.equal(replayRailwayInstaller(current, { ...pin, templateDigest: current.templateDigest }), undefined);
+  newer.services[0]!.variables.HOST_REFERENCE.defaultValue = 'changed-host-setting';
+  assert.equal(replayRailwayInstaller({ ...current, templateDigest: railwayTemplateDigest(newer) }, pin), undefined);
+  assert.equal(replayRailwayInstaller(current, { ...pin, images: images.map((image) => ({ ...image, service: 'site' })) }), undefined);
 });
 
 test('recovery observes the existing deployment and expansion deploys only the new environment', async () => {

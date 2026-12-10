@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "47.4.0";
+var CONTRACT_VERSION = "48.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26073,20 +26073,10 @@ async function renameRailwayServiceDomain({ transport, credential }, input2) {
   });
   if (result.serviceDomainUpdate !== true) throw new Error("Railway could not reserve " + input2.domain + ". Choose a different app name.");
 }
-async function checkRailwayServiceHostname(access, hostname4) {
-  const result = await access.transport.graphql({
-    ...access,
-    operation: "serviceDomainAvailable",
-    query: "query ($domain: String!) { serviceDomainAvailable(domain: $domain) { available } }",
-    variables: { domain: hostname4 }
-  });
-  if (result.serviceDomainAvailable?.available !== true) throw new Error("Railway cannot reserve " + hostname4 + ". Choose a different app name.");
-}
 async function placeNamedRailwayServiceDomain(access, scope, domain4, read, allocate, sleep) {
   const routes = (await read())?.domainHosts.filter((host) => /^[a-z0-9-]+\.up\.railway\.app$/.test(host)) ?? [];
   if (routes.includes(domain4.host)) return domain4.host;
   if (routes.length > 1) throw new Error("More than one generated hostname is bound to the reviewed service");
-  await checkRailwayServiceHostname(access, domain4.host);
   const original = routes[0] ?? await allocate();
   let id10;
   for (let attempt = 0; attempt < 10 && !id10; attempt++) {

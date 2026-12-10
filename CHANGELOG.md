@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Launch named workspaces with the Railway workspace grant (#288)
+
+A private workspace launch assigns the reviewed addresses to its Railway
+services and verifies them after placement. An interrupted launch can resume
+its original installer after a hub upgrade when the exact template still
+matches its approved digest.
+
 ### Fixed — Keep browser session storage in the API (#288)
 
 The site uses the installation API for session persistence and domain sign-in

@@ -61,7 +61,13 @@ export interface InstallationObserver {
 export type InstallationCheckpointObserver = {
   [K in keyof InstallationObserver]: (...args: Parameters<NonNullable<InstallationObserver[K]>>) => Promise<void>;
 };
+export interface InstallationRecipePin {
+  revision: string;
+  templateDigest: string;
+  images: readonly { service: string; repository?: string; digest: string }[];
+}
 export interface InstallationRecovery {
+  recipe?: InstallationRecipePin;
   id: string;
   teamSlug?: string;
   projectId?: string;

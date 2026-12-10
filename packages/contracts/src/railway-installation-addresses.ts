@@ -4,7 +4,6 @@ import { customerInstallationNames } from './customer-installation-services.ts';
 import { readInstallationServices } from './railway-installation-inventory.ts';
 import type { RailwayAccess } from './railway-template.ts';
 import { renameRailwayServiceDomain } from './railway-service.ts';
-export { checkRailwayServiceHostname as checkWorkspaceRailwayHostname } from './railway-service.ts';
 
 export const workspacePublicServices = { site: 'site', api: 'api', identity: 'identity', registry: 'worker' } as const;
 
