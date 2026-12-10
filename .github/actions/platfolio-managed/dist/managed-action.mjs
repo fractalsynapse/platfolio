@@ -26729,6 +26729,10 @@ var MarketplaceInstallRecordSchema = external_exports.object({
 
 // packages/contracts/src/installation-provider.ts
 var installationEnvironment = external_exports.enum(["staging", "production"]);
+var identityBootstrapVerifier = external_exports.object({
+  verifier: external_exports.string().regex(/^[A-Za-z0-9+/]{86}==$/),
+  salt: external_exports.string().regex(/^[A-Za-z0-9+/]{22}==$/)
+}).strict();
 var installationPublicServices = ["site", "api", "identity", "registry"];
 var InstallationLaunchInputSchema = external_exports.object({
   workspaceId: external_exports.string().min(1).max(128),
@@ -26736,8 +26740,7 @@ var InstallationLaunchInputSchema = external_exports.object({
   environments: external_exports.array(installationEnvironment).min(1).max(2).refine((values) => new Set(values).size === values.length).meta({ uniqueItems: true }),
   // The provider supports variable interpolation in template values.
   ownerEmail: external_exports.string().max(254).regex(/^[^\s${}"\\@]+@[^\s${}"\\@]+\.[^\s${}"\\@]+$/).meta({ format: "email" }),
-  verifier: external_exports.string().regex(/^[A-Za-z0-9+/]{86}==$/),
-  salt: external_exports.string().regex(/^[A-Za-z0-9+/]{22}==$/)
+  ...identityBootstrapVerifier.shape
 }).strict();
 
 // packages/contracts/src/marketplace-release-update.ts
@@ -30653,6 +30656,7 @@ var readyEnvironment = external_exports.object({
   providerOrigins: external_exports.record(external_exports.enum(installationPublicServices), external_exports.url({ protocol: /^https$/ })).optional(),
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/).optional()
 }).strict();
+var disclosure = external_exports.object({ digest: external_exports.string().regex(/^[a-f0-9]{64}$/), expiresAt: external_exports.iso.datetime() }).strict().optional();
 var InstallationJournalSchema = external_exports.object({
   id: external_exports.uuid(),
   teamId: safeId,
@@ -30669,7 +30673,8 @@ var InstallationJournalSchema = external_exports.object({
   submitted: external_exports.array(installationEnvironment2).max(2),
   environments: external_exports.array(readyEnvironment).max(2),
   managedFirstSignIn: external_exports.array(installationEnvironment2).max(2).optional(),
-  bootstrapDisclosure: external_exports.object({ digest: external_exports.string().regex(/^[a-f0-9]{64}$/), expiresAt: external_exports.iso.datetime() }).strict().optional(),
+  bootstrapDisclosure: disclosure,
+  identityAdminDisclosure: disclosure,
   events: external_exports.array(external_exports.object({
     at: external_exports.iso.datetime(),
     step: external_exports.string().min(1).max(120),
