@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "47.1.0";
+var CONTRACT_VERSION = "47.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26675,6 +26675,7 @@ var MarketplaceInstallRecordSchema = external_exports.object({
 
 // packages/contracts/src/installation-provider.ts
 var installationEnvironment = external_exports.enum(["staging", "production"]);
+var installationPublicServices = ["site", "api", "identity", "registry"];
 var InstallationLaunchInputSchema = external_exports.object({
   workspaceId: external_exports.string().min(1).max(128),
   name: external_exports.string().regex(/^[a-z][a-z0-9-]{1,62}$/),
@@ -30572,6 +30573,9 @@ var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("s
 var domain2 = HostedCustomDomainSchema.extend({
   id: external_exports.string().min(1).max(160),
   observedAt: external_exports.iso.datetime(),
+  service: external_exports.enum(installationPublicServices).optional(),
+  ingressOrigin: external_exports.url({ protocol: /^https$/ }).optional(),
+  canonical: external_exports.boolean().optional(),
   endpoint: external_exports.enum(["pending", "verified", "failed"]),
   identityManaged: external_exports.boolean().optional(),
   identityConfigured: external_exports.boolean().optional(),
@@ -30583,6 +30587,7 @@ var readyEnvironment = external_exports.object({
   name: installationEnvironment2,
   origin: external_exports.url({ protocol: /^https$/ }),
   apiOrigin: external_exports.url({ protocol: /^https$/ }).optional(),
+  providerOrigins: external_exports.record(external_exports.enum(installationPublicServices), external_exports.url({ protocol: /^https$/ })).optional(),
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/).optional()
 }).strict();
 var InstallationJournalSchema = external_exports.object({

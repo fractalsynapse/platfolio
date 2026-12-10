@@ -840,7 +840,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read this private installation’s HTTPS and DNS evidence */
+        /**
+         * Read the workspace’s active addresses and per-service DNS and HTTPS evidence
+         * @description Covers Site, API, Identity, and Registry. Private services have no public address.
+         */
         get: operations["listSpokeDomains"];
         put?: never;
         post?: never;
@@ -859,7 +862,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Review attaching or detaching a spoke’s web hostname */
+        /**
+         * Review a private workspace hostname change for one public service
+         * @description Attach a hostname to Site, API, Identity, or Registry. Activate it after the required checks pass, or detach the exact current hostname with a verified fallback. An approved change updates the active service address only after its dependent routes and clients have passed verification.
+         */
         post: operations["planSpokeDomain"];
         delete?: never;
         options?: never;
@@ -4532,6 +4538,18 @@ export interface components {
             service: components["schemas"]["Slug"];
             currentDomainId?: components["schemas"]["Id"];
         };
+        WorkspaceDomainPlan: {
+            /**
+             * @description Attach prepares DNS and HTTPS. Activate makes the verified hostname canonical. Detach requires a verified fallback if the domain is active.
+             * @enum {string}
+             */
+            action: "attach" | "activate" | "detach";
+            hostname: string;
+            /** @enum {string} */
+            service: "site" | "api" | "identity" | "registry";
+            /** @description Required for activation and removal. Existing site activation requests that use attach with this ID continue to address the same pending site hostname. */
+            currentDomainId?: components["schemas"]["Id"];
+        };
         ServiceContract: {
             id: components["schemas"]["Id"];
             name: string;
@@ -5487,6 +5505,13 @@ export interface components {
                 /** @enum {string} */
                 https: "pending" | "ready" | "failed";
                 observedAt: components["schemas"]["Timestamp"];
+            }[];
+            /** @description Effective HTTPS address for each public service. The named provider address is used until a custom address passes all activation checks. */
+            readonly activeAddresses?: {
+                service: components["schemas"]["Slug"];
+                url: components["schemas"]["WebUrl"];
+                /** @enum {string} */
+                source: "provider" | "custom";
             }[];
         };
         IntegrationPage: {
@@ -7725,7 +7750,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DomainPlan"];
+                "application/json": components["schemas"]["WorkspaceDomainPlan"];
             };
         };
         responses: {

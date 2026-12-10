@@ -10,6 +10,7 @@ import type { DeploymentAddress, DeploymentReview, ReadConnection } from './depl
 
 type Domain = components['schemas']['Domain'];
 type AppDomainCommand = Exclude<ProviderCommand, { action: 'health' }>;
+type ActiveAddress = NonNullable<components['schemas']['DomainPage']['activeAddresses']>[number];
 type ProviderAddress = NonNullable<components['schemas']['DomainPage']['providerAddresses']>[number];
 type Plan = components['schemas']['Plan'];
 type Operation = components['schemas']['Operation'];
@@ -82,14 +83,20 @@ export function appDomains(store: DomainStore, team: string, installationId: str
   async function inspect(scope: Target[]) {
     const items: Domain[] = [];
     const providerAddresses: ProviderAddress[] = [];
+    const activeAddresses: ActiveAddress[] = [];
     for (const target of scope) {
       const observed = await worker({ ...target, command: { action: 'list' } });
       if (observed?.outcome !== 'observed') return;
       const service = target.service.service;
-      items.push(...observed.domains.map((row) => domainView(row, service, observed.observedAt)));
+      const serviceDomains = observed.domains.map((row) => domainView(row, service, observed.observedAt));
+      items.push(...serviceDomains);
       if (observed.address) providerAddresses.push({ ...observed.address, service, observedAt: observed.observedAt });
+      const verified = serviceDomains.filter((domain) => domain.dns === 'verified' && domain.https === 'ready' && domain.endpoint === 'verified');
+      const active = verified.length === 1 ? verified[0] : undefined;
+      if (active) activeAddresses.push({ service, url: 'https://' + active.hostname, source: 'custom' });
+      else if (observed.address) activeAddresses.push({ service, url: observed.address.url, source: 'provider' });
     }
-    return { items, providerAddresses };
+    return { items, providerAddresses, activeAddresses };
   }
 
   async function reserve(address: DeploymentAddress, target: Target, command: AppDomainCommand, key: string, domainId?: string) {
@@ -162,13 +169,21 @@ export function appDomains(store: DomainStore, team: string, installationId: str
   }
 
   return {
+    async activeWebAddress(address: DeploymentAddress) {
+      const scope = await targets(address, false);
+      if ('status' in scope || scope.length !== 1) return;
+      const draft = (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
+      if (draft?.mappings.services.some(({ sharedIdentity }) => sharedIdentity)) return;
+      const evidence = await inspect(scope);
+      return evidence?.activeAddresses.find(({ source }) => source === 'custom')?.url;
+    },
     async list(address: DeploymentAddress, limit: number, cursor?: string) {
       const scope = await targets(address, false);
       if ('status' in scope) return scope;
       const results = await inspect(scope);
       return results ? { status: 200, body: { ...paginateById(results.items, limit, cursor,
         ['app-domains', address.teamId, address.appId, address.environment, address.personId]),
-        providerAddresses: results.providerAddresses } } as const : unavailable;
+        providerAddresses: results.providerAddresses, activeAddresses: results.activeAddresses } } as const : unavailable;
     },
     async plan(address: DeploymentAddress, input: components['schemas']['DomainPlan'], key: string) {
       const scope = await targets(address, true);

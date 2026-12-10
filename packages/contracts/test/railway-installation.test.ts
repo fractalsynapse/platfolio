@@ -312,7 +312,7 @@ test('domain writes are fenced to the owned production web service and settle by
   let writes = 0;
   const fence = async () => { writes++; };
   await assert.rejects(grant.domains({ ...target, projectId: 'other' }, command, fence), /original project/);
-  await assert.rejects(grant.domains({ ...target, siteOrigin: 'https://private-api-production.up.railway.app' }, command, fence), /original web service/);
+  await assert.rejects(grant.domains({ ...target, siteOrigin: 'https://private-api-production.up.railway.app' }, command, fence), /original public service/);
   assert.equal(writes, 0);
   const [domain] = await grant.domains(target, command, fence);
   assert.equal(domain?.dnsStatus, 'verified');

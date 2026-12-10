@@ -13,7 +13,7 @@ import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPo
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../src/product.ts';
 import { verifyWorkspaceRemoval } from './fixtures/workspace-removal-acceptance.ts';
-import { verifyWorkspaceDomains } from './fixtures/workspace-domains-acceptance.ts';
+import { verifyWorkspaceDomains, workspacePublicDomainFixture } from './fixtures/workspace-domains-acceptance.ts';
 
 for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
   test(`live product installer catalog accepts only a verified hub package: ${scenario}`, async (t) => {
@@ -53,6 +53,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     let updateRegistration: string | undefined;
     let removalWrites = 0;
     let removalInventoryChanged = false;
+    const publicDomains = workspacePublicDomainFixture();
     const domainFixture = { writes: 0, attached: false, dnsVerified: false, signInEnabled: false, signInObserved: false };
     let temporaryPasswordActive = true;
     let setupChecks = 0;
@@ -113,6 +114,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
             async domains(target, command, beforeWrite) {
               assert.deepEqual(target, { id: target.id, workspaceId: 'approved-workspace', projectId: 'fixture-private-project',
                 name: 'fixture-spoke', requested: ['production'], siteOrigin: 'https://private-site.up.railway.app' });
+              if (command.service && command.service !== 'site') return publicDomains.apply(command, beforeWrite);
               if (command.action !== 'list') {
                 assert.equal(command.hostname, 'workspace.example.com');
                 await beforeWrite();
@@ -148,7 +150,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       process.env.PLATFOLIO_DB_SCHEMA = schema;
       process.env.PLATFOLIO_DB_MIGRATE = 'true';
     }
-    const app = await boot(config, keys, [productGateway(config, env, keys, async (host, origin, expected, domain) => {
+    const app = await boot(config, keys, [productGateway(config, env, keys, async (host, origin, expected, domain, service) => {
+      if (service && service !== 'site') return publicDomains.probe(host, origin, domain, service);
       assert.deepEqual([host, origin, expected, domain], ['workspace.example.com', 'https://private-site.up.railway.app', revision, 'fixture-domain']);
       return { reachable: true, ...(domainFixture.signInEnabled ? { signIn: domainFixture.signInObserved ? 'verified' : 'pending' } : {}) };
     })]);

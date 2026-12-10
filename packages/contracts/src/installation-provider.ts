@@ -31,12 +31,16 @@ export interface InstallationRemovalInventory {
   volumes: readonly string[];
   domains: readonly string[];
 }
+export const installationPublicServices = ['site', 'api', 'identity', 'registry'] as const;
+export type InstallationPublicService = typeof installationPublicServices[number];
+export type InstallationPublicOrigins = Record<InstallationPublicService, string>;
 export type InstallationDomainTarget = InstallationTarget & { siteOrigin: string };
-export type InstallationDomainCommand = { action: 'list' }
+export type InstallationDomainCommand = { service?: InstallationPublicService } & (
+  { action: 'list' }
   | { action: 'attach'; hostname: string }
   | { action: 'activate'; hostname: string; domainId: string }
-  | { action: 'detach'; hostname: string; domainId: string; revokeIdentity?: boolean };
-export type InstallationDomain = HostedCustomDomain & { id: string };
+  | { action: 'detach'; hostname: string; domainId: string; revokeIdentity?: boolean; restoreProviderOrigin?: boolean });
+export type InstallationDomain = HostedCustomDomain & { id: string; service?: InstallationPublicService; ingressOrigin?: string; canonical?: boolean };
 export const InstallationLaunchInputSchema = z.object({
   workspaceId: z.string().min(1).max(128),
   name: z.string().regex(/^[a-z][a-z0-9-]{1,62}$/),
@@ -52,9 +56,10 @@ export interface InstallationObserver {
   step(label: string, state: 'WORKING' | 'READY' | 'FAILED'): void;
   project(id: string): void;
   environment(name: InstallationEnvironment, origin: string): void;
+  addresses?(name: InstallationEnvironment, providerOrigins: InstallationPublicOrigins): void;
 }
 export type InstallationCheckpointObserver = {
-  [K in keyof InstallationObserver]: (...args: Parameters<InstallationObserver[K]>) => Promise<void>;
+  [K in keyof InstallationObserver]: (...args: Parameters<NonNullable<InstallationObserver[K]>>) => Promise<void>;
 };
 export interface InstallationRecovery {
   id: string;
