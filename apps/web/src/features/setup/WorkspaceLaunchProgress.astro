@@ -1,0 +1,73 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import OperationProgress from '../deployment/OperationProgress.astro';
+import ProgressMilestones from '../deployment/ProgressMilestones.astro';
+import VerificationList from '../deployment/VerificationList.astro';
+import { launchMilestones } from './launch-milestones.ts';
+
+interface Props {
+  operation: components['schemas']['Operation'];
+  workspace: string;
+  railway: string;
+  installer: string;
+  workspacePage: string;
+  teamPage: string;
+  operationUrl: string;
+  revision: string;
+  working: boolean;
+  canRetry: boolean;
+  error?: string | undefined;
+}
+const { operation, workspace, railway, installer, workspacePage, teamPage, operationUrl, revision, working, canRetry, error } = Astro.props;
+const { rows, ready, reconciling } = launchMilestones(operation, workspace, railway, installer, working);
+const title = ready ? 'Private workspace ready' : reconciling && working ? 'Checking the existing launch'
+  : working ? 'Launching ' + workspace : 'Private workspace launch needs attention';
+const notice = reconciling && working ? 'Checking Railway for the earlier deployment before deciding whether to resume. The existing project stays in place.'
+  : working ? 'Platfolio is verifying each step in Railway. You can leave and come back from the team overview.'
+  : ready ? 'Platfolio verified the production deployment. Open the workspace record to continue to first sign-in.'
+  : operation.blockers[0]?.message ?? 'Open the launch record or resume this operation to check the existing Railway project.';
+---
+<WorkspaceHeading {title}>
+  <Fragment slot="description">{working && !reconciling ? railway + ' · ' + installer : workspace + ' · ' + railway}</Fragment>
+</WorkspaceHeading>
+<ol class="workspace-kicker launch-stages" aria-label="Workspace launch steps" role="list">
+  <li><span aria-hidden="true">✓</span> Configure</li>
+  <li><span aria-hidden="true">✓</span> Review</li>
+  <li aria-current="step">Launch</li>
+</ol>
+{error && <p class="workspace-error" role="alert">{error}</p>}
+<p class:list={['workspace-notice', !working && !ready && !reconciling && 'launch-blocked']}>{notice}</p>
+<OperationProgress {working} {revision} watch={canRetry} quiet />
+<ProgressMilestones label="Launch progress" steps={rows} markers />
+<div class="workspace-actions launch-actions">
+  <a class="button primary" href={workspacePage}>{ready ? 'View private workspace' : reconciling ? 'View launch status' : 'Open launch record'}</a>
+  <a href={teamPage}>Back to team overview</a>
+  {canRetry && <>
+    <form method="post">
+      <input name="requestKey" type="hidden" value={randomUUID()} />
+      <button type="submit" class="button secondary">Resume launch</button>
+    </form>
+    <form method="post">
+      <input name="requestKey" type="hidden" value={randomUUID()} />
+      <button type="submit" name="action" value="reconnect" class="button secondary">Reconnect Railway</button>
+    </form>
+  </>}
+  {working && <noscript><a href={operationUrl}>Refresh progress</a></noscript>}
+</div>
+{!working && !ready && operation.evidence.length > 0 && <details class="launch-evidence">
+  <summary>Railway deployment details</summary>
+  <VerificationList observations={operation.evidence} label="Railway deployment details" />
+</details>}
+
+<style>
+  .launch-stages { display: flex; flex-wrap: wrap; gap: .65rem; padding: 0; list-style: none; }
+  .launch-stages li + li::before { content: '›'; color: var(--muted); margin-inline-end: .65rem; }
+  .launch-stages [aria-current] { color: var(--link); font-weight: 700; }
+  .workspace-notice { color: var(--info); background: var(--info-bg); border-color: transparent; margin-block: 0 1rem; }
+  .launch-blocked { color: var(--attention); background: var(--attention-bg); }
+  .launch-actions { margin-block-start: 1rem; }
+  .launch-actions a:not(.button) { font-weight: 650; }
+  .launch-evidence { margin-block-start: 1rem; }
+</style>

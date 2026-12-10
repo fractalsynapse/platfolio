@@ -5,8 +5,8 @@ import StatusChip from '../account/StatusChip.astro';
 import OperationProgress from '../deployment/OperationProgress.astro';
 import InstallationAdministration from '../../layouts/InstallationAdministration.astro';
 
-interface Props { operation: components['schemas']['Operation']; working: boolean }
-const { operation, working } = Astro.props;
+interface Props { operation: components['schemas']['Operation']; working: boolean; revision: string }
+const { operation, working, revision } = Astro.props;
 const enable = operation.action === 'enable_hub_sign_in';
 const verified = operation.state === 'succeeded';
 const title = verified ? enable ? 'Hub sign-in is ready' : 'Hub sign-in disabled' : enable ? 'Register hub sign-in' : 'Disable hub sign-in';
@@ -14,7 +14,7 @@ const heading = working ? enable ? 'Checking client registration' : 'Checking wo
 ---
 <InstallationAdministration {title} federation>
   <WorkspaceHeading {title} description="Private workspace · Operation" />
-  <OperationProgress {working} />
+  <OperationProgress {working} {revision} />
   <p class:list={['workspace-notice', !verified && !working && 'workspace-error']} role="status">
     <strong>{heading}</strong><br />
     {operation.blockers[0]?.message ?? (working ? 'Platfolio is checking the sign-in settings for this workspace.' :

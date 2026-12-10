@@ -54,15 +54,21 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         if (input.environments.join(',') !== 'production' || !recovery.firstSignIn) throw new Error('Unreviewed fixture input');
         await recovery.beforeWrite();
         if (!recovery.projectId) {
+          await observe.step('Create the hosting project', 'WORKING');
+          await wait(3_500);
           await observe.project(fixtureProjectId(recovery.id));
+          await observe.step('Verify the hosting project', 'READY');
+          await observe.step('Deploy and check production', 'WORKING');
+          await wait(3_500);
           await recovery.beforeWrite('production');
-          await observe.step('Verify the accepted launch', 'WORKING');
           throw new Error('The provider interrupted the first launch');
         }
         if (recovery.projectId !== fixtureProjectId(recovery.id) || !recovery.submitted.includes('production')) {
           throw new Error('Wrong launch checkpoint');
         }
-        await observe.step('Verify the accepted launch', 'READY');
+        await observe.step('Check the earlier deployment of production', 'WORKING');
+        await wait(3_500);
+        await observe.step('Check the earlier deployment of production', 'READY');
         recovery.observeApiOrigin?.('production', 'https://staged-fixture-api.up.railway.app');
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
       },

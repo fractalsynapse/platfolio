@@ -118,6 +118,7 @@ test('the hub team offers private workspace launch and hides the form from an un
 
 test('a private workspace launch returns from Railway and resumes the same reviewed operation', async ({ page }, info) => {
   test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== '1', 'Uses the first installer candidate on the local Railway acceptance adapter.');
+  test.setTimeout(90_000);
   await signIn(page, 'adrian');
   const { destination } = await createTeam(page, 'p3-' + info.project.name);
   await page.getByRole('link', { name: 'Launch private workspace' }).click();
@@ -133,10 +134,22 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('button', { name: 'Approve and launch' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
   const operation = page.url();
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('button', { name: 'Resume launch' }).count();
-  }).toBe(1);
+  const milestones = page.getByRole('list', { name: 'Launch progress' });
+  const project = milestones.getByRole('listitem').filter({ hasText: 'Railway project created' });
+  await expect(page.getByRole('heading', { name: 'Launching ' + name })).toBeVisible();
+  await expect(milestones.getByRole('listitem')).toHaveCount(4);
+  await expect(project).toHaveCSS('display', 'grid');
+  if (info.project.name.startsWith('compact')) {
+    await expect(project.getByText('Applying', { exact: true }).locator('..')).toHaveCSS('grid-column-start', '2');
+  }
+  await expect(milestones).toContainText('Approved launch');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(project.getByText('Verified', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(milestones.getByRole('listitem').filter({ hasText: 'Deploy workspace services' }))
+    .toContainText('Applying');
+  await page.screenshot({ path: info.outputPath('launch-applying.png'), fullPage: true });
+  await expect(page.getByRole('link', { name: 'Open launch record' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resume launch' })).toBeVisible({ timeout: 15_000 });
   await page.goto('/dashboard');
   const critical = page.getByRole('region', { name: 'Critical notifications' });
   await expect(critical.getByRole('button', { name: name + ' launch stopped partway' })).toBeVisible();
@@ -153,10 +166,10 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
   await expect(page).toHaveURL(operation);
   await page.getByRole('button', { name: 'Resume launch' }).click();
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Private workspace ready' }).count();
-  }).toBe(1);
+  await expect(page.getByRole('heading', { name: 'Checking the existing launch' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('launch-reconciling.png'), fullPage: true });
+  await expect(page.getByRole('heading', { name: 'Private workspace ready' })).toBeVisible({ timeout: 15_000 });
+  await expect(milestones.getByText('Verified', { exact: true })).toHaveCount(4);
   await expect(page).toHaveURL(operation);
   await page.goto('/dashboard');
   await expect(critical.getByRole('button', { name: name + ' launch stopped partway' })).toHaveCount(0);

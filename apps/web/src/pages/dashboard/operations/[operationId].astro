@@ -12,6 +12,7 @@ import ServiceSuccessorProgress from '../../../features/deployment/ServiceSucces
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
 import WorkspaceUpdateProgress from '../../../features/setup/WorkspaceUpdateProgress.astro';
+import WorkspaceLaunchProgress from '../../../features/setup/WorkspaceLaunchProgress.astro';
 import FederationProgress from '../../../features/setup/FederationProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
@@ -57,6 +58,7 @@ const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
 const update = operation.action === 'update_private_workspace';
+const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
@@ -94,14 +96,15 @@ const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operatio
 const successorBlocked = successor && operation.blockers.length > 0;
 const restoredBinding = cutover && operation.state === 'cancelled';
 const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
-const updateRevision = update ? createHash('sha256').update(JSON.stringify([operation.state, operation.evidence, operation.blockers])).digest('hex') : undefined;
-const revision = updateRevision ?? (successor ? operation.state + ':' + (operation.evidence.find(({ source }) => source === 'application')?.reference ?? '') : undefined);
+// Stable evidence changes refresh the view while an operation is still active.
+const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
+const revision = createHash('sha256').update(JSON.stringify([operation.state, checks, operation.blockers, operation.retryable, operation.cancellable])).digest('hex');
 const next = fromSetup && ready ? setupLink : undefined;
 if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
   const verified = operation.evidence.filter(({ result }) => result === 'verified').length;
   return Response.json({ working, next, verified, checks: operation.evidence.length, revision }, { headers: { 'Cache-Control': 'no-store' } });
 }
-const canRetry = operation.retryable && (!retention || team?.role === 'owner');
+const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
@@ -258,20 +261,26 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, workspaceRecord] = await Promise.all([
-  (disconnect || restore || removingSpoke || update || publication || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || update || launch || publication || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
-  (removingSpoke || update) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
+  (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
     params: { path: { teamId: team.id, spokeId } },
   }).catch(() => null),
 ]);
 const removalPlan = removingSpoke && reviewed ? reviewed.data : undefined;
-const workspace = workspaceRecord && workspaceRecord.data;
-if (update && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
-const updatePin = update ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
-const updateRelease = updatePin?.releaseId ? await client.GET('/spoke-packages/{releaseId}', {
-  params: { path: { releaseId: updatePin.releaseId } },
-}).then(({ data }) => data).catch(() => undefined) : undefined;
+const workspace = workspaceRecord ? workspaceRecord.data : undefined;
+if ((launch || update) && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+const workspacePin = launch || update ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
+const releaseId = workspacePin?.releaseId ?? (launch ? workspace?.packageReleaseId : undefined);
+const launchConnectionId = launch && reviewed && reviewed.data?.targetConnection;
+const [workspaceRelease, launchConnection] = await Promise.all([
+  releaseId && client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId } } }).then(({ data }) => data).catch(() => undefined),
+  team && launchConnectionId && client.GET('/teams/{teamId}/connections/{connectionId}', {
+    params: { path: { teamId: team.id, connectionId: launchConnectionId } },
+  }).then(({ data }) => data).catch(() => undefined),
+]);
+const workspacePackage = spokePackageLabel(workspaceRelease ? workspaceRelease.version : undefined, workspacePin?.sourceCommit);
 const removalName = removingSpoke && workspace ? workspace.name : undefined;
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
@@ -303,9 +312,15 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
-{federation ? <FederationProgress {operation} {working} /> : updateRevision && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
+{federation ? <FederationProgress {operation} {working} {revision} />
+: launch && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
+  <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}
+    installer={workspacePackage} {workspacePage} teamPage={base} {operationUrl} {revision}
+    {working} canRetry={canRetry && team.role === 'owner'} {error} />
+</Workspace>
+: update && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceUpdateProgress {operation} spoke={workspace} team={{ displayName: team.displayName, href: base }} {workspacePage} {operationUrl}
-    packageLabel={spokePackageLabel(updateRelease?.version, updatePin?.sourceCommit)} revision={updateRevision} {working} {...(error ? { error } : {})}
+    packageLabel={workspacePackage} {revision} {working} {...(error ? { error } : {})}
     canRetry={canRetry === true && team.role === 'owner'} />
 </Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
@@ -394,7 +409,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
   {(restore || retained || removing || binding && !successor) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={binding ? environmentPage + '/dependencies' : lifecyclePage} />}
   <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke || binding) && 'workspace-full']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    <OperationProgress {working} {...(next ? { next } : {})} {...(revision ? { revision } : {})} />
+    <OperationProgress {working} {revision} quiet={successor} {...(next ? { next } : {})} />
     {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
     {removing && <h2>{progress}</h2>}
     {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />

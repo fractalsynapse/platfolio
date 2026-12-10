@@ -122,7 +122,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('definition').filter({ hasText: /^Connected\s/ })).toBeVisible();
   await captureLayout(page, info, 'owner-setup-ready');
-  await page.goto(site + '/dashboard/administration');
+  await page.getByRole('link', { name: 'Open private workspace' }).click();
+  await page.getByLabel('Menu', { exact: true }).click();
+  await page.getByRole('navigation', { name: 'Menu destinations' }).getByRole('link', { name: 'Administration' }).click();
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
   await expect(relayPort).toHaveValue('1025');
