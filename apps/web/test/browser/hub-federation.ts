@@ -7,6 +7,7 @@ import { createPkcePair } from '../../../../scripts/browser-auth.ts';
 import { hubSignInScope, hubSignInService } from '../../../control-plane/src/hub-sign-in-service.ts';
 import { captureLayout } from './capture-layout.ts';
 import { site } from './local-mail.ts';
+import { openSection } from './section-link.ts';
 
 async function signIn(target: Page, name: string, password: string) {
   await expect(target.locator('#username')).toBeVisible({ timeout: 10_000 });
@@ -113,7 +114,7 @@ export async function verifyHubFederation(page: Page, info: TestInfo, config: st
     await signIn(target, hub.name, hub.password);
   };
   await page.setViewportSize({ width: 1440, height: 920 });
-  await page.getByRole('link', { name: 'Sign-in', exact: true }).click();
+  await openSection(page, 'Account', 'Hub sign-in');
   await expect(page.getByRole('heading', { name: 'Workspace sign-in' })).toBeVisible();
   await captureLayout(page, info, 'federation-disabled');
   await page.getByRole('link', { name: 'Open account sign-in methods' }).click();

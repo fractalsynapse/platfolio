@@ -4,7 +4,7 @@ export async function openSection(page: Page, scope: 'Team' | 'Account', name: s
   const menu = page.getByLabel(scope === 'Team' ? 'Menu' : 'Account menu', { exact: true });
   if (!await menu.evaluate((summary) => summary.closest('details')?.open)) await menu.click();
   const group = menu.locator('..');
-  await group.getByRole('link', { name, exact: true }).click();
+  await group.getByRole('link', { name, exact: true }).click({ timeout: 10_000 });
 }
 
 export async function openEnvironmentSection(page: Page, name: string) {
