@@ -20,7 +20,7 @@ export type InstallationService = {
   source: { image?: string } | null;
   activeDeployments: { status: string }[];
   latestDeployment?: { id: string; status: string };
-  domains: { serviceDomains: { domain: string; targetPort?: number }[]; customDomains: { id: string; domain?: string; targetPort?: number }[] };
+  domains: { serviceDomains: { id?: string; domain: string; targetPort?: number; syncStatus?: string }[]; customDomains: { id: string; domain?: string; targetPort?: number }[] };
 };
 
 export const installationRegistryImage = /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/;
@@ -37,7 +37,7 @@ export async function readInstallationServices(access: RailwayAccess, projectId:
   type Instances = { edges: { node: InstallationService }[]; pageInfo: { hasNextPage: boolean } };
   const { environment: observed } = await access.transport.graphql<{ environment: { serviceInstances: Instances } }>({
     ...access, operation: 'installationServices',
-    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { domain targetPort } customDomains { id domain targetPort } } } } pageInfo { hasNextPage } } } }',
+    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { id domain targetPort syncStatus } customDomains { id domain targetPort } } } } pageInfo { hasNextPage } } } }',
     variables: { projectId, environmentId },
   });
   if (!Array.isArray(observed?.serviceInstances?.edges) || observed.serviceInstances.pageInfo?.hasNextPage !== false) {

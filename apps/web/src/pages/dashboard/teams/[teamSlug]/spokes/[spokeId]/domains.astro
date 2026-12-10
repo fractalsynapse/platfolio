@@ -61,6 +61,8 @@ if (Astro.request.method === 'POST') {
     reconnect = result?.response.status === 422;
   }
 }
+const customAddressActive = domains.data.items.some((domain) => domain.identityVerified &&
+  spoke.data?.site === 'https://' + domain.hostname);
 const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][number]) =>
   domain.evidence?.some(({ reference, result }) => reference === 'Workspace sign-in configuration' && result === 'verified');
 ---
@@ -81,7 +83,7 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
     const failed = [domain.dns, domain.https, domain.endpoint].includes('failed');
     const message = !site && address?.source === 'custom' ? 'Platfolio uses this service address.'
       : !site && domain.endpoint === 'verified' ? 'The service responds over HTTPS. Review activation to begin using this address.'
-      : domain.identityVerified ? 'DNS, HTTPS, and local sign-in are verified for this address.'
+      : domain.identityVerified ? 'DNS, HTTPS, and local sign-in are verified. Platfolio links to this address.'
       : domain.endpoint === 'verified' ? (configured ? 'Sign in on the custom address, then verify the result.' : 'The workspace responds over HTTPS. Review sign-in setup to continue.')
       : domain.https === 'failed' ? 'Railway reported a certificate issue. Check the DNS records and try again.'
       : domain.https === 'pending' && domain.dns === 'verified' ? 'DNS is verified. Railway is issuing the HTTPS certificate.'
@@ -89,7 +91,7 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
     return <section class="workspace-block workspace-full">
     <h2>{label(domain.service)}</h2>
     <p>{domain.hostname}</p>
-    {address && <p>Active address <a class="workspace-wrap-code" href={address.url}>{address.url}</a></p>}
+    {!site && address && <p>Active address <a class="workspace-wrap-code" href={address.url}>{address.url}</a></p>}
     <p class:list={['workspace-domain-notice', { ready: domain.identityVerified, failed }]}>{message}</p>
     <DomainChecks checks={[
       { label: 'DNS records', state: domain.dns },
@@ -132,7 +134,7 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
     </form>
   </section>}
   <section class="workspace-block">
-    <h2>Railway address</h2>
+    <h2>{customAddressActive ? 'Workspace address' : 'Railway address'}</h2>
     {spoke.data.site ? <a class="workspace-wrap-code" href={spoke.data.site}>{spoke.data.site}</a> : <p>Finish launching the workspace to see its address.</p>}
     {progress && <p><a href={progress.href}>Domain progress</a></p>}
   </section>

@@ -1,3 +1,4 @@
+import { workspaceRailwayHostnames } from '../../../packages/contracts/src/railway-installation-addresses.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -57,7 +58,13 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
         status === 'verified' && allowedResources?.includes(intent.providerWorkspace));
       if (!connection?.label) return { status: 422, reason: 'Authorize the Railway workspace before reviewing the launch' };
       if (!/^[a-z][a-z0-9-]{1,62}$/.test(intent.name)) return { status: 422, reason: 'Use a project name starting with a letter' };
-      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label,
+      const team = await store.getTeam(owner.teamId);
+      if (!team.ok) return { status: 404 };
+      const teamSlug = team.value.name;
+      if (!workspaceRailwayHostnames(teamSlug, intent.name, 'production')) {
+        return { status: 422, reason: 'Use a DNS-compatible workspace name and a team slug short enough for the Railway addresses' };
+      }
+      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label, teamSlug,
         ownerAddressFingerprint: addressFingerprint(secret, owner.personId, email) });
     } else {
       const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === intent.spokeId);
@@ -75,7 +82,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     }
     const requestKey = hash(headers.get('Idempotency-Key'));
     const intentDigest = hash([installationId, record.intent, release.pin.digest,
-      'target' in record ? [record.target, record.hostingConnectionId] : record.ownerAddressFingerprint]);
+      'target' in record ? [record.target, record.hostingConnectionId] : [record.ownerAddressFingerprint, record.teamSlug]]);
     const stored = await store.reserveWorkspaceReview({ id: record.id, actorId: owner.personId, teamId: owner.teamId, requestKey,
       intentDigest, digest: record.digest, expiresAt: record.expiresAt, document: record });
     if (!stored) return { status: 409, reason: 'This request key already refers to different launch details' };

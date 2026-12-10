@@ -63,6 +63,7 @@ export type InstallationCheckpointObserver = {
 };
 export interface InstallationRecovery {
   id: string;
+  teamSlug?: string;
   projectId?: string;
   verified: readonly InstallationEnvironment[];
   submitted: readonly InstallationEnvironment[];

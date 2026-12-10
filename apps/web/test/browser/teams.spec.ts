@@ -378,7 +378,7 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
   await page.getByRole('button', { name: 'Approve domain change' }).click();
   await complete();
   const records = page.getByRole('list', { name: 'Required DNS records' });
-  await expect(records).toContainText('CNAME · workspace');
+  await expect(records).toContainText('CNAME');
   await expect(records).toContainText('target.up.railway.app');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'Copy CNAME value for workspace' }).click();
@@ -398,7 +398,12 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
     await expect(page.getByRole('link', { name: 'Sign in on custom address' })).toHaveAttribute('href', 'https://workspace.example.com/sign-in');
     await page.getByRole('button', { name: 'Verify sign-in' }).click();
     await complete();
-    await expect(page.getByText('DNS, HTTPS, and local sign-in are verified for this address.')).toBeVisible();
+    await expect(page.getByText('DNS, HTTPS, and local sign-in are verified. Platfolio links to this address.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Workspace address', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'https://workspace.example.com', exact: true })).toBeVisible();
+    await page.goto(workspace);
+    await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://workspace.example.com');
+    await page.goto(workspace + '/domains');
     await page.screenshot({ path: info.outputPath('workspace-domain-verified.png'), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }

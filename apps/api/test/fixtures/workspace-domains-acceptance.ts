@@ -16,6 +16,7 @@ export async function verifyWorkspaceDomains(input: {
   const domainPath = { teamId, spokeId };
   const readDomains = (authorization = headers) => rest.GET('/teams/{teamId}/spokes/{spokeId}/domains', { headers: authorization, params: { path: domainPath } });
   assert.equal((await readDomains(outsiderHeaders)).response.status, 404);
+  const readSpoke = () => rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: domainPath } });
   assert.deepEqual((await readDomains()).data?.items, []);
   assert.equal((await readDomains()).data?.activeAddresses?.find(({ service }) => service === 'api')?.source, 'provider');
   const plannedDomain = (action: 'attach' | 'detach', currentDomainId?: string) => rest.POST('/teams/{teamId}/spokes/{spokeId}/domain-plans', {
@@ -62,6 +63,7 @@ export async function verifyWorkspaceDomains(input: {
   await applyDomain(activation.data!.id, activation.data!.digest);
   assert.equal(fixture.writes, 2);
   assert.equal((await readDomains()).data?.items[0]?.identityVerified, false);
+  assert.equal((await readSpoke()).data?.site, 'https://private-site.up.railway.app');
   fixture.signInObserved = true;
   const checkSignIn = await probe('fixture-sign-in-probe');
   assert.ok(checkSignIn.data);
@@ -70,6 +72,9 @@ export async function verifyWorkspaceDomains(input: {
   assert.equal(verified?.items[0]?.identityVerified, true);
   assert.deepEqual(verified?.activeAddresses?.find(({ service }) => service === 'site'),
     { service: 'site', url: 'https://workspace.example.com', source: 'custom' });
+  const active = await readSpoke();
+  assert.equal(active.data?.site, 'https://workspace.example.com');
+  assert.equal(active.data?.packageReleaseId, releaseId);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_spoke_domains', arguments: domainPath })).structuredContent,
     { ok: true, result: verified });
   assert.equal(fixture.writes, 2);
@@ -104,7 +109,7 @@ export async function verifyWorkspaceDomains(input: {
   await applyDomain(removal.data.id, removal.data.digest);
   assert.equal(fixture.writes, 3);
   assert.deepEqual((await readDomains()).data?.items, []);
-  const original = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: domainPath } });
+  const original = await readSpoke();
   assert.equal(original.data?.site, 'https://private-site.up.railway.app');
   assert.equal(original.data?.packageReleaseId, releaseId);
 }

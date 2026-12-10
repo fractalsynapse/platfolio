@@ -1,3 +1,4 @@
+import { workspaceRailwayHostnames } from '../../contracts/src/railway-installation-addresses.ts';
 import { createHash, createHmac } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { InstallationTarget } from '../../contracts/src/installation-provider.ts';
@@ -9,7 +10,7 @@ type Plan = components['schemas']['Plan'];
 type WorkspaceReviewInput = {
   id: string; installationId: string; teamId: string; actorId: string;
   release: SpokePackage; workspaceName: string; createdAt: string;
-} & ({ intent: SpokeLaunch; ownerAddressFingerprint: string }
+} & ({ intent: SpokeLaunch; ownerAddressFingerprint: string; teamSlug?: string }
   | { intent: SpokeUpdate; target: InstallationTarget; expected: SpokePackage['pin']; hostingConnectionId: string });
 export type WorkspaceReview = WorkspaceReviewInput & { digest: string; expiresAt: string };
 
@@ -38,7 +39,7 @@ export function createWorkspaceReview(input: WorkspaceReviewInput): WorkspaceRev
   } else {
     const { action, name, packageReleaseId, hostingConnectionId, providerWorkspace } = input.intent;
     normalized = { ...input, intent: { action, name, packageReleaseId, hostingConnectionId, providerWorkspace } };
-    placement = [input.ownerAddressFingerprint];
+    placement = [input.ownerAddressFingerprint, input.teamSlug];
   }
   const binding = [id, installationId, teamId, actorId, expiresAt, workspaceName,
     normalized.intent, placement, release.pin.digest, release.pin.recipeDigest, release.pin.sourceCommit, release.pin.images];
@@ -48,12 +49,14 @@ export function createWorkspaceReview(input: WorkspaceReviewInput): WorkspaceRev
 
 export function presentWorkspaceReview(review: WorkspaceReview, siteOrigin: string): Plan {
   const update = 'target' in review;
+  const hosts = !update && review.teamSlug && workspaceRailwayHostnames(review.teamSlug, review.intent.name, 'production');
   return {
     id: review.id, digest: review.digest,
     scope: { installationId: review.installationId, teamId: review.teamId, environment: 'production', ...(update ? { spokeId: review.target.id } : {}) },
     action: update ? 'update_private_workspace' : 'launch_private_workspace', approval: 'human', expiresAt: review.expiresAt, blockers: [],
     changes: update ? [`Update ${review.target.name} in ${review.workspaceName}.`, 'Keep the existing production project, storage, and app deployments.']
-      : [`Create ${review.intent.name} in ${review.workspaceName}.`, 'Deploy one production environment.'],
+      : [`Create ${review.intent.name} in ${review.workspaceName}.`, 'Deploy one production environment.',
+        ...Object.values(hosts || {}).map((host) => `Reserve ${host}.`)],
     proposed: review.release.pin, ...(update ? { expected: review.expected } : {}),
     targetConnection: update ? review.hostingConnectionId : review.intent.hostingConnectionId,
     services: (review.release.pin.images ?? []).map(({ service, digest }) => ({ service, kind: serviceKinds[service] ?? 'worker',
