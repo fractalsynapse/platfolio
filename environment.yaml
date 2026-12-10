@@ -51,6 +51,18 @@ variables:
     environments: [staging, production]
     deployedTo: ci:env
     note: "Public site hostname for the selected hub CI target."
+  - name: PLATFOLIO_HUB_PROJECT_ID
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Repository variable containing the shared Railway project ID from the approved hub bootstrap."
+  - name: PLATFOLIO_HUB_ENVIRONMENT_ID
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "GitHub environment variable that binds each hub job to its own Railway environment ID."
   - name: KC_ADMIN_PASSWORD
     kind: secret
     secret: true

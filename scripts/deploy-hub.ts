@@ -9,6 +9,7 @@ import { listRailwayProjects } from '../packages/contracts/src/railway-project.t
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
 import { renderRailwayInstaller } from './render-railway-installer.ts';
+import { bindHubDeployment, hubProjectName } from './hub-railway-project.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { starterWebStagingRecovery } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
@@ -17,9 +18,9 @@ import { stripeCheckoutConfig, type StripeCheckoutConfig } from '../apps/control
 
 const root = new URL('../', import.meta.url);
 const hubTargets = {
-  staging: { project: 'platfolio-hub', environment: 'staging', instance: 'hub' },
-  preview: { project: 'platfolio-hub-preview', environment: 'staging', instance: 'hub-preview' },
-  production: { project: 'platfolio-hub-production', environment: 'production', instance: 'hub-production' },
+  staging: { project: hubProjectName, environment: 'staging', instance: hubProjectName, installation: 'platfolio-hub' },
+  preview: { project: 'platfolio-hub-preview', environment: 'staging', instance: 'hub-preview', installation: 'platfolio-hub-preview' },
+  production: { project: hubProjectName, environment: 'production', instance: hubProjectName, installation: 'platfolio-hub-production' },
 } as const;
 type HubTarget = keyof typeof hubTargets;
 type HubDispatchInputs = { deploy_staging?: unknown; deploy_preview?: unknown };
@@ -56,7 +57,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string,
 spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices }: StagingOptions = {}) {
-  const { project, environment, instance } = hubTargets[target];
+  const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
     throw new Error('Stripe belongs to the staging sandbox or the live production hub.');
@@ -163,7 +164,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   );
   const settings = {
     api: { host: api, env: { ...role, ...productStore, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
-      PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: project,
+      PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: installation,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
       PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
@@ -189,7 +190,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     service.environmentDomains = environment === 'staging' ? { staging: [host] } : {};
     Object.assign(service.env, env);
   }
-  // Each hub target lives in its own Railway project and deploys only its selected environment.
+  // Every apply renders only the selected environment, even when both hubs share a Railway project.
   const problems = validateManifest(manifest).filter(({ code }) => environment === 'production' || code !== 'no-production');
   if (problems.length) throw new Error('Hub manifest did not validate: ' + problems.map(({ path, code }) => path + ' ' + code).join(', '));
   const plan = buildPlan(manifest, { environment, teamId: 'platfolio', instanceId: instance });
@@ -379,15 +380,17 @@ async function main() {
     ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
   ];
   const workspace = await listRailwayProjects({ transport, credential }, workspaceId);
-  const existing = workspace.filter(({ name }) => name === project);
+  const existing = target === 'preview' ? workspace.filter(({ name }) => name === project) : [];
   if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
     bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
     throw new Error('The named Railway hub must have exactly one ' + environment + ' environment.');
   }
-  const existingId = existing[0]?.id;
-  if (target === 'staging' && !existingId) throw new Error('The staging checkpoint requires the existing platfolio-hub project.');
+  const binding = target === 'preview'
+    ? (existing[0] ? { existingId: existing[0].id } : {})
+    : bindHubDeployment(workspace, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
+      process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
   const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
-    project: { instanceId: plan.instanceId, name: project, ...(existingId ? { existingId } : {}) },
+    project: { instanceId: plan.instanceId, name: project, ...binding },
     deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true, secretReferences,
     initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
       : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
@@ -405,7 +408,7 @@ async function main() {
   });
   const issues = provider.validatePlan(plan);
   if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
-  if (target === 'staging') {
+  if (target !== 'preview') {
     const previous = await provider.readState(plan.instanceId);
     console.log(JSON.stringify({ previousProject: previous.projectExternalId,
       previousServices: previous.services.map(({ name, image, deploymentId }) => ({ name, image, deploymentId })) }));
@@ -423,13 +426,15 @@ async function main() {
     service.name === name && service.environment === environment && service.status === 'live' &&
     (!expected.has(name) || service.image === expected.get(name))));
   if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
-  if (target === 'staging') {
+  if (target !== 'preview') {
     const priorIds = new Set(workspace.map(({ id }) => id));
     const after = await listRailwayProjects({ transport, credential }, workspaceId);
-    if (snapshot.projectExternalId !== existingId || after.some(({ id }) => !priorIds.has(id))) {
-      throw new Error('Staging verification found a different project or a new Railway project in the workspace.');
+    const verified = bindHubDeployment(after, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
+      process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
+    if (snapshot.projectExternalId !== verified.existingId || after.some(({ id }) => !priorIds.has(id))) {
+      throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
     }
-    console.log('Verified the existing staging project and found no new Railway projects.');
+    console.log('Verified the shared Railway hub and selected environment. No projects were created.');
   }
   await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
   if (crossSpokeServices === 'on') {

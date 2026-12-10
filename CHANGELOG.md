@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Deploy the official hubs in one Railway project (#288)
+
+Staging and production CI target separate environments in `platfolio-hub`.
+A manual CI bootstrap reserves the project and prints the IDs required by
+the deployment jobs. Each job verifies its own environment and records its
+own deployment plan.
+
 ### Fixed — Distinguish an unverified app endpoint from a failed probe (#288)
 
 The Domains page tells owners when DNS and HTTPS are ready and the running
