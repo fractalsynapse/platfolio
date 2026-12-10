@@ -5,6 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse as parseYaml, stringify } from 'yaml';
 import { parseCompose, parseComposeDeploymentConfiguration, validateManifest, buildPlan } from '../packages/manifest/src/index.ts';
 import { retireRailwayServiceVariable } from '../packages/contracts/src/railway-service.ts';
+import { readInstallationServices } from '../packages/contracts/src/railway-installation-inventory.ts';
+import type { RailwayAccess } from '../packages/contracts/src/railway-template.ts';
 import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult } from '../packages/contracts/src/index.ts';
 import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
@@ -236,6 +238,19 @@ function dnsReport(domains: ApplyResult['domains'], output?: string) {
   else console.log(markdown.join('\n'));
 }
 
+export async function retireHubSiteDatabaseReference(access: RailwayAccess, placement: {
+  projectId: string; environmentId: string; environment: 'staging' | 'production'; siteImage: string;
+}) {
+  const { projectId, environmentId, environment, siteImage } = placement;
+  const services = await readInstallationServices(access, projectId, environmentId);
+  const sites = services.filter(({ serviceName }) => serviceName === physicalServiceName('site', environment));
+  const [site] = sites;
+  if (sites.length !== 1 || !site?.serviceId || site.source?.image !== siteImage || site.latestDeployment?.status !== 'SUCCESS') {
+    throw new Error('Railway did not return the running site for this deployment');
+  }
+  await retireRailwayServiceVariable(access, { projectId, environmentId, serviceId: site.serviceId }, 'PLATFOLIO_DB_URL');
+}
+
 async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string },
   sourceCommit: string, releaseTag: string | null, connectEnabled: boolean, requireRegistration: boolean) {
   const issuer = 'https://' + hosts.identity + '/realms/platfolio';
@@ -465,10 +480,10 @@ async function main() {
     if (snapshot.projectExternalId !== verified.existingId || after.some(({ id }) => !priorIds.has(id))) {
       throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
     }
-    const site = snapshot.services.find(({ name }) => name === physicalServiceName('site', environment))!;
-    await retireRailwayServiceVariable({ transport, credential }, {
-      projectId: verified.existingId, environmentId: verified.environment.id, serviceId: site.externalId,
-    }, 'PLATFOLIO_DB_URL');
+    await retireHubSiteDatabaseReference({ transport, credential }, {
+      projectId: verified.existingId, environmentId: verified.environment.id, environment,
+      siteImage: expected.get(physicalServiceName('site', environment))!,
+    });
     const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';
     console.log(databaseBoundary);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, databaseBoundary + '\n');
