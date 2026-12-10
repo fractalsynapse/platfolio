@@ -85,11 +85,7 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
     await page.getByRole('button', { name: 'Retry build' }).click();
     await expect(page).toHaveURL(retryPage.href);
   }
-  // The intermediate check can change while the progress script is still checking the operation.
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 15_000 }).toBe('Waiting for verified images');
+  await expect(page.getByRole('heading', { name: 'Waiting for verified images', exact: true })).toBeVisible({ timeout: 15_000 });
   const report = await page.request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/fixture/build-report/' +
     new URL(operation).pathname.split('/').at(-1) + '/' + run);
   expect(report.status()).toBe(200);
