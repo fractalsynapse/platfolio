@@ -4,11 +4,12 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
-import { observeWorkspaceDomains, presentDomainReview, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceDomainIsActive, workspaceDomainTarget,
+import { observeWorkspaceDomains, presentDomainReview, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceDomainIsActive, workspaceDomainTarget, workspaceServiceAddress,
   type DomainCommand, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import type { InstallationDomainEvidence, InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
+import { installationPublicServices } from '../../../packages/contracts/src/installation-provider.ts';
 import { customHostname } from '../../../packages/contracts/src/railway-domains.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation, type OperatorInput } from './protected-operation.ts';
@@ -120,17 +121,11 @@ export function bindWorkspaceDomains(contract: ProductContract, context: KernelC
     if (!row) return { status: 404 };
     const page = paginateById((row.domains ?? []).map(presentWorkspaceDomain), typeof query.limit === 'number' ? query.limit : 30,
       typeof query.cursor === 'string' ? query.cursor : undefined, ['workspace-domains', row.teamId, row.id, personId]);
-    const workspace = row.environments.find(({ name }) => name === 'production');
-    const sources = new Map<string, { url: string; source: 'provider' | 'custom' }>();
-    if (workspace?.origin) sources.set('site', { url: workspace.origin, source: 'provider' });
-    if (workspace?.apiOrigin) sources.set('api', { url: workspace.apiOrigin, source: 'provider' });
-    for (const [service, url] of Object.entries(workspace?.providerOrigins ?? {})) sources.set(service, { url, source: 'provider' });
-    for (const domain of row.domains ?? []) {
-      const service = domain.service ?? 'site';
-      if (workspaceDomainIsActive(domain)) sources.set(service, { url: 'https://' + domain.host, source: 'custom' });
-      else if (domain.ingressOrigin && !sources.has(service)) sources.set(service, { url: domain.ingressOrigin, source: 'provider' });
-    }
-    return { status: 200, body: { ...page, activeAddresses: [...sources].map(([service, binding]) => ({ service, ...binding })) } };
+    const activeAddresses = installationPublicServices.flatMap((service) => {
+      const address = workspaceServiceAddress(row, service);
+      return address ? [{ service, ...address }] : [];
+    });
+    return { status: 200, body: { ...page, activeAddresses } };
   });
   async function prepare(personId: string, path: OperatorInput['path']): Promise<DomainScope | DomainFailure> {
     const owner = { teamId: String(path.teamId), personId };

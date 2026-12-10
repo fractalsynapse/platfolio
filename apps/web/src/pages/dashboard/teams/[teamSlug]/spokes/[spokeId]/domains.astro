@@ -61,8 +61,8 @@ if (Astro.request.method === 'POST') {
     reconnect = result?.response.status === 422;
   }
 }
-const customAddressActive = domains.data.items.some((domain) => domain.identityVerified &&
-  spoke.data?.site === 'https://' + domain.hostname);
+const customAddressActive = domains.data.activeAddresses?.some((address) =>
+  address.service === 'site' && address.source === 'custom' && address.url === spoke.data?.site);
 const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][number]) =>
   domain.evidence?.some(({ reference, result }) => reference === 'Workspace sign-in configuration' && result === 'verified');
 ---

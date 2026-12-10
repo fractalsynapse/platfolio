@@ -2,15 +2,13 @@ import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../contracts/src/installation-journal.ts';
-import { workspaceDomainIsActive } from './domains.ts';
+import { workspaceServiceAddress } from './domains.ts';
 import { readInstallationSetupStatus } from '../../contracts/src/installation-setup-status.ts';
 
 type Spoke = components['schemas']['Spoke'];
 
 export function presentSpoke(row: InstallationJournal): Spoke {
-  const production = row.environments.find(({ name }) => name === 'production');
-  const customSite = row.domains?.find((domain) => (domain.service ?? 'site') === 'site' && workspaceDomainIsActive(domain));
-  const site = customSite ? 'https://' + customSite.host : production?.origin;
+  const site = workspaceServiceAddress(row, 'site')?.url;
   const state = row.state === 'ready' || row.maintenance?.action === 'domain' ? 'succeeded' : row.state === 'failed' ? 'failed'
     : Date.parse(row.leaseUntil) <= Date.now() ? 'uncertain' : 'applying';
   return {

@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Use the active workspace address in hub links (#288)
+
+The workspace directory, Domains page, and links to private apps and backups
+use the same verified Site address. Services switch independently after verification.
+
 ### Fixed — Launch named workspaces with the Railway workspace grant (#288)
 
 A private workspace launch assigns the reviewed addresses to its Railway
