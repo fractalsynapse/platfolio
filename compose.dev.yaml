@@ -53,6 +53,8 @@ services:
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_DB_SCHEMA: platfolio
       PLATFOLIO_DB_MIGRATE: 'true'
+      PLATFOLIO_WEB_SESSION_KEY: &development-web-session-key 'b1a2be74f2ccd6a6e92020883ceda53058c4df00ff6625b23808f5aafa2c2c63'
+      PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
       PLATFOLIO_COMMIT: "0000000000000000000000000000000000000000"
       PLATFOLIO_BUILD_TIME: '2026-11-11T00:00:00.000Z'
       PLATFOLIO_RECONCILE_INTERVAL_MS: '5000'
@@ -123,8 +125,7 @@ services:
       PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
       PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
-      PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
-      PLATFOLIO_WEB_SESSION_KEY: 'b1a2be74f2ccd6a6e92020883ceda53058c4df00ff6625b23808f5aafa2c2c63'
+      PLATFOLIO_WEB_SESSION_KEY: *development-web-session-key
       PLATFOLIO_WEB_CACHE_DIR: /tmp/platfolio-web-cache
 
   identity:

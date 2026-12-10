@@ -32,6 +32,7 @@ COPY packages/accounts/package.json packages/accounts/
 COPY packages/deployments/package.json packages/deployments/
 COPY packages/teams/package.json packages/teams/
 COPY packages/workspaces/package.json packages/workspaces/
+COPY packages/web-session/package.json packages/web-session/
 COPY apps/control-plane/package.json apps/control-plane/
 COPY apps/api/package.json apps/api/
 COPY apps/mcp/package.json apps/mcp/
@@ -51,12 +52,14 @@ COPY packages/accounts ./packages/accounts
 COPY packages/deployments ./packages/deployments
 COPY packages/teams ./packages/teams
 COPY packages/workspaces ./packages/workspaces
+COPY packages/web-session ./packages/web-session
 COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane
 COPY apps/api ./apps/api
 COPY apps/mcp ./apps/mcp
 COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
-COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts ./apps/identity/src/
+COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts apps/identity/src/browser-identity.ts \
+  apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
 # Ship every private worker module together. The boot smoke test exercises the built image's entry point.
 COPY scripts/customer-*.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts scripts/marketplace-image-verification.ts scripts/keycloak-application-realm.ts scripts/public-https.ts ./scripts/
 # CI records the commit and build time; a verified release tag is supplied at deployment.

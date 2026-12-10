@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep browser session storage in the API (#288)
+
+The site uses the installation API for session persistence and domain sign-in
+verification. Hub and private workspace deployments keep existing sessions and
+remove the site’s PostgreSQL connection.
+
 ### Added — Domain settings for each public service (#288)
 
 Private workspace owners can manage Site, API, Identity, and Registry hostnames

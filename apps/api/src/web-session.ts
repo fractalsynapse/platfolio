@@ -1,0 +1,65 @@
+import { timingSafeEqual } from 'node:crypto';
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { createSessionStore } from '@platfolio/web-session';
+import { webHandoffSeconds, webSessionAuthorization, webSessionCommand, webSessionRequestLimit,
+  type HubBrowserClient, type WebSessionCommand } from '@platfolio/web-session/protocol';
+import { operatorIdentity } from '../../identity/src/browser-identity.ts';
+import { operatorSessionSeconds } from '../../identity/src/operator-session.ts';
+
+export function webSessionGateway(env: NodeJS.ProcessEnv) {
+  const key = env.PLATFOLIO_WEB_SESSION_KEY;
+  if (!key) return;
+  const database = env.PLATFOLIO_DB_URL;
+  if (!database) throw new Error('The web session service requires persistent storage');
+  const expected = Buffer.from(webSessionAuthorization(key));
+  const store = createSessionStore({ key, connectionString: database, schema: env.PLATFOLIO_DB_SCHEMA ?? 'platfolio' });
+  const identity = (hub?: HubBrowserClient) => operatorIdentity('', hub, env);
+  const app = new Hono();
+  app.use('*', async (context, next) => {
+    context.header('Cache-Control', 'no-store');
+    const auth = Buffer.from(context.req.header('authorization') ?? '');
+    if (context.req.header('origin') || context.req.header('cookie') || auth.length !== expected.length ||
+        !timingSafeEqual(auth, expected)) return context.body(null, 404);
+    return next();
+  });
+  app.post('/', bodyLimit({ maxSize: webSessionRequestLimit }), async (context) => {
+    const parsed = webSessionCommand.safeParse(await context.req.json().catch(() => undefined));
+    if (!parsed.success) return context.body(null, 400);
+    try {
+      return context.json(await execute(parsed.data));
+    } catch {
+      return context.body(null, 503);
+    }
+  });
+
+  async function execute(command: WebSessionCommand) {
+    switch (command.action) {
+      case 'begin':
+        await store.beginAuthorization(command.state, command.browser, command.handoff, new Date(Date.now() + webHandoffSeconds * 1000));
+        return null;
+      case 'take':
+        return await store.takeAuthorization(command.state, command.browser) ?? null;
+      case 'create':
+        return store.create(command.credentials, new Date(Date.now() + operatorSessionSeconds * 1000),
+          env.PLATFOLIO_INSTALLATION_ROLE === 'private' && !command.credentials.hub ? command.domainBinding : undefined);
+      case 'active': {
+        const lease = await store.active(command.handle, (previous) => {
+          const renewal = identity(previous.hub).refresh(previous);
+          return previous.hub ? renewal.catch(() => undefined) : renewal;
+        });
+        return lease ? { access: lease.access, recentEnvironments: lease.recentEnvironments } : null;
+      }
+      case 'remember':
+        await store.rememberEnvironment(command.handle, command.destination);
+        return null;
+      case 'revoke': {
+        const previous = await store.revoke(command.handle);
+        return !command.endIdentity || !previous || await identity(previous.hub).logout(previous).catch(() => false);
+      }
+      case 'verify-domain':
+        return env.PLATFOLIO_INSTALLATION_ROLE === 'private' && await store.verifiedWorkspaceDomain(command.binding);
+    }
+  }
+  return { app, close: store.close };
+}

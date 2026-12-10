@@ -1,3 +1,5 @@
+import { webSessionPath } from '@platfolio/web-session/protocol';
+import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
 import { validateResponse } from '@platfolio/api-contract';
@@ -422,6 +424,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
       });
       const app = new Hono();
+      const webSessions = webSessionGateway(env);
+      if (webSessions) app.route(webSessionPath, webSessions.app);
       const session = sessionReader(contract, context, id);
       const setupRoutes = [...mail, ...setup?.routes ?? []];
       if (setup) {
@@ -474,7 +478,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();
@@ -492,6 +496,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (stopNotificationDelivery) await stopNotificationDelivery();
         if (stopRelayExpiry) await stopRelayExpiry();
         await Promise.all([services?.requests?.close(), services?.placement?.close()]);
+        await webSessions?.close();
         await mcp.close();
       };
     },

@@ -470,10 +470,12 @@ the staging build as its source for a later cold redeploy.
 
 ### Browser session storage
 
-The site and API use the same migration schema within an installation.
-The site encrypts its browser session records with its own key. Railway
-generates that key for each new hub and spoke. Keep the existing value
-during application image upgrades so users can keep their sessions.
+The site calls the installation API over the private network for product data,
+browser sessions, and domain sign-in verification. The API owns the PostgreSQL
+connection and encrypts session records in the existing migration schema.
+Railway generates the session key for each new hub and spoke. Keep the existing
+key across image upgrades so active sessions remain readable. The hosted
+upgrade removes the old site database reference after the new site is running.
 
 Published development ports bind to loopback. The Compose files and
 [environment registry](../environment.yaml) own runtime configuration. The
