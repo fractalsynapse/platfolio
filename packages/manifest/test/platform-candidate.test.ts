@@ -111,6 +111,11 @@ test('the shared composition renders the pinned private installer with its own r
   assert.deepEqual(optedIn.map(({ name }) => name), ['private-api-staging']);
   assert.equal(api?.deploy?.healthcheckPath, '/readyz');
   assert.equal(site?.deploy?.healthcheckPath, '/status');
+  assert.equal(site?.variables.PLATFOLIO_DB_URL, undefined);
+  assert.equal(site?.variables.PLATFOLIO_INTERNAL_API_ORIGIN?.defaultValue,
+    'http://${{private-api-production.RAILWAY_PRIVATE_DOMAIN}}:8080');
+  assert.equal(api?.variables.PLATFOLIO_DB_URL?.defaultValue, '${{private-db-production.DATABASE_URL}}');
+  assert.equal(api?.variables.PLATFOLIO_WEB_SESSION_KEY?.defaultValue, '${{private-site-production.PLATFOLIO_WEB_SESSION_KEY}}');
   assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
   assert.equal(vault.variables.PLATFOLIO_OPENBAO_SEAL_KEY.defaultValue, '${{secret(64, "0123456789abcdef")}}');
   assert.deepEqual(JSON.parse(vault.variables.BAO_LOCAL_CONFIG.defaultValue).seal, {
@@ -180,10 +185,16 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     assert.equal(raft.api_addr, `http://${physicalServiceName('openbao', environment)}.railway.internal:8200`);
     const api = placement.services.find(({ name }) => name === 'api');
     const site = placement.services.find(({ name }) => name === 'site');
+    assert.ok(api && site);
+    assert.equal(api.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
+      target === 'staging' ? 'platfolio_product' : 'platfolio');
+    assert.deepEqual(api.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
+    assert.deepEqual(site.references ?? [], []);
+    assert.equal(site.env.some(({ name }) => ['PLATFOLIO_DB_URL', 'PLATFOLIO_DB_SCHEMA'].includes(name)), false);
+    assert.equal(site.env.find(({ name }) => name === 'PLATFOLIO_INTERNAL_API_ORIGIN')?.literal,
+      `http://${physicalServiceName('api', environment)}.railway.internal:${api.port}`);
     for (const service of [api, site]) {
-      assert.equal(service?.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
-        target === 'staging' ? 'platfolio_product' : 'platfolio');
-      assert.deepEqual(service?.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
+      assert.ok(service.secrets.some(({ name, source }) => name === 'PLATFOLIO_WEB_SESSION_KEY' && source === 'preserve'));
     }
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_INSTALLATION_ID')?.literal,
