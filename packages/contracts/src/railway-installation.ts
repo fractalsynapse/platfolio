@@ -273,8 +273,10 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
     .map(async (name) => {
       const hostnames = recovery?.teamSlug && workspaceRailwayHostnames(recovery.teamSlug, input.name, name);
       if (recovery?.teamSlug && !hostnames) throw new Error('Choose a shorter team or workspace name for the Railway addresses');
+      const [owner, identityAdministrator] = await Promise.all([recovery?.firstSignIn?.(name), recovery?.identityAdministrator?.(name)]);
       return { name, hostnames, config: forEnvironment(serializedConfig, name,
-        { ...input, ...await recovery?.firstSignIn?.(name) }, recovery?.hubSignInRegistration?.(name), hostnames || undefined) };
+        { ...input, ...owner, ...(identityAdministrator ? { identityAdministrator } : {}) },
+        recovery?.hubSignInRegistration?.(name), hostnames || undefined) };
     }));
   // Railway authorizes the exact rename in the created project. Its global availability query is outside the installation grant.
   await step('Verify the pinned installer', 'READY');

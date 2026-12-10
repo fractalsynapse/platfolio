@@ -75,7 +75,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               assert.equal(input.ownerEmail, 'workspace-owner@example.test');
               assert.ok(recovery.firstSignIn);
               const firstSignIn = await recovery.firstSignIn('production');
-              administratorVerifier = firstSignIn.identityAdministrator?.verifier;
+              administratorVerifier = (await recovery.identityAdministrator?.('production'))?.verifier;
               assert.ok(administratorVerifier && administratorVerifier !== firstSignIn.verifier);
               launchRegistration = recovery.hubSignInRegistration?.('production');
               await recovery.beforeWrite();

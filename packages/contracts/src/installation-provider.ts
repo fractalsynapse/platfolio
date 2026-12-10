@@ -79,7 +79,8 @@ export interface InstallationRecovery {
   projectId?: string;
   verified: readonly InstallationEnvironment[];
   submitted: readonly InstallationEnvironment[];
-  firstSignIn?(environment: InstallationEnvironment): Promise<IdentityBootstrapVerifier & Pick<InstallationTarget, 'identityAdministrator'>>;
+  firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;
+  identityAdministrator?(environment: InstallationEnvironment): Promise<IdentityBootstrapVerifier>;
   hubSignInRegistration?(environment: InstallationEnvironment): string;
   marketplaceEnrollment?(projectId: string): string;
   observeApiOrigin?(environment: InstallationEnvironment, origin: string): void;

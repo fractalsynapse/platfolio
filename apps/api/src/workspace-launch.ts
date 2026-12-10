@@ -137,8 +137,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
       ...(recipe ? { recipe } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
-      firstSignIn: async (environment) => ({ ...await bootstrap.verifier(row, environment),
-        identityAdministrator: await bootstrap.verifier(row, environment, 'identity-admin') }),
+      firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      identityAdministrator: (environment) => bootstrap.verifier(row, environment, 'identity-admin'),
       ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>
         registration.enrollment(row, environment) } : {}),
       ...(config.marketplaceEnabled ? { marketplaceEnrollment: (projectId: string) => marketplaceEnrollmentPlacement(secret,
