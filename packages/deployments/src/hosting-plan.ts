@@ -1,3 +1,4 @@
+import { namedRailwayHostnames } from '../../contracts/src/railway-hostname.ts';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -62,6 +63,25 @@ export function sameDeploymentRecipe(current: Placement | undefined, candidate: 
 export function matchesApprovedPlan(current: InfraPlan | undefined, approved: InfraPlan) {
   // The compiler stamps its own provider version. The saved plan keeps the stamp it was reviewed with.
   return Boolean(current && isDeepStrictEqual({ ...current, contract: approved.contract }, approved));
+}
+
+export function nameDeploymentDomains(plan: InfraPlan | undefined, team: string, app: string,
+  previous?: Placement): InfraPlan | undefined {
+  if (!plan) return;
+  const environments = plan.environments.map((environment) => {
+    const services = environment.domains.map(({ service }) => service);
+    const primary = services.find((name) => name === 'web' || name === 'site') ?? services[0];
+    const names = previous ? undefined : namedRailwayHostnames(team, app, environment.name, services, primary);
+    const domains = environment.domains.map((domain) => {
+      const retained = previous?.domains.find(({ service, port }) => service === domain.service && port === domain.port);
+      return { ...domain, host: retained?.host ?? names?.[domain.service] ?? domain.host };
+    });
+    return { ...environment, domains };
+  });
+  if (!previous && environments.some(({ domains }) => domains.some(({ host }) => host.includes('.generated.up.railway.app')))) return;
+  const { template: platform, version } = plan.manifestRef;
+  return { ...plan, environments,
+    planHash: createHash('sha256').update(JSON.stringify({ platform, version, environments })).digest('hex') };
 }
 
 function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDraft, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {

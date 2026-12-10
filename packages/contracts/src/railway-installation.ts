@@ -11,6 +11,7 @@ import { wipeRailwayProject } from './railway-removal.ts';
 import { installationRegistryImage as registryImage, isSpokeSupportWorker, readInstallationRemovalInventory, readInstallationServices as readServices } from './railway-installation-inventory.ts';
 import { HttpRailwayTransport } from './railway-transport.ts';
 import { workspaceServiceDomains } from './railway-installation-domains.ts';
+import type { verifyRuntimeAddress } from './railway-workspace-address-change.ts';
 
 const scope = 'workspace:admin';
 const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
@@ -27,6 +28,7 @@ export interface RailwayInstallationConfig {
   templateDigest: string;
   revision: string;
   installer?: RailwayTemplateConfig;
+  verifyServiceAddress?: typeof verifyRuntimeAddress;
 }
 
 function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment, input?: InstallationLaunchInput,
@@ -220,7 +222,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
                 throw new Error('The original workspace was not authorized');
               }
-              return installationDomains(access, target, action, beforeWrite, sleep);
+              return installationDomains(access, target, action, beforeWrite, sleep, config.verifyServiceAddress);
             },
             async maintain(target, action, observe, beforeWrite) {
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
@@ -447,7 +449,7 @@ function installationPlacement(target: InstallationTarget,
 }
 
 async function installationDomains(access: RailwayAccess, target: InstallationDomainTarget, command: InstallationDomainCommand,
-  beforeWrite: () => Promise<void>, sleep: (ms: number) => Promise<unknown>) {
+  beforeWrite: () => Promise<void>, sleep: (ms: number) => Promise<unknown>, verifyServiceAddress?: typeof verifyRuntimeAddress) {
   const project = (await listRailwayProjects(access, target.workspaceId)).find(({ id }) => id === target.projectId);
   const { placements } = installationPlacement(target, project);
   const installation = placements.find(({ name }) => name === 'production');
@@ -455,5 +457,5 @@ async function installationDomains(access: RailwayAccess, target: InstallationDo
   const placement = await readServices(access, target.projectId, installation.id);
   const selected = command.service ?? 'site';
   if (!installationPublicServices.includes(selected)) throw new Error('Choose a public workspace service');
-  return workspaceServiceDomains(access, target, installation.id, placement, command, beforeWrite, sleep, waitForServiceDeployment);
+  return workspaceServiceDomains(access, target, installation.id, placement, command, beforeWrite, sleep, waitForServiceDeployment, verifyServiceAddress);
 }

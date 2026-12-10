@@ -251,7 +251,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
 
     // The measured authorization split. Getting this wrong is how a provider "works" against a fake and
     // fails on the first real call.
-    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
+    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
     const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
     if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
@@ -286,6 +286,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       // call as the write is wrong, and the double refuses it rather than quietly agreeing.
       sharedVariableConfigure: ['projectId', 'environmentId', 'name', 'enabledServiceIds', 'disabledServiceIds'],
       serviceDomainCreate: ['environmentId', 'serviceId', 'targetPort'],
+      serviceDomainUpdate: ['environmentId', 'serviceId', 'serviceDomainId', 'domain', 'targetPort'],
       customDomainCreate: ['projectId', 'environmentId', 'serviceId', 'domain', 'targetPort'],
       serviceInstanceLimitsUpdate: ['environmentId', 'serviceId', 'memoryGB', 'vCPUs'],
     };
@@ -308,7 +309,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       environmentCreate: ['projectId', 'name'],
     };
 
-    const inputKey = ['projectCreate', 'projectUpdate', 'environmentCreate', 'projectTokenCreate', 'serviceCreate', 'serviceUpdate', 'serviceInstanceUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceDomainCreate', 'customDomainCreate', 'serviceInstanceLimitsUpdate', 'sharedVariableConfigure'].includes(operation) ? 'input' : null;
+    const inputKey = ['projectCreate', 'projectUpdate', 'environmentCreate', 'projectTokenCreate', 'serviceCreate', 'serviceUpdate', 'serviceInstanceUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'serviceInstanceLimitsUpdate', 'sharedVariableConfigure'].includes(operation) ? 'input' : null;
     if (inputKey) {
       const allowed = inputFields[operation];
       const payload = (v[inputKey] ?? {}) as Record<string, unknown>;
@@ -855,6 +856,17 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           void svc;
         }
         return { environment: { serviceInstances: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
+      }
+      case 'serviceDomainAvailable':
+        return { serviceDomainAvailable: { available: !Array.from(this.instances.values())
+          .some(({ domains }) => domains.includes(String(v.domain))) } } as T;
+      case 'serviceDomainUpdate': {
+        const input = v.input as { environmentId: string; serviceId: string; serviceDomainId: string; domain: string };
+        const instance = this.instances.get(`${input.environmentId}:${input.serviceId}`);
+        const index = instance?.domains.findIndex((host) => `sdom-${host}` === input.serviceDomainId) ?? -1;
+        if (!instance || index < 0) return { serviceDomainUpdate: false } as T;
+        instance.domains[index] = input.domain;
+        return { serviceDomainUpdate: true } as T;
       }
       case 'serviceDomainCreate': {
         const input = v.input as { environmentId: string; serviceId: string };

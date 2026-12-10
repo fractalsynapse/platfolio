@@ -26039,6 +26039,45 @@ async function createRailwayServiceDomain({ transport, credential }, placement, 
   if (!result.serviceDomainCreate?.domain) throw new Error("Railway did not return the allocated domain");
   return result.serviceDomainCreate.domain;
 }
+async function renameRailwayServiceDomain({ transport, credential }, input2) {
+  const result = await transport.graphql({
+    operation: "serviceDomainUpdate",
+    credential,
+    query: "mutation ($input: ServiceDomainUpdateInput!) { serviceDomainUpdate(input: $input) }",
+    variables: { input: input2 }
+  });
+  if (result.serviceDomainUpdate !== true) throw new Error("Railway could not reserve " + input2.domain + ". Choose a different app name.");
+}
+async function checkRailwayServiceHostname(access, hostname4) {
+  const result = await access.transport.graphql({
+    ...access,
+    operation: "serviceDomainAvailable",
+    query: "query ($domain: String!) { serviceDomainAvailable(domain: $domain) { available } }",
+    variables: { domain: hostname4 }
+  });
+  if (result.serviceDomainAvailable?.available !== true) throw new Error("Railway cannot reserve " + hostname4 + ". Choose a different app name.");
+}
+async function placeNamedRailwayServiceDomain(access, scope, domain4, read, allocate, sleep) {
+  const routes = (await read())?.domainHosts.filter((host) => /^[a-z0-9-]+\.up\.railway\.app$/.test(host)) ?? [];
+  if (routes.includes(domain4.host)) return domain4.host;
+  if (routes.length > 1) throw new Error("More than one generated hostname is bound to the reviewed service");
+  await checkRailwayServiceHostname(access, domain4.host);
+  const original = routes[0] ?? await allocate();
+  let id10;
+  for (let attempt = 0; attempt < 10 && !id10; attempt++) {
+    const observed = await read();
+    if (observed?.domainHosts.includes(domain4.host)) return domain4.host;
+    id10 = observed?.domainIds[original];
+    if (!id10) await sleep(1e3);
+  }
+  if (!id10) throw new Error("Railway did not return the approved service address");
+  await renameRailwayServiceDomain(access, { ...scope, serviceDomainId: id10, domain: domain4.host, targetPort: domain4.port });
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if ((await read())?.domainHosts.includes(domain4.host)) return domain4.host;
+    await sleep(1500);
+  }
+  throw new Error("Railway has not settled the reviewed hostname");
+}
 
 // packages/contracts/src/worker-report-grant.ts
 var workerReportPath = "/api/v2/worker/processing-report";
@@ -27414,8 +27453,9 @@ var RailwayInfraProvider = class {
           continue;
         }
         const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
-        const reused = already?.domainHosts.find((h) => h === domain4.host) ?? (domain4.host.endsWith(".up.railway.app") ? already?.domainHosts.find((h) => h.endsWith(".up.railway.app")) : void 0);
-        const placed2 = reused ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? "pending" } : await this.createDomain(projectId, environmentId, targetServiceId, domain4, token, failures);
+        const named = domain4.host.startsWith("platfolio-") && railwayIngress(domain4.host);
+        const reused = already?.domainHosts.find((h) => h === domain4.host) ?? (!named && domain4.host.endsWith(".up.railway.app") ? already?.domainHosts.find((h) => h.endsWith(".up.railway.app")) : void 0);
+        const placed2 = reused ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? "pending" } : named ? await this.placeNamedAppDomain(projectId, environmentId, targetServiceId, domain4, token, failures) : await this.createDomain(projectId, environmentId, targetServiceId, domain4, token, failures);
         const settled = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
         const state = settled?.domainStates[placed2.host];
         domains.push({
@@ -29078,6 +29118,28 @@ var RailwayInfraProvider = class {
   }
   async instanceStatus(projectId, environmentId, serviceId, credential) {
     return (await this.environmentInstances(projectId, environmentId, credential)).get(serviceId) ?? null;
+  }
+  async placeNamedAppDomain(projectId, environmentId, serviceId, domain4, credential, failures) {
+    const transport = this.transport;
+    const scope = { environmentId, serviceId };
+    try {
+      const host = await placeNamedRailwayServiceDomain(
+        { transport, credential },
+        scope,
+        domain4,
+        () => this.instanceStatus(projectId, environmentId, serviceId, credential),
+        () => createRailwayServiceDomain({ transport, credential }, scope, domain4.port),
+        this.sleep
+      );
+      return { host, dnsStatus: "pending" };
+    } catch {
+      failures.push({
+        step: `domains.${domain4.host}`,
+        code: "domain-not-available",
+        message: "Railway could not confirm the reviewed hostname. Check its availability before retrying."
+      });
+      return { host: domain4.host, dnsStatus: "failed" };
+    }
   }
   async createDomain(projectId, environmentId, serviceId, domain4, credential, failures) {
     const isRailwayDomain = domain4.host.endsWith(".up.railway.app");

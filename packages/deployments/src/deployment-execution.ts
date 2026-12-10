@@ -8,7 +8,7 @@ import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition
 import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
-import { compileAcquiredPlan, matchesApprovedPlan } from './hosting-plan.ts';
+import { compileAcquiredPlan, matchesApprovedPlan, nameDeploymentDomains } from './hosting-plan.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
@@ -137,7 +137,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       // A new draft revision can describe the same deployment. An already started acquisition may
       // resume only after rebuilding the exact approved provider plan for the same connection.
       if (settingsChanged && (settings.mappings.connectionId !== targetConnection ||
-        !matchesApprovedPlan(compileAcquiredPlan(app, settings, receipt).plan, plan))) return 'settings_changed';
+        !matchesApprovedPlan(nameDeploymentDomains(compileAcquiredPlan(app, settings, receipt).plan, '', app.slug, plan.environments[0]), plan))) return 'settings_changed';
       const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
       candidate = acquired;
       target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };

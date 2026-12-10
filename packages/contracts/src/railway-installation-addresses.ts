@@ -1,32 +1,18 @@
-import { createHash } from 'node:crypto';
+import { namedRailwayHostnames } from './railway-hostname.ts';
 import type { InstallationEnvironment } from './installation-provider.ts';
 import { customerInstallationNames } from './customer-installation-services.ts';
 import { readInstallationServices } from './railway-installation-inventory.ts';
 import type { RailwayAccess } from './railway-template.ts';
 import { renameRailwayServiceDomain } from './railway-service.ts';
+export { checkRailwayServiceHostname as checkWorkspaceRailwayHostname } from './railway-service.ts';
 
 export const workspacePublicServices = { site: 'site', api: 'api', identity: 'identity', registry: 'worker' } as const;
 
 export function workspaceRailwayHostnames(team: string, workspace: string, environment: InstallationEnvironment) {
-  if (![team, workspace].every((name) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))) return;
-  const prefix = `platfolio-${team}-`;
+  const publicNames = Object.entries(workspacePublicServices);
+  const hosts = namedRailwayHostnames(team, workspace, environment, publicNames.map(([name]) => name), 'site');
   const physical = customerInstallationNames(environment);
-  const suffixes = Object.entries(workspacePublicServices).map(([service, role]) =>
-    [physical[role], (service === 'site' ? '' : '-' + service) + '-' + environment] as const);
-  const maximum = 63 - prefix.length - Math.max(...suffixes.map(([, suffix]) => suffix.length));
-  if (maximum < 9) return;
-  const digest = createHash('sha256').update(workspace).digest('hex').slice(0, 6);
-  const slug = workspace.length <= maximum ? workspace : workspace.slice(0, maximum - 7).replace(/-+$/, '') + '-' + digest;
-  return Object.fromEntries(suffixes.map(([service, suffix]) => [service, prefix + slug + suffix + '.up.railway.app']));
-}
-
-export async function checkWorkspaceRailwayHostname(access: RailwayAccess, hostname: string) {
-  const result = await access.transport.graphql<{ serviceDomainAvailable: { available: boolean } }>({
-    ...access, operation: 'serviceDomainAvailable',
-    query: 'query ($domain: String!) { serviceDomainAvailable(domain: $domain) { available } }',
-    variables: { domain: hostname },
-  });
-  if (result.serviceDomainAvailable?.available !== true) throw new Error('Railway cannot reserve ' + hostname + '. Choose a different workspace name.');
+  return hosts && Object.fromEntries(publicNames.map(([name, role]) => [physical[role], hosts[name]!]));
 }
 
 export async function verifyWorkspaceRailwayHostnames(access: RailwayAccess, projectId: string, environmentId: string,

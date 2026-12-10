@@ -22,11 +22,13 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   let unpersisted: RailwayOAuthClient | undefined;
   let retryConnectionAfter = 0;
 
+  const registration = { client_name: 'Private Platfolio', redirect_uris: [callback], token_endpoint_auth_method: 'none',
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope };
+
   async function register(): Promise<RailwayOAuthClient> {
     const response = await request(issuer + '/oauth/register', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client_name: 'Private Platfolio', redirect_uris: [callback], token_endpoint_auth_method: 'none',
-        grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope }),
+      body: JSON.stringify(registration),
     });
     if (response.status !== 201) throw new Error('Railway could not register this installation’s callback');
     const data = await response.json() as { client_id?: string; registration_client_uri?: string; registration_access_token?: string;
@@ -40,6 +42,35 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     return { id: data.client_id, callback, managementUrl: management.href, managementToken: data.registration_access_token };
   }
 
+  async function updateClientCallback(saved: RailwayOAuthClient, version: number) {
+    const management = new URL(saved.managementUrl);
+    if (management.origin !== issuer || management.username || management.password || management.search ||
+        management.hash || !/^\/oauth\/register\/[^/]+$/.test(management.pathname)) {
+      throw new Error('Railway returned an invalid registration address');
+    }
+    const headers = { authorization: 'Bearer ' + saved.managementToken, 'content-type': 'application/json' };
+    const options = { redirect: 'error', headers } as const;
+    type Metadata = { client_id?: string; token_endpoint_auth_method?: string; redirect_uris?: string[];
+      registration_access_token?: string; registration_client_uri?: string };
+    const metadata = async (response: Response): Promise<Metadata> => {
+      if (!response.ok) throw new Error('Railway could not confirm the new callback. Reconnect Railway to continue.');
+      const data = await response.json() as Metadata;
+      if (data.client_id !== saved.id || data.token_endpoint_auth_method !== 'none' ||
+          (data.registration_client_uri && data.registration_client_uri !== management.href)) {
+        throw new Error('Railway returned a different public client');
+      }
+      return data;
+    };
+    const correct = ({ redirect_uris }: Metadata) => redirect_uris?.length === 1 && redirect_uris[0] === callback;
+    const current = await metadata(await request(management, { ...options, signal: AbortSignal.timeout(10000) }));
+    const confirmed = correct(current) ? current : await metadata(await request(management, {
+      ...options, method: 'PUT', signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ ...registration, client_id: saved.id }),
+    }));
+    if (!correct(confirmed)) throw new Error('Railway did not bind the reviewed callback');
+    await bao.writeRailwayClient({ ...saved, callback, managementToken: confirmed.registration_access_token ?? saved.managementToken }, version);
+  }
+
   async function savedClientId() {
     const { version, grant } = await bao.readRailwayClient();
     if (grant) {
@@ -48,7 +79,7 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
           headers: { authorization: 'Bearer ' + unpersisted.managementToken } }).catch(() => undefined);
       }
       unpersisted = undefined;
-      if (grant.callback !== callback) throw new Error('Railway is registered to a different callback');
+      if (grant.callback !== callback) await updateClientCallback(grant, version);
       return grant.id;
     }
     const client = unpersisted ??= await register();

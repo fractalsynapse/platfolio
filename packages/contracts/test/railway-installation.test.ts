@@ -123,17 +123,18 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           Object.assign(service.source, source);
           return { serviceInstanceUpdate: true } as T;
         }
+        case 'variableCollectionUpsert': {
+          const update = variables?.input as { serviceId: string; projectId: string; environmentId: string;
+            replace: boolean; skipDeploys: boolean; variables: Record<string, string> };
+          assert.equal(update.projectId, projectId);
+          assert.equal(update.environmentId, 'env-production');
+          assert.equal(update.replace, false);
+          assert.equal(update.skipDeploys, true);
+          for (const [key, value] of Object.entries(update.variables)) domainUpdates.push([update.serviceId, key, value].join(' '));
+          return { variableCollectionUpsert: true } as T;
+        }
         case 'variableUpsert': {
           const change = variables?.input as { name: string; value: string; projectId: string; serviceId: string; environmentId: string; skipDeploys: boolean };
-          if (change.name.startsWith('PLATFOLIO_ADDITIONAL_SITE_')) {
-            assert.equal(change.projectId, projectId);
-            assert.equal(change.environmentId, 'env-production');
-            assert.equal(change.skipDeploys, true);
-            assert.ok(['private-identity-production', 'private-site-production'].includes(change.serviceId));
-            if (change.name === 'PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID') assert.equal(change.serviceId, 'private-site-production');
-            domainUpdates.push([change.serviceId, change.name, change.value].join(' '));
-            return { variableUpsert: true } as T;
-          }
           if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' || change.name === 'PLATFOLIO_CROSS_SPOKE_SERVICES') {
             assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-api-staging',
               name: change.name, value: change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' ? 'fixture-upgrade-registration' : 'on', skipDeploys: true });
@@ -223,7 +224,14 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
     },
   };
   const provider = railwayInstallationProvider({ clientId: 'fixture-client', templateCode: 'pinned-template', templateDigest: railwayTemplateDigest(raw),
-    revision: 'a'.repeat(40), callback }, request, transport, async () => undefined);
+    revision: 'a'.repeat(40), callback,
+    async verifyServiceAddress(role, ingress, selected, siteDomainId) {
+      assert.equal(role, 'site');
+      assert.equal(ingress, 'https://private-site-production.up.railway.app');
+      assert.equal(siteDomainId, 'domain-owned');
+      return selected === ingress || selected === 'https://workspace.example.com';
+    },
+  }, request, transport, async () => undefined);
   const auth = provider.authorize();
   const consent = new URL(auth.url);
   assert.ok(consent.searchParams.get('scope')?.includes('workspace:admin'));
@@ -349,25 +357,19 @@ test('domain writes are fenced to the owned production web service and settle by
   assert.equal(writes, 1);
   run.issueDomainCertificate();
   await grant.domains(target, activate, fence);
-  assert.equal(writes, 6);
-  assert.deepEqual(run.domainUpdates, [
-    'private-identity-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN https://workspace.example.com',
-    'deploy private-identity-production',
-    'private-site-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN https://workspace.example.com',
-    'private-site-production PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID domain-owned',
-    'deploy private-site-production',
-  ]);
+  assert.equal(writes, 7);
+  assert.ok(run.domainUpdates.includes('private-site-production PLATFOLIO_PRIMARY_SITE_DOMAIN_ID domain-owned'));
+  for (const service of ['site', 'identity', 'api']) {
+    assert.ok(run.domainUpdates.includes('private-' + service + '-production PLATFOLIO_SITE_ORIGIN https://workspace.example.com'));
+    assert.ok(run.domainUpdates.includes('deploy private-' + service + '-production'));
+  }
   await assert.rejects(grant.domains(target, { ...command, action: 'detach', domainId: 'moved' }, fence), /changed after review/);
   assert.deepEqual(await grant.domains(target, { ...command, action: 'detach', domainId: domain!.id, revokeIdentity: true }, fence), []);
-  assert.equal(writes, 12);
-  assert.deepEqual(run.domainUpdates.slice(5), [
-    'private-identity-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN ',
-    'deploy private-identity-production',
-    'private-site-production PLATFOLIO_ADDITIONAL_SITE_ORIGIN ',
-    'private-site-production PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID ',
-    'deploy private-site-production',
-    'detach',
-  ]);
+  assert.equal(writes, 14);
+  for (const service of ['site', 'identity', 'api']) {
+    assert.ok(run.domainUpdates.includes('private-' + service + '-production PLATFOLIO_SITE_ORIGIN ' + target.siteOrigin));
+  }
+  assert.equal(run.domainUpdates.at(-1), 'detach');
   assert.ok(!run.calls.includes('serviceInstanceUpdate'));
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
 });

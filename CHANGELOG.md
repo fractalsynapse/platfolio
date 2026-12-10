@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Domain settings for each public service (#288)
+
+Private workspace owners can manage Site, API, Identity, and Registry hostnames
+from the hub. The reviewed activation updates service addresses after DNS and
+HTTPS checks. Hosted apps name their starting addresses after the team, app,
+and environment, and show the verified custom address for each public service.
+
 ### Fixed — Use named starting addresses for private workspaces (#288)
 
 New private workspace launches review a starting Railway address for each of
