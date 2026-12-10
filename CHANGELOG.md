@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Bootstrap staging hub mail and expose Administration (#288)
+
+Staging CI can verify and seed the hub’s first SMTP relay. Hub installation
+administrators can reach its settings from the global menu. The workspace menu
+also exposes Integrations and Invitations.
+
 ### Fixed — Deploy the official hubs in one Railway project (#288)
 
 Staging and production CI target separate environments in `platfolio-hub`.

@@ -44,7 +44,8 @@ if [ "${1:-}" = start-private ]; then
     export PLATFOLIO_INSTALL_OWNER_SUBJECT
   fi
   realm=platfolio-realm$variant
-  if [ -n "${PLATFOLIO_SMTP_HOST:-}${PLATFOLIO_SMTP_PORT:-}${PLATFOLIO_EMAIL_FROM:-}${PLATFOLIO_SMTP_USER:-}${PLATFOLIO_SMTP_PASSWORD:-}" ]; then
+  # The hub verifies the SMTP relay before saving it in the realm.
+  if [ "${PLATFOLIO_ACCOUNT_POLICY:-}" != public ] && [ -n "${PLATFOLIO_SMTP_HOST:-}${PLATFOLIO_SMTP_PORT:-}${PLATFOLIO_EMAIL_FROM:-}${PLATFOLIO_SMTP_USER:-}${PLATFOLIO_SMTP_PASSWORD:-}" ]; then
     : "${PLATFOLIO_SMTP_HOST:?Set the private mail relay host}"
     : "${PLATFOLIO_SMTP_PORT:?Set the private mail relay port}"
     : "${PLATFOLIO_EMAIL_FROM:?Set the private mail sender address}"

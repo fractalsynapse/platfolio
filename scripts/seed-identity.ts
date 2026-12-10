@@ -302,6 +302,15 @@ for (const spec of users) {
     body: JSON.stringify({ id: uid, username: spec.username, enabled: true, email: spec.email, emailVerified: true, firstName: spec.username, lastName: 'Operator', credentials: [{ type: 'password', value: userPassword, temporary: false }] }),
   }, token);
   if (reset.status !== 204) throw new Error(`password set for ${spec.username} failed (${String(reset.status)}): ${reset.text.slice(0, 160)}`);
+  if (!remote && spec.username === 'adrian') {
+    const endpoint = `/admin/realms/${realm}`;
+    const current = await req<{ attributes?: Record<string, string> }>(endpoint, {}, token);
+    if (!current.body) throw new Error('Could not read the local realm for mail administration.');
+    const configured = await req(endpoint, { method: 'PUT',
+      body: JSON.stringify({ attributes: { ...current.body.attributes, 'platfolio.mailAdminSubject': uid } }),
+    }, token);
+    if (configured.status !== 204) throw new Error('Could not set the local mail administrator.');
+  }
   log(`  password for ${spec.username} converged (value never printed)`);
 }
 

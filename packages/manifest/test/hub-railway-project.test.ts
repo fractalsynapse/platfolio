@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { hubPlan } from '../../../scripts/deploy-hub.ts';
+import { hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName } from '../../../scripts/hub-railway-project.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
 import { RailwayInfraProvider } from '../../contracts/src/railway-provider.ts';
@@ -54,15 +54,32 @@ test('routine hub deployment fails closed without the two exact environment bind
   assert.equal(mock.environments.size, 1);
 });
 
-function plan(target: Name, revision: string) {
+function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<typeof stagingHubMail>>['settings']) {
   const host = (service: string) => `${service}-${target}.example.com`;
   const pin = (image: string) => {
     const digest = createHash('sha256').update([target, image, revision].join('/')).digest('hex');
     return `ghcr.io/platfolio-fixtures/${image}:candidate@sha256:${digest}`;
   };
   return hubPlan(target, pin, { site: host('site'), api: host('api'), identity: host('auth') },
-    'owner@example.com', undefined, undefined, target === 'production' ? '1.2.3' : undefined);
+    'owner@example.com', undefined, undefined, target === 'production' ? '1.2.3' : undefined,
+    undefined, undefined, undefined, undefined, { mail });
 }
+
+test('staging bootstrap mail references its password only on Keycloak and refuses partial settings', () => {
+  assert.equal(stagingHubMail({}), undefined);
+  assert.throws(() => stagingHubMail({ PLATFOLIO_SMTP_PASSWORD: 'fixture-password' }), /complete staging hub SMTP/);
+  const mail = stagingHubMail({ PLATFOLIO_SMTP_HOST: 'smtp.example.com', PLATFOLIO_SMTP_PORT: '465',
+    PLATFOLIO_SMTP_USER: 'sender@example.com', PLATFOLIO_EMAIL_FROM: 'sender@example.com',
+    PLATFOLIO_SMTP_PASSWORD: 'fixture-password' })!;
+  assert.throws(() => plan('production', 'mail', mail.settings), /only on the staging hub/);
+  const staging = plan('staging', 'mail', mail.settings);
+  const services = staging.environments[0]!.services;
+  const identity = services.find(({ name }) => name === 'identity')!;
+  assert.equal(identity.env.find(({ name }) => name === 'PLATFOLIO_SMTP_HOST')?.literal, 'smtp.example.com');
+  assert.deepEqual(services.filter(({ secrets }) => secrets.some(({ name }) => name === 'PLATFOLIO_SMTP_PASSWORD'))
+    .map(({ name }) => name), ['identity']);
+  assert.equal(JSON.stringify(staging).includes(mail.password), false);
+});
 
 test('the two real hub plans deploy and retry independently in one bound project', async () => {
   const mock = new RailwayMock();

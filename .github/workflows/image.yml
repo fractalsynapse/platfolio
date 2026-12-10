@@ -484,5 +484,10 @@ jobs:
           PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ !inputs.deploy_preview && vars.PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
           PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
           PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
+          PLATFOLIO_SMTP_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_SMTP_HOST || '' }}
+          PLATFOLIO_SMTP_PORT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_SMTP_PORT || '' }}
+          PLATFOLIO_SMTP_USER: ${{ !inputs.deploy_preview && vars.PLATFOLIO_SMTP_USER || '' }}
+          PLATFOLIO_EMAIL_FROM: ${{ !inputs.deploy_preview && vars.PLATFOLIO_EMAIL_FROM || '' }}
+          PLATFOLIO_SMTP_PASSWORD: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_SMTP_PASSWORD || '' }}
           PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
           PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
