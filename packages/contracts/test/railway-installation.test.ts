@@ -140,7 +140,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
               PLATFOLIO_WEB_SESSION_KEY: '${{private-site-staging.PLATFOLIO_WEB_SESSION_KEY}}', HOST: '::',
             });
             const api = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === update.serviceId)!;
-            for (const [name, value] of Object.entries(update.variables)) api.variables![name] = { defaultValue: value };
+            const placed = Object.fromEntries(Object.entries(update.variables).map(([name, value]) => [name, { defaultValue: value }]));
+            Object.assign(api.variables!, placed);
             return { variableCollectionUpsert: true } as T;
           }
           assert.equal(update.environmentId, 'env-production');
@@ -168,7 +169,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging');
           assert.ok(site?.variables);
           assert.equal(revisions.get('private-site-staging'), undefined);
-          site.variables[change.name] = { defaultValue: value };
+          Object.assign(site.variables, { [change.name]: { defaultValue: value } });
           return { variableUpsert: true } as T;
         }
         case 'environment.config': {
@@ -176,14 +177,14 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging')!;
           const names = Object.keys(site.variables ?? {});
           return { environment: { config: { services: {
-            [site.name]: { variables: Object.fromEntries(names.map((name) => [name, { value: null }])) },
+            'private-site-staging': { variables: Object.fromEntries(names.map((name) => [name, { value: null }])) },
           } } } } as T;
         }
         case 'variableDelete': {
           assert.deepEqual(variables?.input, { projectId, environmentId: 'env-staging', serviceId: 'private-site-staging', name: 'PLATFOLIO_DB_URL' });
           assert.equal(revisions.get('private-site-staging'), 1);
           const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging')!;
-          delete site.variables!.PLATFOLIO_DB_URL;
+          delete (site.variables as Record<string, unknown>).PLATFOLIO_DB_URL;
           return { variableDelete: true } as T;
         }
         case 'serviceInstanceDeploy': {
@@ -491,8 +492,9 @@ test('maintenance updates the installed environment in place and wipes only the 
   const site = Object.values(staging?.services ?? {}).find(({ name }) => name === 'private-site-staging');
   assert.ok(site?.source);
   assert.equal(Object.hasOwn(site.variables ?? {}, 'PLATFOLIO_INSTALLATION_ROLE'), false);
-  delete site.variables!.PLATFOLIO_INTERNAL_API_ORIGIN;
-  site.variables!.PLATFOLIO_DB_URL = { defaultValue: '${{private-db-staging.DATABASE_URL}}' };
+  const siteVariables = site.variables as Record<string, unknown>;
+  delete siteVariables.PLATFOLIO_INTERNAL_API_ORIGIN;
+  siteVariables.PLATFOLIO_DB_URL = { defaultValue: '${{private-db-staging.DATABASE_URL}}' };
   const installedSource = site.source as { image: string };
   installedSource.image = 'example.test/prior@sha256:' + 'a'.repeat(64);
   const existingVault = structuredClone(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'));
