@@ -17,7 +17,8 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
-import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, readRailwayProjectPlacement } from './railway-project.ts';
+import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
+  railwayProjectDescription, readRailwayProjectPlacement } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
@@ -47,9 +48,6 @@ import { reconcileRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpoi
  * verified by **name presence** through `Environment.config`, measured to redact values, and are never read
  * through `variables()`.
  */
-
-/** Written into the project description so an apply can recognise its own last plan. */
-const MARKER = 'platfolio:plan=';
 
 /**
  * The one naming rule (D57, amended): a Railway service is named for the compose definition's service key
@@ -136,7 +134,7 @@ export interface RailwayProviderOptions {
   transport?: RailwayTransport;
   workspaceId: string;
   /** An authorized instance can reserve its own project name in the customer workspace. */
-  project?: { instanceId: string; name: string; existingId?: string };
+  project?: { instanceId: string; name: string; existingId?: string; environment?: { name: 'staging' | 'production'; id: string } };
   /** Ephemeral credentials from the private worker, scoped to an exact fully qualified image pin. */
   registryCredentials?: (image: string) => { username: string; password: string } | undefined;
   releaseHealthFetch?: typeof fetch;
@@ -329,6 +327,13 @@ export class RailwayInfraProvider implements InfraProvider {
     const name = this.projectName(plan);
     const existing = await this.findProject(name);
     const workspaceCredential = await this.credentials.workspace();
+    const bound = this.project?.environment;
+    if (bound) {
+      if (!existing || !this.project?.existingId || plan.environments.length !== 1 || plan.environments[0]?.name !== bound.name) {
+        throw new Error('Apply only the approved Railway project and environment');
+      }
+      this.scopedEnvironments(await this.environments(existing.id, workspaceCredential, true));
+    }
     const pinned = plan.environments.flatMap((environment) => {
       const selections = existingVolumeSelections(environment);
       return selections.length ? [{ name: environment.name, selections }] : [];
@@ -348,7 +353,10 @@ export class RailwayInfraProvider implements InfraProvider {
     // successful apply, so an apply that failed halfway left no marker and its own retry re-deployed
     // every service -- visible in E26 as a stack of DEPLOYING/FAILED deployments for one service.
     // Idempotency has to be established before the destructive step, not after it.
-    await this.writeMarker(projectId, plan.planHash, workspaceCredential);
+    const previousHash = this.markerOf(existing?.description);
+    if (!bound || previousHash !== plan.planHash) {
+      await this.writeMarker(projectId, plan.planHash, workspaceCredential, existing?.description);
+    }
 
     // Already applied and unchanged: a re-delivered dispatch must not redeploy the world.
     //
@@ -362,7 +370,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // A marker therefore earns a coverage check rather than a certificate: every environment the plan declares
     // must exist, every service in it must be placed, every domain in it must be bound. Anything missing resumes
     // the apply, and the resume is reported instead of being silent.
-    if (this.markerOf(existing?.description) === plan.planHash) {
+    if (previousHash === plan.planHash) {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
       const healthy = state.services.length > 0 && state.services.every((s) => s.status === 'live');
@@ -388,7 +396,7 @@ export class RailwayInfraProvider implements InfraProvider {
     }
 
     for (const environment of parsed.data.environments) {
-      const environmentId = await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
+      const environmentId = bound?.id ?? await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment.name);
       const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
       // Stage the runtime configuration before attaching a source that Railway could start automatically.
@@ -1788,12 +1796,18 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private ownsBoundProject(project: ProjectNode): boolean {
     return this.project
-      ? project.description?.startsWith(this.projectDescription('')) === true
+      ? project.description?.startsWith(railwayProjectDescription(this.project.instanceId, '')) === true
       : project.description?.startsWith(MARKER) === true;
   }
 
-  private projectDescription(hash: string): string {
-    return `${this.project ? `platfolio:instance=${this.project.instanceId} ` : ''}${MARKER}${hash}`;
+  private projectDescription(hash: string, previous?: string): string {
+    const bound = this.project?.environment;
+    if (!bound) return railwayProjectDescription(this.project?.instanceId, hash);
+    const marker = this.planMarker();
+    const siblings = previous?.split(' ').filter((entry) =>
+      /^platfolio:plan-(staging|production)=[a-f0-9]{16,64}$/.test(entry) && !entry.startsWith(marker)) ?? [];
+    siblings.push(marker + hash);
+    return [railwayProjectDescription(this.project?.instanceId), ...siblings.sort()].join(' ');
   }
 
   private async findProject(name: string): Promise<ProjectNode | null> {
@@ -1867,6 +1881,14 @@ export class RailwayInfraProvider implements InfraProvider {
     const existing = found.find((e) => e.name === environment);
     if (existing) return existing.id;
     return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment)).id;
+  }
+
+  private scopedEnvironments(environments: EnvironmentNode[]): EnvironmentNode[] {
+    const bound = this.project?.environment;
+    if (!bound) return environments;
+    const selected = environments.filter(({ name }) => name === bound.name);
+    if (selected.length !== 1 || selected[0]?.id !== bound.id) throw new Error('The approved Railway environment ID no longer matches the target');
+    return selected;
   }
 
   private async listServices(projectId: string, credential?: RailwayCredential): Promise<ServiceNode[]> {
@@ -2471,7 +2493,7 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async snapshot(projectId: string): Promise<{ services: StateSnapshot['services']; domains: StateSnapshot['domains'] }> {
     const credential = await this.credentials.workspace();
-    const environments = await this.environments(projectId, credential);
+    const environments = this.scopedEnvironments(await this.environments(projectId, credential));
     const services = await this.listServices(projectId, credential);
     const out: StateSnapshot['services'] = [];
     const domains: StateSnapshot['domains'] = [];
@@ -2514,7 +2536,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const projectId = this.lastProjectId;
     if (!projectId) throw new Error('retryCertificate needs a project resolved by a prior readState or applyPlan');
     const credential = await this.credentials.workspace();
-    const environments = await this.environments(projectId, credential);
+    const environments = this.scopedEnvironments(await this.environments(projectId, credential));
     for (const environment of environments) {
       const token = await this.credentials.forEnvironment(projectId, environment.name).catch(() => credential);
       const instances = await this.environmentInstances(projectId, environment.id, token);
@@ -3028,7 +3050,7 @@ export class RailwayInfraProvider implements InfraProvider {
     workspaceCredential: RailwayCredential,
   ): Promise<{ covered: boolean; missing: string[] }> {
     const missing: string[] = [];
-    const listed = await this.environments(projectId, workspaceCredential);
+    const listed = this.scopedEnvironments(await this.environments(projectId, workspaceCredential));
     const projectServices = await this.listServices(projectId, workspaceCredential);
     for (const environment of environments) {
       const env = listed.find((e) => e.name === environment.name);
@@ -3084,12 +3106,21 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private markerOf(description: string | undefined | null): string | null {
     if (!description) return null;
+    const marker = this.planMarker();
+    if (this.project?.environment) {
+      return description.split(' ').find((entry) => entry.startsWith(marker))?.slice(marker.length) ?? null;
+    }
     const index = description.indexOf(MARKER);
     if (index < 0) return null;
     return description.slice(index + MARKER.length).split(/[\s,]/)[0] ?? null;
   }
 
-  private async writeMarker(projectId: string, planHash: string, credential: RailwayCredential): Promise<void> {
+  private planMarker(): string {
+    const bound = this.project?.environment;
+    return bound ? `platfolio:plan-${bound.name}=` : MARKER;
+  }
+
+  private async writeMarker(projectId: string, planHash: string, credential: RailwayCredential, previous?: string): Promise<void> {
     await this.transport.graphql({
       operation: 'projectUpdate',
       credential,
@@ -3097,7 +3128,7 @@ export class RailwayInfraProvider implements InfraProvider {
       // the whole call at validation time -- which is what E26 hit, and because this write happens at the
       // END of applyPlan, it meant the marker was never stored and every retry re-deployed everything.
       query: 'mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }',
-      variables: { id: projectId, input: { description: this.projectDescription(planHash) } },
+      variables: { id: projectId, input: { description: this.projectDescription(planHash, previous) } },
     });
   }
 }

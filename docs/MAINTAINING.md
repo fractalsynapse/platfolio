@@ -529,12 +529,12 @@ Keycloak, and workers. For the exact commit and image digests, use the
 the same deploy job for its staging and production targets. Use the [implementation
 checklist](checklist.md) for the browser and gateway checks each staging candidate owes.
 
-The rebuild's staging hub deploy uses the `platfolio_product` schema for both
-the API and site within the existing PostgreSQL database. Keep the prior
-`platfolio` schema, Keycloak realm, and staging project in place. The initial
-product catalog, profile, and team records start empty. For infrastructure
+Staging uses the `platfolio_product` schema and each hub environment provisions
+its own PostgreSQL service. A clean bootstrap starts with the current migration
+baseline. Review any configured Keycloak subject, publisher team, or recovery
+spoke IDs against the new installation before deployment. For infrastructure
 rollback, restore the previous candidate's service images and schema settings
-together. Record those deployment IDs before switching the staging hub.
+together. Record those deployment IDs before switching an existing hub.
 
 For an approved isolated preview, dispatch **Image** with `deploy_preview`.
 If a staging push produces no Image run or needs an authorized retry, dispatch
@@ -550,18 +550,26 @@ commit, and otherwise show the short commit. The installer pin stays immutable.
 | --- | --- | --- | --- |
 | Staging | `staging-hub` | `platfolio-hub` / `staging` | `PLATFOLIO_HUB_DEPLOY_ENABLED` |
 | Preview | `preview-hub` | `platfolio-hub-preview` / `staging` | `PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED` |
-| Production | `production-hub` | `platfolio-hub-production` / `production` | `PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED` |
+| Production | `production-hub` | `platfolio-hub` / `production` | `PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED` |
 
-Set each repository variable to `true` after configuring its GitHub environment. Protect
-`production-hub` for stable tags and require maintainer approval for `preview-hub` before it can run
-reviewed feature branches. Give each target its own Railway project, data and Keycloak issuer. Create
-these environment variables and secrets before enabling deployment.
+Protect `production-hub` for stable tags and require maintainer approval for `preview-hub` before
+it can run reviewed feature branches. Staging and production have separate PostgreSQL data,
+Keycloak issuers, Vaults, domains, and credentials within the same Railway project.
+
+For a clean setup, review the changes in CI before dispatching **Image** on `staging` with only
+`bootstrap_hub` selected. The bootstrap job creates or resumes the CI-owned `platfolio-hub` project and its two
+empty environments. It reports their IDs and deploys no services. It rejects a project owned by
+another installation. Set the repository variable `PLATFOLIO_HUB_PROJECT_ID` to the reported
+project ID. Set `PLATFOLIO_HUB_ENVIRONMENT_ID` in each of the `staging-hub` and `production-hub`
+GitHub environments to its corresponding ID. Set each deploy flag to `true` after configuring
+its target. Staging and production jobs require the same project ID and write to their own bound
+environment. The jobs serialize access to the shared project and record separate plan hashes.
 
 - Variables `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`,
   `PLATFOLIO_HUB_AUTH_HOST`, and `PLATFOLIO_INSTALL_OWNER_EMAIL`.
 - Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, and `KC_BOOTSTRAP_ADMIN_PASSWORD`.
-  Staging and production can use the repository's existing Railway workspace grant when both projects
-  belong to that workspace. Use independently generated bootstrap passwords and keep them in the
+  Staging and production can use the repository's existing Railway workspace grant for the shared
+  project. Use independently generated bootstrap passwords and keep them in the
   operator's credential store.
 - Preview uses `PLATFOLIO_PREVIEW_RAILWAY_TOKEN` in its GitHub environment. Each deploy job reads its
   own environment secrets and passes them to the shared deployment action.

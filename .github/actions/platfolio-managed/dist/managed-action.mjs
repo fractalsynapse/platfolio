@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "47.0.0";
+var CONTRACT_VERSION = "47.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26167,6 +26167,10 @@ var ServiceBindingCredentialSchema = external_exports.strictObject({
 });
 
 // packages/contracts/src/railway-project.ts
+var railwayPlanMarker = "platfolio:plan=";
+function railwayProjectDescription(instanceId, hash2 = "none") {
+  return `${instanceId ? `platfolio:instance=${instanceId} ` : ""}${railwayPlanMarker}${hash2}`;
+}
 async function readRailwayProjectPlacement({ transport, credential }, projectId, workspaceId) {
   const { project } = await transport.graphql({
     operation: "project.placement",
@@ -27091,7 +27095,6 @@ async function railwayCheckpointBackup(connection, volume, checkpoint) {
 }
 
 // packages/contracts/src/railway-provider.ts
-var MARKER = "platfolio:plan=";
 function physicalServiceName(logical, environment3) {
   return `${logical}-${environment3.toLowerCase()}`;
 }
@@ -27241,6 +27244,13 @@ var RailwayInfraProvider = class {
     const name2 = this.projectName(plan);
     const existing = await this.findProject(name2);
     const workspaceCredential = await this.credentials.workspace();
+    const bound = this.project?.environment;
+    if (bound) {
+      if (!existing || !this.project?.existingId || plan.environments.length !== 1 || plan.environments[0]?.name !== bound.name) {
+        throw new Error("Apply only the approved Railway project and environment");
+      }
+      this.scopedEnvironments(await this.environments(existing.id, workspaceCredential, true));
+    }
     const pinned = plan.environments.flatMap((environment3) => {
       const selections = existingVolumeSelections(environment3);
       return selections.length ? [{ name: environment3.name, selections }] : [];
@@ -27252,8 +27262,11 @@ var RailwayInfraProvider = class {
     const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || plan.environments.some(hasPreDeploy) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
-    await this.writeMarker(projectId, plan.planHash, workspaceCredential);
-    if (this.markerOf(existing?.description) === plan.planHash) {
+    const previousHash = this.markerOf(existing?.description);
+    if (!bound || previousHash !== plan.planHash) {
+      await this.writeMarker(projectId, plan.planHash, workspaceCredential, existing?.description);
+    }
+    if (previousHash === plan.planHash) {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
       const healthy = state.services.length > 0 && state.services.every((s) => s.status === "live");
@@ -27277,7 +27290,7 @@ var RailwayInfraProvider = class {
       });
     }
     for (const environment3 of parsed.data.environments) {
-      const environmentId = await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
+      const environmentId = bound?.id ?? await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment3.name);
       const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment3) : []);
       const deferSource = hasPreDeploy(environment3) || Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
@@ -28530,10 +28543,15 @@ var RailwayInfraProvider = class {
     return listRailwayProjects({ transport: this.transport, credential }, this.workspaceId);
   }
   ownsBoundProject(project) {
-    return this.project ? project.description?.startsWith(this.projectDescription("")) === true : project.description?.startsWith(MARKER) === true;
+    return this.project ? project.description?.startsWith(railwayProjectDescription(this.project.instanceId, "")) === true : project.description?.startsWith(railwayPlanMarker) === true;
   }
-  projectDescription(hash2) {
-    return `${this.project ? `platfolio:instance=${this.project.instanceId} ` : ""}${MARKER}${hash2}`;
+  projectDescription(hash2, previous) {
+    const bound = this.project?.environment;
+    if (!bound) return railwayProjectDescription(this.project?.instanceId, hash2);
+    const marker = this.planMarker();
+    const siblings = previous?.split(" ").filter((entry) => /^platfolio:plan-(staging|production)=[a-f0-9]{16,64}$/.test(entry) && !entry.startsWith(marker)) ?? [];
+    siblings.push(marker + hash2);
+    return [railwayProjectDescription(this.project?.instanceId), ...siblings.sort()].join(" ");
   }
   async findProject(name2) {
     const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2);
@@ -28601,6 +28619,13 @@ var RailwayInfraProvider = class {
     const existing = found.find((e) => e.name === environment3);
     if (existing) return existing.id;
     return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment3)).id;
+  }
+  scopedEnvironments(environments) {
+    const bound = this.project?.environment;
+    if (!bound) return environments;
+    const selected = environments.filter(({ name: name2 }) => name2 === bound.name);
+    if (selected.length !== 1 || selected[0]?.id !== bound.id) throw new Error("The approved Railway environment ID no longer matches the target");
+    return selected;
   }
   async listServices(projectId, credential) {
     const cred = credential ?? await this.credentials.workspace();
@@ -29089,7 +29114,7 @@ var RailwayInfraProvider = class {
   }
   async snapshot(projectId) {
     const credential = await this.credentials.workspace();
-    const environments = await this.environments(projectId, credential);
+    const environments = this.scopedEnvironments(await this.environments(projectId, credential));
     const services = await this.listServices(projectId, credential);
     const out = [];
     const domains = [];
@@ -29134,7 +29159,7 @@ var RailwayInfraProvider = class {
     const projectId = this.lastProjectId;
     if (!projectId) throw new Error("retryCertificate needs a project resolved by a prior readState or applyPlan");
     const credential = await this.credentials.workspace();
-    const environments = await this.environments(projectId, credential);
+    const environments = this.scopedEnvironments(await this.environments(projectId, credential));
     for (const environment3 of environments) {
       const token = await this.credentials.forEnvironment(projectId, environment3.name).catch(() => credential);
       const instances = await this.environmentInstances(projectId, environment3.id, token);
@@ -29561,7 +29586,7 @@ var RailwayInfraProvider = class {
    */
   async coverageOf(projectId, environments, workspaceCredential) {
     const missing = [];
-    const listed = await this.environments(projectId, workspaceCredential);
+    const listed = this.scopedEnvironments(await this.environments(projectId, workspaceCredential));
     const projectServices = await this.listServices(projectId, workspaceCredential);
     for (const environment3 of environments) {
       const env = listed.find((e) => e.name === environment3.name);
@@ -29609,11 +29634,19 @@ var RailwayInfraProvider = class {
   }
   markerOf(description) {
     if (!description) return null;
-    const index = description.indexOf(MARKER);
+    const marker = this.planMarker();
+    if (this.project?.environment) {
+      return description.split(" ").find((entry) => entry.startsWith(marker))?.slice(marker.length) ?? null;
+    }
+    const index = description.indexOf(railwayPlanMarker);
     if (index < 0) return null;
-    return description.slice(index + MARKER.length).split(/[\s,]/)[0] ?? null;
+    return description.slice(index + railwayPlanMarker.length).split(/[\s,]/)[0] ?? null;
   }
-  async writeMarker(projectId, planHash2, credential) {
+  planMarker() {
+    const bound = this.project?.environment;
+    return bound ? `platfolio:plan-${bound.name}=` : railwayPlanMarker;
+  }
+  async writeMarker(projectId, planHash2, credential, previous) {
     await this.transport.graphql({
       operation: "projectUpdate",
       credential,
@@ -29621,7 +29654,7 @@ var RailwayInfraProvider = class {
       // the whole call at validation time -- which is what E26 hit, and because this write happens at the
       // END of applyPlan, it meant the marker was never stored and every retry re-deployed everything.
       query: "mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }",
-      variables: { id: projectId, input: { description: this.projectDescription(planHash2) } }
+      variables: { id: projectId, input: { description: this.projectDescription(planHash2, previous) } }
     });
   }
 };

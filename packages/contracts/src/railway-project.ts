@@ -4,6 +4,13 @@ import type { RailwayCredential, RailwayTransport } from './railway-transport.ts
 type ProjectAccess = { transport: RailwayTransport; credential: RailwayCredential };
 type Environment = { id: string; name: string };
 
+/** Project ownership and the last applied plan are recorded in the Railway project description. */
+export const railwayPlanMarker = 'platfolio:plan=';
+
+export function railwayProjectDescription(instanceId?: string, hash = 'none'): string {
+  return `${instanceId ? `platfolio:instance=${instanceId} ` : ''}${railwayPlanMarker}${hash}`;
+}
+
 export async function readRailwayProjectPlacement({ transport, credential }: ProjectAccess, projectId: string, workspaceId: string) {
   const { project } = await transport.graphql<{
     project?: { id: string; name: string; workspaceId: string | null; workspace?: { id: string; name: string } | null };

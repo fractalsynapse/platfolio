@@ -152,9 +152,9 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   const { RailwayInfraProvider, physicalServiceName } = await import('../../contracts/src/railway-provider.ts');
   const credential = { kind: 'workspace' as const, token: 'test' };
   for (const [target, instanceId, environment, project] of [
-    ['staging', 'hub', 'staging', 'platfolio-hub'],
+    ['staging', 'platfolio-hub', 'staging', 'platfolio-hub'],
     ['preview', 'hub-preview', 'staging', 'platfolio-hub-preview'],
-    ['production', 'hub-production', 'production', 'platfolio-hub-production'],
+    ['production', 'platfolio-hub', 'production', 'platfolio-hub'],
   ] as const) {
     const hosts = { site: `${target}.example.com`, api: `api-${target}.example.com`, identity: `auth-${target}.example.com` };
     const release = target === 'production' ? '1.2.3' : undefined;
@@ -186,6 +186,8 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
       assert.deepEqual(service?.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
     }
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_INSTALLATION_ID')?.literal,
+      target === 'production' ? 'platfolio-hub-production' : project);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CHECKOUT')?.literal, target === 'staging' ? 'open' : 'paused');

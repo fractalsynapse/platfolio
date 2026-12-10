@@ -190,12 +190,13 @@ jobs:
   deploy-production-hub:
     name: Deploy the tagged production hub
     needs: [classify_tag, release-gate, release-notes]
-    if: needs.classify_tag.outputs.kind == 'release' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+') && vars.PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED == 'true'
+    if: needs.classify_tag.outputs.kind == 'release' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+') && vars.PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED == 'true' && vars.PLATFOLIO_HUB_PROJECT_ID != ''
     runs-on: ubuntu-latest
     environment: production-hub
     concurrency:
-      group: deploy-platfolio-hub-production
+      group: deploy-platfolio-hub
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       actions: read
@@ -213,6 +214,8 @@ jobs:
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
         env:
           RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+          PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
+          PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ vars.PLATFOLIO_HUB_ENVIRONMENT_ID }}
           PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
           PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
           PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}

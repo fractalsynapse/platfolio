@@ -23,6 +23,10 @@ on:
         description: Retry the staging hub deployment from the staging branch
         type: boolean
         default: false
+      bootstrap_hub:
+        description: Reserve the shared hub project and its two empty environments
+        type: boolean
+        default: false
 
 # Publishing needs packages: write. Declaring it only on the publish step is invalid when the workflow
 # level does not grant it, and that failure kills the run before any log exists -- which is how a
@@ -41,6 +45,7 @@ env:
 jobs:
   build:
     name: Build and smoke-test candidate images
+    if: github.event_name != 'workflow_dispatch' || !inputs.bootstrap_hub
     outputs:
       candidate-artifact: ${{ steps.candidate.outputs.artifact-id }}
     runs-on: ubuntu-latest
@@ -52,9 +57,10 @@ jobs:
         env:
           PREVIEW_REQUESTED: ${{ inputs.deploy_preview }}
           STAGING_ENABLED: ${{ vars.PLATFOLIO_HUB_DEPLOY_ENABLED }}
+          PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
         run: |
-          if [ "$GITHUB_REF" != refs/heads/staging ] || [ "$PREVIEW_REQUESTED" = true ] || [ "$STAGING_ENABLED" != true ]; then
-            echo "::error::Select only deploy_staging on the staging branch with staging deployment enabled."
+          if [ "$GITHUB_REF" != refs/heads/staging ] || [ "$PREVIEW_REQUESTED" = true ] || [ "$STAGING_ENABLED" != true ] || [ -z "$PLATFOLIO_HUB_PROJECT_ID" ]; then
+            echo "::error::Select only deploy_staging on staging after binding and enabling the shared Railway hub."
             exit 1
           fi
 
@@ -392,18 +398,50 @@ jobs:
           path: release-candidate.json
           if-no-files-found: error
 
+  bootstrap-hub:
+    name: Bootstrap Railway hub
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging' && inputs.bootstrap_hub
+    runs-on: ubuntu-latest
+    environment: staging-hub
+    concurrency:
+      group: deploy-platfolio-hub
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+    steps:
+      - name: Verify bootstrap is the only selected operation
+        if: inputs.deploy_staging || inputs.deploy_preview
+        run: |
+          echo "::error::Select only bootstrap_hub."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Bootstrap one project and its two environments
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+        run: pnpm exec tsx scripts/hub-railway-project.ts
+
   deploy-hub:
     name: Deploy ${{ inputs.deploy_preview && 'isolated hub preview' || 'platfolio-hub staging' }}
     needs: build
     if: >-
-      (github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true' &&
-       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_staging && !inputs.deploy_preview))) ||
-      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
+      (github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true' && vars.PLATFOLIO_HUB_PROJECT_ID != '' &&
+       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_staging && !inputs.deploy_preview && !inputs.bootstrap_hub))) ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && !inputs.bootstrap_hub && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
     runs-on: ubuntu-latest
     environment: ${{ inputs.deploy_preview && 'preview-hub' || 'staging-hub' }}
     concurrency:
-      group: deploy-platfolio-hub-${{ inputs.deploy_preview && 'preview' || 'staging' }}
+      group: ${{ inputs.deploy_preview && 'deploy-platfolio-hub-preview' || 'deploy-platfolio-hub' }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       actions: read
@@ -421,6 +459,8 @@ jobs:
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
         env:
           RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+          PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
+          PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ vars.PLATFOLIO_HUB_ENVIRONMENT_ID }}
           PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
           PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
           PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
