@@ -15,7 +15,7 @@ const destinations = [
   ...(spoke ? [{ name: 'Backup and recovery', href: admin + '/recovery', match: recovery }] : []),
 ];
 ---
-<Workspace {title}>
+<Workspace {title} administration>
   <ScopeHeader slot="scope" parent="Your workspaces" back="/dashboard" label="Administration"
     name={spoke ? 'Private Platfolio' : 'Platfolio Hub'} description="Installation administration" />
   <SectionNavigation slot="section-navigation" label="Installation administration" selector="Administration section" {destinations} />

@@ -586,6 +586,14 @@ verifies both public build commits, the API's readiness and release tag, and Key
 Keep the hub and spoke vaults under their respective operator custody.
 [Railway custom-domain instructions](https://docs.railway.com/networking/domains/working-with-domains)
 
+To bootstrap mail on staging, configure `PLATFOLIO_SMTP_HOST`, `PLATFOLIO_SMTP_PORT`,
+`PLATFOLIO_SMTP_USER`, and `PLATFOLIO_EMAIL_FROM` in the GitHub `staging-hub`
+environment and store `PLATFOLIO_SMTP_PASSWORD` as an environment secret.
+Staging CI delivers the settings to Keycloak only. Keycloak sends a test to the
+initial owner before saving the relay, and retains a relay already saved in
+the realm. CI checks that registration is available over HTTPS. The hub owner
+can reach the saved relay from **Menu → Administration → Mail**.
+
 ## Stripe Checkout on a local hub
 
 Use a dedicated Stripe sandbox. Set `PLATFOLIO_STRIPE_MODE=sandbox`,

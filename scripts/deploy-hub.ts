@@ -28,6 +28,21 @@ interface StagingOptions {
   recoverySpoke?: string | undefined;
   stageSharedIdentity?: boolean;
   crossSpokeServices?: 'on' | 'off' | undefined;
+  mail?: HubMailSettings | undefined;
+}
+type HubMailSettings = Record<'PLATFOLIO_SMTP_HOST' | 'PLATFOLIO_SMTP_PORT' | 'PLATFOLIO_SMTP_USER' | 'PLATFOLIO_EMAIL_FROM', string>;
+
+export function stagingHubMail(env: NodeJS.ProcessEnv) {
+  const { PLATFOLIO_SMTP_HOST: host, PLATFOLIO_SMTP_PORT: port, PLATFOLIO_SMTP_USER: user,
+    PLATFOLIO_EMAIL_FROM: from, PLATFOLIO_SMTP_PASSWORD: password } = env;
+  if (![host, port, user, from, password].some(Boolean)) return;
+  if (!host || !/^[a-zA-Z0-9.-]{1,253}$/.test(host) || !port || !/^[0-9]{1,5}$/.test(port) ||
+      Number(port) < 1 || Number(port) > 65535 || !user?.trim() || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from) ||
+      !password?.trim()) {
+    throw new Error('Configure the complete staging hub SMTP settings and password in CI.');
+  }
+  return { settings: { PLATFOLIO_SMTP_HOST: host, PLATFOLIO_SMTP_PORT: port,
+    PLATFOLIO_SMTP_USER: user, PLATFOLIO_EMAIL_FROM: from }, password };
 }
 const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
 
@@ -56,9 +71,10 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string,
-spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices }: StagingOptions = {}) {
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail }: StagingOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
+  if (mail && target !== 'staging') throw new Error('Use the staging SMTP relay only on the staging hub.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
     throw new Error('Stripe belongs to the staging sandbox or the live production hub.');
   }
@@ -122,6 +138,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_MAIL_RELAY_KEY', source: 'preserve' });
     if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
   }
+  if (mail) manifest.spec.services.identity!.secrets.push({ name: 'PLATFOLIO_SMTP_PASSWORD', source: 'preserve' });
   if (launcher) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
   manifest.spec.services.site!.secrets.push({ name: 'PLATFOLIO_WEB_SESSION_KEY', source: 'preserve' });
   if (artifacts) {
@@ -182,6 +199,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
       ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
     identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
       PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
+      ...mail,
       ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
   };
   for (const [name, { host, env }] of Object.entries(settings)) {
@@ -217,7 +235,7 @@ function dnsReport(domains: ApplyResult['domains'], output?: string) {
 }
 
 async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string },
-  sourceCommit: string, releaseTag: string | null, connectEnabled: boolean) {
+  sourceCommit: string, releaseTag: string | null, connectEnabled: boolean, requireRegistration: boolean) {
   const issuer = 'https://' + hosts.identity + '/realms/platfolio';
   const checks = [
     { label: 'site version', url: `https://${hosts.site}/version.json`, fields: { commit: sourceCommit } },
@@ -250,6 +268,13 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
       authorization.searchParams.get('redirect_uri') !== siteOrigin + '/callback' ||
       authorization.searchParams.get('code_challenge_method') !== 'S256') {
     throw new Error('The hub site could not start the browser session at the expected Keycloak issuer.');
+  }
+  if (requireRegistration) {
+    const login = await fetch(authorization, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    const html = await login.text();
+    if (!login.ok || !/id="kc-register"\s+href="[^"]*\/login-actions\/registration\b/.test(html)) {
+      throw new Error('Staging mail is not ready. Keycloak did not offer public registration after SMTP setup.');
+    }
   }
   if (connectEnabled) {
     const result = await fetch(`https://${hosts.api}/api/v1/marketplace/connect-webhook`, {
@@ -340,6 +365,7 @@ async function main() {
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hostname(site));
+  const mail = target === 'staging' ? stagingHubMail(process.env) : undefined;
   const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
@@ -351,7 +377,7 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
   process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
-  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices });
+  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -404,6 +430,7 @@ async function main() {
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
       : service !== 'identity' ? undefined
       : name === 'PLATFOLIO_INSTALL_OWNER_PASSWORD' ? ownerPassword
+      : name === 'PLATFOLIO_SMTP_PASSWORD' ? mail?.password
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
   });
   const issues = provider.validatePlan(plan);
@@ -436,7 +463,7 @@ async function main() {
     }
     console.log('Verified the shared Railway hub and selected environment. No projects were created.');
   }
-  await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
+  await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail));
   if (crossSpokeServices === 'on') {
     const response = await fetch(`https://${hosts.api}/api/v2/system`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
     const system = await response.json() as { capabilities?: string[] };
@@ -459,7 +486,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await main();
   } catch (error) {
     let detail = error instanceof Error ? error.message : 'Unexpected failure while applying the hub plan.';
-    for (const secret of [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD, process.env.KC_BOOTSTRAP_ADMIN_PASSWORD]) {
+    for (const secret of [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD,
+      process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD]) {
       if (secret) detail = detail.replaceAll(secret, '[redacted]');
     }
     detail = redactCredentialShaped(detail).replace(/\s+/g, ' ').slice(0, 400);

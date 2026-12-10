@@ -28,6 +28,35 @@ async function createTeam(page: Page, slug = 'workspace-' + randomUUID().slice(0
   return { destination, displayName };
 }
 
+test('the hub menu links to invitations, integrations, and owner-only mail administration', async ({ page, browser }) => {
+  await signIn(page, 'adrian');
+  const menu = page.getByLabel('Menu', { exact: true });
+  const destinations = page.getByRole('navigation', { name: 'Menu destinations' });
+  await menu.focus();
+  await menu.press('Enter');
+  await destinations.getByRole('link', { name: 'Invitations' }).click();
+  await expect(page.getByRole('heading', { name: 'Invitations' })).toBeVisible();
+  await menu.click();
+  await destinations.getByRole('link', { name: 'Integrations' }).click();
+  await expect(page).toHaveURL(origin + '/integrations');
+  await page.goto('/dashboard/account/emails');
+  await menu.click();
+  await destinations.getByRole('link', { name: 'Administration' }).click();
+  await expect(page.getByRole('heading', { name: 'Mail relay' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Verify and save relay' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  const ordinary = await browser.newPage();
+  try {
+    await signIn(ordinary, 'hire');
+    await ordinary.getByLabel('Menu', { exact: true }).click();
+    await expect(ordinary.getByRole('link', { name: 'Administration' })).toHaveCount(0);
+    expect((await ordinary.goto(origin + '/dashboard/administration'))?.status()).toBe(404);
+  } finally {
+    await ordinary.close();
+  }
+});
+
 test('a marketplace release resumes its deployment handoff after sign-in', async ({ page }) => {
   const release = '/marketplace/starter-web/releases/0.1.0';
   await page.goto(origin + release);

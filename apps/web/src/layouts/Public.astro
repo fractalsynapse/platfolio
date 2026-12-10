@@ -13,13 +13,16 @@ interface Props {
   role?: 'hub' | 'spoke';
   workspace?: boolean;
   setup?: boolean | undefined;
+  administration?: boolean;
   account?: { name: string; avatar?: string | undefined } | undefined;
 }
 
-const { title, description, role = installationRole(), workspace, setup, account } = Astro.props;
+const { title, description, role = installationRole(), workspace, setup, administration, account } = Astro.props;
 const navigation = workspace ? [
   { label: 'Your workspaces', href: '/dashboard' },
   ...(role === 'hub' ? [{ label: 'Marketplace', href: '/marketplace' }] : []),
+  { label: 'Integrations', href: '/integrations' },
+  { label: 'Invitations', href: '/dashboard/invitations' },
 ] : [
   ...(role === 'hub' ? [
     { label: 'Marketplace', href: '/marketplace' },
@@ -58,7 +61,7 @@ const active = (href: string) => current === href || href === '/integrations' &&
             <a href={workspace ? '/dashboard' : '/'}>{workspace ? 'Dashboard' : 'Home'}</a>
             {navigation.map(({ label, href }) => <a href={href} aria-current={active(href) ? 'page' : undefined}>{label}</a>)}
             <slot name="workspace-menu" />
-            {workspace && Astro.locals.privateSetup && <a href="/dashboard/administration">Administration</a>}
+            {administration && <a href="/dashboard/administration" aria-current={active('/dashboard/administration') ? 'page' : undefined}>Administration</a>}
             {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
             <a href="/docs">Help and documentation</a>
             {Astro.locals.identity.state === 'authenticated' && <a href="/dashboard/account">Account settings</a>}

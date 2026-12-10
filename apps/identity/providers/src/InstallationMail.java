@@ -15,6 +15,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.keycloak.email.EmailException;
 import org.keycloak.email.EmailSenderProvider;
+import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -23,6 +24,7 @@ import static dev.platfolio.identity.OperatorEmailResource.Resource.status;
 
 /** The realm owns its SMTP password. This resource exposes delivery and presence, never credential read-back. */
 public final class InstallationMail {
+    private static final Logger LOG = Logger.getLogger(InstallationMail.class);
     static final String VERIFIED_SETUP = "platfolio.smtp-verified";
     private static final String ADMIN_SUBJECT = "platfolio.mailAdminSubject";
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{32,128}");
@@ -100,29 +102,60 @@ public final class InstallationMail {
         return new RelaySettings(config.get("host"), port, config.get("user"), config.get("from"), transport);
     }
 
-    Response save(UserModel user, Relay input) {
-        if (!canConfigure(user)) return status(403);
-        if (user.getRequiredActionsStream().anyMatch("UPDATE_PASSWORD"::equals)) return status(409);
+    void bootstrap(boolean publicHub) {
+        var host = System.getenv("PLATFOLIO_SMTP_HOST");
+        if (host == null || host.isBlank() || verifiedSetup() || (publicHub && configured())) return;
+        var port = System.getenv("PLATFOLIO_SMTP_PORT");
+        var transport = "true".equals(System.getenv("PLATFOLIO_SMTP_SECURE")) ? "tls" : null;
+        var input = new Relay(host, port != null && port.matches("[0-9]{1,5}") ? Integer.parseInt(port) : null,
+            System.getenv("PLATFOLIO_SMTP_USER"), System.getenv("PLATFOLIO_SMTP_PASSWORD"),
+            System.getenv("PLATFOLIO_EMAIL_FROM"), transport);
+        var owner = System.getenv("PLATFOLIO_INSTALL_OWNER_EMAIL");
+        if (!validRelay(input) || (publicHub && (!address(owner) || !verifyAndSave(input, owner)))) {
+            if (!publicHub) throw new IllegalStateException("The operator mail relay needs a valid host, port, sender and credentials");
+            LOG.warn("Platfolio could not verify its bootstrap mail relay. Check the SMTP settings and retry.");
+        } else if (!publicHub) {
+            realm.setSmtpConfig(relayConfig(input));
+            realm.setResetPasswordAllowed(true);
+        }
+    }
+
+    private static boolean validRelay(Relay input) {
         if (input == null || input.host() == null || !HOST.matcher(input.host()).matches()
                 || input.port() == null || input.port() < 1 || input.port() > 65535
                 || !singleLine(input.user(), 320) || !singleLine(input.password(), 4096)
-                || !address(input.from()) || !address(user.getEmail())) return status(400);
+                || !address(input.from())) return false;
         var transport = input.transport();
-        if (transport != null && !"tls".equals(transport) && !"starttls".equals(transport)) return status(400);
+        return transport == null || "tls".equals(transport) || "starttls".equals(transport);
+    }
+
+    Response save(UserModel user, Relay input) {
+        if (!canConfigure(user)) return status(403);
+        if (user.getRequiredActionsStream().anyMatch("UPDATE_PASSWORD"::equals)) return status(409);
+        if (!validRelay(input) || !address(user.getEmail())) return status(400);
+        return status(verifyAndSave(input, user.getEmail()) ? 204 : 503);
+    }
+
+    private static Map<String, String> relayConfig(Relay input) {
+        var transport = input.transport();
         boolean implicitTls = transport == null ? input.port() == 465 : "tls".equals(transport);
-        var config = Map.of("host", input.host(), "port", input.port().toString(), "user", input.user(),
+        return Map.of("host", input.host(), "port", input.port().toString(), "user", input.user(),
             "password", input.password(), "from", input.from(), "fromDisplayName", "Platfolio",
             "auth", "true", "authType", "basic", "ssl", Boolean.toString(implicitTls), "starttls", Boolean.toString(!implicitTls));
+    }
+
+    private boolean verifyAndSave(Relay input, String recipient) {
+        var config = relayConfig(input);
         try {
-            smtp().send(config, user.getEmail(), "Platfolio SMTP test", "Platfolio can send mail using this relay.", "");
+            smtp().send(config, recipient, "Platfolio SMTP test", "Platfolio can send mail using this relay.", "");
         } catch (EmailException exception) {
-            return status(503);
+            return false;
         }
         realm.setSmtpConfig(config);
         realm.setAttribute(VERIFIED_SETUP, "true");
         realm.setResetPasswordAllowed(true);
         if (realm.getAttribute(OperatorEmailResource.PUBLIC_POLICY, false)) realm.setRegistrationAllowed(true);
-        return status(204);
+        return true;
     }
 
     Response deliver(Message message) {

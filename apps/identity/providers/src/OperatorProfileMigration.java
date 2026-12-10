@@ -114,7 +114,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         var provider = session.getProvider(UserProfileProvider.class);
         applyLoginTheme(realm);
         applyLoginTheme(session.realms().getRealmByName(Config.getAdminRealm()));
-        applyDeploymentPolicy(realm, provider, operator, selfService);
+        applyDeploymentPolicy(session, realm, provider, operator, selfService);
         if (privateInstallation) PrivateBrowserOrigins.apply(web, policy.callbackPath());
         applySessionMigration(realm, policy.sessionSeconds());
         if (realm.getAttribute(MIGRATION, 0) >= VERSION) return false;
@@ -174,7 +174,8 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         realm.setAttribute(SESSION_MIGRATION, "true");
     }
 
-    private static void applyDeploymentPolicy(RealmModel realm, UserProfileProvider provider, RoleModel operator, RoleModel account) {
+    private static void applyDeploymentPolicy(KeycloakSession session, RealmModel realm, UserProfileProvider provider,
+            RoleModel operator, RoleModel account) {
         String policy = System.getenv("PLATFOLIO_ACCOUNT_POLICY");
         if (policy == null || policy.isBlank()) return;
         if (!"public".equals(policy) && !"managed".equals(policy)) {
@@ -182,7 +183,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         }
         boolean open = "public".equals(policy);
         realm.setAttribute(OperatorEmailResource.PUBLIC_POLICY, Boolean.toString(open));
-        applyMailRelay(realm);
+        new InstallationMail(session, realm).bootstrap(open);
         var configuration = provider.getConfiguration();
         var email = configuration.getAttribute(UserModel.EMAIL);
         if (email == null) throw new IllegalStateException("The operator profile has no email attribute");
@@ -205,26 +206,6 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
             defaults.addCompositeRole(operator);
             defaults.addCompositeRole(account);
         }
-    }
-
-    private static void applyMailRelay(RealmModel realm) {
-        if (realm.getAttribute(InstallationMail.VERIFIED_SETUP, false)) return;
-        var environment = System.getenv();
-        var host = environment.get("PLATFOLIO_SMTP_HOST");
-        if (host == null || host.isBlank()) return;
-        var port = environment.get("PLATFOLIO_SMTP_PORT");
-        var sender = environment.get("PLATFOLIO_EMAIL_FROM");
-        var user = environment.get("PLATFOLIO_SMTP_USER");
-        var password = environment.get("PLATFOLIO_SMTP_PASSWORD");
-        if (port == null || !port.matches("[0-9]{1,5}") || Integer.parseInt(port) < 1 || Integer.parseInt(port) > 65535
-                || sender == null || sender.isBlank() || user == null || user.isBlank() || password == null || password.isBlank()) {
-            throw new IllegalStateException("The operator mail relay needs a valid port, sender and credentials");
-        }
-        boolean tls = "465".equals(port) || "true".equals(environment.get("PLATFOLIO_SMTP_SECURE"));
-        realm.setSmtpConfig(Map.of("host", host, "port", port, "from", sender, "fromDisplayName", "Platfolio",
-            "auth", "true", "authType", "basic", "ssl", Boolean.toString(tls), "starttls", Boolean.toString(!tls),
-            "user", user, "password", password));
-        realm.setResetPasswordAllowed(true);
     }
 
     private static void addAccountMapper(ClientModel web, ProtocolMapperRepresentation desired) {
