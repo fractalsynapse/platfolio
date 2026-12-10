@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.11
+version: 0.1.12
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -657,7 +657,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: spoke
   platfolio_list_spoke_domains:
-    description: Read this private installation’s HTTPS and DNS evidence
+    description: Read the workspace’s active addresses and per-service DNS and HTTPS evidence
     audience: product
     operationId: listSpokeDomains
     installation: hub
@@ -1870,7 +1870,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: app-domains
   platfolio_plan_spoke_domain:
-    description: Review attaching or detaching a spoke’s web hostname
+    description: Review a private workspace hostname change for one public service
     audience: product
     operationId: planSpokeDomain
     installation: hub
@@ -1890,7 +1890,7 @@ tools:
         teamId: { $ref: openapi.yaml#/components/schemas/Id }
         spokeId: { $ref: openapi.yaml#/components/schemas/Id }
         requestKey: { type: string, minLength: 16, maxLength: 160 }
-        input: { $ref: openapi.yaml#/components/schemas/DomainPlan }
+        input: { $ref: openapi.yaml#/components/schemas/WorkspaceDomainPlan }
     argumentBindings:
       {
         teamId: path:teamId,

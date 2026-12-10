@@ -1,6 +1,6 @@
 # Locked contract. Role-aware browser routes and shared contract governance.
 contract: platfolio.sitemap
-version: 0.1.2
+version: 0.1.3
 governance:
   state: locked
   approval:
@@ -492,6 +492,9 @@ routes:
     access: team_owner
     operations: [ listSpokeDomains, planSpokeDomain, probeSpokeDomain ]
     feature: custom_domains
+    ownerSection: Show Site, API, Identity, and Registry with one custom hostname each. Copy DNS
+      records and review activation or removal for the selected service. Show the active address
+      and the remaining checks while a change is pending.
   hub-publishing:
     label: Publishing
     path: /dashboard/teams/{teamSlug}/publishing
@@ -652,6 +655,8 @@ routes:
     mutationAccess: team_owner
     feature: custom_domains
     visibility: environment_has_web_service
+    ownerSection: Show each deployed public service with its active address and its custom hostname,
+      DNS records, and verification state.
   dependencies:
     label: Dependencies
     path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/dependencies
