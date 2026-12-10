@@ -392,6 +392,8 @@ test('domain writes are fenced to the owned production web service and settle by
   await grant.domains(target, activate, fence);
   assert.equal(writes, 7);
   assert.ok(run.domainUpdates.includes('private-site-production PLATFOLIO_PRIMARY_SITE_DOMAIN_ID domain-owned'));
+  assert.deepEqual(run.domainUpdates.filter((entry) => entry.startsWith('private-api-production PLATFOLIO_ALLOWED_ORIGINS ')),
+    ['private-api-production PLATFOLIO_ALLOWED_ORIGINS https://workspace.example.com']);
   for (const service of ['site', 'identity', 'api']) {
     assert.ok(run.domainUpdates.includes('private-' + service + '-production PLATFOLIO_SITE_ORIGIN https://workspace.example.com'));
     assert.ok(run.domainUpdates.includes('deploy private-' + service + '-production'));
@@ -402,6 +404,8 @@ test('domain writes are fenced to the owned production web service and settle by
   for (const service of ['site', 'identity', 'api']) {
     assert.ok(run.domainUpdates.includes('private-' + service + '-production PLATFOLIO_SITE_ORIGIN ' + target.siteOrigin));
   }
+  assert.equal(run.domainUpdates.filter((entry) => entry.startsWith('private-api-production PLATFOLIO_ALLOWED_ORIGINS ')).at(-1),
+    'private-api-production PLATFOLIO_ALLOWED_ORIGINS ' + target.siteOrigin);
   assert.equal(run.domainUpdates.at(-1), 'detach');
   assert.ok(!run.calls.includes('serviceInstanceUpdate'));
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);

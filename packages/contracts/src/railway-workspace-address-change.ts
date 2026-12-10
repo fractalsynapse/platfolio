@@ -20,7 +20,8 @@ function runtimeSettings(service: OriginService, origin: string, ingress: string
       return {
         site: { ...origins, PLATFOLIO_PRIMARY_SITE_DOMAIN_ID: fallback ? siteDomainId ?? '' : '', PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID: '' },
         identity: origins,
-        api: { PLATFOLIO_SITE_ORIGIN: origin, PLATFOLIO_ALLOWED_ORIGINS: fallback ? origin + ',' + fallback : origin },
+        // Only the canonical site is a browser origin for the API. The site serves its recovery alias itself.
+        api: { PLATFOLIO_SITE_ORIGIN: origin, PLATFOLIO_ALLOWED_ORIGINS: origin },
       };
     }
     case 'api': return {

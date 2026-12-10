@@ -33,6 +33,17 @@ export function workspaceDomainIsActive(domain: InstallationDomainEvidence) {
     domain.certificateStatus === 'issued' && domain.endpoint === 'verified' && domain.identityVerified === true;
 }
 
+/** Resolve public links from verified placement evidence, while keeping the provider ingress for probes. */
+export function workspaceServiceAddress(row: InstallationJournal, service: InstallationPublicService) {
+  const domains = row.domains?.filter((domain) => (domain.service ?? 'site') === service);
+  const active = domains?.find(workspaceDomainIsActive);
+  if (active) return { url: 'https://' + active.host, source: 'custom' } as const;
+  const production = row.environments.find(({ name }) => name === 'production');
+  const defaultOrigin = service === 'site' ? production?.origin : service === 'api' ? production?.apiOrigin : undefined;
+  const url = production?.providerOrigins?.[service] ?? defaultOrigin ?? domains?.find(({ ingressOrigin }) => ingressOrigin)?.ingressOrigin;
+  return url ? { url, source: 'provider' } as const : undefined;
+}
+
 export function domainAction(command: DomainCommand) {
   return `${command.action}_workspace_domain`;
 }
