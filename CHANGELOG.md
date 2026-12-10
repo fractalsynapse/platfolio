@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Use named starting addresses for private workspaces (#288)
+
+New private workspace launches review a starting Railway address for each of
+Site, API, Identity, and Registry based on the team and workspace name.
+The hub links to a workspace’s custom site once it verifies sign-in there.
+
 ### Fixed — Show verified private workspace launch milestones (#288)
 
 The hub shows the workspace, pinned installer, Railway milestones, and launch

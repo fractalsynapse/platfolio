@@ -15,6 +15,7 @@ export async function verifyWorkspaceDomains(input: {
   const domainPath = { teamId, spokeId };
   const readDomains = (authorization = headers) => rest.GET('/teams/{teamId}/spokes/{spokeId}/domains', { headers: authorization, params: { path: domainPath } });
   assert.equal((await readDomains(outsiderHeaders)).response.status, 404);
+  const readSpoke = () => rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: domainPath } });
   assert.deepEqual((await readDomains()).data, { items: [] });
   const plannedDomain = (action: 'attach' | 'detach', currentDomainId?: string) => rest.POST('/teams/{teamId}/spokes/{spokeId}/domain-plans', {
     headers: interactive, params: { path: domainPath, header: { 'Idempotency-Key': `fixture-domain-${action}-${currentDomainId ?? 'new'}` } },
@@ -60,12 +61,16 @@ export async function verifyWorkspaceDomains(input: {
   await applyDomain(activation.data!.id, activation.data!.digest);
   assert.equal(fixture.writes, 2);
   assert.equal((await readDomains()).data?.items[0]?.identityVerified, false);
+  assert.equal((await readSpoke()).data?.site, 'https://private-site.up.railway.app');
   fixture.signInObserved = true;
   const checkSignIn = await probe('fixture-sign-in-probe');
   assert.ok(checkSignIn.data);
   await waitFor(checkSignIn.data.id, 'succeeded');
   const verified = (await readDomains()).data;
   assert.equal(verified?.items[0]?.identityVerified, true);
+  const active = await readSpoke();
+  assert.equal(active.data?.site, 'https://workspace.example.com');
+  assert.equal(active.data?.packageReleaseId, releaseId);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_spoke_domains', arguments: domainPath })).structuredContent,
     { ok: true, result: verified });
   assert.equal(fixture.writes, 2);
@@ -75,7 +80,7 @@ export async function verifyWorkspaceDomains(input: {
   await applyDomain(removal.data.id, removal.data.digest);
   assert.equal(fixture.writes, 3);
   assert.deepEqual((await readDomains()).data, { items: [] });
-  const original = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: domainPath } });
+  const original = await readSpoke();
   assert.equal(original.data?.site, 'https://private-site.up.railway.app');
   assert.equal(original.data?.packageReleaseId, releaseId);
 }

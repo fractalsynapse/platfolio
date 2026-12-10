@@ -51,3 +51,13 @@ export async function createRailwayServiceDomain({ transport, credential }: Acce
   if (!result.serviceDomainCreate?.domain) throw new Error('Railway did not return the allocated domain');
   return result.serviceDomainCreate.domain;
 }
+
+export async function renameRailwayServiceDomain({ transport, credential }: Access,
+  input: ServicePlacement & { serviceDomainId: string; domain: string; targetPort?: number }): Promise<void> {
+  const result = await transport.graphql<{ serviceDomainUpdate: boolean }>({
+    operation: 'serviceDomainUpdate', credential,
+    query: 'mutation ($input: ServiceDomainUpdateInput!) { serviceDomainUpdate(input: $input) }',
+    variables: { input },
+  });
+  if (result.serviceDomainUpdate !== true) throw new Error('Railway could not reserve ' + input.domain + '. Choose a different app name.');
+}

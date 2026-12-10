@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { checkWorkspaceRailwayHostname, verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames, workspaceSignInReady } from './railway-installation-addresses.ts';
 import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
@@ -28,7 +29,7 @@ export interface RailwayInstallationConfig {
 }
 
 function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment, input?: InstallationLaunchInput,
-  hubSignInRegistration?: string) {
+  hubSignInRegistration?: string, hostnames?: Record<string, string>) {
   const names = customerInstallationNames(environment);
   const staging = customerInstallationNames('staging');
   const source = config.services ?? {};
@@ -41,7 +42,9 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
     const logical = roles.find((name) => staging[name] === service.name)!;
     const renamed = (value: unknown): unknown => {
       if (typeof value === 'string') {
-        return roles.reduce((current, name) => current.replaceAll(staging[name]!, names[name]!), value);
+        const placed = roles.reduce((current, name) => current.replaceAll(staging[name]!, names[name]!), value);
+        return Object.entries(hostnames ?? {}).reduce((current, [name, hostname]) =>
+          current.replaceAll('${{' + name + '.RAILWAY_PUBLIC_DOMAIN}}', hostname), placed);
       }
       if (Array.isArray(value)) return value.map(renamed);
       if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([field, inner]) => [field, renamed(inner)]));
@@ -104,7 +107,7 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
 
 async function readyOrigin(access: RailwayAccess, projectId: string, environmentId: string, environment: InstallationEnvironment,
   config: ReturnType<typeof forEnvironment>, request: typeof fetch, sleep: (ms: number) => Promise<unknown>,
-  revision: string, allowInstalledExtras = false) {
+  revision: string, allowInstalledExtras = false, verifySignIn = false) {
   const names = customerInstallationNames(environment);
   const expected = Object.values(config.services);
   const apiImage = expected.find(({ name }) => name === names.api)?.source?.image;
@@ -151,10 +154,13 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
         return healthy ? { logical, origin } : undefined;
       }));
       const gateway = entries.find(({ serviceName }) => serviceName === names.worker)?.domains.serviceDomains[0]?.domain;
-      if (origins.every(Boolean) && gateway && await registryReady(gateway, request)) return {
-        site: origins.find((result) => result?.logical === 'site')!.origin,
-        api: origins.find((result) => result?.logical === 'api')!.origin,
-      };
+      if (origins.every(Boolean) && gateway && await registryReady(gateway, request)) {
+        const site = origins.find((result) => result?.logical === 'site')!.origin;
+        const identity = origins.find((result) => result?.logical === 'identity')!.origin;
+        if (!verifySignIn || await workspaceSignInReady(site, identity, request)) {
+          return { site, api: origins.find((result) => result?.logical === 'api')!.origin };
+        }
+      }
     }
     await sleep(5000);
   }
@@ -233,8 +239,17 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
   await step('Verify the pinned installer', 'WORKING');
   const { templateId, serializedConfig } = await pinnedInstaller(access, config);
   const plans = await Promise.all(input.environments.filter((name) => !recovery?.verified.includes(name))
-    .map(async (name) => ({ name, config: forEnvironment(serializedConfig, name,
-      { ...input, ...await recovery?.firstSignIn?.(name) }, recovery?.hubSignInRegistration?.(name)) })));
+    .map(async (name) => {
+      const hostnames = recovery?.teamSlug && workspaceRailwayHostnames(recovery.teamSlug, input.name, name);
+      if (recovery?.teamSlug && !hostnames) throw new Error('Choose a shorter team or workspace name for the Railway addresses');
+      return { name, hostnames, config: forEnvironment(serializedConfig, name,
+        { ...input, ...await recovery?.firstSignIn?.(name) }, recovery?.hubSignInRegistration?.(name), hostnames || undefined) };
+    }));
+  for (const { name, hostnames } of plans) {
+    if (hostnames && !recovery?.submitted.includes(name)) {
+      await Promise.all(Object.values(hostnames).map((hostname) => checkWorkspaceRailwayHostname(access, hostname)));
+    }
+  }
   await step('Verify the pinned installer', 'READY');
 
   const { name, workspaceId } = input;
@@ -287,7 +302,10 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
       await deployRailwayTemplate(access, { projectId: id, environmentId: placement.id, workspaceId, templateId, serializedConfig: plan.config });
       await step('Deploy ' + plan.name + ' services', 'READY');
     }
-    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, config.revision);
+    if (plan.hostnames && recovery) {
+      await verifyWorkspaceRailwayHostnames(access, id, placement.id, plan.hostnames, () => recovery.beforeWrite(), sleep);
+    }
+    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, config.revision, false, Boolean(plan.hostnames));
     recovery?.observeApiOrigin?.(plan.name, origin.api);
     await environment(plan.name, origin.site);
     await step(label, 'READY');
