@@ -1,3 +1,4 @@
+import type { ApprovedMarketplacePublication } from './marketplace-publication.ts';
 import { memoryNotificationInbox } from './memory-notification-inbox.ts';
 import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
@@ -1099,6 +1100,42 @@ export class MemoryStore implements Store {
       releaseId: newId('release'), delivery: 'hub_registry', acquisitions: 0 });
     await this.appendAudit({ actorKind: 'controller', actorRef: 'catalog-recovery', action: 'marketplace.platform.recover-publication',
       target, detail: { publisherTeamId, sourceCommit } });
+    return 'created';
+  }
+
+  private readonly approvedCatalogDigests = new Map<string, string>();
+
+  async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication): Promise<CatalogRecoveryResult> {
+    const { platform, descriptor, publicationDigest, recipeDigest, visibility, summary, presentation, changes } = input;
+    const { id, publisherTeamId, slug, variant } = platform;
+    const link = this.marketplaceLinks.get(input.spokeId);
+    const publisher = this.teams.get(publisherTeamId);
+    if (this.closed || !publisher || !link || link.teamId !== publisherTeamId || link.disconnected ||
+        link.registryDigest !== input.registryDigest) return 'not-found';
+    const key = id + '@' + descriptor.version;
+    const old = this.recoveredCatalog.get(key);
+    if (old) return this.approvedCatalogDigests.get(key) === publicationDigest ? 'existing' : 'conflict';
+    const owner = this.marketplacePlatforms.get(id);
+    const matchingSlug = [...this.marketplacePlatforms.values()].find((row) => row.publisherTeamId === publisherTeamId && row.slug === slug);
+    if (owner && (owner.publisherTeamId !== publisherTeamId || owner.variant !== variant || owner.slug !== slug || owner.title !== platform.title) ||
+        matchingSlug && matchingSlug.id !== id) return 'conflict';
+    const releases = this.platformReleases.get(id) ?? new Map<string, MarketplacePlatformDescriptor>();
+    if (releases.has(descriptor.version)) return 'conflict';
+    const publishedAt = new Date().toISOString();
+    const first = [...this.recoveredCatalog.values()].find((record) => record.platform.id === id);
+    if (first && (first.visibility !== visibility || first.summary !== summary ||
+        !isDeepStrictEqual(first.presentation, presentation) || first.platform.title !== platform.title)) return 'conflict';
+    const record = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.platform.approved-publication',
+      target: key, detail: { publisherTeamId, publicationDigest } });
+    if (!record.ok) return 'conflict';
+    this.marketplacePlatforms.set(id, copy(platform));
+    releases.set(descriptor.version, copy(descriptor));
+    this.platformReleases.set(id, releases);
+    this.approvedCatalogDigests.set(key, publicationDigest);
+    this.recoveredCatalog.set(key, { platform: copy(platform), descriptor: copy(descriptor), visibility,
+      publisher: publisher.name, summary, firstPublishedAt: first?.firstPublishedAt ?? publishedAt, publishedAt,
+      releaseId: newId('release'), delivery: 'public_upstream', recipeDigest, acquisitions: 0,
+      ...(presentation ? { presentation: copy(presentation) } : {}), ...(changes ? { changes } : {}) });
     return 'created';
   }
 

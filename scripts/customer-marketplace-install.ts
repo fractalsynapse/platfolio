@@ -6,6 +6,7 @@ import {
   validateIdentitySource, validateManifest, validateStarterSource, validateWorkerSource,
   type RepositoryFileReader,
 } from '../packages/manifest/src/index.ts';
+import { checkPublicSourceImage } from './customer-source-images.ts';
 import { verifyMarketplaceImage } from './marketplace-image-verification.ts';
 import { artifactImages, artifactNamespace, readArtifactGraph, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
 
@@ -22,10 +23,14 @@ export async function verifyMarketplaceInstall(
   const { release, variant } = receipt;
   const { installer, images, source, bundle } = release;
   if (bundle) {
-    if (source || variant === 'starter-template' || installer !== 'compose-bundle@1' || !pull) throw new Error('The bundle uses an unsupported installer');
-    const { manifest, inventory } = marketplaceBundleManifest(bundle, images, variant, release.version);
+    const upstream = installer === 'public-compose@1';
+    if (source || variant === 'starter-template' || !upstream && installer !== 'compose-bundle@1' || !pull) throw new Error('The bundle uses an unsupported installer');
+    const { manifest, inventory } = marketplaceBundleManifest(bundle, images, variant, release.version, upstream);
     if (retain) await retain(receipt, pull);
-    else {
+    else if (upstream) {
+      const checked = await Promise.all(images.map(checkPublicSourceImage));
+      if (!checked.every(Boolean)) throw new Error('The acquired upstream image is unavailable.');
+    } else {
       const ticket = await pull();
       const namespace = artifactNamespace(release.platformId, release.version);
       if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');

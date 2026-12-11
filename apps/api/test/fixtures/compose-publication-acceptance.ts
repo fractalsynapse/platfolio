@@ -21,9 +21,11 @@ export function composePublicationWorker(teamId: string) {
   const builds = new Map<string, string>();
   let gathers = 0;
   let checks = 0;
+  let submits = 0;
   const source = { repository, tag: sourceTag, commit: sourceCommit, composePath };
   return {
     counts: () => ({ gathers, checks }),
+    submissionCalls: () => submits,
     reply(command: CustomerHostingCommand) {
       if (command.action === 'github-compose-source' && command.body.repository === repository) {
         return Response.json({ ...source, text });
@@ -39,6 +41,18 @@ export function composePublicationWorker(teamId: string) {
         gathers++;
         return Response.json({ upstream: image, verifiedAt: new Date().toISOString(), artifact: { service: 'web', digest,
           repository: 'registry.fixture.test/' + registryBuildNamespace(teamId, slug) + '/web', mediaType: 'application/vnd.oci.image.manifest.v1+json' } });
+      }
+      if (command.action === 'marketplace-submit-release') {
+        submits++;
+        const { projection } = command.body;
+        const reviewed = projection as { version: string; recipe: { digest: string }; listing: { kind: string } };
+        assert.equal(reviewed.version, sourceTag);
+        assert.equal(reviewed.listing.kind, 'shared_service');
+        if (submits === 1) return Response.json({ error: 'Hub timeout' }, { status: 503 });
+        return Response.json({ id: 'fixture-approved-release', listingId: 'fixture-published-listing', version: sourceTag,
+          status: 'published', kind: 'shared_service', delivery: 'public_upstream', publishedAt: new Date().toISOString(),
+          pin: { kind: 'release', digest, releaseId: 'fixture-approved-release', recipeDigest: reviewed.recipe.digest,
+            images: [{ service: 'web', digest }] } });
       }
       if (command.action === 'registry-check-public-image' && command.body.image === image) {
         checks++;
@@ -62,7 +76,7 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   });
   assert.equal(created.response.status, 202, JSON.stringify(created.error));
   const app = { teamId, appId: created.data!.scope.appId! };
-  const environment = 'staging';
+  const environment = 'production';
   const target = { ...app, environment };
   assert.equal((await client.POST('/teams/{teamId}/apps/{appId}/environments', {
     headers, params: { path: app, header: header() }, body: { name: environment },
@@ -112,7 +126,7 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   await verified(applied.data.id);
   const path = { teamId };
   const listing = await client.POST('/teams/{teamId}/listings', { headers, params: { path, header: header() },
-    body: { slug, title: 'Compose release', kind: 'hosted_application', summary: 'An exact private publication review.' } });
+    body: { slug, title: 'Compose release', kind: 'shared_service', summary: 'An exact private publication review.' } });
   assert.ok(listing.data, JSON.stringify(listing.error));
   const draftInput = { listingId: listing.data.id, deploymentId: applied.data.id, visibility: 'published', delivery: 'public_upstream' } as const;
   const draft = await client.POST('/teams/{teamId}/release-drafts', { headers, params: { path, header: header() }, body: draftInput });
@@ -130,4 +144,37 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   const params = { path: { planId: plan.data.id } };
   assert.equal((await client.GET('/plans/{planId}', { headers: outside, params })).response.status, 404);
   assert.deepEqual((await client.GET('/plans/{planId}', { headers, params })).data, plan.data);
+  const address = { path: params.path, header: header() };
+  const apply = (approvalId: string) => client.POST('/plans/{planId}/applications', {
+    headers, params: address, body: { approvalId, digest: plan.data!.digest },
+  });
+  assert.equal((await apply(randomUUID())).response.status, 412);
+  assert.equal(worker.submissionCalls(), 0);
+  const approved = await client.POST('/plans/{planId}/approvals', {
+    headers, params: address, body: { digest: plan.data.digest },
+  });
+  assert.ok(approved.data, JSON.stringify(approved.error));
+  const submitted = await apply(approved.data.id);
+  assert.equal(submitted.response.status, 202, JSON.stringify(submitted.error));
+  const operationId = submitted.data!.id;
+  const deadline = Date.now() + 4000;
+  let retryable = false;
+  while (Date.now() < deadline) {
+    const operation = await client.GET('/operations/{operationId}', { headers, params: { path: { operationId } } });
+    assert.equal(operation.response.status, 202, JSON.stringify(operation.error));
+    if ((retryable = operation.data?.retryable === true)) break;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+  assert.ok(retryable, 'failed worker call must leave an approved submission that can retry');
+  const retry = await client.POST('/operations/{operationId}/retries', {
+    headers, params: { path: { operationId }, header: header() },
+  });
+  assert.equal(retry.response.status, 202, JSON.stringify(retry.error));
+  assert.equal((await verified(operationId)).action, 'publish_release');
+  assert.equal((await apply(approved.data.id)).data?.state, 'succeeded');
+  assert.equal(worker.submissionCalls(), 2);
+  const published = await client.GET('/teams/{teamId}/listings/{listingId}/releases', {
+    headers, params: { path: { ...path, listingId: listing.data.id } },
+  });
+  assert.equal(published.data?.items[0]?.status, 'published');
 }

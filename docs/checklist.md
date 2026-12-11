@@ -1385,6 +1385,8 @@ With the approved settings, the original company Compose has three remaining pla
 - [ ] **P7.1** Publish a reviewed source starter and OCI releases from the spoke. Verify exact artifacts and public projection, with source permissions and unpublished builds staying private.
 - [ ] **P7.2** Verify listing visibility, coverage grants, public and private upstreams, free acquisition and retained delivery. Preserve prior receipts and pins under the specified withdrawal and expiry cases.
 
+Local acceptance for public upstream OCI verified that an exact owner approval is required to submit a production shared-service release. The hub creates no listing during intake and records one release after concurrent finalization retries. A changed recipe or approval is rejected. The spoke retries a lost response against the same approved operation. The TreeDX staging rehearsal uses the production app environment of the existing staging spoke. Hosted authentication, exact publication approval, and buyer cold-pull evidence remain open. Source, hosted registry uploads, mixed delivery, and private proxy submission remain open in this increment. [Compose-to-release design](design-index.md#82-create-a-listing-and-publish-a-release) · [Hub submission tests](../apps/api/test/marketplace-publication-bridge.test.ts) · [Spoke API and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
+
 ## P8 · Agent access and support
 
 [Phase plan](plan.md#p8-agent-access-and-support)

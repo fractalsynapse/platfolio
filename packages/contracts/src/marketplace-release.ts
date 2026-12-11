@@ -77,7 +77,7 @@ export const MarketplacePlatformPublicationSchema = z.object({
 
 export const MarketplacePlatformReleaseSchema = z.object({
   platformId: MarketplacePlatformIdSchema,
-  version: MarketplaceReleaseSelectionSchema.shape.version,
+  version: z.string().min(1).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/),
   source: MarketplacePlatformSourceSchema.optional(),
   images: MarketplaceImagesSchema,
   installer: MarketplaceReleasePublicationSchema.shape.installer,
@@ -127,6 +127,7 @@ export interface MarketplaceCatalogPublication extends MarketplacePublishedPlatf
   publishedAt: string;
   delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy';
   composeDigest?: string;
+  recipeDigest?: string;
   changes?: string;
   acquisitions: number;
 }

@@ -1,3 +1,5 @@
+import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
+import type { ApprovedMarketplacePublication } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
@@ -1006,11 +1008,17 @@ export class PostgresStore implements Store {
     });
   }
 
+  async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication) {
+    return recordApprovedMarketplacePublication(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace publication');
+    });
+  }
+
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
     const result = await this.pool.query(
       `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
               publisher.name AS publisher, listing.visibility, listing.summary, listing.presentation, listing.published_at AS first_published_at,
-              release.descriptor, meta.id AS release_id, meta.published_at, meta.delivery, meta.compose_digest, meta.changes,
+              release.descriptor, meta.id AS release_id, meta.published_at, meta.delivery, meta.compose_digest, meta.approved_recipe_digest, meta.changes,
               (SELECT count(DISTINCT a.team_id) FROM ${this.q('marketplace_platform_acquisitions')} a WHERE a.platform_id = platform.id) AS acquisitions
        FROM ${this.q('marketplace_listing_metadata')} listing
        JOIN ${this.q('marketplace_platforms')} platform ON platform.id = listing.platform_id
@@ -1027,6 +1035,7 @@ export class PostgresStore implements Store {
       releaseId: row.release_id, publishedAt: iso(row.published_at), delivery: row.delivery, acquisitions: Number(row.acquisitions),
       ...(row.presentation === null ? {} : { presentation: row.presentation as unknown }),
       ...(row.compose_digest === null ? {} : { composeDigest: row.compose_digest }),
+      ...(row.approved_recipe_digest === null ? {} : { recipeDigest: row.approved_recipe_digest }),
       ...(row.changes === null ? {} : { changes: row.changes }),
     }));
   }

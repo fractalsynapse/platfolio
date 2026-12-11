@@ -6,6 +6,7 @@ import type { customerOpenBao, MarketplaceGrant } from './customer-openbao.ts';
 import {
   MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitionInput,
 } from '../packages/contracts/src/marketplace-release.ts';
+import { marketplacePublicationPath, type MarketplacePublicationIntent } from '../packages/contracts/src/marketplace-publication.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
 import { projectServiceAdvertisement, type ServiceAdvertisement } from '../packages/contracts/src/service-advertisements.ts';
 import { createServiceRelayKey } from '../packages/contracts/src/service-relay-crypto.ts';
@@ -298,6 +299,33 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return { status: 200, body: { receipt, acquisition: acquired.data } } as const;
   }
 
+  async function submitRelease(intent: MarketplacePublicationIntent) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 503 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 401 };
+    const url = new URL(marketplacePublicationPath, hub);
+    async function send(phase: 'begin' | 'finalize', intakeId?: string) {
+      const requestKey = intent.planId + '-' + phase;
+      const input = { ...intent, phase, ...(intakeId ? { intakeId } : {}) };
+      const proof = managed!.releaseSubmissionProof(input, requestKey, grant!.reauthorizationId);
+      return request(url, { method: 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(40_000),
+        headers: { authorization: 'Bearer ' + proof.grant, 'content-type': 'application/json', 'Idempotency-Key': requestKey },
+        body: JSON.stringify({ ...input, approvalProof: proof.approval }) });
+    }
+    try {
+      const begun = await send('begin');
+      if (begun.status !== 200) return { status: begun.status };
+      const ticket = await begun.json() as components['schemas']['PublicationIntake'];
+      if (!ticket || !/^intake-[a-f0-9]{64}$/.test(ticket.id) || ticket.transfer) return { status: 503 };
+      const finalized = await send('finalize', ticket.id);
+      if (finalized.status !== 200) return { status: finalized.status };
+      const release = await finalized.json() as components['schemas']['Release'];
+      const result = await browseProduct('/platforms/' + encodeURIComponent(release.listingId) + '/releases/' + encodeURIComponent(release.id), {});
+      if (result.status !== 200 || !isDeepStrictEqual(result.body, release)) return { status: 503 };
+      return { status: 200, body: release };
+    } catch { return { status: 503 }; }
+  }
+
   async function sharedServices(query: SharedServiceQuery) {
     if (!hub || !managed) return { status: 404 };
     if (await bao.status() !== 'ready') return { status: 503 };
@@ -430,6 +458,6 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, submitRelease, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
     serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
 }

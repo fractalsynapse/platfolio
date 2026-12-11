@@ -16,6 +16,7 @@ export function bindReleasePublications(contract: ProductContract, context: Kern
   const plan = (personId: string, path: Record<string, unknown>, input: unknown, key: string) =>
     publication.plan(scope(personId, path), input as Model['PublicationPlan'], key);
   return {
+    execution: publication,
     readers: [
       bindOperatorReader(contract, context, 'listPublishingListings', (personId, { path, query }) =>
         publication.listings(scope(personId, path), Number(query.limit ?? 25), cursor(query))),

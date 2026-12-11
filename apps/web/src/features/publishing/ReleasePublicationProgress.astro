@@ -1,0 +1,35 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import OperationProgress from '../deployment/OperationProgress.astro';
+
+interface Props {
+  operation: components['schemas']['Operation'];
+  working: boolean;
+  canRetry: boolean;
+  revision: string;
+  publishingPage: string;
+  next: string | undefined;
+  error: string | undefined;
+}
+
+const { operation, working, canRetry, revision, publishingPage, next, error } = Astro.props;
+const ready = operation.state === 'succeeded';
+---
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={publishingPage}>Publishing</a> / <span aria-current="page">Publication</span></nav>
+  <WorkspaceHeading title={ready ? 'Release published' : working ? 'Publishing release' : 'Publication awaiting verification'}
+    description={ready ? 'The connected hub confirmed the approved release.' : 'The hub is checking the exact recipe and image digests from the approved review.'}>
+    <StatusChip slot="status" tone={ready ? 'success' : working ? 'neutral' : 'attention'}>
+      {ready ? 'Verified' : working ? 'In progress' : 'Needs attention'}
+    </StatusChip>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+  <OperationProgress {working} {revision} {...(next ? { next } : {})} />
+  <div class="workspace-actions">
+    {canRetry && <form method="post"><input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button primary">Retry publication</button></form>}
+    <a class="button secondary" href={publishingPage}>Back to Publishing</a>
+  </div>

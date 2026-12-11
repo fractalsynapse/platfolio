@@ -244,6 +244,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('registry-ci-keys-list', empty),
   command('registry-ci-key-create', SpokeCiRegistryKeyInputSchema),
   command('registry-ci-key-revoke', z.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
+  command('marketplace-submit-release', z.strictObject({
+    planId: z.uuid(), draftReleaseId: z.string().regex(/^release-[a-f0-9]{33}$/),
+    digest: z.string().regex(/^sha256:[a-f0-9]{64}$/), projection: z.record(z.string(), z.unknown()),
+  })),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('marketplace-managed-status', empty),
   command('marketplace-disconnect-target', empty),

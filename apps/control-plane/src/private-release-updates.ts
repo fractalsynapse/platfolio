@@ -21,7 +21,7 @@ const select = MarketplacePlatformAcquisitionInputSchema.strip();
 
 function recoveryDeclaration({ receipt: { variant, release } }: VerifiedMarketplaceInstall) {
   if (variant !== 'starter-template' && release.bundle) {
-    return marketplaceBundleManifest(release.bundle, release.images, variant, release.version).manifest.spec.dataRecovery;
+    return marketplaceBundleManifest(release.bundle, release.images, variant, release.version, release.installer === 'public-compose@1').manifest.spec.dataRecovery;
   }
 }
 
@@ -90,7 +90,7 @@ async function releaseBindings(store: Pick<Store, 'getBinding' | 'getInstance' |
   issuer: string, environment: MarketplaceReleasePin['environment']) {
   const { variant, release } = candidate.receipt;
   if (variant === 'starter-template' || !release.bundle) return;
-  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version);
+  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, release.installer === 'public-compose@1');
   const variables: Record<string, string[]> = Object.create(null);
   for (const declaration of manifest.spec.capabilities) {
     if (!declaration.required) continue;

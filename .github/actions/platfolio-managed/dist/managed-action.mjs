@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "49.1.0";
+var CONTRACT_VERSION = "49.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26431,7 +26431,7 @@ var MarketplacePlatformPublicationSchema = external_exports.object({
 }).strict();
 var MarketplacePlatformReleaseSchema = external_exports.object({
   platformId: MarketplacePlatformIdSchema,
-  version: MarketplaceReleaseSelectionSchema.shape.version,
+  version: external_exports.string().min(1).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/),
   source: MarketplacePlatformSourceSchema.optional(),
   images: MarketplaceImagesSchema,
   installer: MarketplaceReleasePublicationSchema.shape.installer,
@@ -29945,7 +29945,7 @@ var nonsecretValue = external_exports.strictObject({ name: namedInput, value: ex
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var serviceName2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
-var readinessPath = external_exports.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
+var readinessPathSchema = external_exports.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
 var AppHostingMappingsSchema = external_exports.strictObject({
   definitionDigest: digest2,
   connectionId: id6.optional(),
@@ -29954,7 +29954,7 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     runtime,
     exposure: external_exports.enum(["private", "https"]),
     containerPort: external_exports.number().int().min(1).max(65535).optional(),
-    healthPath: readinessPath.optional(),
+    healthPath: readinessPathSchema.optional(),
     sharedIdentity: external_exports.literal(true).optional(),
     placement: external_exports.discriminatedUnion("kind", [
       external_exports.strictObject({ kind: external_exports.literal("omit") }),
@@ -31203,6 +31203,12 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("registry-ci-keys-list", empty),
   command("registry-ci-key-create", SpokeCiRegistryKeyInputSchema),
   command("registry-ci-key-revoke", external_exports.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
+  command("marketplace-submit-release", external_exports.strictObject({
+    planId: external_exports.uuid(),
+    draftReleaseId: external_exports.string().regex(/^release-[a-f0-9]{33}$/),
+    digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+    projection: external_exports.record(external_exports.string(), external_exports.unknown())
+  })),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("marketplace-managed-status", empty),
   command("marketplace-disconnect-target", empty),
