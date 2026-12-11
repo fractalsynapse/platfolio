@@ -41,6 +41,7 @@ const recent = role === 'spoke' && list && identity.recentEnvironments
   ? await readRecentEnvironments(sdk, list, identity.recentEnvironments) : [];
 const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
 const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug);
+const deploymentTeam = role === 'spoke' && teams.length === 1 && teams[0]?.role === 'owner' ? teams[0] : undefined;
 const dashboardTeamLimit = 4;
 const workspaceLists = role === 'hub' ? await Promise.all(teams.slice(0, dashboardTeamLimit).map(async (team) => {
   const response = await sdk.GET('/teams/{teamId}/spokes', { params: {
@@ -86,6 +87,11 @@ if (!list) Astro.response.status = 503;
   </section>}
   {setup?.currentStep === 'ready' && setup.marketplace !== 'connected' &&
     <p><a href="/dashboard/setup">Marketplace setup</a></p>}
+  {deploymentTeam && !release && (!setup || setup.currentStep === 'ready') && <section class="workspace-block panel workspace-highlight">
+    <h2>Deploy an app</h2>
+    <p>Choose a marketplace release or bring a Docker Compose project to {deploymentTeam.displayName}.</p>
+    <a class="button primary" href={teamPath(deploymentTeam.slug) + '/apps/new'}>Add app</a>
+  </section>}
   {!list ? (
     <p class="workspace-error" role="status">Platfolio couldn’t load your teams. <a href="/dashboard">Refresh workspace</a></p>
   ) : teams.length ? (

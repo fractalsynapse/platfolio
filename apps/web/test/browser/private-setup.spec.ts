@@ -27,7 +27,8 @@ test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the is
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(660_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
-  await page.goto(site + '/dashboard');
+  await page.goto(site + '/');
+  await expect(page).toHaveURL((url) => url.origin === new URL(identity).origin);
   await page.locator('#username').fill('owner@fixture.test');
   await page.locator('#password').fill('fixture-temporary-owner-password-0123456789');
   await page.locator('#kc-login').click();
@@ -123,8 +124,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('definition').filter({ hasText: /^Connected\s/ })).toBeVisible();
   await captureLayout(page, info, 'owner-setup-ready');
   await page.getByRole('link', { name: 'Open private workspace' }).click();
-  await page.getByLabel('Menu', { exact: true }).click();
-  await page.getByRole('navigation', { name: 'Menu destinations' }).getByRole('link', { name: 'Administration' }).click();
+  await page.goto(site + '/');
+  await expect(page).toHaveURL(site + '/dashboard');
+  await expect(page.getByRole('link', { name: 'Add app', exact: true })).toBeVisible();
+  await page.getByLabel('Account menu', { exact: true }).click();
+  await page.getByRole('group', { name: 'Installation' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
   await expect(relayPort).toHaveValue('1025');

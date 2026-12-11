@@ -1,6 +1,5 @@
 .site-workspace { --content-wrap: 75rem; }
 .workspace-content { padding-block: 1.5rem 3rem; }
-.workspace-with-rail { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 2rem; }
 .workspace-page { min-inline-size: 0; container-type: inline-size; }
 .workspace-page .muted { color: var(--muted); }
 .workspace-kicker { color: var(--muted); font-size: .93rem; font-weight: 650; }
@@ -9,15 +8,9 @@
 .workspace-heading p { color: var(--muted); }
 .workspace-heading .workspace-title + p { margin-block: .4rem 0; }
 .workspace-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
-.workspace-switcher { position: relative; min-inline-size: 0; border-inline-start: 1px solid var(--line); }
-.workspace-switcher summary { display: flex; align-items: center; gap: .55rem; cursor: pointer; font-weight: 600; padding: .45rem .65rem; white-space: nowrap; }
-.workspace-switcher summary svg { flex: none; color: var(--muted); }
-.switcher-installation, .switcher-team { overflow: hidden; text-overflow: ellipsis; }
-.switcher-team { border-inline-start: 1px solid var(--line); padding-inline-start: .55rem; max-inline-size: 15rem; }
-.compact-team-links { display: none; max-block-size: min(45dvh, 20rem); overflow-y: auto; border-block: 1px solid var(--line); }
-.workspace-switcher nav { position: absolute; z-index: 2; inset-inline-start: 0; top: calc(100% + .15rem); min-width: 13rem; max-block-size: min(60dvh, 32rem); overflow-y: auto; padding: .4rem; box-shadow: 0 .5rem 1.5rem #0002; }
-.workspace-switcher nav a { display: block; padding: .55rem .65rem; border-radius: var(--radius); }
-.workspace-switcher nav a:hover { background: var(--subtle); }
+.workspace-scope { display: flex; align-items: center; gap: 1rem; min-inline-size: 0; border-inline-start: 1px solid var(--line); padding-inline: .65rem; font-weight: 600; }
+.workspace-hub-label { flex: none; }
+.compact-team-picker { display: none; }
 .workspace-block { max-width: 46rem; margin-block: 1.4rem; }
 .workspace-block > h2 { margin-block-end: .5rem; font-size: 1.125rem; line-height: 1.333; }
 .workspace-block.workspace-full { max-inline-size: none; margin-block: 1rem; }
@@ -46,12 +39,9 @@
 .workspace-launch-layout > .workspace-kicker { grid-column: 1 / -1; }
 .workspace-launch-layout .workspace-form { max-width: none; }
 .workspace-wrap-code { overflow-wrap: anywhere; }
-@media (width < 50rem) {
-  .workspace-with-rail { grid-template-columns: minmax(0, 1fr); gap: .85rem; padding-block-start: .95rem; }
-}
 @container header (width < 40rem) {
-  .workspace-switcher { display: none; }
-  .compact-team-links { display: block; }
+  .workspace-scope { display: none; }
+  .compact-team-picker { display: block; }
 }
 @container (width < 40rem) {
   .workspace-launch-layout { grid-template-columns: minmax(0, 1fr); }

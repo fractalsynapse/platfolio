@@ -32,8 +32,8 @@ test('the hub menu links to invitations, integrations, and owner-only mail admin
   await destinations.getByRole('link', { name: 'Integrations' }).click();
   await expect(page).toHaveURL(origin + '/integrations');
   await page.goto('/dashboard/account/emails');
-  await menu.click();
-  await destinations.getByRole('link', { name: 'Administration' }).click();
+  await page.getByLabel('Account menu', { exact: true }).click();
+  await page.getByRole('group', { name: 'Installation' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mail relay' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Verify and save relay' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -41,7 +41,7 @@ test('the hub menu links to invitations, integrations, and owner-only mail admin
   const ordinary = await browser.newPage();
   try {
     await signIn(ordinary, 'hire');
-    await ordinary.getByLabel('Menu', { exact: true }).click();
+    await ordinary.getByLabel('Account menu', { exact: true }).click();
     await expect(ordinary.getByRole('link', { name: 'Administration' })).toHaveCount(0);
     expect((await ordinary.goto(origin + '/dashboard/administration'))?.status()).toBe(404);
   } finally {
@@ -447,6 +447,15 @@ test('the team profile publishes only fields the owner chose to make public', as
     await page.getByLabel('Publish team profile').check();
     await page.getByRole('button', { name: 'Save team settings' }).click();
     await expect(page.getByRole('status')).toHaveText('Team settings saved.');
+    const link = page.getByRole('link', { name: 'Public team profile' });
+    await expect(link).toBeVisible();
+    const linkLines = await link.evaluate((anchor) => {
+      const range = document.createRange();
+      range.selectNodeContents(anchor);
+      return new Set(Array.from(range.getClientRects(), ({ top }) => top)).size;
+    });
+    if (page.viewportSize()!.width >= 640) expect(linkLines).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     await reader.goto(publicProfile);
     await expect(reader.getByRole('heading', { level: 1 })).toHaveText(displayName);
     await expect(reader.getByText('A small studio building useful software.')).toBeVisible();
@@ -467,11 +476,32 @@ test('switching between owned teams keeps the settings section', async ({ page }
   const second = await createTeam(page);
   await openSection(page, 'Team', 'Settings');
   await expect(page).toHaveURL(second.destination + '/settings');
-  const switcher = page.locator('.workspace-switcher summary');
-  const compact = !await switcher.isVisible();
-  await (compact ? page.getByLabel('Menu', { exact: true }) : switcher).click();
-  await page.getByRole('navigation', { name: compact ? 'Menu destinations' : 'Switch team' })
-    .getByRole('link', { name: first.displayName, exact: true }).click();
+  const header = page.getByRole('banner');
+  const switcher = header.getByLabel('Switch team, current team ' + second.displayName, { exact: true });
+  const mobileMenu = header.getByLabel('Menu', { exact: true });
+  const compactSwitcher = header.getByRole('group', { name: 'Switch team', exact: true });
+  const teamLink = header.getByRole('link', { name: first.displayName, exact: true });
+  if (page.viewportSize()!.width < 640) {
+    await expect(switcher).toBeHidden();
+    await mobileMenu.click();
+    await expect(compactSwitcher).toBeVisible();
+  } else {
+    const hub = header.getByText('Hub', { exact: true });
+    await expect(hub).toBeVisible();
+    await expect(switcher).toHaveText(second.displayName + '⌄');
+    const hubBounds = (await hub.boundingBox())!;
+    expect((await switcher.boundingBox())!.x - hubBounds.x - hubBounds.width).toBeGreaterThanOrEqual(16);
+    await mobileMenu.click();
+    await expect(compactSwitcher).toBeHidden();
+    await switcher.press('Enter');
+    await expect(header.getByRole('link', { name: second.displayName, exact: true })).toHaveAttribute('aria-current', 'page');
+    await switcher.press('Escape');
+    await expect(teamLink).toBeHidden();
+    await expect(switcher).toBeFocused();
+    await switcher.click();
+  }
+  await teamLink.click();
   await expect(page).toHaveURL(first.destination + '/settings');
+  await expect(teamLink).toBeHidden();
   await expect(page.getByLabel('Team name', { exact: true })).toHaveValue(first.displayName);
 });

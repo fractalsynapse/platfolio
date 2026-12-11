@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -57,6 +57,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const domainFixture = { writes: 0, attached: false, dnsVerified: false, signInEnabled: false, signInObserved: false };
     let temporaryPasswordActive = true;
     let setupChecks = 0;
+    let administratorActive = true;
+    let administratorVerifier: string | undefined;
     const registrationKey = 'r'.repeat(43);
     if (scenario === 'verified') Object.assign(config, { hubBootstrapKey: 'h'.repeat(43), hubSignInKey: registrationKey });
     if (scenario === 'verified') config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
@@ -72,6 +74,9 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               assert.equal(input.workspaceId, 'approved-workspace');
               assert.equal(input.ownerEmail, 'workspace-owner@example.test');
               assert.ok(recovery.firstSignIn);
+              const firstSignIn = await recovery.firstSignIn('production');
+              administratorVerifier = (await recovery.identityAdministrator?.('production'))?.verifier;
+              assert.ok(administratorVerifier && administratorVerifier !== firstSignIn.verifier);
               launchRegistration = recovery.hubSignInRegistration?.('production');
               await recovery.beforeWrite();
               deployments++;
@@ -79,10 +84,13 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               await recovery.beforeWrite('production');
               recovery.observeApiOrigin?.('production', 'https://private-api.up.railway.app');
               await observer.environment('production', 'https://private-site.up.railway.app');
+              await observer.addresses?.('production', { site: 'https://private-site.up.railway.app', api: 'https://private-api.up.railway.app',
+                identity: 'https://private-idp.up.railway.app', registry: 'https://private-oci.up.railway.app' });
               await observer.step('Verified production', 'READY');
             },
             async maintain(target, action, observer, beforeWrite) {
-              const { hubSignInRegistration, ...placement } = target;
+              const { hubSignInRegistration, identityAdministrator, ...placement } = target;
+              if (action.action === 'update') assert.ok(identityAdministrator?.verifier && identityAdministrator.salt);
               assert.deepEqual(placement, { id: priorId, projectId: priorProject, workspaceId: 'approved-workspace',
                 name: 'existing-spoke', requested: ['production'] });
               if (action.action === 'wipe') {
@@ -138,6 +146,14 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
         } }),
     } };
     const keys: typeof fetch = async (url, options) => {
+      if (String(url) === 'https://private-idp.up.railway.app/realms/platfolio/platfolio-account-email/identity-administrator') {
+        assert.ok(administratorVerifier);
+        const proof = createHmac('sha256', Buffer.from(administratorVerifier, 'base64'))
+          .update('platfolio-identity-admin-status-v1').digest('base64url');
+        assert.equal(new Headers(options?.headers).get('authorization') === 'Bearer ' + proof, true);
+        assert.equal(options?.redirect, 'error');
+        return Response.json({ temporaryPasswordActive: administratorActive });
+      }
       if (String(url) !== 'https://private-api.up.railway.app/api/v1/setup') return Response.json({ keys: [identity.jwk] });
       assert.equal(options?.redirect, 'error');
       assert.equal(options?.headers, undefined);
@@ -150,11 +166,11 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       process.env.PLATFOLIO_DB_SCHEMA = schema;
       process.env.PLATFOLIO_DB_MIGRATE = 'true';
     }
-    const app = await boot(config, keys, [productGateway(config, env, keys, async (host, origin, expected, domain, service) => {
+    const app = await boot(config, keys, [productGateway(config, env, keys, { endpoint: async (host, origin, expected, domain, service) => {
       if (service && service !== 'site') return publicDomains.probe(host, origin, domain, service);
       assert.deepEqual([host, origin, expected, domain], ['workspace.example.com', 'https://private-site.up.railway.app', revision, 'fixture-domain']);
       return { reachable: true, ...(domainFixture.signInEnabled ? { signIn: domainFixture.signInObserved ? 'verified' : 'pending' } : {}) };
-    })]);
+    } })]);
     t.after(async () => {
       await app.stop();
       if (database) await dropSchema(database, schema);
@@ -317,6 +333,24 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.ok(Date.parse(disclosure.data.expiresAt) > Date.now());
     assert.equal(repeatedDisclosure.data?.temporaryPassword === disclosure.data.temporaryPassword, true);
     assert.equal((await reveal(webIdentity(now), 'another-browser-session')).response.status, 409);
+    const revealAdmin = (authorization = webIdentity(now), key = 'fixture-identity-admin') =>
+      rest.POST('/teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in', {
+        headers: authorization, params: { path: { ...path, spokeId: operationId }, header: { 'Idempotency-Key': key } },
+      });
+    assert.equal((await revealAdmin(headers)).response.status, 403);
+    assert.equal((await revealAdmin(webIdentity(now - 3600))).response.status, 403);
+    assert.equal((await revealAdmin(webIdentity(now, 'outsider'))).response.status, 404);
+    const admin = await revealAdmin();
+    assert.ok(admin.data, JSON.stringify(admin.error));
+    assert.equal(admin.response.headers.get('cache-control'), 'no-store');
+    assert.equal(admin.data.username, 'admin');
+    assert.equal(admin.data.consoleUrl, 'https://private-idp.up.railway.app/admin/master/console/');
+    assert.equal(admin.data.temporaryPassword !== disclosure.data.temporaryPassword, true);
+    assert.equal((await revealAdmin(webIdentity(now), 'another-browser-session')).response.status, 409);
+    administratorActive = false;
+    const adminRetired = await revealAdmin();
+    assert.equal(adminRetired.response.status, 409);
+    assert.equal(adminRetired.data, undefined);
     const actor = await app.ctx.store.getPersonByIdentity(identity.issuer, subject);
     assert.ok(actor.ok);
     const registrar = managedSignInRegistration(registrationKey, identity.issuer, apiOrigin, keys);

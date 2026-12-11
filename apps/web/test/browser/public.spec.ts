@@ -68,3 +68,42 @@ test('theme choices survive navigation and the compact header keeps its menu', a
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Platfolio documentation');
 });
+
+test('the menu dismisses on its launcher, link, outside click, and Escape', async ({ page }) => {
+  await page.goto('/');
+  const menu = page.getByLabel('Menu', { exact: true });
+  const destinations = page.getByRole('navigation', { name: 'Menu destinations' });
+  await menu.click();
+  await expect(destinations).toBeVisible();
+  await menu.click();
+  await expect(destinations).toBeHidden();
+  await menu.click();
+  await page.getByRole('contentinfo').getByText('Platfolio · Open source', { exact: true }).click();
+  await expect(destinations).toBeHidden();
+  await menu.focus();
+  await menu.press('Enter');
+  await expect(destinations).toBeVisible();
+  await menu.press('Escape');
+  await expect(destinations).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await destinations.getByRole('link', { name: 'How it works', exact: true }).click();
+  await expect(page).toHaveURL(/#how-it-works$/);
+  await expect(destinations).toBeHidden();
+});
+
+test('changing the header theme recolors the text and keeps the same four-color ring asset', async ({ page }) => {
+  await page.goto('/');
+  const ring = page.locator('.site-menu .platfolio-ring');
+  const wordmark = page.locator('.brand .platfolio-wordmark');
+  const theme = page.getByLabel('Theme', { exact: true });
+  const style = await ring.evaluate((element) => getComputedStyle(element).backgroundImage);
+  expect(style).toMatch(/favicon/);
+  for (const [mode, inversion] of [['Dark', '1'], ['Light', '0']] as const) {
+    await theme.click();
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    await expect(wordmark).toHaveCSS('filter', new RegExp('invert\\(' + inversion + '\\)'));
+    await expect(ring).toHaveCSS('background-image', style);
+    await expect(ring).toHaveCSS('filter', 'none');
+  }
+});

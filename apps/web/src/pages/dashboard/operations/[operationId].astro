@@ -92,6 +92,8 @@ const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURICompo
 const backupsPage = workspaceBackup ? base + '/recovery' : base + '/backups';
 const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
+const needsRailway = operation.action === 'probe_workspace_domain' &&
+  operation.blockers.some(({ code }) => code === 'provider_authorization_required');
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const successorBlocked = successor && operation.blockers.length > 0;
 const restoredBinding = cutover && operation.state === 'cancelled';
@@ -102,7 +104,8 @@ const revision = createHash('sha256').update(JSON.stringify([operation.state, ch
 const next = fromSetup && ready ? setupLink : undefined;
 if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
   const verified = operation.evidence.filter(({ result }) => result === 'verified').length;
-  return Response.json({ working, next, verified, checks: operation.evidence.length, revision }, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json({ working, ready, next, verified, checks: operation.evidence.length, revision, needsRailway,
+    blocker: operation.blockers[0]?.message }, { headers: { 'Cache-Control': 'no-store' } });
 }
 const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
@@ -188,6 +191,12 @@ const app = (deployment || build || appDomain || checkpoint || appHealth || hand
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
+const fromVerification = Astro.url.searchParams.get('from') === 'verification';
+const verificationReturn = appDomain && environmentPage ? environmentPage + '/domains'
+  : domain ? workspacePage : appHealth ? environmentPage : undefined;
+if (Astro.request.method === 'GET' && ready && fromVerification && verificationReturn) {
+  return redirect(verificationReturn + (needsRailway ? '?railway=required' : ''));
+}
 const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && !binding && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
 const currentEnvironment = configuring && ready && team && operation.scope.appId && operation.scope.environment
   ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
@@ -196,7 +205,8 @@ const currentEnvironment = configuring && ready && team && operation.scope.appId
 const webUrl = deployedWebUrl(currentEnvironment?.data, operation.id);
 const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
   promotion ? routes?.environment('staging') : undefined) : undefined;
-const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
+const operationUrl = fromVerification && verificationReturn ? Astro.url.pathname + '?from=verification'
+  : withDeploymentReturn(Astro.url.pathname, returnTo?.href);
 const handoverAddress = handover && operation.scope.teamId && operation.scope.appId && operation.scope.environment ? {
   teamId: operation.scope.teamId, appId: operation.scope.appId, environment: operation.scope.environment, handoverId: operation.id,
 } : undefined;

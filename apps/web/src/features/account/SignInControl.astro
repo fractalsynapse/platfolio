@@ -1,21 +1,43 @@
 ---
+import MenuLinks from './MenuLinks.astro';
+import { installationRole } from '../../server/installation.ts';
+import { productClient } from '../../server/product.ts';
 import { safeDestination } from '../../server/session.ts';
-interface Props { account?: { name: string; avatar?: string | undefined } | undefined; setup?: boolean | undefined }
+interface Props { account?: { name: string; avatar?: string | undefined } | undefined; setup?: boolean | undefined; administration?: boolean | undefined }
 const name = Astro.props.account?.name ?? 'Your account';
 const avatar = Astro.props.account?.avatar;
 const identity = Astro.locals.identity;
 const destination = safeDestination(Astro.url.pathname + Astro.url.search);
 const signInHref = destination === '/dashboard' ? '/sign-in' : '/sign-in?next=' + encodeURIComponent(destination);
+const spoke = installationRole() === 'spoke';
+const client = identity.state === 'authenticated' && !Astro.props.setup ? productClient(Astro.request, identity.access) : undefined;
+const admin = client && (Astro.props.administration ?? await client.GET('/setup/mail').then(({ response }) => response.ok).catch(() => false));
+const federation = admin && spoke && await client.GET('/identity/federation').then(({ data }) => Boolean(data)).catch(() => false);
+const settings = [
+  { name: 'Profile', href: '/dashboard/account' },
+  { name: 'Emails', href: '/dashboard/account/emails' },
+  { name: 'Password', href: '/dashboard/account/password' },
+  { name: 'Sign-in methods', href: '/dashboard/account/sign-in-methods' },
+  { name: 'Notification preferences', href: '/dashboard/account/notifications' },
+];
+const administration = '/dashboard/administration';
+const adminLinks = [
+  { name: 'Administration', href: administration },
+  { name: 'Mail relay', href: administration + '#mail' },
+  ...(federation ? [{ name: 'Hub sign-in', href: administration + '?view=sign-in' }] : []),
+  ...(spoke ? [{ name: 'Backup and recovery', href: administration + '/recovery' }] : []),
+];
 ---
 {identity.state === 'authenticated' && (
-  <details class="account-menu">
+  <details class="account-menu" data-dismiss-menu>
     <summary aria-label="Account menu" title="Account menu">
       {avatar ? <img src={avatar} alt="" width="30" height="30" referrerpolicy="no-referrer" />
         : <span aria-hidden="true">{Astro.props.account?.name.slice(0, 2).toUpperCase() ?? 'A'}</span>}
     </summary>
     <div class="menu-panel">
       <strong>{name}</strong>
-      {!Astro.props.setup && <a href="/dashboard/account">Account settings</a>}
+      {!Astro.props.setup && <MenuLinks label="Account settings" links={settings} />}
+      {admin && <MenuLinks label="Installation" links={adminLinks} />}
       <form method="post" action="/sign-out"><button type="submit">Sign out</button></form>
     </div>
   </details>

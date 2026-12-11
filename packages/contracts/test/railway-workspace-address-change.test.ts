@@ -56,3 +56,31 @@ test('an unverified API hostname restores the preceding origin on exactly the pi
   assert.deepEqual(writes.map(({ serviceId, variables }) => [serviceId, Object.values(variables)[0]?.split('/api/v1/')[0]]),
     [['api', custom], ['site', custom], ['worker', custom], ['api', ingress], ['site', ingress], ['worker', ingress]]);
 });
+
+test('Identity activation stops before changing Railway when the installed API cannot preserve owner bindings', async () => {
+  const origin = 'https://identity.example.test';
+  const ingress = 'https://private-idp.up.railway.app';
+  const placement = Object.fromEntries(['api', 'site', 'identity'].map((serviceId) => [
+    serviceId, {
+      serviceId, serviceName: serviceId, source: { image: 'fixture.invalid/app@sha256:' + 'a'.repeat(64) },
+      latestDeployment: { id: serviceId + '-current', status: 'SUCCESS' }, activeDeployments: [],
+      domains: { serviceDomains: [{ domain: 'private-' + serviceId + '.up.railway.app', targetPort: 8080 }], customDomains: [] },
+    },
+  ]));
+  const api = 'https://private-api.up.railway.app';
+  await assert.rejects(setWorkspaceRuntimeAddress({
+    access: { credential: { kind: 'workspace', token: 'fixture-grant' }, transport: {
+      async graphql() { assert.fail('the installation must not be changed'); },
+    } },
+    projectId: 'owned-project', environmentId: 'prod', service: 'identity', origin, ingress,
+    previousOrigin: ingress, placement,
+    readCurrent: async () => assert.fail('the installation must not be changed'),
+    beforeWrite: async () => assert.fail('the installation must not be changed'),
+    sleep: async () => undefined,
+    wait: async () => assert.fail('no service should redeploy'),
+    verify: async (...args) => {
+      assert.deepEqual(args, ['api', api, api, undefined, { support: true }]);
+      return false;
+    },
+  }), /Update the private workspace before changing its sign-in address/);
+});

@@ -2679,6 +2679,28 @@ export class PostgresStore implements Store {
     return created.ok ? ok({ person: created.value, created: true }) : err({ code: 'conflict', reason: reasonOf(created) });
   }
 
+  async rebindLocalIdentityIssuer(previous: string, current: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`LOCK TABLE ${this.q('identities')} IN SHARE ROW EXCLUSIVE MODE`);
+      const conflict = await client.query(`SELECT 1 FROM ${this.q('identities')} AS source
+        JOIN ${this.q('identities')} AS target ON target.issuer = $2 AND target.subject = source.subject
+        WHERE source.issuer = $1 AND target.person_id <> source.person_id LIMIT 1`, [previous, current]);
+      if (conflict.rowCount) throw new Error('The new identity address already has a conflicting account binding');
+      await client.query(`INSERT INTO ${this.q('identities')} (issuer, subject, person_id, verified_at)
+        SELECT $2, subject, person_id, verified_at FROM ${this.q('identities')} WHERE issuer = $1
+        ON CONFLICT (issuer, subject) DO NOTHING`, [previous, current]);
+      await client.query(`UPDATE ${this.q('notification_email_preferences')} SET issuer = $2 WHERE issuer = $1`, [previous, current]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async getPerson(id: string) {
     const rows = (await this.pool.query(`SELECT * FROM ${this.q('persons')} WHERE id = $1`, [id])).rows as Row[];
     const row = rows[0];

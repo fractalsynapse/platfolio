@@ -12,13 +12,14 @@ export function installationBootstrap(key: string) {
   function material(label: string, owner: Owner, environment: InstallationEnvironment) {
     return createHmac('sha256', key).update(JSON.stringify([label, owner.teamId, owner.personId, owner.id, environment])).digest();
   }
-  const password = (owner: Owner, environment: InstallationEnvironment) => material('owner-password-v1', owner, environment).toString('base64url');
+  const password = (owner: Owner, environment: InstallationEnvironment, purpose: 'owner' | 'identity-admin' = 'owner') =>
+    material(purpose + '-password-v1', owner, environment).toString('base64url');
   return {
     password,
-    async verifier(owner: Owner, environment: InstallationEnvironment) {
+    async verifier(owner: Owner, environment: InstallationEnvironment, purpose: 'owner' | 'identity-admin' = 'owner') {
       const { bits, iterations, saltBytes } = installationOwnerHash;
-      const salt = material('owner-salt-v1', owner, environment).subarray(0, saltBytes);
-      const verifier = await derive(password(owner, environment), salt, iterations, bits / 8, 'sha256');
+      const salt = material(purpose + '-salt-v1', owner, environment).subarray(0, saltBytes);
+      const verifier = await derive(password(owner, environment, purpose), salt, iterations, bits / 8, 'sha256');
       return { verifier: verifier.toString('base64'), salt: salt.toString('base64') };
     },
   };

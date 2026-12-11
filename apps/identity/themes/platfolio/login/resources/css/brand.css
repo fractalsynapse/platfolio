@@ -1,0 +1,26 @@
+:root { --platfolio-wordmark-invert: 0; }
+:root[data-theme='dark'] { --platfolio-wordmark-invert: 1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) { --platfolio-wordmark-invert: 1; }
+}
+
+.platfolio-ring, .ui-auth-wordmark::before {
+  display: block;
+  flex: none;
+  block-size: var(--platfolio-ring-size, 1.6rem);
+  aspect-ratio: 1;
+  background: url('../img/favicon.ico') center / contain no-repeat;
+}
+
+.platfolio-wordmark, .ui-auth-wordmark::after {
+  display: block;
+  flex: none;
+  block-size: var(--platfolio-wordmark-size, 1rem);
+  aspect-ratio: 730 / 118;
+  background: url('../img/platfolio-wordmark.png') no-repeat;
+  background-size: calc(831 / 730 * 100%) calc(246 / 118 * 100%);
+  background-position: calc(50 / 101 * 100%) calc(50 / 128 * 100%);
+  /* The source contains dark lettering and a lighter decorative ring. Keep the lettering and its original alpha. */
+  filter: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="lettering" color-interpolation-filters="sRGB"%3E%3CfeColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.4 -11.4 -1.2 0 5.65"/%3E%3CfeComposite in2="SourceGraphic" operator="in"/%3E%3C/filter%3E%3C/svg%3E#lettering')
+    invert(var(--platfolio-wordmark-invert));
+}

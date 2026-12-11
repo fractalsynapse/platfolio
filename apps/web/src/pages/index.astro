@@ -7,12 +7,8 @@ import MarketingCard from '../features/public/MarketingCard.astro';
 import MarketingSection from '../features/public/MarketingSection.astro';
 import { composeScene, identityScene, recoveryScene, walkthrough } from '../features/public/home-scenes.ts';
 import Public from '../layouts/Public.astro';
-import { productClient } from '../server/product.ts';
-import { installationRole } from '../server/installation.ts';
 import '../features/public/marketing.css';
 
-const installation = await productClient(Astro.request).GET('/system').catch(() => null);
-const spoke = (installation?.data?.role ?? installationRole()) === 'spoke';
 const kinds = [
   { eyebrow: 'Starter templates', title: 'Start from source', description: 'Get project code, a Compose definition, and CI/CD in a repository you own.', steps: ['Source', 'Compose', 'CI/CD'],
     link: { label: 'Browse starter templates', href: '/marketplace?kind=starter_template' }, tint: 'blue' },
@@ -36,94 +32,82 @@ const questions = [
   ['Can I keep a release when maintenance ends?', 'You can continue running the version you acquired and retained. Access to later versions follows the terms of the offer.'],
 ];
 ---
-<Public title="Platfolio" role={spoke ? 'spoke' : 'hub'} description="Deploy and connect Docker Compose projects in a private workspace on Railway.">
-  {spoke ? (
-    <section class="section-band navy">
-      <div class="wrap">
-        <p class="eyebrow">Private workspace</p>
-        <h1 class="public-title">Private Platfolio</h1>
-        <p>Manage apps, shared services, and deployments in this workspace.</p>
+<Public title="Platfolio" description="Deploy and connect Docker Compose projects in a private workspace on Railway.">
+  <section class="home-hero navy">
+    <div class="hero-art"><img src={hero.src} width={hero.width} height={hero.height} alt="" fetchpriority="high" /></div>
+    <div class="wrap home-hero-inner">
+      <div>
+        <p class="eyebrow">Open-source application hosting</p>
+        <h1 class="public-title">Bring your apps. <span>Run them privately.</span></h1>
+        <p>Deploy and connect web apps, APIs, and workers in a private workspace on Railway. Start from the marketplace or bring a Docker Compose project you already have.</p>
+        <div class="button-row">
+          <a class="button primary" href="/marketplace">Explore platforms <span aria-hidden="true">→</span></a>
+          <a class="button secondary" href="/run-private">Run private Platfolio <span aria-hidden="true">→</span></a>
+        </div>
       </div>
-    </section>
-  ) : (
-    <>
-      <section class="home-hero navy">
-        <div class="hero-art"><img src={hero.src} width={hero.width} height={hero.height} alt="" fetchpriority="high" /></div>
-        <div class="wrap home-hero-inner">
-          <div>
-            <p class="eyebrow">Open-source application hosting</p>
-            <h1 class="public-title">Bring your apps. <span>Run them privately.</span></h1>
-            <p>Deploy and connect web apps, APIs, and workers in a private workspace on Railway. Start from the marketplace or bring a Docker Compose project you already have.</p>
-            <div class="button-row">
-              <a class="button primary" href="/marketplace">Explore platforms <span aria-hidden="true">→</span></a>
-              <a class="button secondary" href="/run-private">Run private Platfolio <span aria-hidden="true">→</span></a>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="trust-strip" aria-label="Hosting at a glance">
-        <div class="wrap">
-          <div><strong>Built around Docker Compose</strong><p>Use the project definition you develop with.</p></div>
-          <div><strong>Runs in your Railway account</strong><p>Choose the workspace. Railway bills your usage.</p></div>
-          <div><strong>Apps are managed privately</strong><p>Your workspace holds app credentials and operating records.</p></div>
-        </div>
-      </section>
-      <MarketingSection title="From the marketplace to a running app." eyebrow="See it in action" id="how-it-works" tone="subtle"
-        description="Choose Starter Web, launch your private workspace, then review and verify the app in staging.">
-        <Walkthrough steps={walkthrough} client:load />
-      </MarketingSection>
-      <MarketingSection title="Start with a template, service, or app." eyebrow="Marketplace"
-        description="Explore releases and find the right starting point before signing in.">
-        <div class="tiles">{kinds.map((kind) => <MarketingCard {...kind} />)}</div>
-      </MarketingSection>
-      <MarketingSection title="Keep the Compose file you already run." eyebrow="From your own repository" tone="subtle"
-        description="Bring the source and Compose file you develop with. Review environments, domains, and secret references separately."
-        link={{ href: '/docs/docker-compose', label: 'Learn about Compose projects' }}>
-        <div class="example-frame mint"><ProductExample scene={composeScene} /></div>
-      </MarketingSection>
-      <MarketingSection title="Make your apps work together." eyebrow="Connected apps"
-        description="Choose a compatible service, place credentials in the private workspace, and check that the app can use it."
-        link={{ href: '/docs/shared-services', label: 'Explore shared service bindings' }}>
-        <div class="example-frame lilac"><ProductExample scene={identityScene} /></div>
-        <div class="tiles connect-tiles">
-          <div class="panel panel-body"><h3>Use your own domain</h3><p>Copy the required DNS records and see when HTTPS is ready.</p></div>
-          <div class="panel panel-body"><h3>Find what changed</h3><p>Track deployment status, environment health, and the events behind a failure.</p></div>
-          <div class="panel panel-body"><h3>Place credentials privately</h3><p>Your workspace’s vault stores and delivers authorized secrets.</p></div>
-          <div class="panel panel-body"><h3>Reuse connections</h3><p>Connect GitHub and Railway where you need them, then reuse the grants.</p></div>
-        </div>
-      </MarketingSection>
-      <MarketingSection title="Ship changes with a recovery path." eyebrow="Release and recovery" tone="navy"
-        description="Verify a release in staging before promoting the same images. Keep exact release pins and supported restore points."
-        link={{ href: '/docs/recovery', label: 'Read the recovery guide' }}>
-        <div class="example-frame"><ProductExample scene={recoveryScene} /></div>
-      </MarketingSection>
-      <MarketingSection title="Publish, support, and operate your platforms." eyebrow="Publish and work together" tone="subtle" id="publishing"
-        description="Make releases available through the hub. Run apps and support your customers from your private workspace.">
-        <div class="tiles">{publishing.map((card) => <MarketingCard {...card} />)}</div>
-      </MarketingSection>
-      <MarketingSection title="See where each part of Platfolio runs." eyebrow="Hosting and privacy" id="hosting"
-        description="The hub launches your private workspace into the Railway account you connect. Review scope and permissions before you authorize it."
-        link={{ href: '/docs/hosting-and-privacy', label: 'See what each side can access' }}>
-        <div class="hosting-sides">
-          <article><h3>The public hub</h3><ul><li>Browse and publish marketplace releases</li><li>Launch and manage private Platfolio installations</li><li>Participate in public proposals</li></ul></article>
-          <article><h3>Your private workspace</h3><ul><li>Manage apps, environments, and shared services</li><li>Run your workspace identity and secret store</li><li>Keep private artifacts, operating records, and recovery data</li></ul></article>
-        </div>
-      </MarketingSection>
-      <section class="section-band subtle">
-        <div class="wrap faq">
-          <div><p class="eyebrow">Get started</p><h2 class="section-title">Questions before you launch?</h2><a href="/docs">Read the docs <span aria-hidden="true">→</span></a></div>
-          <dl>{questions.map(([question, answer]) => <><dt>{question}</dt><dd>{answer}</dd></>)}</dl>
-        </div>
-      </section>
-      <section class="navy final-action">
-        <div class="wrap">
-          <div><h2>Start with one app.</h2><p>Choose a release or launch a workspace for the project you already have.</p></div>
-          <div class="button-row">
-            <a class="button primary" href="/marketplace">Explore platforms <span aria-hidden="true">→</span></a>
-            <a class="button secondary" href="/run-private">Run private Platfolio <span aria-hidden="true">→</span></a>
-          </div>
-        </div>
-      </section>
-    </>
-  )}
+    </div>
+  </section>
+  <section class="trust-strip" aria-label="Hosting at a glance">
+    <div class="wrap">
+      <div><strong>Built around Docker Compose</strong><p>Use the project definition you develop with.</p></div>
+      <div><strong>Runs in your Railway account</strong><p>Choose the workspace. Railway bills your usage.</p></div>
+      <div><strong>Apps are managed privately</strong><p>Your workspace holds app credentials and operating records.</p></div>
+    </div>
+  </section>
+  <MarketingSection title="From the marketplace to a running app." eyebrow="See it in action" id="how-it-works" tone="subtle"
+    description="Choose Starter Web, launch your private workspace, then review and verify the app in staging.">
+    <Walkthrough steps={walkthrough} client:load />
+  </MarketingSection>
+  <MarketingSection title="Start with a template, service, or app." eyebrow="Marketplace"
+    description="Explore releases and find the right starting point before signing in.">
+    <div class="tiles">{kinds.map((kind) => <MarketingCard {...kind} />)}</div>
+  </MarketingSection>
+  <MarketingSection title="Keep the Compose file you already run." eyebrow="From your own repository" tone="subtle"
+    description="Bring the source and Compose file you develop with. Review environments, domains, and secret references separately."
+    link={{ href: '/docs/docker-compose', label: 'Learn about Compose projects' }}>
+    <div class="example-frame mint"><ProductExample scene={composeScene} /></div>
+  </MarketingSection>
+  <MarketingSection title="Make your apps work together." eyebrow="Connected apps"
+    description="Choose a compatible service, place credentials in the private workspace, and check that the app can use it."
+    link={{ href: '/docs/shared-services', label: 'Explore shared service bindings' }}>
+    <div class="example-frame lilac"><ProductExample scene={identityScene} /></div>
+    <div class="tiles connect-tiles">
+      <div class="panel panel-body"><h3>Use your own domain</h3><p>Copy the required DNS records and see when HTTPS is ready.</p></div>
+      <div class="panel panel-body"><h3>Find what changed</h3><p>Track deployment status, environment health, and the events behind a failure.</p></div>
+      <div class="panel panel-body"><h3>Place credentials privately</h3><p>Your workspace’s vault stores and delivers authorized secrets.</p></div>
+      <div class="panel panel-body"><h3>Reuse connections</h3><p>Connect GitHub and Railway where you need them, then reuse the grants.</p></div>
+    </div>
+  </MarketingSection>
+  <MarketingSection title="Ship changes with a recovery path." eyebrow="Release and recovery" tone="navy"
+    description="Verify a release in staging before promoting the same images. Keep exact release pins and supported restore points."
+    link={{ href: '/docs/recovery', label: 'Read the recovery guide' }}>
+    <div class="example-frame"><ProductExample scene={recoveryScene} /></div>
+  </MarketingSection>
+  <MarketingSection title="Publish, support, and operate your platforms." eyebrow="Publish and work together" tone="subtle" id="publishing"
+    description="Make releases available through the hub. Run apps and support your customers from your private workspace.">
+    <div class="tiles">{publishing.map((card) => <MarketingCard {...card} />)}</div>
+  </MarketingSection>
+  <MarketingSection title="See where each part of Platfolio runs." eyebrow="Hosting and privacy" id="hosting"
+    description="The hub launches your private workspace into the Railway account you connect. Review scope and permissions before you authorize it."
+    link={{ href: '/docs/hosting-and-privacy', label: 'See what each side can access' }}>
+    <div class="hosting-sides">
+      <article><h3>The public hub</h3><ul><li>Browse and publish marketplace releases</li><li>Launch and manage private Platfolio installations</li><li>Participate in public proposals</li></ul></article>
+      <article><h3>Your private workspace</h3><ul><li>Manage apps, environments, and shared services</li><li>Run your workspace identity and secret store</li><li>Keep private artifacts, operating records, and recovery data</li></ul></article>
+    </div>
+  </MarketingSection>
+  <section class="section-band subtle">
+    <div class="wrap faq">
+      <div><p class="eyebrow">Get started</p><h2 class="section-title">Questions before you launch?</h2><a href="/docs">Read the docs <span aria-hidden="true">→</span></a></div>
+      <dl>{questions.map(([question, answer]) => <><dt>{question}</dt><dd>{answer}</dd></>)}</dl>
+    </div>
+  </section>
+  <section class="navy final-action">
+    <div class="wrap">
+      <div><h2>Start with one app.</h2><p>Choose a release or launch a workspace for the project you already have.</p></div>
+      <div class="button-row">
+        <a class="button primary" href="/marketplace">Explore platforms <span aria-hidden="true">→</span></a>
+        <a class="button secondary" href="/run-private">Run private Platfolio <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
 </Public>

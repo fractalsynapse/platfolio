@@ -35,6 +35,11 @@ if [ "${1:-}" = start-private ]; then
     fi
   fi
 
+  if [ -n "${PLATFOLIO_IDENTITY_ADMIN_VERIFIER:-}${PLATFOLIO_IDENTITY_ADMIN_SALT:-}" ]; then
+    : "${PLATFOLIO_IDENTITY_ADMIN_VERIFIER:?Set the Identity administrator verifier}"
+    : "${PLATFOLIO_IDENTITY_ADMIN_SALT:?Set the Identity administrator salt}"
+  fi
+
   if [ -z "${KC_BOOTSTRAP_ADMIN_PASSWORD:-}" ]; then
     unset KC_BOOTSTRAP_ADMIN_USERNAME KC_BOOTSTRAP_ADMIN_PASSWORD
   fi

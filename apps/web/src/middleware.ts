@@ -22,6 +22,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   context.locals.identity ??= await resolveRequestIdentity(context.request, context.cookies, origin);
   const identity = context.locals.identity;
+  if (path === '/' && installationRole() === 'spoke') {
+    if (identity.state === 'anonymous') return startSignIn(context.cookies, origin, '/dashboard');
+    if (identity.state === 'unavailable') return sessionUnavailable();
+  }
   if (path === '/' && identity.state === 'authenticated') return redirect('/dashboard');
   if (path === '/dashboard' || path.startsWith('/dashboard/')) {
     if (identity.state === 'unavailable') return sessionUnavailable();

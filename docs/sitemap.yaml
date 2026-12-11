@@ -1,6 +1,6 @@
 # Locked contract. Role-aware browser routes and shared contract governance.
 contract: platfolio.sitemap
-version: 0.1.3
+version: 0.1.4
 governance:
   state: locked
   approval:
@@ -481,9 +481,11 @@ routes:
     parent: team
     role: hub
     access: team_member
-    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, planSpokeChange ]
+    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, planSpokeChange ]
     mutationAccess: team_owner
-    actions: [ open_private_workspace, update_exact_pin, remove_after_review ]
+    actions: [ open_private_workspace, reveal_identity_admin_after_confirmation, update_exact_pin, remove_after_review ]
+    ownerSection: The original verified owner can open the active Identity administration console and reveal
+      its separate temporary password after confirming hub sign-in in the same browser.
   spoke-domains:
     label: Workspace domains
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}/domains

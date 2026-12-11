@@ -10,7 +10,7 @@ import { productClient } from './product.ts';
 
 const browserCookie = 'platfolio-authorization';
 const sessionCookie = 'platfolio-session';
-const firstSignInResumeCookie = 'platfolio-resume-first-sign-in';
+export type FirstSignInPurpose = 'first-sign-in' | 'identity-admin';
 const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 
 export type RequestIdentity =
@@ -78,10 +78,11 @@ export function sessionActionKey(cookies: AstroCookies, action: string): string 
   return createHash('sha256').update(JSON.stringify([action, handle])).digest('hex');
 }
 
-export function firstSignInActionKey(cookies: AstroCookies, origin: string, spokeId: string, path: string): string | undefined {
-  const current = sessionActionKey(cookies, 'first-sign-in:' + spokeId);
+export function firstSignInActionKey(cookies: AstroCookies, origin: string, spokeId: string, path: string,
+  purpose: FirstSignInPurpose = 'first-sign-in'): string | undefined {
+  const current = sessionActionKey(cookies, purpose + ':' + spokeId);
   if (!current) return;
-  const name = 'platfolio-first-sign-in';
+  const name = 'platfolio-' + purpose;
   const original = cookies.get(name)?.value;
   if (original && /^[a-f0-9]{64}$/.test(original)) return original;
   // This is an idempotency key, not the web session handle. Its path binds it to this workspace.
@@ -89,14 +90,17 @@ export function firstSignInActionKey(cookies: AstroCookies, origin: string, spok
   return current;
 }
 
-export function confirmFirstSignIn(cookies: AstroCookies, origin: string, path: string, setupKey: string): Promise<Response> {
-  cookies.set(firstSignInResumeCookie, setupKey, { ...cookieOptions(origin), path, maxAge: handoffSeconds });
-  return startSignIn(cookies, origin, path + '?resume=first-sign-in', true);
+export function confirmFirstSignIn(cookies: AstroCookies, origin: string, path: string, setupKey: string,
+  purpose: FirstSignInPurpose = 'first-sign-in'): Promise<Response> {
+  cookies.set('platfolio-resume-' + purpose, setupKey, { ...cookieOptions(origin), path, maxAge: handoffSeconds });
+  return startSignIn(cookies, origin, path + '?resume=' + purpose, true);
 }
 
-export function resumeFirstSignIn(cookies: AstroCookies, origin: string, url: URL, setupKey: string): boolean {
-  if (url.searchParams.get('resume') !== 'first-sign-in' || cookies.get(firstSignInResumeCookie)?.value !== setupKey) return false;
-  cookies.delete(firstSignInResumeCookie, { ...cookieOptions(origin), path: url.pathname });
+export function resumeFirstSignIn(cookies: AstroCookies, origin: string, url: URL, setupKey: string,
+  purpose: FirstSignInPurpose = 'first-sign-in'): boolean {
+  const name = 'platfolio-resume-' + purpose;
+  if (url.searchParams.get('resume') !== purpose || cookies.get(name)?.value !== setupKey) return false;
+  cookies.delete(name, { ...cookieOptions(origin), path: url.pathname });
   return true;
 }
 

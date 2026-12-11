@@ -2052,6 +2052,22 @@ export class MemoryStore implements Store {
     }
     return ok({ person: copy(person.value), created: true });
   }
+  async rebindLocalIdentityIssuer(previous: string, current: string) {
+    if (this.closed) throw new Error('The store is closed');
+    const bindings = [...this.identities.values()].filter(({ issuer }) => issuer === previous);
+    for (const { subject, personId } of bindings) {
+      const target = this.identities.get(`${current}\u0000${subject}`);
+      if (target && target.personId !== personId) throw new Error('The new identity address already has a conflicting account binding');
+    }
+    for (const binding of bindings) {
+      const key = `${current}\u0000${binding.subject}`;
+      if (!this.identities.has(key)) this.identities.set(key, { ...binding, issuer: current });
+    }
+    for (const [personId, preference] of this.notificationEmail) {
+      if (preference.issuer === previous) this.notificationEmail.set(personId, { ...preference, issuer: current });
+    }
+  }
+
   async getPerson(id: string) {
     const found = this.persons.get(id);
     return found ? ok(copy(found)) : err({ code: 'not-found', what: 'person', id });

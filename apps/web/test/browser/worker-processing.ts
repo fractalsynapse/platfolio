@@ -73,10 +73,9 @@ export async function verifyWorkerProcessingCheck(page: Page, info: TestInfo) {
     await expect(checks.getByText('Ready', { exact: true })).toBeVisible();
     await captureLayout(page, info, 'private-worker-processing');
     await check.click();
-    await expect(page.getByRole('heading', { name: 'Worker processing verified' })).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Worker processing check' }).locator('time')).toHaveAttribute('datetime', observedAt);
-    await page.getByRole('link', { name: 'Back to environment', exact: true }).click();
     await expect(page).toHaveURL(environment);
+    await expect(checks.getByText(/8 jobs completed/)).toBeVisible();
+    await expect(checks.locator('time[datetime=' + JSON.stringify(observedAt) + ']')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Applied revision' })).toContainText('b'.repeat(7));
   } finally {
     await store.close();

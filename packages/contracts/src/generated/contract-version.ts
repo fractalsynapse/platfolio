@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `5e3f0ae5bf772c13`.
- * MAJOR 47.4.0 -> 48.0.0 (surface diff: 1 removed, 0 widened, 6 added, 0 reordered); acknowledged: Remove the Railway global service-domain availability helper because workspace installation grants cannot authorize it. Scoped domain placement verifies the same hostname at the owned service.
+ * Derived from the baseline digest `2738ae4b505d7081`.
+ * MINOR 48.0.0 -> 48.1.0 (surface diff: 0 removed, 0 widened, 10 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '48.0.0';
+export const CONTRACT_VERSION: string = '48.1.0';

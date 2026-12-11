@@ -21,8 +21,8 @@ test('the existing local owner signs in to the restored workspace at its rehears
   await evidence.locator('summary').click();
   await expect(evidence.locator('code')).toHaveText(pin);
 
-  await page.getByLabel('Menu', { exact: true }).click();
-  await page.getByRole('navigation', { name: 'Menu destinations' }).getByRole('link', { name: 'Administration' }).click();
+  await page.getByLabel('Account menu', { exact: true }).click();
+  await page.getByRole('group', { name: 'Installation' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mail relay' })).toBeVisible();
   await page.getByRole('link', { name: 'View recovery', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Backup and recovery' })).toBeVisible();

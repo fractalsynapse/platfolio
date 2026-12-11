@@ -22,6 +22,9 @@ const environment = {
   PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_INSTALLATION_ROLE: 'hub',
   PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api',
   PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+  PLATFOLIO_DB_URL: process.env.PLATFOLIO_DB_URL,
+  PLATFOLIO_DB_SCHEMA: process.env.PLATFOLIO_DB_SCHEMA,
+  PLATFOLIO_WEB_SESSION_KEY: process.env.PLATFOLIO_WEB_SESSION_KEY,
   HOST: '127.0.0.1', PORT: '37882',
 };
 const config = configFromEnv(environment);
@@ -33,8 +36,9 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
-const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; canonical?: boolean }>();
-const domainSignIn = candidate === 'domain-sign-in';
+const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; endpointChecked?: boolean; providerDenied?: boolean; canonical?: boolean }>();
+const domainReconnect = candidate === 'domain-reconnect';
+const domainSignIn = candidate === 'domain-sign-in' || domainReconnect;
 const removed = new Set<string>();
 const interruptedUpdates = new Set<string>();
 const removalDigest = 'sha256:' + 'f'.repeat(64);
@@ -48,6 +52,7 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
     if (input.state !== state || input.code !== 'local-fixture-approval' || input.issuer !== provider) {
       throw new Error('Unrecognized local fixture response');
     }
+    const expiredDomainReads = new Set<string>();
     return { expires: Date.now() + 600_000, workspaces: [{ id: 'local-workspace', name: 'Local rehearsal' }],
       async launch() { throw new Error('The fixture requires a journal checkpoint'); },
       async recover(input, observe, recovery) {
@@ -119,7 +124,16 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
           if (service === 'site') current.activationChecks = 0;
           else current.canonical = true;
         }
-        if (command.action === 'list') current.checked = true;
+        if (command.action === 'list') {
+          if (domainReconnect && service === 'registry' && !current.providerDenied) {
+            current.providerDenied = true;
+            expiredDomainReads.add(id);
+          }
+          if (domainReconnect && (expiredDomainReads.has(id) || service === 'site' && current.activationChecks === 1)) {
+            throw new Error('The fixture Railway grant expired');
+          }
+          current.checked = true;
+        }
         return [{ id, host: current.hostname, ...(service === 'site' ? {} : {
           service, canonical: Boolean(current.canonical), ingressOrigin: 'https://staged-fixture-' + service + '.up.railway.app',
         }), dnsStatus: current.checked ? 'verified' : 'pending',
@@ -144,14 +158,19 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
 const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
   ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
   : fetch(url, options);
-const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? async (_host, _origin, _pin, id) => {
+const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? { endpoint: async (_host, _origin, _pin, id, service) => {
   const domain = domains.get(id);
   if (!domain?.checked) return { reachable: false };
+  if (service === 'registry' && !domain.endpointChecked) {
+    domain.endpointChecked = true;
+    return { reachable: false };
+  }
   const checks = domain.activationChecks;
   if (checks === undefined) return { reachable: true };
   domain.activationChecks = checks + 1;
   return { reachable: true, signIn: checks ? 'verified' : 'pending' };
-} : undefined)]);
+}, dns: async (record) => Array.from(domains.values()).some(({ hostname, checked }) => checked && hostname === record.fqdn)
+  ? [record.value] : [] } : undefined)]);
 consent.listen(37883, '127.0.0.1');
 async function stop() {
   consent.close();

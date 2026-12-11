@@ -30,6 +30,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     if (!connections) return { status: 503, reason: 'Railway is not configured for this hub' };
     let destination: string;
     let resource = input.resource;
+    let resumeDomains = false;
     if (input.continuation === 'new-spoke') {
       const team = await context.store.getTeam(owner.teamId);
       if (!team.ok) return { status: 404 };
@@ -58,9 +59,10 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       if (!row?.projectId || !team.ok) return { status: 404 };
       resource = row.workspaceId;
       destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}${domains ? '/domains' : ''}`;
+      resumeDomains = domains;
     } else return { status: 422, reason: 'Start Railway authorization from a saved launch action' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: input.label,
-      path: destination, ...(resource ? { resource } : {}) });
+      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}) });
   });
 
   const reauthorize = bindProtectedOperation(contract, context, 'reauthorizeConnection', async ({ operator, path, body, headers }) => {

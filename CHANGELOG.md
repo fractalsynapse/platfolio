@@ -5,6 +5,54 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify workspace domains after Railway authorization expires (#288)
+
+The hub checks the saved public DNS records and the reviewed spoke’s sign-in
+proof independently of Railway consent. When provider verification is needed,
+Check DNS now opens consent and checks again automatically on return.
+
+### Fixed — Simplify private workspace Domains (#288)
+
+One service URL list replaces separate fallback panels. Each attached service
+shows compact DNS records and its next action. Temporary endpoint failures
+are rechecked automatically, and the workspace record labels a pending Site
+hostname separately from its current address.
+
+### Fixed — Keep domain verification on the Domains page (#288)
+
+Workspace and app Domains check pending records automatically and offer one
+immediate check. Successful domain and environment checks return to the page
+that started them. Each
+active custom address replaces the Railway address on its service, and the
+desktop team controls and public profile link have room to breathe.
+
+### Fixed — Switch teams directly from the desktop header (#288)
+
+The hub shows a short Hub label after the wordmark. The desktop team selector
+opens the teams the current account can access, and compact screens keep
+team switching in the hamburger menu.
+
+### Added — Private Keycloak administrator handoff (#288)
+
+The verified workspace owner can confirm hub sign-in, copy a temporary
+Keycloak admin password, and open the active Identity console. Keycloak
+retires the temporary password after the first change. Existing administrator
+credentials are preserved.
+
+### Fixed — Verify and list the active address of every public workspace service (#288)
+
+The hub shows copyable active links for Site, API, Identity, and Registry.
+The Identity hostname switch preserves local owners, team memberships, and
+notification preferences and checks the sign-in redirect before it reports success.
+
+### Fixed — Open the private workspace directly and organize header menus (#288)
+
+Private workspace home opens sign-in or the dashboard. The main menu contains
+workspace and team destinations, and the avatar menu contains account and
+installation actions. Popups close when a visitor follows a link, clicks
+outside, or uses Escape. Platfolio and Keycloak share a four-color ring and a
+wordmark that follows the selected theme.
+
 ### Fixed — Use the active workspace address in hub links (#288)
 
 The workspace directory, Domains page, and links to private apps and backups

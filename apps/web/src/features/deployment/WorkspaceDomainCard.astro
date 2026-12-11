@@ -1,0 +1,66 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import DomainChecks from './DomainChecks.astro';
+import DomainRecords from './DomainRecords.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  domain: components['schemas']['Domain'];
+  label: string;
+  active: boolean;
+  enabled: boolean;
+}
+const { domain, label, active, enabled } = Astro.props;
+const site = domain.service === 'site';
+const configured = site && domain.evidence?.some(({ reference, result }) =>
+  reference === 'Workspace sign-in configuration' && result === 'verified');
+const at = domain.evidence?.[0]?.observedAt;
+const needsSignIn = configured && !domain.identityVerified;
+const dnsReady = domain.dns === 'verified' && domain.https === 'ready';
+const canActivate = enabled && dnsReady && domain.endpoint === 'verified' && !configured && !active;
+const checking = enabled && (domain.dns !== 'verified' || domain.https !== 'ready' || domain.endpoint !== 'verified' ||
+  Boolean(needsSignIn) || domain.records.some(({ status }) => status !== 'verified'));
+const message = domain.https === 'failed' ? 'Railway reported a certificate issue. Check the DNS records while Platfolio rechecks the certificate.'
+  : dnsReady && domain.endpoint === 'failed' ? 'DNS and HTTPS are ready. The endpoint did not respond as expected. Platfolio will check again.'
+  : needsSignIn ? 'Sign in at the new Site address to finish activation.'
+  : canActivate ? 'DNS and HTTPS are ready. Activate this address to use it in Platfolio.'
+  : domain.dns !== 'verified' ? 'Add the required records at your DNS provider.'
+  : undefined;
+---
+<section class="workspace-block workspace-full workspace-domain" data-domain-probe={domain.id} data-domain-pending={checking ? 'true' : undefined}>
+  <div class="workspace-heading-actions">
+    <div class="domain-heading">
+      <h2>{label}</h2>
+      <span class="workspace-wrap-code">{domain.hostname}</span>
+      {active && <StatusChip tone="success">Active</StatusChip>}
+    </div>
+    {enabled && <form id={'domain-actions-' + domain.id} class="workspace-actions" method="post">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="service" value={domain.service} />
+      <input type="hidden" name="domainId" value={domain.id} />
+      <input type="hidden" name="hostname" value={domain.hostname} />
+      {canActivate && <button type="submit" class="button primary" name="action" value="activate">Review activation</button>}
+      {needsSignIn && <a class="button primary" href={`https://${domain.hostname}/sign-in`} target="_blank" rel="noopener">Sign in on custom address</a>}
+      <button type="submit" class="button secondary" name="action" value="detach">Review removal</button>
+    </form>}
+  </div>
+  <DomainChecks compact checks={[
+    { label: 'DNS', state: domain.dns },
+    { label: 'HTTPS', state: domain.https, value: domain.dns === 'verified' && domain.https === 'pending' ? 'Issuing' : undefined },
+    { label: 'Endpoint', state: domain.endpoint },
+    ...(site ? [{ label: 'Sign-in', state: domain.identityVerified ? 'verified' as const : 'pending' as const,
+      value: domain.identityVerified ? undefined : configured ? 'Waiting for sign-in' : 'Waiting for activation' }] : []),
+  ]} />
+  {message && <p class="muted">{message}</p>}
+  <DomainRecords records={domain.records} prefix={domain.id} hostname={domain.hostname} compact />
+  {at && <small class="domain-observed muted">Checked <ObservationTime value={at} /></small>}
+</section>
+
+<style>
+  .workspace-block.workspace-domain { margin-block: 1.4rem; }
+  .domain-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .7rem; min-inline-size: 0; }
+  .domain-heading h2 { margin: 0; font-size: 1.125rem; }
+  .domain-observed { display: block; margin-block-start: .55rem; }
+</style>

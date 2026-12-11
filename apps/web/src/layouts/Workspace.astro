@@ -3,6 +3,8 @@ import Public from './Public.astro';
 import { installationRole } from '../server/installation.ts';
 import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
+import LinkDisclosure from '../features/account/LinkDisclosure.astro';
+import MenuLinks from '../features/account/MenuLinks.astro';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
 import TeamNavigation from '../features/account/TeamNavigation.astro';
 import SearchControl from '../features/search/SearchControl.tsx';
@@ -27,11 +29,10 @@ const { title, team, setup } = Astro.props;
 const identity = Astro.locals.identity;
 const client = identity.state === 'authenticated' ? productClient(Astro.request, identity.access) : undefined;
 const role = installationRole();
-const [teams, profile, system, administration] = await Promise.all([
+const [teams, profile, system] = await Promise.all([
   Astro.props.teams ?? (client ? readWorkspaceTeams(client).then((list) => list ?? []) : []),
   Astro.props.account ?? (client ? client.GET('/account/profile').then(({ data }) => data && { name: data.displayName, avatar: data.avatarUrl }).catch(() => undefined) : undefined),
   client && role === 'spoke' && team?.role === 'owner' && !setup ? client.GET('/system').catch(() => undefined) : undefined,
-  Astro.props.administration ?? (client && !setup ? client.GET('/setup/mail').then(({ response }) => response.ok).catch(() => false) : false),
 ]);
 const backups = Boolean(system?.data?.capabilities.includes('continuous_backups'));
 const installation = role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio';
@@ -46,8 +47,12 @@ const teamHref = (item: components['schemas']['Team']) => {
   if (item.role === 'owner' && (section === 'settings' || section === 'members/invitations')) return path + '/' + section;
   return path;
 };
+const teamLinks = [
+  ...teams.map((item) => ({ name: item.displayName, href: teamHref(item), match: item.id === team?.id })),
+  { name: 'Create team', href: '/dashboard/create-team', match: false },
+];
 ---
-<Public title={title} workspace {setup} administration={Boolean(administration)} account={profile}>
+<Public title={title} workspace {setup} administration={Astro.props.administration} account={profile}>
   <Fragment slot="workspace-tools">
     {!setup && client && <SearchControl client:load installation={installation} teams={searchableTeams}
       {...(searchTeam ? { team: searchTeam } : {})} />}
@@ -55,26 +60,23 @@ const teamHref = (item: components['schemas']['Team']) => {
       aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><LineIcon name="bell" /></a>}
   </Fragment>
   <Fragment slot="workspace-menu">
-    <div class="compact-team-links" role="group" aria-label="Switch team">
-      {teams.map((item) => <a href={teamHref(item)} aria-current={item.id === team?.id ? 'page' : undefined}>{item.displayName}</a>)}
-      <a href="/dashboard/create-team">Create team</a>
-    </div>
+    {!setup && team && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
+    {!setup && client && <div class="compact-team-picker">
+      <MenuLinks label="Switch team" links={teamLinks} />
+    </div>}
   </Fragment>
-  <details slot="workspace-navigation" class="workspace-switcher">
-    <summary><LineIcon name="workspace" size={16} /><span class="switcher-installation">{installation}</span>{team && <span class="switcher-team">{team.displayName}</span>}<span aria-hidden="true">⌄</span></summary>
-    <nav aria-label="Switch team" class="panel">
-      <a href="/dashboard">Your workspaces</a>
-      {teams.map((item) => <a href={teamHref(item)}
-        aria-current={item.id === team?.id ? 'page' : undefined}>{item.displayName}</a>)}
-      <a href="/dashboard/create-team">Create team</a>
-    </nav>
-  </details>
+  <Fragment slot="workspace-navigation">
+    {client && <div class="workspace-scope">
+      {role === 'hub' && <span class="workspace-hub-label">Hub</span>}
+      <LinkDisclosure variant="header" label={team?.displayName ?? 'Select team'}
+        accessibleLabel={team ? 'Switch team, current team ' + team.displayName : 'Select team'}
+        destinations={teamLinks} current={teamLinks.find(({ match }) => match)?.href} />
+    </div>}
+  </Fragment>
   {team && !setup ? <ScopeHeader parent="Your workspaces" back="/dashboard" label={team.displayName} name={team.displayName}
     avatar={team.profile.avatarUrl} description={(role === 'hub' ? 'Hub team' : 'Private workspace team') + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={role === 'hub' && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
-  <div class:list={['wrap workspace-content', (team && !setup || Astro.slots.has('section-navigation')) && 'workspace-with-rail',
-    Astro.props.accountLayout && 'account-layout']}>
-    {team && !setup ? <TeamNavigation slug={team.slug} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} /> : <slot name="section-navigation" />}
+  <div class:list={['wrap workspace-content', Astro.props.accountLayout && 'account-layout']}>
     <div class="workspace-page">
       {railwayExpired && <p class="workspace-error" role="status">Railway authorization expired. Connect Railway again to continue.</p>}
       <slot />

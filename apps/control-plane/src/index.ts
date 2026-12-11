@@ -31,6 +31,7 @@ export { customerLaunch } from './customer-launch.ts';
 
 export interface BootConfig {
   issuer: string;
+  previousIdentityIssuer?: string;
   audience: string;
   role?: InstallationRole;
   marketplaceEnabled?: boolean;
@@ -145,6 +146,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     ...(env.PLATFOLIO_PRIVATE_SETUP_KEY ? { privateSetupKey: env.PLATFOLIO_PRIVATE_SETUP_KEY } : {}),
     ...(env.PLATFOLIO_HUB_BOOTSTRAP_KEY ? { hubBootstrapKey: env.PLATFOLIO_HUB_BOOTSTRAP_KEY } : {}),
     issuer: env.PLATFOLIO_IDENTITY_ISSUER as string,
+    ...(env.PLATFOLIO_PREVIOUS_IDENTITY_ISSUER ? { previousIdentityIssuer: env.PLATFOLIO_PREVIOUS_IDENTITY_ISSUER } : {}),
     audience: env.PLATFOLIO_IDENTITY_AUDIENCE as string,
     ...(role ? { role } : {}),
     marketplaceEnabled,
@@ -284,6 +286,19 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   // holding a port, which is worse than not starting.
   if (!config.jwksUri) throw new Error('control-plane cannot start: PLATFOLIO_IDENTITY_JWKS_URI is not set -- identity would refuse every token, and starting in order to refuse everything is not the same as being able to serve');
 
+  const { previousIdentityIssuer } = config;
+  if (previousIdentityIssuer) {
+    const realm = '/realms/platfolio';
+    const issuers = [config.issuer, previousIdentityIssuer];
+    const isExactRealm = (value: string) => {
+      const url = URL.parse(value);
+      return url?.protocol === 'https:' && url.port === '' && url.origin + realm === value;
+    };
+    if (config.role !== 'private' || config.issuer === previousIdentityIssuer || !issuers.every(isExactRealm) ||
+        !issuers.some((value) => /^https:\/\/[a-z0-9-]+\.up\.railway\.app\/realms\/platfolio$/.test(value))) {
+      throw new Error('The private workspace identity address change is invalid');
+    }
+  }
   const identity = IdentityConfigSchema.parse({
     issuer: config.issuer,
     audience: config.audience,
@@ -374,6 +389,13 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     server: { host: config.host, port: config.port, cors: { allowedOrigins: [...config.cors?.allowedOrigins ?? []],
       ...(hubIdentity || spokeRegistration ? { allowedHeaders: ['authorization', 'content-type', hubProofHeader] } : {}) } },
     extensions: [
+      ...(previousIdentityIssuer ? [{
+        id: 'local-identity-address',
+        requires: ['store'],
+        async onBoot(context: KernelContext) {
+          await context.store.rebindLocalIdentityIssuer(previousIdentityIssuer, config.issuer);
+        },
+      }] : []),
       ...(ownerSubject && installationTeamId ? [{
         id: 'installation-owner',
         requires: ['store'],

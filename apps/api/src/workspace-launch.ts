@@ -5,7 +5,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import { presentSpoke, spokePackage } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
-import { domainAction, type DomainReview } from '@platfolio/workspaces/domains';
+import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
@@ -23,7 +23,7 @@ type Operation = components['schemas']['Operation'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined,
-  customDomainsEnabled: boolean, probeWorkspaceEndpoint?: Parameters<typeof workspaceDomainOperations>[3]) {
+  customDomainsEnabled: boolean, domainChecks?: Parameters<typeof workspaceDomainOperations>[3]) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
@@ -31,7 +31,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const release = spokePackage(config.installation?.configuration, config.build);
   const active = new Set<() => void>();
   const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active);
-  const domains = workspaceDomainOperations(context, connections, active, probeWorkspaceEndpoint);
+  const domains = workspaceDomainOperations(context, connections, active, domainChecks);
 
   const reply = (review: WorkspaceReview | DomainReview | WorkspaceRemovalReview, row: InstallationJournal, actorId = row.personId) => {
     if ('kind' in review && review.kind === 'workspace-removal') return removal.result(review, row, actorId);
@@ -44,7 +44,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       id: review.id, scope: { installationId: review.installationId, teamId: row.teamId, spokeId: row.id, environment: 'production' },
       action: domain ? domainAction(review.command) : 'target' in review ? 'update_private_workspace' : 'launch_private_workspace',
       state, createdAt: review.createdAt, ...(!domain || review.command.action !== 'probe' ? { planId: review.id } : {}),
-      evidence: status.evidence ?? [], blockers: [], link: { rel: 'operation', href },
+      evidence: status.evidence ?? [],
+      blockers: domain && review.command.action === 'probe' && row.events.some(({ step }) => step === railwayDomainAuthorization)
+        ? [{ code: 'provider_authorization_required', message: railwayDomainAuthorization }] : [],
+      link: { rel: 'operation', href },
       retryable: state === 'failed' || state === 'uncertain',
       ...(status.state === 'succeeded' && !domain ? { observed: review.release.pin } : {}),
     };
@@ -73,7 +76,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const run = grant.maintain.bind(grant);
-    const placement = registration ? { ...target, hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : target;
+    const placement = { ...target,
+      ...(registration ? { hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : {}),
+      ...(bootstrap ? { identityAdministrator: await bootstrap.verifier(row, maintenance.environment, 'identity-admin') } : {}),
+    };
     runInstallation(store, next, active, (observer, beforeWrite) => run(placement, maintenance, observer, beforeWrite));
     return reply(review, next);
   }
@@ -135,6 +141,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       ...(recipe ? { recipe } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
       firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      identityAdministrator: (environment) => bootstrap.verifier(row, environment, 'identity-admin'),
       ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>
         registration.enrollment(row, environment) } : {}),
       ...(config.marketplaceEnabled ? { marketplaceEnrollment: (projectId: string) => marketplaceEnrollmentPlacement(secret,
