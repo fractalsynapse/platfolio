@@ -187,6 +187,9 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   recoverMarketplaceCatalogRelease(...args: Parameters<Store['recoverMarketplaceCatalogRelease']>) {
     return this.inner.recoverMarketplaceCatalogRelease(...args);
   }
+  recordApprovedMarketplacePublication(...args: Parameters<Store['recordApprovedMarketplacePublication']>) {
+    return this.inner.recordApprovedMarketplacePublication(...args);
+  }
   readMarketplaceCatalogPublications() { return this.inner.readMarketplaceCatalogPublications(); }
   acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
   reserveSpokeAcquisition(...args: Parameters<Store['reserveSpokeAcquisition']>) { return this.inner.reserveSpokeAcquisition(...args); }

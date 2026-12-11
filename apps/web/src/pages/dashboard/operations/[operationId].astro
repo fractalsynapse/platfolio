@@ -24,6 +24,7 @@ import { readWorkspaceTeams } from '../../../server/team.ts';
 import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
 import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import ReleasePublicationProgress from '../../../features/publishing/ReleasePublicationProgress.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
@@ -62,6 +63,7 @@ const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const releasePublication = operation.action === 'publish_release';
 const appAccessRevocation = operation.action === 'revoke_app_grant';
 const appEnrollment = operation.action === 'change_enrollment';
 const appAccessChange = appAccessRevocation || appEnrollment;
@@ -191,8 +193,12 @@ const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : u
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
 const imageConfiguration = imagePreparation && environmentPage ? environmentPage + '/configuration?hosting=edit' : undefined;
 const fromImagePreparation = Boolean(imageConfiguration && Astro.url.searchParams.get('from') === 'prepare-images');
-const next = ready && fromImagePreparation ? imageConfiguration + '&images=' + encodeURIComponent(operation.id)
-  : fromSetup && ready ? setupLink : undefined;
+const publishingPage = releasePublication ? base + '/publishing' : undefined;
+const publishedListing = releasePublication && ready && operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link;
+const listingPath = publishedListing && URL.parse(publishedListing.href)?.pathname;
+const publicationReturn = publishingPage && listingPath && listingPath.startsWith(publishingPage + '/') ? listingPath : undefined;
+const next = publicationReturn ?? (ready && fromImagePreparation ? imageConfiguration + '&images=' + encodeURIComponent(operation.id)
+  : fromSetup && ready ? setupLink : undefined);
 if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
   const verified = imagePreparation ? imagePreparation.filter(({ state }) => state === 'verified').length
     : operation.evidence.filter(({ result }) => result === 'verified').length;
@@ -331,6 +337,9 @@ const publicationTitle = publicationComplete ? 'Service contract published' : 'P
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
 {federation ? <FederationProgress {operation} {working} {revision} />
+: releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
+  <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} canRetry={canRetry && team.role === 'owner'} />
+</Workspace>
 : launch && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}
     installer={workspacePackage} {workspacePage} teamPage={base} {operationUrl} {revision}

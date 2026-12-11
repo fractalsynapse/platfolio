@@ -54,7 +54,7 @@ export function privateRecoveryCheckpoints(scoped: typeof scopedRoute, customer:
             return conflict('The staging release does not have a matching local receipt and plan.');
           }
           const probe = receipt.variant === 'starter-template' ? undefined :
-            marketplaceBundleManifest(receipt.release.bundle, receipt.release.images, receipt.variant, receipt.release.version).manifest.spec.dataRecovery;
+            marketplaceBundleManifest(receipt.release.bundle, receipt.release.images, receipt.variant, receipt.release.version, receipt.release.installer === 'public-compose@1').manifest.spec.dataRecovery;
           const checkpoints = await store.listMarketplaceRecoveryCheckpoints(id);
           if (input?.success) {
             const replay = checkpoints.find(({ backup }) => backup.id === input.data.backupId);

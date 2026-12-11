@@ -1,13 +1,13 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { link, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { artifactImages, artifactNamespace, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { artifactImages, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { IssuedPrivateRegistryKeySchema, PrivateRegistryKeySchema, SpokeCiRegistryKeyInputSchema,
   SpokeCiRegistryKeySchema, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 import { ManagedRegistryCredentialSchema, ManagedRegistryKeyInputSchema, registryTeamNamespace, type ManagedRegistryKey }
   from '../packages/contracts/src/spoke-registry-key.ts';
-import { marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
+import { marketplaceRetainedNamespace, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 type Key = ReturnType<typeof PrivateRegistryKeySchema.parse>;
@@ -59,7 +59,7 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
   async function pullScope(receipt: Release) {
     const copy = await status(receipt);
     if (copy.state !== 'ready') return;
-    const namespace = teamNamespace + '/' + artifactNamespace(receipt.release.platformId, receipt.release.version);
+    const namespace = teamNamespace + '/' + marketplaceRetainedNamespace(receipt.release);
     const images = artifactImages({ origin: copy.registry }, namespace, copy.images.map(({ retained }) => retained));
     if (images.length) return { scope: marketplaceRetainedReleaseId(receipt), namespace, images };
   }

@@ -41,6 +41,7 @@ import { bindConnectionDirectory } from './connection-directory.ts';
 import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
 import { bindMarketplaceConnectionReviews } from './marketplace-connection-reviews.ts';
 import { bindReviewApplications } from './review-applications.ts';
+import { bindMarketplacePublicationBridge } from './marketplace-publication-bridge.ts';
 import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
 import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
@@ -187,6 +188,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const publications = worker ? bindReleasePublications(contract, context, releasePublications(context.store, siteOrigin, id, {
+        async submit(input) {
+          const response = await worker.call('marketplace-submit-release', input);
+          if (!response.ok) return { status: response.status ?? 503 };
+          if (!validateResponse(contract.api, 'acceptPublication', 200, response.body).ok ||
+              !response.body || typeof response.body !== 'object' || !('pin' in response.body)) return { status: 503 };
+          return { status: 200, release: response.body as components['schemas']['Release'] };
+        },
         async checkPublicSource(source) {
           const response = await worker.call('github-public-tag', source);
           const value = response.ok ? response.body as { href?: unknown } | undefined : undefined;
@@ -305,11 +313,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution);
       const bootstrap = role === 'hub' ? bindWorkspaceBootstrap(contract, context, config, fetchKeys) : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
-          bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
+          bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin),
+          bindMarketplacePublicationBridge(contract, context.store, config.hubBootstrapKey, apiOrigin)] : [];
       const sharedServiceBridge = role === 'hub' && sharedServicesEnabled && config.hubBootstrapKey
         ? bindSharedServiceBridge(contract, context, config.hubBootstrapKey, apiOrigin) : undefined;
       const serviceRelay = sharedServiceBridge && config.hubBootstrapKey

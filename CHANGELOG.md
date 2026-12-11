@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Submit reviewed public OCI releases to the marketplace (#288)
+
+The spoke can publish a tagged release after owner approval of its exact
+portable recipe and public image digests. The hub verifies the submitted
+projection before listing it. Buyers retain the verified images in their
+private registry before deploying. Shared service release reviews require a
+verified production deployment.
+
 ### Fixed — Resume GitHub setup and import a tagged Compose project (#288)
 
 GitHub setup returns to the originating app import. The team icon opens its

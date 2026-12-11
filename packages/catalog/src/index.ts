@@ -30,7 +30,7 @@ export function projectRelease(record: MarketplaceCatalogPublication): Release {
     const { compose, inventory, deployment } = descriptor.bundle;
     const services = Object.entries(deployment?.services ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     const recipe = [compose, inventory, deployment?.configuration ?? null, services];
-    const recipeDigest = 'sha256:' + createHash('sha256').update(JSON.stringify(recipe)).digest('hex');
+    const recipeDigest = record.recipeDigest ?? 'sha256:' + createHash('sha256').update(JSON.stringify(recipe)).digest('hex');
     const images = services.map(([service, reference]) => ({ service, digest: reference.split('@').at(-1)! }));
     pin = { kind: 'release', digest, releaseId, recipeDigest, ...(images.length ? { images } : {}) };
   } else {

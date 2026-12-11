@@ -65,6 +65,7 @@ async function readPlatforms(store: Pick<Store, 'listMarketplacePlatformAliases'
 
   const byPlatform = new Map<string, typeof teamReleases>();
   for (const entry of teamReleases) {
+    if (entry.descriptor.installer === 'public-compose@1') continue;
     const entries = byPlatform.get(entry.platform.id) ?? [];
     entries.push(entry);
     byPlatform.set(entry.platform.id, entries);
@@ -318,13 +319,17 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         try {
           const acquired = await store.findMarketplaceAcquisition(installationId, registryDigest, input.data.id);
           if (!acquired) return notFound('marketplace receipt', '');
-          const entry = (await readPlatforms(store)).find(({ platform }) => platform.id === acquired.release.platformId);
-          const descriptor = entry?.descriptors.find(({ version }) => version === acquired.release.version);
-          if (!entry || !descriptor || marketplacePlatformDescriptorDigest(descriptor) !== acquired.release.descriptorDigest) {
+          const approved = (await store.readMarketplaceCatalogPublications()).find(({ descriptor }) =>
+            descriptor.installer === 'public-compose@1' && descriptor.platformId === acquired.release.platformId &&
+            descriptor.version === acquired.release.version);
+          const legacy = approved ? undefined : (await readPlatforms(store)).find(({ platform }) => platform.id === acquired.release.platformId);
+          const variant = approved?.platform.variant ?? legacy?.platform.variant;
+          const descriptor = approved?.descriptor ?? legacy?.descriptors.find(({ version }) => version === acquired.release.version);
+          if (!variant || !descriptor || marketplacePlatformDescriptorDigest(descriptor) !== acquired.release.descriptorDigest) {
             return notFound('marketplace receipt', '');
           }
           return { ...send('readMarketplaceReceiptArtifacts', 200, { ...acquired.receipt,
-            variant: entry.platform.variant, release: summarize(descriptor, true) }), headers: { 'cache-control': 'no-store' } };
+            variant, release: summarize(descriptor, true) }), headers: { 'cache-control': 'no-store' } };
         } catch { return unavailable(); }
       }),
       registryRoute('/pulls', 'issueMarketplacePullGrant', async ({ store }, request, installationId, registryDigest) => {
@@ -336,7 +341,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         const { platformId, version, descriptorDigest } = input.data;
         const descriptor = (await store.listMarketplacePublishedPlatformReleases()).find(({ descriptor: item }) =>
           item.platformId === platformId && item.version === version)?.descriptor;
-        if (!descriptor?.bundle || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return notFound('acquisition', '');
+        if (!descriptor?.bundle || descriptor.installer === 'public-compose@1' || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return notFound('acquisition', '');
         const namespace = artifactNamespace(platformId, version);
         const images = artifactImages(artifacts, namespace, descriptor.images);
         return { ...send('issueMarketplacePullGrant', 200, issueArtifactGrant(artifacts, namespace, images)),

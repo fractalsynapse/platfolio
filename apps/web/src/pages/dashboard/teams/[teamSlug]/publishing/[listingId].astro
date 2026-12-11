@@ -1,5 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
+import ListingFields from '../../../../../features/publishing/ListingFields.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
@@ -25,6 +26,11 @@ const [listing, releases] = await Promise.all([
 ]);
 if (listing?.response.status === 404) return Astro.rewrite('/404');
 if (!listing?.data || !releases?.data) return sessionUnavailable();
+const listingPage = base + '/' + encodeURIComponent(listingId);
+const editUrl = listingPage + '?' + new URLSearchParams({ edit: '1', ...(deploymentId ? { deployment: deploymentId } : {}) });
+const etag = listing.response.headers.get('ETag');
+const canEdit = Boolean(etag) && listing.data.status === 'draft' && releases.data.items.every(({ status }) => status === 'draft');
+const edit = canEdit && Astro.url.searchParams.has('edit');
 const sourceApp = listing.data.kind === 'starter_template' ? (await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
   params: { path: { teamId: team.id, appSlug: listing.data.slug } },
 }).catch(() => null))?.data : undefined;
@@ -37,7 +43,21 @@ if (Astro.request.method === 'POST') {
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': key } };
   const selected = releases.data.items.find(({ id }) => id === form?.get('draftReleaseId'));
   let release = selected;
-  if (!release && deploymentId && listing.data.kind !== 'starter_template') {
+  if (form?.get('action') === 'edit-listing' && edit && etag) {
+    const kind = form.get('kind');
+    const previousRevision = String(form.get('revision') ?? '');
+    if (kind === 'shared_service' || kind === 'hosted_application' || kind === 'starter_template') {
+      const { slug, presentation, requirements, support } = listing.data;
+      const saved = await client.PUT('/teams/{teamId}/listings/{listingId}', {
+        params: { path, header: { 'Idempotency-Key': key, 'If-Match': previousRevision } },
+        body: { slug, kind, title: String(form.get('title') ?? '').trim(), summary: String(form.get('summary') ?? '').trim(),
+          ...(presentation ? { presentation } : {}), ...(requirements ? { requirements } : {}), ...(support ? { support } : {}) },
+      }).catch(() => null);
+      if (saved?.data) return redirect(listingPage + (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : ''));
+      error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
+    } else error = 'Choose a listing type.';
+  }
+  if (!error && !release && deploymentId && listing.data.kind !== 'starter_template') {
     const requested = form?.get('delivery');
     const delivery = requested === 'hub_registry' || requested === 'mixed' ? requested : 'public_upstream';
     const changes = String(form?.get('changes') ?? '').trim();
@@ -49,7 +69,7 @@ if (Astro.request.method === 'POST') {
     release = drafted?.data;
     if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t prepare this release.';
   }
-  if (!release && starterPin?.kind === 'source' && starterPin.sourceTag) {
+  if (!error && !release && starterPin?.kind === 'source' && starterPin.sourceTag) {
     const changes = String(form?.get('changes') ?? '').trim();
     const drafted = await client.POST('/teams/{teamId}/release-drafts', {
       params, body: { listingId, version: starterPin.sourceTag, pin: starterPin, delivery: 'source',
@@ -70,10 +90,23 @@ if (Astro.request.method === 'POST') {
 <Workspace title={listing.data.title} team={team} teams={teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Publishing</a> / <span aria-current="page">{listing.data.title}</span></nav>
   <WorkspaceHeading title={listing.data.title} description={listing.data.summary ?? ''}>
-    <StatusChip slot="status" tone="neutral">Draft</StatusChip>
+    <StatusChip slot="status" tone={listing.data.status === 'published' ? 'success' : 'neutral'}>
+      {listing.data.status === 'published' ? 'Published' : listing.data.status === 'unlisted' ? 'Unlisted' : 'Draft'}
+    </StatusChip>
+    {canEdit && !edit && <a class="button secondary" href={editUrl}>Edit listing</a>}
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  {deploymentId && listing.data.kind !== 'starter_template' && <section class="workspace-block panel">
+  {edit && <section class="workspace-block panel">
+    <h2>Edit listing</h2>
+    <form class="workspace-form" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="action" value="edit-listing" />
+      <input type="hidden" name="revision" value={etag} />
+      <ListingFields title={listing.data.title} slug={listing.data.slug} kind={listing.data.kind} summary={listing.data.summary} fixedSlug />
+      <div class="workspace-actions"><button class="button primary" type="submit">Save listing</button></div>
+    </form>
+  </section>}
+  {!edit && deploymentId && listing.data.kind !== 'starter_template' && <section class="workspace-block panel">
     <h2>New release</h2>
     <p>The version, images, and install recipe come from the verified deployment you selected.</p>
     <form class="workspace-form" method="post">
@@ -88,7 +121,7 @@ if (Astro.request.method === 'POST') {
       <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
     </form>
   </section>}
-  {starterPin?.sourceTag && <section class="workspace-block panel">
+  {!edit && starterPin?.sourceTag && <section class="workspace-block panel">
     <h2>New source release</h2>
     <p>{sourceApp?.displayName} · {starterPin.sourceTag}</p>
     <form class="workspace-form" method="post">
@@ -100,8 +133,8 @@ if (Astro.request.method === 'POST') {
   <h2>Releases</h2>
   {releases.data.items.length ? <ul class="workspace-list panel">
     {releases.data.items.map((release) => <li><div><strong>{release.version}</strong><span>{release.status}</span></div>
-      <form method="post"><input type="hidden" name="draftReleaseId" value={release.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
-        <button class="button secondary" type="submit">Review release</button></form>
+      {release.status === 'draft' && <form method="post"><input type="hidden" name="draftReleaseId" value={release.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button secondary" type="submit">Review release</button></form>}
     </li>)}
   </ul> : <p>{deploymentId ? 'No release drafts yet.' : 'Open a verified deployment and choose Create release to prepare the first release.'}</p>}
 </Workspace>

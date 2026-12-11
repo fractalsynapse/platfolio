@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { stringify } from 'yaml';
 import type { EnvironmentPlan } from '@platfolio/contracts';
+import { readinessPathSchema } from '../../contracts/src/app-environment.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
 import { literalComposeDefault } from './compose-resources.ts';
 import { inventoryValueLooksSensitive } from './inventory.ts';
@@ -10,6 +11,15 @@ const record = (value: unknown): RecordValue => value && typeof value === 'objec
 type RecipeInput = { service: string; name: string; kind: 'variable' | 'secret' | 'service_binding'; required: boolean };
 type RecipeImage = { service: string; repository: string; digest: string };
 type Metadata = { name: string; version: string; title: string; summary: string };
+
+
+function portableReadiness(path: string | undefined, port: number | undefined) {
+  if (!path || path === '/') return;
+  if (!port || !readinessPathSchema.safeParse(path).success) {
+    throw new Error('Use a portable HTTP readiness path without query parameters.');
+  }
+  return path;
+}
 
 export function installRecipeDigest(compose: string, inputs: readonly RecipeInput[]) {
   return 'sha256:' + createHash('sha256').update(JSON.stringify([compose, inputs.map(({ service, name, kind, required }) =>
@@ -69,16 +79,80 @@ export function portableInstallRecipe(source: string, plan: EnvironmentPlan, ima
     if (service.command || service.preDeployCommand || service.sharedIdentity) {
       throw new Error('Review the startup, migration or shared identity requirement before publishing this recipe.');
     }
+    const healthPath = portableReadiness(service.healthPath, service.port);
     services[service.name] = {
       image: image.repository + '@' + image.digest,
       ...(service.port ? { expose: [service.port] } : {}),
       ...(mounts.length ? { volumes: mounts.map(({ name, mountPath }) => name + ':' + mountPath) } : {}),
       environment: env,
       deploy: { replicas: service.replicas, resources: { limits: { cpus: service.limits.cpu, memory: service.limits.memoryMB + 'm' } } },
-      'x-platfolio': { public: publicService },
+      'x-platfolio': { public: publicService, ...(healthPath ? { healthPath } : {}) },
     };
   }
   const compose = stringify({ services, ...(Object.keys(volumes).length ? { volumes } : {}),
     'x-platfolio': { metadata: { ...meta, kind: plan.domains.length ? 'web' : 'worker', mode: 'hosted' } } });
   return { compose, inputs, digest: installRecipeDigest(compose, inputs) };
+}
+
+/** Accept only the fields emitted by the portable compiler before storing public bytes. */
+export function approvedInstallBundle(recipe: { digest: string; compose: string; inputs: RecipeInput[] }, images: readonly RecipeImage[]) {
+  const matches = (value: unknown, keys: readonly string[]) => value !== null && typeof value === 'object' &&
+    !Array.isArray(value) && Object.keys(value).every((key) => keys.includes(key));
+  if (installRecipeDigest(recipe.compose, recipe.inputs) !== recipe.digest) throw new Error('The recipe digest changed.');
+  const parsed = parseComposeYaml(recipe.compose);
+  if (!matches(parsed, ['services', 'volumes', 'x-platfolio'])) throw new Error('Use a generated portable Compose recipe.');
+  const root = record(parsed);
+  const services = record(root.services);
+  if (Object.keys(services).length !== images.length || new Set(images.map(({ service }) => service)).size !== images.length) {
+    throw new Error('Use exactly one image per service.');
+  }
+  const top = record(root['x-platfolio']);
+  if (!matches(top, ['metadata']) || !matches(top.metadata, ['name', 'title', 'version', 'summary', 'kind', 'mode'])) {
+    throw new Error('Use portable platform metadata.');
+  }
+  const mounts = record(root.volumes);
+  if (Object.entries(mounts).some(([name, value]) => !/^[a-z0-9][a-z0-9_-]*$/.test(name) || !matches(value, []))) {
+    throw new Error('Use named portable volumes.');
+  }
+  const inputs = new Map(recipe.inputs.map((input) => [JSON.stringify([input.service, input.name]), input]));
+  if (inputs.size !== recipe.inputs.length || recipe.inputs.some(({ required, kind }) => !required || kind === 'service_binding')) {
+    throw new Error('Verify the portable input inventory.');
+  }
+  const mapped: Record<string, string> = Object.create(null);
+  for (const { service, repository, digest } of images) {
+    const item = record(services[service]);
+    const environment = record(item.environment);
+    const deploy = record(item.deploy);
+    const resources = record(deploy.resources);
+    const limits = record(resources.limits);
+    const hosting = record(item['x-platfolio']);
+    if (!matches(item, ['image', 'expose', 'volumes', 'environment', 'deploy', 'x-platfolio']) ||
+        item.image !== repository + '@' + digest || !matches(item.environment, Object.keys(environment)) ||
+        !matches(item['x-platfolio'], ['public', 'healthPath']) || typeof hosting.public !== 'boolean' ||
+        !matches(item.deploy, ['replicas', 'resources']) || !Number.isSafeInteger(deploy.replicas) ||
+        !matches(deploy.resources, ['limits']) || !matches(resources.limits, ['cpus', 'memory']) ||
+        typeof limits.cpus !== 'number' || typeof limits.memory !== 'string' || !/^\d+m$/.test(limits.memory) ||
+        item.volumes !== undefined && (!Array.isArray(item.volumes) || item.volumes.some((entry) => {
+          if (typeof entry !== 'string') return true;
+          const [name, path, extra] = entry.split(':');
+          return !name || !Object.hasOwn(mounts, name) || !path?.startsWith('/') || path.split('/').includes('..') || extra !== undefined;
+        }))) throw new Error('The service differs from the portable recipe.');
+    if (hosting.healthPath !== undefined && (!readinessPathSchema.safeParse(hosting.healthPath).success || !Array.isArray(item.expose) || item.expose.length !== 1)) {
+      throw new Error('Use a verified portable readiness path on the service port.');
+    }
+    for (const [name, value] of Object.entries(environment)) {
+      const key = JSON.stringify([service, name]);
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || typeof value !== 'string') throw new Error('Use named runtime inputs.');
+      if (value === '${' + name + '}') {
+        if (!inputs.delete(key)) throw new Error('The recipe input was not reviewed.');
+      } else if (inputs.has(key) || inventoryValueLooksSensitive(name, value) ||
+          !/^(?:[\d.]+|[A-Za-z][A-Za-z0-9_-]{0,31})$/.test(value)) throw new Error('Use a named input for private configuration.');
+    }
+    mapped[service] = item.image as string;
+  }
+  if (inputs.size) throw new Error('The recipe input inventory contains unused entries.');
+  const inventory = stringify(recipe.inputs.map(({ name, kind, service, required }) => ({ name, service,
+    ...(kind === 'secret' ? { kind: 'secret', required } : { kind: 'value' }) })));
+  return { compose: recipe.compose, inventory, offer: 'free' as const,
+    deployment: { configuration: stringify({ platform: top }), services: mapped } };
 }

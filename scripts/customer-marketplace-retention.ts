@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { artifactImages, artifactNamespace, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
@@ -7,7 +7,8 @@ import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace
 import { registryTeamNamespace } from '../packages/contracts/src/spoke-registry-key.ts';
 import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { copyImage, verifyCustomerCopy, type Registry } from '../apps/control-plane/src/artifact-transfer.ts';
-import { marketplaceLayoutReader, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
+import { parseSourceImage, publicImagePull } from './customer-source-images.ts';
+import { marketplaceLayoutReader, marketplaceRetainedNamespace, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
 export { copyImage, verifyCustomerCopy, type Registry };
 
@@ -31,10 +32,22 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
   const record = (id: string) => join(retained, id + '.json');
 
   function copies(receipt: MarketplacePlatformAcquisition, origin: string) {
-    const namespace = artifactNamespace(receipt.release.platformId, receipt.release.version);
-    return artifactImages({ origin }, namespace, receipt.release.images).map((image, index) => {
-      const copy = { ...image, repo: `${prefix}/${image.repo}`, tag: `sha-${image.digest.slice(7)}` };
-      return { image, copy, mapping: { published: receipt.release.images[index]!,
+    const publicUpstream = receipt.release.installer === 'public-compose@1';
+    const namespace = marketplaceRetainedNamespace(receipt.release);
+    const images = publicUpstream ? receipt.release.images.map((reference) => {
+      const image = parseSourceImage(reference);
+      if (!image?.digest || reference !== image.repository + '@' + image.digest ||
+          !/^(?:docker\.io|ghcr\.io)\//.test(image.repository)) {
+        throw new Error('Use the acquired public upstream image repository and digest.');
+      }
+      return { ...image, digest: image.digest };
+    }) : artifactImages({ origin }, namespace, receipt.release.images);
+    return images.map((image, index) => {
+      const published = receipt.release.images[index]!;
+      const publicImage = publicUpstream ? parseSourceImage(published) : undefined;
+      const path = publicImage ? namespace + '/' + createHash('sha256').update(published).digest('hex').slice(0, 24) : image.repo;
+      const copy = { ...image, repo: `${prefix}/${path}`, tag: `sha-${image.digest.slice(7)}` };
+      return { image, copy, publicImage, mapping: { published,
         retained: `${destination.host}/${copy.repo}:${copy.tag}@${copy.digest}` } };
     });
   }
@@ -91,6 +104,16 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     const saved = await savedStatus(receipt, id);
     if (saved.state === 'ready' && await verifyCopies(receipt).then(() => true, () => false)) {
       return saveVerification(receipt, id, saved.images);
+    }
+    if (receipt.release.installer === 'public-compose@1') {
+      const images = copies(receipt, releaseOrigin(receipt));
+      for (const { image, copy, publicImage } of images) {
+        const upstream = publicImage && await publicImagePull(publicImage);
+        if (!upstream) throw new Error('The public image is no longer available.');
+        await copyImage(upstream.source, registry, image, copy, upstream.request);
+        await verifyCustomerCopy(registry, copy);
+      }
+      return saveVerification(receipt, id, images.map(({ mapping }) => mapping));
     }
     const layout = await savedLayout?.(receipt);
     const grant = layout ? undefined : await pull();

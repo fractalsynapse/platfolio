@@ -67,7 +67,7 @@ export function handoverSource(app: AppDraft, pin: Pin, acquisition?: SpokeAcqui
   if (!SpokeAcquiredReleaseSchema.safeParse(acquisition).success) {
     throw new Error('The acquired recipe differs from the applied release.');
   }
-  const { manifest } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version);
+  const { manifest } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, release.installer === 'public-compose@1');
   return { compose: release.bundle.compose, details: { pin, platformId: release.platformId, version: release.version,
     capabilities: manifest.spec.capabilities, identity: manifest.spec.identity },
     ...(release.bundle.deployment ? { publisherSettings: release.bundle.deployment.configuration } : {}) };

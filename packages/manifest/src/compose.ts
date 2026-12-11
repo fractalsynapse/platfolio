@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { readinessPathSchema } from '../../contracts/src/app-environment.ts';
 import { ManifestSchema, type Manifest } from './schema.ts';
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
 import { looksLikeCredential } from './validate.ts';
@@ -345,7 +346,12 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
     const resourceLimits = composeResourceLimits(name, svc, limits, issues);
     const port = hostingTcpPorts(svc)[0];
-    const healthPath = healthPathOf(svc.healthcheck);
+    const hostedReadiness = readinessPathSchema.safeParse(svcX.healthPath);
+    if (svcX.healthPath !== undefined && !hostedReadiness.success) {
+      issues.push({ path: `services.${name}.x-platfolio.healthPath`, code: 'compose-health-path',
+        message: 'Use a relative HTTP readiness path without credentials, query parameters, or hostnames.' });
+    }
+    const healthPath = hostedReadiness.data ?? healthPathOf(svc.healthcheck);
 
     outServices[name] = {
       image: repo,

@@ -264,6 +264,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-send-service-message':
       case 'marketplace-read-service-messages':
       case 'marketplace-acknowledge-service-message':
+      case 'marketplace-submit-release':
       case 'marketplace-product-acquire':
       case 'marketplace-verify-receipt':
       case 'marketplace-verify-install': {

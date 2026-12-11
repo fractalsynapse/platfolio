@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import ListingFields from '../../../../../features/publishing/ListingFields.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -57,17 +58,14 @@ const { items, nextCursor } = result.data;
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <label>Listing name<input name="title" required maxlength="140" value={app?.displayName} /></label>
-      <label>Marketplace URL name<input name="slug" required maxlength="63" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={app?.slug} /></label>
-      <label>Type<select name="kind">{Object.entries(kinds).map(([kind, name]) => <option value={kind}>{name}</option>)}</select></label>
-      <label>Summary<textarea name="summary" required maxlength="1200" rows="3"></textarea></label>
+      <ListingFields title={app?.displayName} slug={app?.slug} kind={app?.kind} />
       <div class="workspace-actions"><button class="button primary" type="submit">Save listing</button><a href={base}>Cancel</a></div>
     </form>
   </section>}
   <h2>Listings</h2>
   {items.length ? <ul class="panel workspace-list">
     {items.map((item) => <li><div><strong>{item.title}</strong><span>{kinds[item.kind]}</span></div>
-      <StatusChip tone={item.status === 'published' ? 'success' : 'neutral'}>{item.status === 'published' ? 'Published' : 'Draft'}</StatusChip>
+      <StatusChip tone={item.status === 'published' ? 'success' : 'neutral'}>{item.status === 'published' ? 'Published' : item.status === 'unlisted' ? 'Unlisted' : 'Draft'}</StatusChip>
       {team.role === 'owner' && <a class="button secondary" href={base + '/' + encodeURIComponent(item.id) +
         (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : '')}>Manage listing</a>}
     </li>)}

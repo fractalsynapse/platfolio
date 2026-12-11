@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { marketplacePublicationDigest, marketplacePublicationPath, type MarketplacePublicationIntent } from '../../contracts/src/marketplace-publication.ts';
 import { serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
 export { serviceRelayPaths, serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
 
@@ -24,6 +25,10 @@ const servicePublicationPath = (id: string) => sharedServiceDiscoveryPath + '/' 
 const servicePublicationHash = ({ requestKey, description, name, version, capability, availability, audience, allowedHubTeamIds, releaseId }: Publication) =>
   createHash('sha256').update(JSON.stringify([requestKey, description, name, version, capability, availability, audience,
     allowedHubTeamIds ?? null, releaseId ?? null])).digest('hex');
+type ReleasePhase = MarketplacePublicationIntent & { phase: 'begin' | 'finalize'; intakeId?: string };
+const releaseSelection = (input: ReleasePhase, requestKey: string) => marketplacePublicationDigest([
+  requestKey, input.planId, input.draftReleaseId, input.digest, input.phase, input.intakeId ?? null, input.projection,
+]);
 type Withdrawal = Pick<Publication, 'serviceId' | 'requestKey'>;
 const serviceWithdrawalHash = ({ requestKey }: Withdrawal) => createHash('sha256').update(JSON.stringify(['DELETE', requestKey])).digest('hex');
 
@@ -84,6 +89,11 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
     },
     acquisitionProof(selection: Acquisition, reauthorizationId?: string, now = Date.now()) {
       return sign(marketplaceAcquisitionPath, 'acquisition', now, reauthorizationId, selectionHash(selection));
+    },
+    releaseSubmissionProof(input: ReleasePhase, requestKey: string, reauthorizationId?: string, now = Date.now()) {
+      const selection = releaseSelection(input, requestKey);
+      return { grant: sign(marketplacePublicationPath, 'submit-release', now, reauthorizationId, selection),
+        approval: sign(marketplacePublicationPath, 'approved-release', now, reauthorizationId, selection) };
     },
     sharedServiceDiscoveryProof(query: SharedServiceQuery, reauthorizationId?: string, now = Date.now()) {
       return sign(sharedServiceDiscoveryPath, 'discover-shared-services', now, reauthorizationId, serviceQueryHash(query));
@@ -150,4 +160,14 @@ export function verifySharedServiceWithdrawal(secret: string, hub: string, token
 export function verifyServiceRelay(secret: string, hub: string, token: string, operation: ServiceRelayOperation, now = Date.now()) {
   const { path, purpose, digest } = serviceRelayTarget(operation);
   return verifyBridge(secret, hub, token, now, path, purpose, digest);
+}
+
+export function verifyReleaseSubmission(secret: string, hub: string, token: string, approval: string,
+  input: ReleasePhase, requestKey: string, now = Date.now()) {
+  const selection = releaseSelection(input, requestKey);
+  const grant = verifyBridge(secret, hub, token, now, marketplacePublicationPath, 'submit-release', selection);
+  const approved = verifyBridge(secret, hub, approval, now, marketplacePublicationPath, 'approved-release', selection);
+  if (grant && approved && grant.intentId === approved.intentId && grant.spokeId === approved.spokeId &&
+      grant.hubTeamId === approved.hubTeamId && grant.actorId === approved.actorId &&
+      grant.registryDigest === approved.registryDigest) return grant;
 }

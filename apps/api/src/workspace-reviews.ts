@@ -135,7 +135,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };
     if ('kind' in review && review.kind === 'release-publication') {
-      return { status: 503, reason: 'Marketplace release submission is unavailable.' };
+      if (review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web') return { status: 404 };
+      const membership = await store.getTeamMember(stored.teamId, operator.person.id);
+      if (!membership.ok || membership.value.role !== 'owner') return { status: 404 };
+      if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the release blockers before approving.' };
     }
     if ('kind' in review && isAppAccessReview(review)) {
       if (review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web') return { status: 404 };

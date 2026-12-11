@@ -7,7 +7,7 @@ const nonsecretValue = z.strictObject({ name: namedInput, value: z.string().min(
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const serviceName = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 const runtime = z.enum(['container', 'managed_postgres', 'managed_redis']);
-const readinessPath = z.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
+export const readinessPathSchema = z.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
 
 export const AppHostingMappingsSchema = z.strictObject({
   definitionDigest: digest,
@@ -15,7 +15,7 @@ export const AppHostingMappingsSchema = z.strictObject({
   services: z.array(z.strictObject({
     service: serviceName, runtime, exposure: z.enum(['private', 'https']),
     containerPort: z.number().int().min(1).max(65535).optional(),
-    healthPath: readinessPath.optional(),
+    healthPath: readinessPathSchema.optional(),
     sharedIdentity: z.literal(true).optional(),
     placement: z.discriminatedUnion('kind', [
       z.strictObject({ kind: z.literal('omit') }),

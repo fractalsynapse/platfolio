@@ -13,6 +13,7 @@ const delivery = { source: 'GitHub source', hub_registry: 'Platfolio registry', 
 const provider = (item: NonNullable<typeof publication.images>[number]) => item.delivery !== 'public_upstream'
   ? delivery[item.delivery] : item.repository.startsWith('docker.io/') ? 'Docker Hub' :
     item.repository.startsWith('ghcr.io/') ? 'GitHub Container Registry' : delivery.public_upstream;
+const classification = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
 const providers = [...new Set(publication.images?.map(provider))].join(', ') || delivery[publication.delivery];
 ---
 <WorkspaceHeading title="Review publication" description={publication.listing.title + ' · ' + publication.version} />
@@ -49,6 +50,7 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
     <h2>Publication approval</h2>
     <dl>
       <div><dt>From</dt><dd>{environment ? 'Verified ' + environment + ' deployment' : 'Verified source'} · {publication.version}</dd></div>
+      <div><dt>Type</dt><dd>{classification[publication.listing.kind]}</dd></div>
       <div><dt>Visibility</dt><dd>{publication.visibility === 'published' ? 'Public after hub verification' : 'Unlisted after hub verification'}</dd></div>
       <div><dt>Images served by</dt><dd>{providers}</dd></div>
       <div><dt>Stays in your workspace</dt><dd>Source Compose files, private images and configuration values</dd></div>
