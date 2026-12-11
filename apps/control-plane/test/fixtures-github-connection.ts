@@ -9,6 +9,11 @@ export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
 export const githubFixtureCommit = 'a'.repeat(40);
 export const githubFixtureNextCommit = 'c'.repeat(40);
 export const githubFixtureUpdateCommit = 'd'.repeat(40);
+export const githubFixtureTag = '0.1.0';
+export const githubFixtureNextTag = '0.1.1';
+export const githubFixtureUpdateTag = '0.1.2';
+const tagged = new Map([[githubFixtureTag, githubFixtureCommit], [githubFixtureNextTag, githubFixtureNextCommit],
+  [githubFixtureUpdateTag, githubFixtureUpdateCommit]]);
 export const githubFixtureCompose = ['services:', '  web:', '    build: .', '    ports: [8080:8080]',
   '    volumes: [assets:/srv/assets]', 'volumes:', '  assets:', '# Selected GitHub file', ''].join('\r\n');
 const workflow = [
@@ -70,9 +75,20 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     const contentPath = '/repos/' + githubFixtureRepo;
     if (url.pathname === contentPath) return Response.json({ id: 123, full_name: githubFixtureRepo,
       default_branch: 'main', archived: false, disabled: false });
+    if (url.pathname === contentPath + '/tags') return Response.json([...tagged.keys()].reverse().map((name) => ({ name })));
+    if (url.pathname === contentPath + '/git/tags/' + '4'.repeat(40)) {
+      return Response.json({ object: { sha: githubFixtureNextCommit, type: 'commit' } });
+    }
+    if (url.pathname.startsWith(contentPath + '/git/ref/tags/')) {
+      const tag = decodeURIComponent(url.pathname.split('/').at(-1)!);
+      const commit = tagged.get(tag);
+      const resolved = tag === githubFixtureTag && buildBehavior.head === 'b'.repeat(40) ? buildBehavior.head : commit;
+      const object = tag === githubFixtureNextTag ? { sha: '4'.repeat(40), type: 'tag' } : { sha: resolved, type: 'commit' };
+      return resolved ? Response.json({ ref: 'refs/tags/' + tag, object }) : new Response(null, { status: 404 });
+    }
     if (url.pathname.startsWith(contentPath + '/git/commits/')) {
       const commit = url.pathname.split('/').at(-1);
-      return commit === githubFixtureCommit || commit === buildBehavior.head ? Response.json({ sha: commit })
+      return commit === buildBehavior.head || [...tagged.values()].includes(commit ?? '') ? Response.json({ sha: commit })
         : Response.json({ message: 'Not Found' }, { status: 404 });
     }
     if (url.pathname === contentPath + '/commits/main') return Response.json({ sha: buildBehavior.head });
@@ -84,8 +100,7 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
         display_title: 'Platfolio build ' + builds.get(id)!.title, status: 'completed', conclusion: id === 1 ? 'failure' : 'success' });
       if (url.pathname === begin + 'dispatches') {
         const body = JSON.parse(String(init?.body));
-        assert.equal(body.ref, 'main');
-        assert.equal(body.inputs.source_commit, buildBehavior.head);
+        assert.equal(body.ref, 'refs/tags/' + [...tagged].find(([, commit]) => commit === body.inputs.source_commit)?.[0]);
         assert.match(body.inputs.build_id, /^[a-f0-9-]{36}-\d+$/);
         const id = builds.size + 1;
         builds.set(id, { title: body.inputs.build_id, commit: body.inputs.source_commit });
@@ -103,7 +118,7 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       return builds.has(id) ? Response.json(run(id)) : new Response(null, { status: 404 });
     }
     if ([contentPath + '/contents/infra/compose.yaml', contentPath + '/contents/.github/workflows/build.yaml'].includes(url.pathname)) {
-      assert.ok([githubFixtureCommit, buildBehavior.head].includes(url.searchParams.get('ref') ?? ''));
+      assert.ok([...tagged.values(), buildBehavior.head].includes(url.searchParams.get('ref') ?? ''));
       const path = url.pathname.slice((contentPath + '/contents/').length);
       const bytes = Buffer.from(path === 'infra/compose.yaml' ? githubFixtureCompose : workflow);
       const sha = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');

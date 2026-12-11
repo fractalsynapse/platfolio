@@ -5,7 +5,7 @@ import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import type { StarterRepository } from '@platfolio/deployments/starter-review';
 import type { ReadCompose } from '@platfolio/deployments/drafts';
-import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubConnectionStatusSchema, GithubStarterPreviewSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
+import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubConnectionStatusSchema, GithubTagPageSchema, GithubStarterPreviewSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
   type GithubConnectionOwner } from '../../../packages/contracts/src/github-connection.ts';
 import { integrationCallback } from './integration-callback.ts';
 import type { OperatorInput } from './protected-operation.ts';
@@ -43,9 +43,16 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     if (scope.teamId !== teamId) return;
     const result = await worker.call('github-compose-source', source);
     const file = GithubComposeFileSchema.safeParse(result.ok ? result.body : undefined);
-    if (file.success && file.data.commit === source.commit && file.data.composePath === source.composePath &&
+    if (file.success && (!('commit' in source) || file.data.commit === source.commit) && file.data.tag === source.tag && file.data.composePath === source.composePath &&
         file.data.repository.toLowerCase() === source.repository.toLowerCase()) return file.data;
   };
+
+  async function listTags(repository: string, page: number, limit: number) {
+    const result = await worker.call('github-repository-tags', { repository, page, limit });
+    if (result.status === 404) return { status: 404 } as const;
+    const parsed = GithubTagPageSchema.safeParse(result.ok ? result.body : undefined);
+    return parsed.success ? { status: 200, body: parsed.data } as const : { status: 503 } as const;
+  }
 
   const starter: StarterRepository = {
     async inspect(scope, input) {
@@ -132,6 +139,6 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     } finally { completing = false; }
   }
 
-  return { ...provider, teamId, authorize, status, disconnect, readCompose, starter, disconnectTarget: () => worker.call('github-disconnect-target'),
+  return { ...provider, teamId, authorize, status, disconnect, readCompose, listTags, starter, disconnectTarget: () => worker.call('github-disconnect-target'),
     close() { pending = undefined; } };
 }

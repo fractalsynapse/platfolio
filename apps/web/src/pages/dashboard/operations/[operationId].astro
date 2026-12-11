@@ -139,8 +139,8 @@ const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
     : deploymentCancelled ? 'Deployment cancelled' : title;
 const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
-  : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
-  : 'Follow the GitHub run for the selected commit.')
+  : operation.state === 'verifying' ? 'GitHub confirmed the tag built. The registry images still need verification.'
+  : 'Follow the GitHub run for the selected tag.')
   : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
   : deploymentCancelled ? 'The prepared services and storage are still available. Open Configuration to review a new deployment.'
   : backupPolicy ? workspaceBackup ? 'Review the schedule and latest evidence in Backup and recovery.'

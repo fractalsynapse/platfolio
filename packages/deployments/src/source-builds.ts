@@ -51,7 +51,7 @@ function buildEvidence({ state, reason, source, updatedAt, artifactReport, verif
   github: string | undefined, digest: string | undefined): Operation['evidence'] {
   const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
     : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
-  return [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
+  return [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.tag ?? 'Recorded source',
     ...(github ? { link: { rel: 'github-run', href: github } } : {}) }, ...(artifactReport ? [{ source: 'registry' as const,
     freshness: 'current' as const, result: digest ? 'verified' as const : reason === 'registry' ? 'failed' as const : 'pending' as const,
     observedAt: verifiedArtifacts?.verifiedAt ?? updatedAt, ...(digest ? { reference: digest } : {}) }] : [])];
@@ -117,7 +117,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
     }
     const first = current.state === 'queued';
     if (first && current.source.commit !== current.definitionCommit) {
-      const source = { ...app.definition, commit: current.source.commit };
+      const source = { ...app.definition, commit: current.source.commit, tag: current.source.tag };
       const file = await worker.readCompose?.({ teamId, personId: current.actorId }, source);
       if (file?.text !== app.compose.text) {
         await write(current, { state: 'failed', reason: 'source' });
@@ -189,13 +189,17 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       if (app.starterReviewId && !await store.workspaceReviewCompleted(teamId, app.starterReviewId)) {
         return { status: 422, reason: 'Finish creating the starter repository before requesting a build.' } as const;
       }
+      const found = await worker.readCompose?.(address, { repository: source.repository, tag: input.sourceTag, composePath: source.composePath });
+      if (!found || found.text !== app.compose!.text || found.tag !== input.sourceTag) {
+        return { status: 422, reason: 'Choose an existing tag with the saved Compose file. Import again if the Compose definition has changed.' } as const;
+      }
       const id = randomUUID();
-      const selected = GithubBuildRequestSchema.safeParse({ repository: source.repository, commit: input.sourceCommit,
+      const selected = GithubBuildRequestSchema.safeParse({ repository: source.repository, commit: found.commit, tag: found.tag,
         workflow: input.workflowRef?.replace(/^\.github\/workflows\//, '') ?? 'build.yaml', buildId: id, attempt: 1 });
-      if (!selected.success) return { status: 422, reason: 'Enter a full commit SHA and a workflow YAML file from the selected repository.' } as const;
-      const { repository, commit, workflow } = selected.data;
+      if (!selected.success) return { status: 422, reason: 'Choose a Git tag and a workflow YAML file from the connected repository.' } as const;
+      const { repository, commit, workflow, tag } = selected.data;
       const queued = await store.reserveAppBuild({ id, teamId, actorId, appId, environment, createdAt: now(),
-        requestKey: createHash('sha256').update(key).digest('hex'), source: { repository, commit, workflow },
+        requestKey: createHash('sha256').update(key).digest('hex'), source: { repository, commit, workflow, ...(tag ? { tag } : {}) },
         composeDigest: app.compose!.digest, definitionCommit: source.commit, pinDigest: pinned.digest });
       if (!queued) return { status: 409, reason: 'Check the current build or start a fresh request for this environment.' } as const;
       queue.kick();

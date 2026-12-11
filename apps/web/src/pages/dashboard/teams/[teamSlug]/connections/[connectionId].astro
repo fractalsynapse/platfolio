@@ -25,6 +25,24 @@ const hub = installationRole() === 'hub';
 const github = !hub && item.integrationId === 'github';
 const githubRegistered = github && Boolean(item.evidence?.reference);
 const editGithubScope = githubRegistered && item.status !== 'pending';
+const importCookie = 'platfolio-github-app-import';
+const connectionPath = base + '/connections/github';
+const normalizeImport = (value: string | undefined | null) =>
+  value === 'compose' || value && /^starter:[a-zA-Z0-9][a-zA-Z0-9._~-]{0,159}$/.test(value) ? value : undefined;
+const importSelection = Astro.url.searchParams.get('import');
+const importReceipt = Astro.url.searchParams.get('receipt');
+const requestImport = normalizeImport(importSelection === 'starter' && importReceipt ? 'starter:' + importReceipt : importSelection);
+if (github && requestImport && Astro.request.method === 'GET') {
+  Astro.cookies.set(importCookie, requestImport, { path: connectionPath, maxAge: 20 * 60,
+    httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:' });
+}
+const savedImport = github && (requestImport ?? normalizeImport(Astro.cookies.get(importCookie)?.value));
+const returnToImport = savedImport && base + '/apps/new?' + (savedImport === 'compose'
+  ? 'source=github' : new URLSearchParams({ receipt: savedImport.slice('starter:'.length) }).toString());
+if (returnToImport && Astro.request.method === 'GET' && Astro.url.searchParams.get('manage') !== '1' && item.status === 'verified' && item.allowedResources?.length) {
+  Astro.cookies.delete(importCookie, { path: connectionPath });
+  return redirect(returnToImport);
+}
 const reauthorize = railway || github;
 const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
@@ -92,7 +110,10 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
   {githubRegistered && item.status !== 'verified' && <p class="workspace-notice" role="status">
     Select the repositories this workspace can use. Preparing a starter writes its initial commit and workflows only after you approve the change.
   </p>}
-  {editGithubScope && <p class="muted">GitHub opens in a new tab. After saving the repository selection, return here to check access.</p>}
+  {editGithubScope && <p class="muted">{returnToImport
+    ? 'Choose the repositories in GitHub, then return to this tab to continue importing your app.'
+    : 'GitHub opens in a new tab. After saving the repository selection, return here to check access.'}</p>}
+  {returnToImport && <p><a href={returnToImport}>Back to app import</a></p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
@@ -130,7 +151,11 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
       if (document.visibilityState !== 'visible') return;
       document.removeEventListener('visibilitychange', refreshScope);
       window.removeEventListener('focus', refreshScope);
-      window.location.reload();
+      const destination = new URL(location.href);
+      destination.searchParams.delete('manage');
+      destination.searchParams.delete('import');
+      destination.searchParams.delete('receipt');
+      location.replace(destination);
     }
     document.addEventListener('visibilitychange', refreshScope);
     window.addEventListener('focus', refreshScope);

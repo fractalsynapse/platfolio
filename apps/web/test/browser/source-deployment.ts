@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
-import { githubFixtureCommit, githubFixtureNextCommit, githubFixtureRepo, githubFixtureUpdateCommit } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureTag, githubFixtureNextTag, githubFixtureRepo, githubFixtureUpdateTag } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyProductionPromotion } from './acquired-staging.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifySavedDisk } from './saved-disk.ts';
@@ -44,9 +44,9 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
     if (staging) await page.getByLabel('Environment name').fill(environment);
     await page.getByRole('button', { name: 'Configure environment' }).click();
   }
-  const commit = { production: githubFixtureCommit, staging: githubFixtureNextCommit, update: githubFixtureUpdateCommit }[run];
-  await expect(page.getByLabel('Source commit')).toHaveValue(githubFixtureCommit);
-  if (staging) await page.getByLabel('Source commit').fill(commit);
+  const tag = { production: githubFixtureTag, staging: githubFixtureNextTag, update: githubFixtureUpdateTag }[run];
+  await expect(page.getByLabel('Git tag')).toHaveValue(githubFixtureTag);
+  if (staging) await page.getByLabel('Git tag').selectOption(tag);
   await page.getByRole('button', { name: 'Request build' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
   const operation = page.url();
@@ -104,7 +104,7 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', githubRun({ production: 2, staging: 3, update: 4 }[run]));
   await page.getByText('Show exact pins', { exact: true }).click();
   await expect(page.getByText(new RegExp(digest))).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Build checks' }).getByText(commit, { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Build checks' }).getByText(tag, { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Open configuration' }).click();
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
@@ -131,8 +131,8 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
     await page.getByRole('link', { name: 'Open environment', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Compose from GitHub · Staging' })).toBeVisible();
     const revision = page.getByRole('region', { name: 'Applied revision' });
-    await expect(revision).toContainText(commit.slice(0, 7));
-    await expect(revision.getByRole('link', { name: 'Source repository' })).toHaveAttribute('href', `https://github.com/${githubFixtureRepo}/tree/${commit}`);
+    await expect(revision).toContainText(tag);
+    await expect(revision.getByRole('link', { name: 'Source repository' })).toHaveAttribute('href', `https://github.com/${githubFixtureRepo}/tree/refs/tags/${tag}`);
     await verifyEnvironmentNavigation(page, info);
     await captureLayout(page, info, 'environment-applied-source');
     await page.getByRole('link', { name: 'View deployment', exact: true }).click();
@@ -155,7 +155,7 @@ async function verifyEnvironmentNavigation(page: Page, info: TestInfo) {
   await page.keyboard.press('Enter');
   await production.click();
   await expect(page).toHaveURL(staging.replace(/\/staging$/, '/production'));
-  await expect(page.getByRole('region', { name: 'Applied revision' })).toContainText(githubFixtureCommit.slice(0, 7));
+  await expect(page.getByRole('region', { name: 'Applied revision' })).toContainText(githubFixtureTag);
   await page.goBack();
   await expect(page).toHaveURL(staging);
   const nav = page.getByRole('navigation', { name: 'Environment navigation' });

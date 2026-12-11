@@ -1,8 +1,10 @@
 import { customerGithubStarters } from './customer-github-starters.ts';
 import { customerGithubBuilds } from '../apps/control-plane/src/customer-github-builds.ts';
 import { createHash } from 'node:crypto';
-import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeSourceSchema,
-  type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeSource, type GithubComposeFile,
+import type { z } from 'zod';
+import { githubTagCommit } from '../packages/contracts/src/github-tags.ts';
+import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeReadSchema, GithubTagNameSchema, type GithubTagRequestSchema,
+  type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeRead, type GithubComposeFile,
   type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration, type GithubStarterPublish, type GithubStarterSource } from '../packages/contracts/src/github-connection.ts';
 import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
 
@@ -127,17 +129,46 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
   const inspectStarter = (input: GithubStarterSource) => starters.inspect(input).catch(() => undefined);
   const publishStarter = (input: GithubStarterPublish) => exclusive(() => starters.publish(input), undefined);
 
-  async function readCompose(input: GithubComposeSource): Promise<GithubComposeFile | undefined> {
-    const source = GithubComposeSourceSchema.safeParse(input);
-    if (!source.success) return;
+  async function readScopedRepository<T>(name: string, read: (selected: NonNullable<Awaited<ReturnType<typeof selectedRepository>>>,
+    api: (path: string) => Promise<Response>) => Promise<T>) {
+    const repository = await selectedRepository(name);
+    if (!repository) return;
+    const { token } = await createInstallationAccessToken({ ...repository, repositoryIds: [repository.id],
+      permissions: { contents: 'read' }, fetch: github });
     try {
-      const repository = await selectedRepository(source.data.repository);
-      if (!repository) return;
-      const file = await readRepositoryFile({ ...repository, repo: repository.fullName,
-        ref: source.data.commit, path: source.data.composePath, verifiedRepositoryId: repository.id, fetch: github });
+      const result = await read(repository, (path) => githubApi('/repos/' + repository.fullName + path, token));
       const current = await vault.readGithubGrant();
-      if (current.version !== repository.version || !current.grant || 'disconnectedBy' in current.grant) return;
-      return { repository: file.repo, commit: file.ref, composePath: file.path, text: file.content };
+      if (current.version === repository.version && current.grant && !('disconnectedBy' in current.grant)) return result;
+    } finally { await revokeInstallationAccessToken({ token, fetch: github }); }
+  }
+
+  async function listTags({ repository, page, limit }: z.infer<typeof GithubTagRequestSchema>) {
+    return readScopedRepository(repository, async (_selected, api) => {
+      const response = await api('/tags?' + new URLSearchParams({ per_page: String(limit), page: String(page) }).toString());
+      if (!response.ok) throw new Error('GitHub tags could not be read');
+      const tags: unknown = await response.json();
+      if (!Array.isArray(tags) || tags.length > limit) throw new Error('Unexpected GitHub tag response');
+      const items = tags.flatMap((entry) => {
+        const name = GithubTagNameSchema.safeParse(entry?.name);
+        return name.success ? [name.data] : [];
+      });
+      return { items, hasNext: page < 1000 && (response.headers.get('link') ?? '').includes('rel="next"') };
+    });
+  }
+
+  async function readCompose(input: GithubComposeRead): Promise<GithubComposeFile | undefined> {
+    const source = GithubComposeReadSchema.safeParse(input);
+    if (!source.success) return;
+    const { repository, tag, composePath } = source.data;
+    const expectedCommit = 'commit' in source.data ? source.data.commit : undefined;
+    try {
+      return await readScopedRepository(repository, async (selected, api) => {
+        const commit = tag ? await githubTagCommit(tag, api) : expectedCommit;
+        if (!commit || expectedCommit && commit !== expectedCommit) return;
+        const file = await readRepositoryFile({ ...selected, repo: selected.fullName,
+          ref: commit, path: composePath, verifiedRepositoryId: selected.id, fetch: github });
+        return { repository: file.repo, commit: file.ref, composePath: file.path, text: file.content, ...(tag ? { tag } : {}) };
+      });
     } catch { return undefined; }
   }
 
@@ -179,5 +210,5 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, 'unavailable');
   }
 
-  return { register, status, disconnectTarget, disconnect, readCompose, inspectStarter, publishStarter, builds };
+  return { register, status, disconnectTarget, disconnect, readCompose, listTags, inspectStarter, publishStarter, builds };
 }

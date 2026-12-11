@@ -4,6 +4,9 @@ import { ManifestSchema, type Manifest } from './schema.ts';
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
 import { looksLikeCredential } from './validate.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
+import { composeResourceLimits, literalComposeDefault } from './compose-resources.ts';
+
+export { literalComposeDefault } from './compose-resources.ts';
 
 export { mergeVolumes };
 
@@ -59,7 +62,7 @@ export interface ComposeOptions {
 }
 
 /** Compose service keys we map. Anything absent from both lists is reported as unknown, not ignored. */
-const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart', 'mem_limit'];
+const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart', 'cpus', 'mem_limit'];
 
 /** Refused with a reason: they cannot be honoured on the hosting provider, or they breach an invariant. */
 const REFUSED: Record<string, string> = {
@@ -129,21 +132,6 @@ function hostingTcpPorts(svc: Rec): number[] {
     return port !== undefined && Number.isInteger(port) && port >= 1 && port <= 65535 ? [port] : [];
   });
   return [...new Set(values)];
-}
-
-/** Compose memory forms (`512m`, `1g`, bytes) to MB; anything unparseable is refused rather than guessed. */
-function memoryMBOf(value: unknown, path: string, issues: ComposeIssue[]): number | undefined {
-  if (value === undefined) return;
-  const m = typeof value === 'string' ? /^(\d+(?:\.\d+)?)\s*([bkmg]?)b?$/i.exec(value.trim()) : null;
-  const n = typeof value === 'number' ? value : m ? Number(m[1]) : NaN;
-  const unit = (m?.[2] ?? 'b').toLowerCase();
-  const factor: Record<string, number> = { b: 1 / 1_048_576, k: 1 / 1024, m: 1, g: 1024 };
-  const megabytes = Math.round(n * (factor[unit] ?? 1));
-  if (!Number.isSafeInteger(megabytes) || n <= 0) {
-    issues.push({ path, code: 'compose-memory-unreadable', message: 'Use a positive Compose memory limit such as "512m" or bytes.' });
-    return;
-  }
-  return Math.max(1, megabytes);
 }
 
 function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
@@ -240,7 +228,10 @@ export function inspectComposeSource(texts: string | string[]) {
       if (typeof key !== 'string' || value === null || value === undefined || value === '') continue;
       const literal = String(value);
       const uriPassword = /^[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s/@]+)@/i.exec(literal)?.[1];
-      const credentialName = looksLikeCredential(key) || secretName.test(key);
+      // A numeric token cache lifetime configures caching and never supplies a token.
+      const tokenCacheLifetime = /(?:^|_)TOKEN_CACHE_TTL_(?:MS|SECONDS)$/.test(key) &&
+        /^\d+$/.test(literalComposeDefault(literal) ?? literal);
+      const credentialName = !tokenCacheLifetime && (looksLikeCredential(key) || secretName.test(key));
       if (!(credentialName && !reference.test(literal)) && !(uriPassword && !reference.test(uriPassword))) continue;
       issues.push({ path: `services.${name}.environment.${key}`, code: 'compose-inline-credential',
         message: 'Use an environment reference for this credential and enter its value in secret storage.' });
@@ -348,12 +339,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     }
     const deploy = isRec(svc.deploy) ? svc.deploy as Rec : {};
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
-    const directMemory = memoryMBOf(svc.mem_limit, `services.${name}.mem_limit`, issues);
-    const deployMemory = memoryMBOf(limits?.memory, `services.${name}.deploy.resources.limits.memory`, issues);
-    if (directMemory && deployMemory && directMemory !== deployMemory) {
-      issues.push({ path: `services.${name}.mem_limit`, code: 'compose-memory-conflict', message: 'Set the same memory limit in both Compose fields.' });
-    }
-    const memoryMB = deployMemory ?? directMemory;
+    const resourceLimits = composeResourceLimits(name, svc, limits, issues);
     const port = hostingTcpPorts(svc)[0];
     const healthPath = healthPathOf(svc.healthcheck);
 
@@ -387,7 +373,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(typeof svcX.preDeploy === 'string' ? { preDeploy: svcX.preDeploy } : {}),
       ...(typeof svcX.rootDirectory === 'string' ? { rootDirectory: svcX.rootDirectory } : {}),
       ...(asNum(deploy.replicas) ? { replicas: asNum(deploy.replicas) } : {}),
-      ...(limits || memoryMB ? { limits: { cpu: asNum(limits?.cpus) ?? 1, ...(memoryMB ? { memoryMB } : {}) } } : {}),
+      ...(resourceLimits ? { limits: resourceLimits } : {}),
       env: Object.fromEntries(environmentEntries(svc.environment).map(([key, value]) => [key, String(value ?? '')])),
       secrets: Array.isArray(svcX.secrets) ? svcX.secrets : [],
       references: Array.isArray(svcX.references) ? svcX.references : [],

@@ -60,6 +60,23 @@ test('the provider plan uses the selected Compose port, exact image and scoped s
   assert.equal(app.compose?.text, source);
 });
 
+test('a hosted plan keeps numeric Compose defaults and prefers reviewed input values', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('      - SITE_NAME=Fixture', '      - AUTH_TOKEN_CACHE_TTL_MS=${AUTH_TOKEN_CACHE_TTL_MS:-5000}');
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  const target = { ...environment, mappings: { ...environment.mappings, definitionDigest: digest } };
+  const plan = () => compileHostingPlan({ ...app, compose: { filename: 'compose.yaml', text, digest } }, target);
+  const defaulted = plan();
+  assert.deepEqual(defaulted.issues, []);
+  assert.deepEqual(defaulted.plan?.environments[0]?.services[0]?.env, [{ name: 'AUTH_TOKEN_CACHE_TTL_MS', literal: '5000' }]);
+
+  target.mappings.services[0]!.inputs.push({ input: 'AUTH_TOKEN_CACHE_TTL_MS', source: 'variable', name: 'AUTH_TOKEN_CACHE_TTL_MS' });
+  Object.assign(target, { nonsecretValues: [{ name: 'AUTH_TOKEN_CACHE_TTL_MS', value: '6000' }] });
+  const configured = plan();
+  assert.deepEqual(configured.issues, []);
+  assert.deepEqual(configured.plan?.environments[0]?.services[0]?.env, [{ name: 'AUTH_TOKEN_CACHE_TTL_MS', literal: '6000' }]);
+});
+
 test('the planner refuses stale scope and missing inputs', () => {
   const { app, environment } = fixture();
   for (const target of [

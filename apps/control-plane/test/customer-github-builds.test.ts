@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { customerGithubBuilds } from '../src/customer-github-builds.ts';
-import { githubConnectionFixture, githubFixtureCommit, githubFixtureRepo } from './fixtures-github-connection.ts';
+import { githubConnectionFixture, githubFixtureCommit, githubFixtureTag, githubFixtureRepo } from './fixtures-github-connection.ts';
 
-test('source builds scope GitHub tokens, reject a moving branch, and recover a lost dispatch by exact run identity', async () => {
+test('source builds scope GitHub tokens, reject a moved tag, and recover a lost dispatch by exact run identity', async () => {
   const fixture = githubConnectionFixture('http://127.0.0.1:6102', () => 'fixture');
   const conn = customerGithubBuilds(async (repository) => repository === githubFixtureRepo ? {
     id: 123, fullName: repository, appId: 27, installationId: 42, privateKeyPem: fixture.pem,
   } : undefined, (input, init) => fixture.fetcher(input, { ...init, redirect: 'error' }));
-  const build = { repository: githubFixtureRepo, commit: githubFixtureCommit, workflow: 'build.yaml', buildId: randomUUID(), attempt: 1 };
+  const build = { repository: githubFixtureRepo, commit: githubFixtureCommit, tag: githubFixtureTag, workflow: 'build.yaml', buildId: randomUUID(), attempt: 1 };
   assert.deepEqual(await conn.dispatch({ ...build, repository: 'platfolio-fixtures/different' }), { state: 'blocked', reason: 'connection' });
   fixture.buildBehavior.head = 'b'.repeat(40);
   assert.deepEqual(await conn.dispatch(build), { state: 'blocked', reason: 'source' });

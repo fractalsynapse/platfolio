@@ -35,7 +35,7 @@ export function starterReviews(store: StarterStore, siteOrigin: string, installa
       state: completedAt ? 'succeeded' : 'waiting', createdAt: review.createdAt, blockers: [],
       ...(completedAt ? { updatedAt: completedAt } : {}),
       evidence: completedAt ? [{ source: 'provider', freshness: 'current', result: 'verified', observedAt: completedAt,
-        reference: review.snapshot.commit, link: { rel: 'branch', href: 'https://github.com/' +
+        reference: 'Starter source verified', link: { rel: 'branch', href: 'https://github.com/' +
           review.snapshot.destination.repository + '/commit/' + review.snapshot.commit } }] : [],
       link: { rel: completedAt ? 'operation' : 'review', href: url.href },
     };

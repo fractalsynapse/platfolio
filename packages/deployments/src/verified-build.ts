@@ -7,7 +7,8 @@ export function buildSourcePin(build: AppBuild) {
   const sourceCommit = build.source.commit;
   const digest = sourceCommit === build.definitionCommit ? build.pinDigest
     : 'sha256:' + createHash('sha256').update(JSON.stringify([build.pinDigest, sourceCommit])).digest('hex');
-  return { kind: 'source' as const, digest, sourceCommit, composeDigest: build.composeDigest };
+  return { kind: 'source' as const, digest, sourceCommit, ...(build.source.tag ? { sourceTag: build.source.tag } : {}),
+    composeDigest: build.composeDigest };
 }
 
 export function verifiedBuildPin(build: AppBuild | undefined) {

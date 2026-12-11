@@ -1,22 +1,27 @@
 ---
 interface Props {
-  parent: string;
-  back: string;
-  label: string;
+  parent?: string;
+  back?: string;
+  label?: string;
+  home?: string | undefined;
   name: string;
   description: string;
   avatar?: string | undefined;
   personal?: boolean;
   profileLink?: string | undefined;
 }
-const { parent, back, label, name, description, avatar, personal, profileLink } = Astro.props;
+const { parent, back, label, home, name, description, avatar, personal, profileLink } = Astro.props;
+const Avatar = home ? 'a' : 'div';
 ---
 <header class="scope-band">
   <div class:list={['wrap scope-inner', personal && 'account-layout']}>
-    <nav aria-label={personal ? 'Account path' : 'Team path'} class="breadcrumbs"><a href={back}>{parent}</a><span aria-hidden="true">/</span><span aria-current="page">{label}</span></nav>
+    {parent && back && label && <nav aria-label={personal ? 'Account path' : 'Team path'} class="breadcrumbs"><a href={back}>{parent}</a><span aria-hidden="true">/</span><span aria-current="page">{label}</span></nav>}
     <div class="scope-identity">
-      {avatar ? <img class:list={['scope-avatar', personal && 'personal']} src={avatar} alt="" width="40" height="40" referrerpolicy="no-referrer" /> :
-        <span class:list={['workspace-glyph scope-avatar', personal && 'personal']} aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>}
+      <Avatar class="scope-avatar-slot" href={home} aria-label={home ? name + ' workspace home' : undefined}
+        aria-current={home && Astro.url.pathname === home ? 'page' : undefined}>
+        {avatar ? <img class:list={['scope-avatar', personal && 'personal']} src={avatar} alt="" width="40" height="40" referrerpolicy="no-referrer" /> :
+          <span class:list={['workspace-glyph scope-avatar', personal && 'personal']} aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>}
+      </Avatar>
       <div class="scope-name"><strong>{name}</strong><span>{description}</span></div>
       {profileLink && <a class="scope-profile-link" href={profileLink}>Public team <span>profile <span aria-hidden="true">↗</span></span></a>}
     </div>
@@ -31,6 +36,8 @@ const { parent, back, label, name, description, avatar, personal, profileLink } 
   .breadcrumbs a:hover { color: var(--link); text-decoration: underline; }
   .breadcrumbs [aria-current] { color: var(--ink); }
   .scope-identity { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
+  .scope-avatar-slot { display: inline-flex; flex-shrink: 0; border-radius: var(--radius); text-decoration: none; }
+  a.scope-avatar-slot:hover { outline: 1px solid var(--line); }
   .scope-avatar { inline-size: 2.5rem; block-size: 2.5rem; flex-shrink: 0; object-fit: cover; border-radius: var(--radius); }
   .scope-avatar.personal { border-radius: 50%; }
   .scope-name { display: grid; gap: .05rem; min-inline-size: 0; overflow-wrap: anywhere; }

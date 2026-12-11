@@ -25,7 +25,7 @@ export async function verifyWorkerProcessingCheck(page: Page, info: TestInfo) {
     const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
     const imageDigest = 'sha256:' + 'd'.repeat(64);
     const pin: components['schemas']['Pin'] = { kind: 'source', digest, composeDigest: digest,
-      sourceCommit: 'b'.repeat(40), images: [{ service, digest: imageDigest }] };
+      sourceCommit: 'b'.repeat(40), sourceTag: '0.1.0', images: [{ service, digest: imageDigest }] };
     const providerPlan: InfraPlan = { instanceId: scope.appId, teamId: scope.teamId, provider: 'railway', contract: 'test',
       planHash: '1'.repeat(64), manifestRef: { template: 'starter-worker', version: '0.1.1' },
       environments: [{ name: scope.environment, databases: [], buckets: [], domains: [],
@@ -76,7 +76,7 @@ export async function verifyWorkerProcessingCheck(page: Page, info: TestInfo) {
     await expect(page).toHaveURL(environment);
     await expect(checks.getByText(/8 jobs completed/)).toBeVisible();
     await expect(checks.locator('time[datetime=' + JSON.stringify(observedAt) + ']')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Applied revision' })).toContainText('b'.repeat(7));
+    await expect(page.getByRole('region', { name: 'Applied revision' })).toContainText('0.1.0');
   } finally {
     await store.close();
   }

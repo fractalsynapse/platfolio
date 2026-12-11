@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "48.1.0";
+var CONTRACT_VERSION = "48.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30008,11 +30008,21 @@ var GithubConnectionStatusSchema = external_exports.object({
   repositories: external_exports.array(external_exports.string().min(1).max(256)).max(100).optional()
 }).strict();
 var repositoryName = external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+var GithubTagNameSchema = external_exports.string().min(1).max(160).refine((tag) => tag !== "@" && !tag.startsWith("refs/") && !tag.includes("..") && !tag.includes("@{") && !tag.endsWith(".") && !/[\x00-\x20\x7f~^:?*\[\\]/.test(tag) && tag.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock")));
 var GithubComposeSourceSchema = external_exports.strictObject({
   repository: repositoryName,
   commit: external_exports.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
+  tag: GithubTagNameSchema.optional(),
   composePath: external_exports.string().min(1).max(300).refine((path2) => !/[\u0000-\u001f\u007f\\]/.test(path2) && path2.split("/").every((part) => part && part !== "." && part !== ".."))
 });
+var GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
+var GithubComposeReadSchema = external_exports.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
+var GithubTagRequestSchema = external_exports.strictObject({
+  repository: repositoryName,
+  page: external_exports.number().int().min(1).max(1e3),
+  limit: external_exports.number().int().min(1).max(100)
+});
+var GithubTagPageSchema = external_exports.strictObject({ items: external_exports.array(GithubTagNameSchema).max(100), hasNext: external_exports.boolean() });
 var GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: external_exports.string().min(1).max(1048576) });
 var GithubStarterSourceSchema = external_exports.strictObject({
   sourceRepository: repositoryName,
@@ -30098,7 +30108,7 @@ var AppDraftSchema = external_exports.object({
 }).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), "Provide one source definition");
 
 // packages/contracts/src/github-build.ts
-var GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true }).extend({
+var GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true, tag: true }).extend({
   workflow: external_exports.string().max(120).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/),
   buildId: external_exports.uuid(),
   attempt: external_exports.number().int().positive().max(1e3)
@@ -31170,7 +31180,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("github-starter-publish", GithubStarterPublishSchema),
   command("github-build-dispatch", GithubBuildRequestSchema),
   command("github-build-observe", GithubBuildObservationSchema),
-  command("github-compose-source", GithubComposeSourceSchema),
+  command("github-compose-source", GithubComposeReadSchema),
+  command("github-repository-tags", GithubTagRequestSchema),
   command("github-register", GithubRegistrationSchema),
   command("github-disconnect-target", empty),
   command("github-disconnect", GithubDisconnectSchema),

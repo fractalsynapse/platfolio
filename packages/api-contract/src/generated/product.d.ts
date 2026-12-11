@@ -1105,6 +1105,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/connections/github/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tags in an authorized GitHub repository
+         * @description Uses the private installation grant. Returns names for existing Git tags only.
+         */
+        get: operations["listGithubRepositoryTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/connections": {
         parameters: {
             query?: never;
@@ -4259,12 +4279,18 @@ export interface components {
             username: string;
             token: string;
         };
+        /** @description Exact Git tag name, without the refs/tags/ prefix. The server validates the Git name and looks it up in the connected repository. */
+        GithubTagName: string;
+        GithubTagPage: {
+            items: components["schemas"]["GithubTagName"][];
+            nextCursor?: string;
+        };
         ComposeInput: {
             /** @constant */
             kind: "compose";
             composePath: string;
             repository: string;
-            commit: string;
+            tag: components["schemas"]["GithubTagName"];
             connectionId?: components["schemas"]["Id"];
         };
         ComposeDocument: {
@@ -4294,6 +4320,7 @@ export interface components {
             filename: string;
             digest: components["schemas"]["Digest"];
             repository?: string;
+            tag?: components["schemas"]["GithubTagName"];
             commit?: string;
         };
         AppComposeSource: {
@@ -4413,6 +4440,7 @@ export interface components {
             kind: "source" | "release";
             releaseId?: components["schemas"]["Id"];
             sourceCommit?: string;
+            sourceTag?: components["schemas"]["GithubTagName"];
             composeDigest?: components["schemas"]["Digest"];
             recipeDigest?: components["schemas"]["Digest"];
             images?: components["schemas"]["Artifact"][];
@@ -4878,6 +4906,7 @@ export interface components {
             delivery?: "source" | "hub_registry" | "public_upstream" | "private_proxy";
             changes?: string;
         };
+        /** @description When a release uses connected GitHub source, version must be its exact verified tag and the reviewed pin must match the resolved source and artifacts. */
         ReleaseDraft: {
             listingId: components["schemas"]["Id"];
             version: string;
@@ -5409,7 +5438,7 @@ export interface components {
             expiresAt: components["schemas"]["Timestamp"];
         };
         BuildDispatch: {
-            sourceCommit: string;
+            sourceTag: components["schemas"]["GithubTagName"];
             workflowRef?: string;
         };
         RegistryPushEvidence: {
@@ -8374,6 +8403,38 @@ export interface operations {
                 };
             };
             400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listGithubRepositoryTags: {
+        parameters: {
+            query: {
+                repository: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tags in the selected repository */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubTagPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];

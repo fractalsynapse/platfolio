@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { customerGithubConnection, type GithubGrantRecord } from '../../../scripts/customer-github-connection.ts';
-import { githubConnectionFixture, githubFixtureAccount, githubFixtureCode, githubFixtureCommit, githubFixtureCompose, githubFixtureRepo, githubFixtureSlug }
+import { githubConnectionFixture, githubFixtureAccount, githubFixtureCode, githubFixtureCommit, githubFixtureNextCommit, githubFixtureNextTag, githubFixtureTag, githubFixtureUpdateTag, githubFixtureCompose, githubFixtureRepo, githubFixtureSlug }
   from './fixtures-github-connection.ts';
 
 test('the spoke binds the GitHub App to the authorized manifest and checks selected repositories', async () => {
@@ -63,15 +63,22 @@ test('the spoke binds the GitHub App to the authorized manifest and checks selec
   assert.equal(version, 3);
 });
 
-test('the spoke reads unchanged Compose only at an exact commit in a selected GitHub repository', async () => {
+test('the spoke lists scoped tags and reads unchanged Compose at the exact tagged commit', async () => {
   const fixture = githubConnectionFixture('https://spoke.fixture.test', () => 'a'.repeat(43));
   const connection = customerGithubConnection({
     readGithubGrant: async () => ({ version: 1, grant: { appId: 27, slug: githubFixtureSlug,
       privateKeyPem: fixture.pem, account: githubFixtureAccount, kind: 'organization' } }),
     writeGithubGrant: async () => { throw new Error('Cannot change the grant during source inspection'); },
   }, fixture.fetcher);
-  const source = { repository: githubFixtureRepo, commit: githubFixtureCommit, composePath: 'infra/compose.yaml' };
   fixture.scope.installation = 'selected';
+  assert.deepEqual(await connection.listTags({ repository: githubFixtureRepo, page: 1, limit: 30 }), {
+    items: [githubFixtureUpdateTag, githubFixtureNextTag, githubFixtureTag], hasNext: false,
+  });
+  assert.equal(await connection.listTags({ repository: 'platfolio-fixtures/ungranted', page: 1, limit: 30 }), undefined);
+  const tagged = await connection.readCompose({ repository: githubFixtureRepo, tag: githubFixtureNextTag, composePath: 'infra/compose.yaml' });
+  assert.deepEqual(tagged, { repository: githubFixtureRepo, tag: githubFixtureNextTag, commit: githubFixtureNextCommit,
+    composePath: 'infra/compose.yaml', text: githubFixtureCompose });
+  const source = { repository: githubFixtureRepo, commit: githubFixtureCommit, composePath: 'infra/compose.yaml' };
   assert.deepEqual(await connection.readCompose(source), { ...source, text: githubFixtureCompose });
   assert.equal(await connection.readCompose({ ...source, repository: githubFixtureAccount + '/not-selected' }), undefined);
   assert.equal(await connection.readCompose({ ...source, commit: 'main' }), undefined);

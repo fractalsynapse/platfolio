@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ManagedRegistryKeyInputSchema, RegistryUpstreamAttachSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
-import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
+import { GithubComposeReadSchema, GithubTagRequestSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { AppDomainCommandSchema, AppDomainServiceSchema } from './app-domain.ts';
@@ -263,7 +263,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('github-starter-publish', GithubStarterPublishSchema),
   command('github-build-dispatch', GithubBuildRequestSchema),
   command('github-build-observe', GithubBuildObservationSchema),
-  command('github-compose-source', GithubComposeSourceSchema),
+  command('github-compose-source', GithubComposeReadSchema),
+  command('github-repository-tags', GithubTagRequestSchema),
   command('github-register', GithubRegistrationSchema),
   command('github-disconnect-target', empty),
   command('github-disconnect', GithubDisconnectSchema),

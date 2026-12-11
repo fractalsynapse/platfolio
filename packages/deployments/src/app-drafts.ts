@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
-import { GithubComposeSourceSchema, type GithubComposeSource, type GithubComposeFile } from '../../contracts/src/github-connection.ts';
+import { GithubTaggedComposeSourceSchema, type GithubComposeRead, type GithubComposeFile } from '../../contracts/src/github-connection.ts';
 import { appDraftDefinitionDigest, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { acquiredDeployment } from './acquired-release.ts';
@@ -15,7 +15,7 @@ type Operation = components['schemas']['Operation'];
 export type AppDraftScope = { teamId: string; personId: string };
 type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' |
   'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition' | 'workspaceReviewCompleted'>;
-export type ReadCompose = (scope: AppDraftScope, source: GithubComposeSource) => Promise<GithubComposeFile | undefined>;
+export type ReadCompose = (scope: AppDraftScope, source: GithubComposeRead) => Promise<GithubComposeFile | undefined>;
 
 export type VerifyAcquisition = (scope: AppDraftScope, target: { id: string; name: string }, receipt: SpokeAcquiredRelease['acquisition']) => Promise<boolean>;
 export type AppDraftInputs = { readCompose?: ReadCompose | undefined; verifyAcquisition?: VerifyAcquisition | undefined };
@@ -32,13 +32,13 @@ function projectedIssues(issues: ComposeIssue[]): Definition['issues'] {
 
 function sourceReference(compose: NonNullable<AppDraft['compose']>): components['schemas']['ComposeSourceReference'] {
   const { filename, digest, repositorySource } = compose;
-  return { filename, digest, ...(repositorySource ? { repository: repositorySource.repository, commit: repositorySource.commit } : {}) };
+  return { filename, digest, ...(repositorySource ? { repository: repositorySource.repository, commit: repositorySource.commit, ...(repositorySource.tag ? { tag: repositorySource.tag } : {}) } : {}) };
 }
 
 export function appSourcePin(compose: AppDraft['compose']): App['source'] {
   if (!compose?.repositorySource) return;
-  const { digest: composeDigest, repositorySource: { repository, commit, composePath } } = compose;
-  return { kind: 'source', sourceCommit: commit, composeDigest,
+  const { digest: composeDigest, repositorySource: { repository, commit, composePath, tag } } = compose;
+  return { kind: 'source', sourceCommit: commit, ...(tag ? { sourceTag: tag } : {}), composeDigest,
     digest: sha256(JSON.stringify([repository, commit, composePath, composeDigest])) };
 }
 
@@ -128,25 +128,25 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       return { status: 422, reason: 'Choose Compose source to prepare this app.' } as const;
     }
     const linked = selected.kind === 'compose' ? selected : selected.source;
-    const source = linked && GithubComposeSourceSchema.safeParse({
-      repository: linked.repository, commit: linked.commit, composePath: linked.composePath,
+    const source = linked && GithubTaggedComposeSourceSchema.safeParse({
+      repository: linked.repository, tag: linked.tag, composePath: linked.composePath,
     });
     if (linked && (linked.connectionId && linked.connectionId !== 'github' || !source?.success)) {
-      return { status: 422, reason: 'Choose a GitHub connection, repository, full commit SHA, and relative Compose path.' } as const;
+      return { status: 422, reason: 'Choose a GitHub connection, repository, existing Git tag, and relative Compose path.' } as const;
     }
     const sourceInput = source?.success ? source.data : undefined;
     const uploaded = selected.kind === 'compose_document' ? { filename: selected.filename, text: selected.text } : undefined;
     const requestDigest = sha256(requestKey);
     const inputDigest = sha256(JSON.stringify([input.slug, input.displayName, uploaded ?? null, sourceInput
-      ? [sourceInput.repository.toLowerCase(), sourceInput.commit, sourceInput.composePath] : null]));
+      ? [sourceInput.repository.toLowerCase(), sourceInput.tag, sourceInput.composePath] : null]));
     const prior = await store.findAppDraftByRequest(scope.teamId, scope.personId, requestDigest);
     if (prior) return prior.inputDigest === inputDigest ? accepted(prior) : conflict();
     const found = sourceInput && await inputs.readCompose?.(scope, sourceInput);
     if (sourceInput && !found) {
-      return { status: 422, reason: 'Check GitHub repository access, the full commit SHA, and the Compose path, then retry.' } as const;
+      return { status: 422, reason: 'Check GitHub repository access, the selected Git tag, and the Compose path, then retry.' } as const;
     }
     if (uploaded && found && uploaded.text !== found.text) {
-      return { status: 422, reason: 'The uploaded file differs from the file at the selected GitHub commit.' } as const;
+      return { status: 422, reason: 'The uploaded file differs from the file at the selected GitHub tag.' } as const;
     }
     const text = found?.text ?? uploaded?.text ?? '';
     const filename = found?.composePath ?? uploaded?.filename ?? '';
@@ -155,15 +155,16 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       return { status: 422, reason: 'Choose a UTF-8 Compose file up to 1 MiB and provide its filename.' } as const;
     }
     const inspected = inspectComposeSource(text);
-    if (inspected.issues.some(({ code }) => code === 'compose-inline-credential')) {
-      return { status: 422, reason: 'Replace inline credentials with references to secret storage before preparing the app.' } as const;
+    const inlineCredential = inspected.issues.find(({ code }) => code === 'compose-inline-credential');
+    if (inlineCredential) {
+      return { status: 422, reason: `${inlineCredential.path} contains a credential value or default. Choose the repository’s hosting Compose file, or use a variable reference without a default and set the value in the workspace Vault.` } as const;
     }
     if (!inspected.services.length || inspected.issues.some(({ code, path }) => code === 'compose-yaml' || code === 'compose-shape' && path.startsWith('file'))) {
       return { status: 422, reason: inspected.issues.find(({ path }) => path === 'include')?.message ??
         'Provide a valid Compose document with at least one service.' } as const;
     }
     if (inspected.services.length > 100) return { status: 422, reason: 'Choose a Compose definition with up to 100 services.' } as const;
-    const repositorySource = found && { repository: found.repository, commit: found.commit, composePath: found.composePath };
+    const repositorySource = found && { repository: found.repository, commit: found.commit, composePath: found.composePath, ...(found.tag ? { tag: found.tag } : {}) };
     const saved = await store.reserveAppDraft({ id: randomUUID(), teamId: scope.teamId, authorId: scope.personId,
       operationId: randomUUID(), slug: input.slug, displayName: input.displayName, kind: 'hosted_application',
       requestDigest, inputDigest, createdAt: new Date().toISOString(),

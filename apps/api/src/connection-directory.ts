@@ -1,4 +1,4 @@
-import { paginateById } from '@platfolio/api-contract';
+import { InvalidCursor, paginateById, scopedCursor } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
@@ -45,6 +45,22 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
     return rows;
   }
   return [
+    bindOperatorReader(contract, context, 'listGithubRepositoryTags', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (github?.teamId !== teamId) return { status: 404 };
+      const member = await store.getTeamMember(teamId, personId);
+      if (!member.ok) return { status: 404 };
+      if (member.value.role !== 'owner') return { status: 403 };
+      const repository = String(query.repository);
+      const limit = typeof query.limit === 'number' ? query.limit : 30;
+      const cursor = scopedCursor(['github-tags', teamId, personId, repository.toLowerCase(), limit]);
+      const page = typeof query.cursor === 'string' ? Number(cursor.decode(query.cursor)) : 1;
+      if (!Number.isInteger(page) || page < 1 || page > 1000) throw new InvalidCursor();
+      const result = await github.listTags(repository, page, limit);
+      if (result.status !== 200) return result;
+      return { status: 200, body: { items: result.body.items,
+        ...(result.body.hasNext ? { nextCursor: cursor.encode(String(page + 1)) } : {}) } };
+    }),
     bindOperatorReader(contract, context, 'listConnections', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
       const items = await visible(teamId, personId, typeof query.integrationId === 'string' ? query.integrationId : undefined);

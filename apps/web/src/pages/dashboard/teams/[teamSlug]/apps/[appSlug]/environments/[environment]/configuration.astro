@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import GithubTagSelect from '../../../../../../../../features/deployment/GithubTagSelect.astro';
+import { readGithubTags } from '../../../../../../../../server/github-tags.ts';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
 import AppDisplaySettings from '../../../../../../../../features/deployment/AppDisplaySettings.astro';
 import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
@@ -52,7 +54,7 @@ const previousSource = environment === 'staging' && sourceCommit && loadedEnviro
   ? loadedEnvironment.data.applied : undefined;
 const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironment.data);
 const activePin = loadedEnvironment?.data?.applied;
-let buildCommit = sourceCommit ?? '';
+let buildTag = definition.compose?.tag ?? '';
 let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
 const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
@@ -146,11 +148,11 @@ if (Astro.request.method === 'POST' && !showAppAccess) {
   } else {
     const build = intent === 'build';
     if (form && build && sourceCommit) {
-      buildCommit = String(form.get('commit') ?? '').trim().toLowerCase();
+      buildTag = String(form.get('tag') ?? '');
       workflowRef = String(form.get('workflow') ?? '').trim();
       const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
         params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
-        body: { sourceCommit: buildCommit, ...(workflowRef ? { workflowRef } : {}) },
+        body: { sourceTag: buildTag, ...(workflowRef ? { workflowRef } : {}) },
       }).catch(() => null);
       if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
       error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
@@ -188,6 +190,9 @@ const references = mappedInputs.flatMap(({ service, input }) => input.source ===
 const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
 const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name === secretEdit)
   ? await client.GET('/setup/vault').then(({ data }) => data).catch(() => undefined) : undefined;
+const buildRepository = definition.compose?.repository;
+const canBuild = editHosting && owner && buildRepository && definition.services.some(({ source }) => source === 'build');
+const buildTags = canBuild ? await readGithubTags(client, team.id, buildRepository) : undefined;
 ---
 <Workspace title="Configuration" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
@@ -236,11 +241,12 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
   {definition.issues.length > 0 && <ul class="workspace-error" aria-label="Source issues">
     {definition.issues.map(({ message }) => <li>{message}</li>)}
   </ul>}
-  {editHosting && owner && sourceCommit && definition.services.some(({ source }) => source === 'build') &&
+  {canBuild &&
     <form class="workspace-form" method="post">
       <h2>Build from GitHub</h2>
-      <p>Build the selected commit for {environment}. A newer commit must have the same Compose file.</p>
-      <label>Source commit <input name="commit" value={buildCommit} minlength="40" maxlength="64" spellcheck="false" required /></label>
+      <p>Build from a Git tag for {environment}. The tag must use the same Compose file.</p>
+      <GithubTagSelect endpoint={routes.apps + '/new?source=github&options=tags'} repository={buildRepository}
+        page={buildTags?.data} selected={buildTag} unavailable={!buildTags?.data} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Workflow file <input name="workflow" value={workflowRef} maxlength="120" required /></label>
       <button class="button" type="submit" name="intent" value="build">Request build</button>

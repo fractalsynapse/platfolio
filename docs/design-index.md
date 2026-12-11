@@ -168,7 +168,9 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Accept when** The review ties the original Compose and separate hosting settings to one target, with incompatibilities surfaced before provisioning.
 
-##### Proposed tag-based app import and publication
+##### Approved tag-based app import and publication
+
+The maintainer approved exact contract revision `e09e06be8155d71f2f1d4b9a9cb3395cd1e63243` on December 11, 2026.
 
 The private workspace resumes the originating import after GitHub access is confirmed. The operator selects an authorized repository, an existing tag, and the Compose path. The spoke lists tags through its GitHub App, resolves the exact selected tag to a commit, and stores the commit and Compose digest with the tag. Build and publication check the tag against that pin again. A missing or moved tag asks the owner to select and review a fresh source. Builds still verify the exact checked-out commit and image digests. UI labels use the tag.
 
