@@ -272,6 +272,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByLabel('App name', { exact: true }).fill('Compose from GitHub');
   await page.getByRole('combobox', { name: 'Repository', exact: true }).selectOption(githubFixtureRepo);
   await page.getByLabel('Git tag').selectOption(githubFixtureTag);
+  await expect(page.getByRole('button', { name: 'Show older tags', includeHidden: true })).toBeHidden();
   await page.getByLabel('Compose path').fill('infra/compose.yaml');
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
   await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();

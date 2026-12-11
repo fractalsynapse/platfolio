@@ -21,6 +21,10 @@ const message = unavailable ? 'Platfolio couldn’t load tags. Check the GitHub 
   <button class="button secondary" type="button" data-more-tags hidden={!page?.nextCursor}>Show older tags</button>
 </div>
 
+<style>
+  [data-more-tags][hidden] { display: none; }
+</style>
+
 <script>
   import type { components } from '@platfolio/api-contract/product-types';
 
