@@ -5,7 +5,7 @@ import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import type { StarterRepository } from '@platfolio/deployments/starter-review';
 import type { ReadCompose } from '@platfolio/deployments/drafts';
-import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubConnectionStatusSchema, GithubTagPageSchema, GithubStarterPreviewSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
+import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubComposeFilesPageSchema, GithubConnectionStatusSchema, GithubTagPageSchema, GithubStarterPreviewSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
   type GithubConnectionOwner } from '../../../packages/contracts/src/github-connection.ts';
 import { integrationCallback } from './integration-callback.ts';
 import type { OperatorInput } from './protected-operation.ts';
@@ -51,6 +51,12 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     const result = await worker.call('github-repository-tags', { repository, page, limit });
     if (result.status === 404) return { status: 404 } as const;
     const parsed = GithubTagPageSchema.safeParse(result.ok ? result.body : undefined);
+    return parsed.success ? { status: 200, body: parsed.data } as const : { status: 503 } as const;
+  }
+  async function listComposeFiles(input: Extract<import('@platfolio/contracts').CustomerHostingCommand, { action: 'github-compose-files' }>['body']) {
+    const result = await worker.call('github-compose-files', input);
+    if (result.status === 404 || result.status === 409) return { status: result.status } as const;
+    const parsed = GithubComposeFilesPageSchema.safeParse(result.ok ? result.body : undefined);
     return parsed.success ? { status: 200, body: parsed.data } as const : { status: 503 } as const;
   }
 
@@ -139,6 +145,6 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     } finally { completing = false; }
   }
 
-  return { ...provider, teamId, authorize, status, disconnect, readCompose, listTags, starter, disconnectTarget: () => worker.call('github-disconnect-target'),
+  return { ...provider, teamId, authorize, status, disconnect, readCompose, listTags, listComposeFiles, starter, disconnectTarget: () => worker.call('github-disconnect-target'),
     close() { pending = undefined; } };
 }

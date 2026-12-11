@@ -5,6 +5,7 @@ import { receiptLabel } from '../../../../../features/deployment/receipt-label.t
 import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import GithubTagSelect from '../../../../../features/deployment/GithubTagSelect.astro';
+import ComposeFilePicker from '../../../../../features/deployment/ComposeFilePicker.astro';
 import { readGithubTags } from '../../../../../server/github-tags.ts';
 import RepositorySelect from '../../../../../features/deployment/RepositorySelect.astro';
 import ComposeSource from '../../../../../features/deployment/ComposeSource.astro';
@@ -20,12 +21,22 @@ const { team, teams, client } = scope;
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/apps';
 const tagsEndpoint = base + '/new?source=github&options=tags';
+const filesEndpoint = base + '/new?source=github&options=compose-files';
+if (Astro.request.method === 'GET' && Astro.url.searchParams.get('options') === 'compose-files') {
+  const result = await client.GET('/teams/{teamId}/connections/github/compose-files', {
+    params: { path: { teamId: team.id }, query: { repository: Astro.url.searchParams.get('repository') ?? '',
+      tag: Astro.url.searchParams.get('tag') ?? '', limit: 100 } },
+  }).catch(() => null);
+  return Response.json(result?.data ?? {}, { status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store' } });
+}
 if (Astro.request.method === 'GET' && Astro.url.searchParams.get('options') === 'tags') {
   const repository = Astro.url.searchParams.get('repository') ?? '';
   const result = await readGithubTags(client, team.id, repository, Astro.url.searchParams.get('cursor') ?? undefined);
   return Response.json(result?.data ?? {}, { status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store' } });
 }
 const appId = Astro.url.searchParams.get('draft');
+const editId = Astro.url.searchParams.get('change');
+const editEnvironment = Astro.url.searchParams.get('environment');
 const receiptId = Astro.url.searchParams.get('receipt');
 const requestedRelease = !appId && !receiptId ? Astro.url.searchParams.get('release') : null;
 const receiptResult = !appId && receiptId ? await client.GET('/teams/{teamId}/receipts/{receiptId}', {
@@ -36,6 +47,11 @@ if (receiptId && !appId && !receiptResult?.data) return sessionUnavailable();
 const receipt = receiptResult?.data;
 const sourceChoice = !appId && !requestedRelease && !receipt ? Astro.url.searchParams.get('source') : null;
 const githubSource = sourceChoice === 'github';
+const editing = editId && githubSource && editEnvironment && /^[a-z0-9][a-z0-9-]{0,62}$/.test(editEnvironment)
+  ? (await client.GET('/teams/{teamId}/apps/{appId}', { params: { path: { teamId: team.id, appId: editId } } }).catch(() => null))?.data
+  : undefined;
+if (editId && !editing) return Astro.rewrite('/404');
+const editingHref = editing && base + '/' + encodeURIComponent(editing.slug) + '/environments/' + encodeURIComponent(editEnvironment!) + '/configuration?hosting=edit';
 const composeImport = githubSource || sourceChoice === 'file';
 const chooseSource = !appId && !requestedRelease && !receipt && !composeImport;
 const starter = receipt?.pin.kind === 'source';
@@ -54,6 +70,8 @@ let displayName = '';
 let repository = githubSource ? repos[0] ?? '' : '';
 let tag = '';
 let composePath = 'compose.yaml';
+let overrideText = '';
+let profileText = '';
 let requestKey = randomUUID().toString();
 
 if (Astro.request.method === 'POST' && !appId && !chooseSource) {
@@ -82,8 +100,14 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
     repository = String(form?.get('repository') ?? '');
     tag = String(form?.get('tag') ?? '');
     composePath = String(form?.get('composePath') ?? '').trim();
+    overrideText = String(form?.get('overrides') ?? '');
+    profileText = String(form?.get('profiles') ?? '');
+    const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const overrides = lines(overrideText);
+    const profiles = lines(profileText);
     if (repos.includes(repository) && tag && composePath) {
-      selected = { kind: 'compose', connectionId: 'github', repository, tag, composePath };
+      selected = { kind: 'compose', connectionId: 'github', repository, tag, composePath,
+        ...(overrides.length ? { overrides } : {}), ...(profiles.length ? { profiles } : {}) };
     } else error = 'Choose an approved repository, Git tag, and Compose path.';
   } else {
     const file = form?.get('compose');
@@ -95,12 +119,13 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
     }
     error ??= selected ? undefined : 'Choose a UTF-8 Compose file up to 1 MiB.';
   }
-  if (selected && form && !slug) error = 'Enter a URL name using lowercase letters and numbers.';
-  if (selected && form && slug) {
+  if (selected && form && !slug && !editing) error = 'Enter a URL name using lowercase letters and numbers.';
+  if (selected && form && (slug || editing)) {
     const result = await client.POST('/teams/{teamId}/apps', { params: { path: { teamId: team.id },
-      header: { 'Idempotency-Key': requestKey } }, body: { slug, displayName, source: selected } }).catch(() => null);
+      header: { 'Idempotency-Key': requestKey } },
+      body: editing ? { appId: editing.id, source: selected } : { slug, displayName, source: selected } }).catch(() => null);
     if (result?.data?.planId && result.data.state === 'waiting') return redirect('/dashboard/changes/' + encodeURIComponent(result.data.planId));
-    if (result?.data?.scope.appId) return redirect(base + '/new?draft=' + encodeURIComponent(result.data.scope.appId));
+    if (result?.data?.scope.appId) return redirect(editingHref || base + '/new?draft=' + encodeURIComponent(result.data.scope.appId));
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare this app.';
     if (result?.response.status === 409) requestKey = randomUUID().toString();
   }
@@ -214,22 +239,34 @@ const choices = [
         {(githubSource || starter) && <p class="muted">GitHub connected · <a href={sourceConnection + '&manage=1'}>Manage GitHub access</a></p>}
         <form class="workspace-form" method="post" enctype={githubSource || receipt ? undefined : 'multipart/form-data'}>
         <input name="requestKey" type="hidden" value={requestKey} />
+        {editing ? <p><strong>{editing.displayName}</strong></p> : <>
         <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
+        </>}
+        {(!githubSource || !composeImport) && <>
         <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}"
           aria-describedby="app-path-help" /></label>
         <p id="app-path-help" class="muted">Optional. This is the final part of the app’s address in Platfolio. Leave it blank to use a URL-friendly version of the app name.</p>
+        </>}
         {starter ? <>
           <RepositorySelect repositories={repos} selected={repository} label="Destination repository" />
           <p>Use a repository with an empty default branch. Platfolio will show the files and workflows before making any changes.</p>
         </> : receipt ? null : githubSource ? <>
           <RepositorySelect repositories={repos} selected={repository} />
           <GithubTagSelect endpoint={tagsEndpoint} {repository} page={tags?.data} selected={tag} unavailable={Boolean(repository && !tags?.data)} />
-          <label>Compose path <input name="composePath" value={composePath} maxlength="300" aria-describedby="compose-path-help" required /></label>
-          <p id="compose-path-help" class="muted">Use the repository’s hosting Compose file if it has one, such as <code>compose.prod.yaml</code>.</p>
+          <ComposeFilePicker endpoint={filesEndpoint} value={composePath} />
+          <details open={Boolean(overrideText || profileText || slug)}>
+            <summary>Compose options</summary>
+            <label>Override files <textarea name="overrides" rows="2" maxlength="2400">{overrideText}</textarea>
+              <small>Optional. Relative paths in the order to apply them, one per line.</small></label>
+            <label>Profiles <textarea name="profiles" rows="2" maxlength="2600">{profileText}</textarea>
+              <small>Optional. Enter one Compose profile per line.</small></label>
+            {!editing && <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" />
+              <small>Optional. Defaults to a URL-friendly version of the app name.</small></label>}
+          </details>
         </> : <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>}
         <div class="workspace-actions">
           <button type="submit" class="button primary">{starter ? 'Review starter import' : receipt ? 'Verify release images' : 'Inspect Compose'}</button>
-          {composeImport && <a href={base + '/new'}>Back to Add app</a>}
+          {composeImport && <a href={editingHref || base + '/new'}>{editingHref ? 'Back to Configuration' : 'Back to Add app'}</a>}
         </div>
         </form>
       </>}

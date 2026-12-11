@@ -66,6 +66,12 @@ export function customerRegistryUpstream(vault: ReturnType<typeof customerOpenBa
     await verifyCustomerCopy({ origin }, { repo: repository, digest, tag: '' }, AbortSignal.timeout(120_000), registryPull(target, request()));
   }
   return {
+    async pullImage({ origin, repo, digest }: { origin: string; repo: string; digest?: string | undefined }) {
+      if (!digest) return;
+      const { grant } = await vault.read<Stored>();
+      const selected = grant?.images.find((entry) => entry.origin === origin && entry.repository === repo && entry.digest === digest);
+      if (selected) return { source: { origin }, request: registryPull(selected, request()) };
+    },
     async status() {
       const { grant } = await vault.read<Stored>();
       if (grant?.images[0]) return describe(grant.images[0]);

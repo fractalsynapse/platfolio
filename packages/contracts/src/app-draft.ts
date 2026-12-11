@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { GithubComposeSourceSchema } from './github-connection.ts';
+import { GithubComposePathSchema, GithubComposeSourceSchema } from './github-connection.ts';
 
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const identifier = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
@@ -21,6 +22,11 @@ export const AppDraftSchema = z.object({
     text: z.string().min(1).max(1048576),
     digest,
     repositorySource: GithubComposeSourceSchema.optional(),
+    overrides: z.strictObject({ filename: GithubComposePathSchema, text: z.string().min(1).max(1048576), digest }).array().max(8).optional(),
+    profiles: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20).optional(),
+    effective: z.string().min(1).max(1048576).optional(),
+    versioned: z.literal(true).optional(),
+    availableProfiles: z.string().min(1).max(128).array().max(100).optional(),
   }).strict().optional(),
   acquisition: z.strictObject({ receiptId: identifier, releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     recipeDigest: digest }).optional(),
@@ -30,4 +36,14 @@ export type AppDraft = z.infer<typeof AppDraftSchema>;
 
 export function appDraftDefinitionDigest(draft: AppDraft) {
   return draft.compose?.digest ?? draft.acquisition!.recipeDigest;
+}
+
+export function composeRuntimeSource(compose: NonNullable<AppDraft['compose']>) {
+  return compose.effective ?? compose.text;
+}
+
+export function hashComposeDefinition(compose: Omit<NonNullable<AppDraft['compose']>, 'digest'>) {
+  const input = compose.versioned ? JSON.stringify([compose.filename, compose.text, compose.repositorySource ?? null,
+    compose.overrides ?? [], compose.profiles ?? [], compose.effective ?? null]) : compose.text;
+  return 'sha256:' + createHash('sha256').update(input).digest('hex');
 }

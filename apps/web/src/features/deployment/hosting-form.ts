@@ -9,7 +9,8 @@ export const inputOutputs = [
   ['connection_url', 'Connection URL'], ['host', 'Host'], ['port', 'Port'],
   ['database', 'Database name'], ['username', 'Database username'], ['password', 'Database password'],
 ] as const;
-export const developmentSettings = [['extra_hosts', 'Local host gateway alias'], ['memswap_limit', 'Local swap limit']] as const;
+export const developmentSettings = [['extra_hosts', 'Local host gateway alias'], ['memswap_limit', 'Local swap limit'],
+  ['tmpfs', 'Local temporary mount'], ['develop', 'Development watch settings'], ['working_dir', 'Local working directory']] as const;
 
 export function hostingForm(form: FormData, definition: Definition, current: Mappings): Mappings | undefined {
   const read = (name: string) => String(form.get(name) ?? '');
@@ -40,6 +41,17 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
         inputs.push({ input, source: 'resource', service, output });
       }
     }
+    if (runtime === 'container' && definition.sourceKind !== 'acquisition') {
+      const names = form.getAll(index + '-extra-input');
+      const kinds = form.getAll(index + '-extra-kind');
+      for (const [position, value] of names.entries()) {
+        const input = String(value).trim();
+        const kind = kinds[position];
+        if (!input) continue;
+        if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(input) || (kind !== 'variable' && kind !== 'secret')) return;
+        inputs.push({ input, source: kind, name: input });
+      }
+    }
     const saved = current.services.find(({ service }) => service === source.name);
     const volumes: Mapping['volumes'] = [];
     for (const [item, volume] of source.volumes.entries()) {
@@ -51,7 +63,13 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       else if (storage !== '' || entry?.storage === 'existing') return;
     }
     const omitDevelopmentSettings = developmentSettings.flatMap(([name]) => form.has(index + '-omit-' + name) ? [name] : []);
+    const imageSource = read(index + '-imageSource');
+    const buildTarget = read(index + '-buildTarget').trim();
     services.push({ service: source.name, runtime, exposure, ...(containerPort ? { containerPort } : {}),
+      ...(runtime === 'container' && (imageSource === 'build' || imageSource === 'compose_image' || imageSource === 'publisher_release')
+        ? { imageSource: { kind: imageSource } } : {}),
+      ...(runtime === 'container' && imageSource === 'build' && buildTarget ? { buildTarget } : {}),
+      ...(runtime === 'container' && form.has(index + '-useImageStartup') ? { useImageStartup: true } : {}),
       ...(healthPath ? { healthPath } : {}),
       ...(omitDevelopmentSettings.length ? { omitDevelopmentSettings } : {}),
       ...(form.has(index + '-sharedIdentity') ? { sharedIdentity: true } : {}), inputs, volumes });

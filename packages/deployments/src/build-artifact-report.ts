@@ -15,12 +15,12 @@ export function sameBuildArtifactReport(left: AppBuildReport, right: AppBuildRep
     });
 }
 
-export function buildArtifactReport(input: Evidence, app: { slug: string; teamId: string; compose: string },
+export function buildArtifactReport(input: Evidence, app: { slug: string; teamId: string; compose: string; buildServices?: string[] },
   key: string, buildCreatedAt: string, now: number): AppBuildReport | undefined {
   const observed = Date.parse(input.observedAt);
   if (input.connectionId !== 'included' || !Number.isFinite(observed) ||
     observed < Date.parse(buildCreatedAt) - 60_000 || observed > now + 60_000) return;
-  const services = inspectComposeSource(app.compose).services.filter(({ source }) => source === 'build');
+  const services = app.buildServices?.map((name) => ({ name })) ?? inspectComposeSource(app.compose).services.filter(({ source }) => source === 'build');
   if (!services.length || services.length !== input.artifacts.length) return;
   const prefix = registryBuildNamespace(app.teamId, app.slug) + '/';
   const artifacts = services.map(({ name }) => {

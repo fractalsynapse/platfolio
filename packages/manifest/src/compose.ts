@@ -57,12 +57,14 @@ export function parseComposeDeploymentConfiguration(text: string) {
 
 export interface ComposeOptions {
   resolveArtifact?: (service: string) => string | undefined;
+  /** Resolve third-party images that were previously verified in the spoke registry. */
+  resolvePreparedImage?: (service: string) => string | undefined;
   /** Hosted settings provided independently of the project's Compose files. */
   configuration?: z.infer<typeof deploymentConfiguration>;
 }
 
 /** Compose service keys we map. Anything absent from both lists is reported as unknown, not ignored. */
-const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart', 'cpus', 'mem_limit'];
+const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart', 'cpus', 'mem_limit', 'pull_policy'];
 
 /** Refused with a reason: they cannot be honoured on the hosting provider, or they breach an invariant. */
 const REFUSED: Record<string, string> = {
@@ -193,6 +195,7 @@ type DetectedComposeService = {
   name: string;
   source: 'image' | 'build' | 'unresolved';
   image?: string;
+  pullPolicy?: string;
   containerPorts: number[];
   volumes: string[];
   inputs: string[];
@@ -238,7 +241,8 @@ export function inspectComposeSource(texts: string | string[]) {
     }
     const env = environment.flatMap(([key]) => typeof key === 'string' ? [key] : []);
     const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues).map((volume) => volume.name);
-    services.push({ name, source, ...(image ? { image } : {}), containerPorts: hostingTcpPorts(svc),
+    services.push({ name, source, ...(image ? { image } : {}),
+      ...(typeof svc.pull_policy === 'string' ? { pullPolicy: svc.pull_policy } : {}), containerPorts: hostingTcpPorts(svc),
       inputs: names(env, /^[A-Za-z_][A-Za-z0-9_]{0,127}$/), volumes: names(volumes, composeName) });
   }
   const dependencies = services.flatMap(({ name: service }) =>
@@ -322,7 +326,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     // A built service takes its artifact from the resolver when one exists. A committed digest is still
     // honoured, because the CLI and the plan cache have no resolver; what changed is that the committed digest
     // is no longer REQUIRED for a fork to be installable (D54).
-    const image = (isBuilt || options.configuration ? options.resolveArtifact?.(name) : undefined) ?? committed;
+    const image = (isBuilt ? options.resolveArtifact?.(name) : options.resolvePreparedImage?.(name)) ?? committed;
     if (!image) {
       issues.push({ path: `services.${name}.image`, code: isBuilt ? 'no-artifact' : 'compose-image-unpinned',
         message: isBuilt

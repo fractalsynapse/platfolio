@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "48.2.0";
+var CONTRACT_VERSION = "49.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29960,7 +29960,17 @@ var AppHostingMappingsSchema = external_exports.strictObject({
       external_exports.strictObject({ kind: external_exports.literal("omit") }),
       external_exports.strictObject({ kind: external_exports.literal("pre_deploy"), consumerService: serviceName2 })
     ]).optional(),
-    omitDevelopmentSettings: external_exports.array(external_exports.enum(["extra_hosts", "memswap_limit"])).max(2).optional(),
+    omitDevelopmentSettings: external_exports.array(external_exports.enum(["extra_hosts", "memswap_limit", "tmpfs", "develop", "working_dir"])).max(5).optional(),
+    imageSource: external_exports.strictObject({
+      kind: external_exports.enum(["build", "compose_image", "publisher_release"]),
+      registryConnectionId: id6.optional()
+    }).optional(),
+    buildTarget: external_exports.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/).optional(),
+    useImageStartup: external_exports.literal(true).optional(),
+    bindMounts: external_exports.array(external_exports.discriminatedUnion("action", [
+      external_exports.strictObject({ target: external_exports.string().max(4096).startsWith("/"), action: external_exports.literal("omit") }),
+      external_exports.strictObject({ target: external_exports.string().max(4096).startsWith("/"), action: external_exports.literal("named_volume"), volume: serviceName2 })
+    ])).max(50).optional(),
     inputs: external_exports.array(external_exports.union([
       external_exports.strictObject({ input: namedInput, source: external_exports.enum(["secret", "variable"]), name: namedInput }),
       external_exports.strictObject({
@@ -30009,11 +30019,12 @@ var GithubConnectionStatusSchema = external_exports.object({
 }).strict();
 var repositoryName = external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
 var GithubTagNameSchema = external_exports.string().min(1).max(160).refine((tag) => tag !== "@" && !tag.startsWith("refs/") && !tag.includes("..") && !tag.includes("@{") && !tag.endsWith(".") && !/[\x00-\x20\x7f~^:?*\[\\]/.test(tag) && tag.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock")));
+var GithubComposePathSchema = external_exports.string().min(1).max(300).refine((path2) => !/[\u0000-\u001f\u007f\\]/.test(path2) && path2.split("/").every((part) => part && part !== "." && part !== ".."));
 var GithubComposeSourceSchema = external_exports.strictObject({
   repository: repositoryName,
   commit: external_exports.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
   tag: GithubTagNameSchema.optional(),
-  composePath: external_exports.string().min(1).max(300).refine((path2) => !/[\u0000-\u001f\u007f\\]/.test(path2) && path2.split("/").every((part) => part && part !== "." && part !== ".."))
+  composePath: GithubComposePathSchema
 });
 var GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
 var GithubComposeReadSchema = external_exports.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
@@ -30023,6 +30034,19 @@ var GithubTagRequestSchema = external_exports.strictObject({
   limit: external_exports.number().int().min(1).max(100)
 });
 var GithubTagPageSchema = external_exports.strictObject({ items: external_exports.array(GithubTagNameSchema).max(100), hasNext: external_exports.boolean() });
+var GithubComposeFilesRequestSchema = external_exports.strictObject({
+  repository: repositoryName,
+  tag: GithubTagNameSchema,
+  limit: external_exports.number().int().min(1).max(100),
+  offset: external_exports.number().int().min(0).max(1e4),
+  commit: GithubComposeSourceSchema.shape.commit.optional()
+});
+var GithubComposeFilesPageSchema = external_exports.strictObject({
+  items: GithubComposePathSchema.array().max(100),
+  complete: external_exports.boolean(),
+  hasNext: external_exports.boolean(),
+  commit: GithubComposeSourceSchema.shape.commit
+});
 var GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: external_exports.string().min(1).max(1048576) });
 var GithubStarterSourceSchema = external_exports.strictObject({
   sourceRepository: repositoryName,
@@ -30098,7 +30122,12 @@ var AppDraftSchema = external_exports.object({
     filename: external_exports.string().min(1).max(300),
     text: external_exports.string().min(1).max(1048576),
     digest: digest3,
-    repositorySource: GithubComposeSourceSchema.optional()
+    repositorySource: GithubComposeSourceSchema.optional(),
+    overrides: external_exports.strictObject({ filename: GithubComposePathSchema, text: external_exports.string().min(1).max(1048576), digest: digest3 }).array().max(8).optional(),
+    profiles: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20).optional(),
+    effective: external_exports.string().min(1).max(1048576).optional(),
+    versioned: external_exports.literal(true).optional(),
+    availableProfiles: external_exports.string().min(1).max(128).array().max(100).optional()
   }).strict().optional(),
   acquisition: external_exports.strictObject({
     receiptId: identifier,
@@ -30202,6 +30231,17 @@ var report = external_exports.strictObject({
   observedAt: external_exports.iso.datetime({ offset: true }),
   artifacts: SpokeBuildImagesSchema.shape.artifacts
 });
+var preparedImage = external_exports.strictObject({
+  service: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+  source: external_exports.enum(["build", "compose_image", "publisher_release"]),
+  reference: external_exports.string().min(1).max(512).optional(),
+  resolved: external_exports.string().min(1).max(512).optional()
+});
+var preparation = external_exports.strictObject({
+  hostingRevision: external_exports.string().min(1).max(180),
+  entries: preparedImage.array().min(1).max(100),
+  collected: SpokeVerifiedBuildSchema.shape.artifacts.optional()
+});
 var AppBuildSchema = external_exports.strictObject({
   id: external_exports.uuid(),
   teamId: external_exports.string().min(1).max(160),
@@ -30224,6 +30264,8 @@ var AppBuildSchema = external_exports.strictObject({
   repositoryId: GithubBuildRepositorySchema.shape.id.optional(),
   retryKeys: external_exports.array(external_exports.string().regex(/^[0-9a-f]{64}$/)).max(1e3).optional(),
   artifactReport: report.optional(),
+  preparation: preparation.optional(),
+  upstream: external_exports.record(external_exports.string(), external_exports.string().min(1).max(512)).optional(),
   verifiedArtifacts: SpokeVerifiedBuildSchema.optional()
 });
 
@@ -31182,6 +31224,20 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("github-build-observe", GithubBuildObservationSchema),
   command("github-compose-source", GithubComposeReadSchema),
   command("github-repository-tags", GithubTagRequestSchema),
+  command("github-compose-files", GithubComposeFilesRequestSchema),
+  command("github-public-tag", GithubComposeSourceSchema),
+  command("github-release-image", external_exports.strictObject({
+    source: GithubComposeReadSchema,
+    service: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+    singleBuild: external_exports.boolean()
+  })),
+  command("registry-check-public-image", external_exports.strictObject({ image: external_exports.string().min(1).max(512) })),
+  command("registry-resolve-source-image", external_exports.strictObject({ image: external_exports.string().min(1).max(512) })),
+  command("registry-collect-source-image", external_exports.strictObject({
+    app: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+    service: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+    image: external_exports.string().min(1).max(512)
+  })),
   command("github-register", GithubRegistrationSchema),
   command("github-disconnect-target", empty),
   command("github-disconnect", GithubDisconnectSchema),

@@ -17,10 +17,9 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml',
     buffer: Buffer.from(composeInclude + draftCompose) });
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
-  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('include');
-  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('all required services');
-  await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('./worker.yaml');
+  await expect(page.getByRole('alert')).toContainText('without external includes');
+  await expect(page.getByRole('alert')).toContainText('all required services');
+  await expect(page).toHaveURL(addApp);
   await page.goto(addApp);
   await page.getByLabel('App name', { exact: true }).fill('Starter Web');
   await page.getByLabel('App URL name').fill('starter-web');

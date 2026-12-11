@@ -1,0 +1,76 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../../../../../features/account/StatusChip.astro';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const deploymentId = Astro.url.searchParams.get('deployment') ?? '';
+const appId = Astro.url.searchParams.get('app') ?? '';
+const create = team.role === 'owner' && (Astro.url.searchParams.has('create') || Boolean(deploymentId));
+const kinds = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && create) {
+  const form = await Astro.request.formData().catch(() => null);
+  const kind = String(form?.get('kind') ?? '');
+  if (!Object.hasOwn(kinds, kind)) return Astro.rewrite('/404');
+  const input = { kind: kind as components['schemas']['PlatformKind'],
+    title: String(form?.get('title') ?? '').trim(), slug: String(form?.get('slug') ?? '').trim(),
+    summary: String(form?.get('summary') ?? '').trim() };
+  const saved = await client.POST('/teams/{teamId}/listings', {
+    params: { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } }, body: input,
+  }).catch(() => null);
+  if (saved?.data) return redirect(base + '/' + encodeURIComponent(saved.data.id) +
+    (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : ''));
+  if (saved?.response.status === 409 && deploymentId) {
+    const listings = await client.GET('/teams/{teamId}/listings', { params: { path: { teamId: team.id }, query: { limit: 100 } } }).catch(() => null);
+    const existing = listings?.data?.items.find(({ slug }) => slug === input.slug);
+    if (existing) return redirect(base + '/' + encodeURIComponent(existing.id) + '?' + new URLSearchParams({ deployment: deploymentId }));
+  }
+  error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
+}
+const result = await client.GET('/teams/{teamId}/listings', { params: {
+  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
+} }).catch(() => null);
+if (!result?.data) return sessionUnavailable();
+const app = appId && create ? (await client.GET('/teams/{teamId}/apps/{appId}', {
+  params: { path: { teamId: team.id, appId } },
+}).catch(() => null))?.data : undefined;
+const { items, nextCursor } = result.data;
+---
+<Workspace title="Publishing" team={team} teams={teams}>
+  <WorkspaceHeading title="Publishing" description="Manage listings and releases from your private workspace.">
+    {team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
+  </WorkspaceHeading>
+  {create && <section class="workspace-block panel">
+    <h2>Create listing</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Listing name<input name="title" required maxlength="140" value={app?.displayName} /></label>
+      <label>Marketplace URL name<input name="slug" required maxlength="63" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={app?.slug} /></label>
+      <label>Type<select name="kind">{Object.entries(kinds).map(([kind, name]) => <option value={kind}>{name}</option>)}</select></label>
+      <label>Summary<textarea name="summary" required maxlength="1200" rows="3"></textarea></label>
+      <div class="workspace-actions"><button class="button primary" type="submit">Save listing</button><a href={base}>Cancel</a></div>
+    </form>
+  </section>}
+  <h2>Listings</h2>
+  {items.length ? <ul class="panel workspace-list">
+    {items.map((item) => <li><div><strong>{item.title}</strong><span>{kinds[item.kind]}</span></div>
+      <StatusChip tone={item.status === 'published' ? 'success' : 'neutral'}>{item.status === 'published' ? 'Published' : 'Draft'}</StatusChip>
+      {team.role === 'owner' && <a class="button secondary" href={base + '/' + encodeURIComponent(item.id) +
+        (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : '')}>Manage listing</a>}
+    </li>)}
+  </ul> : <p>This workspace has no listings yet.</p>}
+  {nextCursor && <a href={base + '?' + new URLSearchParams({ cursor: nextCursor })}>Next page</a>}
+</Workspace>

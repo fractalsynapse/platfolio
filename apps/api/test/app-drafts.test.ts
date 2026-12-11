@@ -1,3 +1,4 @@
+import { composePublicationWorker, verifyComposePublication } from './fixtures/compose-publication-acceptance.ts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -68,6 +69,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let starterBuildCompleted = false;
   const verifyBuildRegistry = fixtureBuildRegistry();
   const sourceProvider = sourcePromotionProvider();
+  const publicationWorker = composePublicationWorker(teamId);
   let productionBuild = false;
   let confirmPush = false;
   const sharedWorker = sharedServiceWorker(teamId, shared, workerKey);
@@ -87,6 +89,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
+    const publication = publicationWorker.reply(command);
+    if (publication) return publication;
     if (command.action === 'github-compose-source') return sourceComposeForBuild(command.body, starterTarget.repository);
     if (command.action === 'github-build-dispatch') {
       assert.equal(command.body.repository, starterTarget.repository);
@@ -360,7 +364,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read publisher:plan' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -541,6 +545,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     verifyAppRemoval({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
       outside: auth('outside-team'), store: () => running!.ctx.store, worker: delivery.removal, markStale }));
   await verifyConfigurationDeployment(client(), mcp, inboxScope, auth, running!.ctx.store, delivery);
+  await verifyComposePublication(client(), mcp, teamId, auth('draft-owner'), auth('outside-team'), publicationWorker);
   await mcp.close();
   await running.stop();
   running = await start();

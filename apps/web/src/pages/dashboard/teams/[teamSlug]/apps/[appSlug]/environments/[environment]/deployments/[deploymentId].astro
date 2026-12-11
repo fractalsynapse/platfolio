@@ -218,6 +218,8 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="currentDigest" value={activePin.digest} />
       <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
+    {team.role === 'owner' && deploymentVerified && applied?.sourceTag &&
+      <a class="button secondary" href={teamPath + '/publishing?' + new URLSearchParams({ app: app.id, deployment: deploymentId })}>Create release</a>}
     {viewOperation && <a class:list={['button', deploymentVerified ? 'secondary' : 'primary']} href={viewOperation}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}

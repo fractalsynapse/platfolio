@@ -1,8 +1,9 @@
 import { customerGithubStarters } from './customer-github-starters.ts';
 import { customerGithubBuilds } from '../apps/control-plane/src/customer-github-builds.ts';
 import { createHash } from 'node:crypto';
+import { publishedGithubImage } from './customer-github-release-image.ts';
 import { githubTagCommit } from '../packages/contracts/src/github-tags.ts';
-import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeReadSchema, GithubTagNameSchema, type GithubTagRequestSchema,
+import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposePathSchema, GithubComposeReadSchema, GithubTagNameSchema, type GithubComposeFilesRequestSchema, type GithubTagRequestSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeRead, type GithubComposeFile,
   type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration, type GithubStarterPublish, type GithubStarterSource } from '../packages/contracts/src/github-connection.ts';
 import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
@@ -171,6 +172,46 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     } catch { return undefined; }
   }
 
+  async function listComposeFiles(input: ReturnType<typeof GithubComposeFilesRequestSchema.parse>) {
+    return readScopedRepository(input.repository, async (_repository, api) => {
+      const commit = await githubTagCommit(input.tag, api);
+      if (!commit) return;
+      if (input.commit && input.commit !== commit) return 'changed' as const;
+      const result = await api('/git/trees/' + commit + '?recursive=1');
+      if (!result.ok) throw new Error('GitHub did not return the tagged tree');
+      const tree = await result.json() as { truncated?: boolean; tree?: { path?: unknown; mode?: unknown }[] };
+      if (!Array.isArray(tree.tree)) throw new Error('GitHub returned an invalid tree');
+      const paths = tree.tree.flatMap(({ path, mode }) => {
+        const value = GithubComposePathSchema.safeParse(path);
+        return value.success && (mode === '100644' || mode === '100755') &&
+          /(?:^|\/)(?:docker-)?compose(?:[._-][^/]+)?\.ya?ml$/i.test(value.data) ? [value.data] : [];
+      }).sort((a, b) => (a === 'compose.yaml' ? -1 : b === 'compose.yaml' ? 1 : a.localeCompare(b)));
+      const end = input.offset + input.limit;
+      return { commit, items: paths.slice(input.offset, end), complete: tree.truncated === false && paths.length <= 10000,
+        hasNext: end < Math.min(paths.length, 10000) };
+    });
+  }
+  function releaseImage(source: { repository: string; tag: string; commit: string }, service: string, singleBuild: boolean) {
+    return readScopedRepository(source.repository, (selected, api) =>
+      publishedGithubImage({ ...source, repository: selected.fullName }, selected.id, service, singleBuild, api, request));
+  }
+
+  async function publicTag(source: { repository: string; commit: string; tag?: string | undefined }) {
+    if (!source.tag) return;
+    return readScopedRepository(source.repository, async (selected, scoped) => {
+      const path = 'https://api.github.com/repos/' + selected.fullName;
+      const anonymous = (suffix: string) => request(path + suffix, { redirect: 'error',
+        headers: { accept: 'application/vnd.github+json', 'user-agent': 'platfolio' }, signal: AbortSignal.timeout(5000) });
+      const response = await anonymous('');
+      if (!response.ok) return;
+      const repository = await response.json() as { id?: unknown; private?: unknown; visibility?: unknown };
+      if (repository.id !== selected.id || repository.private !== false || repository.visibility !== 'public' ||
+          await githubTagCommit(source.tag!, anonymous) !== source.commit ||
+          await githubTagCommit(source.tag!, scoped) !== source.commit) return;
+      return 'https://github.com/' + selected.fullName + '/tree/refs/tags/' + source.tag!.split('/').map(encodeURIComponent).join('/');
+    });
+  }
+
   async function impact(grant: GithubAppGrant, selected: GithubAppInstallation | undefined) {
     const repositories = selected?.repository_selection === 'selected' && !selected.suspended_at
       ? (await listRepositories(grant, selected.id)).map((item) => item.full_name) : [];
@@ -209,5 +250,5 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, 'unavailable');
   }
 
-  return { register, status, disconnectTarget, disconnect, readCompose, listTags, inspectStarter, publishStarter, builds };
+  return { register, status, disconnectTarget, disconnect, readCompose, listTags, listComposeFiles, releaseImage, publicTag, inspectStarter, publishStarter, builds };
 }

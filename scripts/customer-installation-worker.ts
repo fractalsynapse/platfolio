@@ -13,6 +13,7 @@ import { customerMarketplaceOperations } from './customer-marketplace-operations
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
 import { customerBuildDeployments, verifyBuildImages } from './customer-build-images.ts';
+import { customerSourceCommands } from './customer-source-commands.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
 import { customerDeploymentCommands } from './customer-deployment-commands.ts';
 import { customerRegistryStatus, customerRegistryUpstream } from './customer-registry-upstream.ts';
@@ -74,6 +75,7 @@ if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBacke
     !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(process.env.PORT ?? 8080))) {
   throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
 }
+const imagePreparation = customerSourceCommands(github, team, upstreamRegistry.pullImage, registryBackend || undefined, gatewayOrigin);
 const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
 const registryCommands = customerRegistryCommands(registryKeys, gatewayOrigin);
 
@@ -183,16 +185,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         reply(result ? 200 : 409, result ?? null);
         return;
       }
-      case 'github-repository-tags': {
-        const tags = await github.listTags(command.body);
-        reply(tags ? 200 : 404, tags ?? null);
-        return;
-      }
-      case 'github-compose-source': {
-        const source = await github.readCompose(command.body);
-        reply(source ? 200 : 422, source ?? null);
-        return;
-      }
+      case 'github-repository-tags':
+      case 'github-compose-source':
+      case 'github-compose-files':
+      case 'github-public-tag':
+      case 'github-release-image':
+      case 'registry-check-public-image':
+      case 'registry-resolve-source-image':
+      case 'registry-collect-source-image':
+        return imagePreparation(command, reply);
       case 'github-register': reply(200, await github.register(command.body)); return;
       case 'github-disconnect-target': {
         const target = await github.disconnectTarget();

@@ -1,4 +1,4 @@
-# Locked contract. Role-aware browser routes and shared contract governance.
+# Compose-to-release design candidate. The locked staging revision remains authoritative pending approval.
 contract: platfolio.sitemap
 version: 0.1.4
 governance:
@@ -456,6 +456,8 @@ routes:
     navigation: false
     scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
       and effective principal.
+    description: For a release, show the listing, tag, generated recipe, exact images, who can find the
+      release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:
     label: Operation
     path: /dashboard/operations/{operationId}
@@ -466,6 +468,9 @@ routes:
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
+    description: Preparation, deployment and publication use the same progress page. Update milestones
+      automatically, name the first blocker and resume the saved task. On success return to the originating
+      configuration or verified result. Keep direct links to operation evidence.
   new-spoke:
     label: Launch private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/new
@@ -573,6 +578,7 @@ routes:
         resolveApp,
         listConnections,
         listGithubRepositoryTags,
+        listGithubComposeFiles,
         prepareApp,
         getReceipt,
         acquireRelease,
@@ -580,6 +586,9 @@ routes:
         getRetainedRelease
       ]
     gate: requires_ready_spoke_for_normal_operations
+    description: Choose a repository, Git tag and Compose file. Start with compose.yaml when present. Keep
+      alternate files, ordered overrides and profiles under Compose options. Return here after a GitHub
+      connection. Inspection stays private and leads directly to the existing Configure step.
     inputs:
       [
         starter_template,
@@ -635,6 +644,8 @@ routes:
     access: team_member
     operations: [ getDeployment, getOperation, retryOperation, cancelOperation ]
     mutationAccess: team_owner
+    description: Show the verified tag, per-service images and deployment evidence. Create release opens
+      Publishing with this eligible verified deployment selected.
   configuration:
     label: Configuration
     path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/configuration
@@ -642,9 +653,13 @@ routes:
     role: spoke
     access: team_member
     operations:
-      [ getConfiguration, setConfiguration, placeSecret, getAppAccess, listAppAccessGrants,
-        inviteAppUser, planAppAccessChange ]
+      [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource,
+        listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
+        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange ]
     mutationAccess: team_owner
+    description: Deployment definition shows the selected source and hosting settings side by side. Change
+      source saves a candidate on the same app. Prepare images uses the saved definition and returns to the
+      same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer
       serves end-user sign-in, invitation acceptance, and registration outside Platfolio operator routes.
@@ -730,6 +745,8 @@ routes:
     access: team_member
     operations: [ listPublishingListings, createListing ]
     mutationAccess: team_owner
+    description: Resume private listings and release drafts, or start with a verified deployment. The hub
+      receives a release only after an exact review is approved and applied on this spoke.
   listing-editor:
     label: Listing and releases
     path: /dashboard/teams/{teamSlug}/publishing/{listingId}
@@ -747,7 +764,9 @@ routes:
         planListingVisibility,
         planCoverage
       ]
-    description: Review exactly what leaves the spoke. Unpublished source and builds remain private.
+    description: For hosted releases, derive the version and package from the verified deployment. Review the
+      copied or upstream image delivery and the generated Compose before publication. New Git tags can
+      produce private candidates. Each marketplace release requires a separate approval.
   support:
     label: Support
     path: /dashboard/teams/{teamSlug}/support/{projectId}

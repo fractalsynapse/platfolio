@@ -13,6 +13,7 @@ import { postgresSpokeServiceRequests } from './postgres-spoke-service-requests.
 import { postgresTeamBackupPolicy } from './postgres-team-backup-policy.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
+import type { PublicationDraftRecord } from './spoke-publication-draft.ts';
 import { postgresAppBuilds } from './postgres-app-builds.ts';
 import { postgresAppWork } from './postgres-app-work.ts';
 import { activityTransaction, postgresTeamActivity, type WriteTeamActivity } from './postgres-team-activity.ts';
@@ -2345,6 +2346,65 @@ export class PostgresStore implements Store {
     return prior?.inputDigest === draft.inputDigest ? prior : undefined;
   }
 
+  async reviseAppDraft(input: AppDraft, expectedOperationId: string) {
+    const draft = AppDraftSchema.parse(input);
+    if (!draft.compose) return;
+    const prior = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
+    if (prior) return prior.inputDigest === draft.inputDigest ? prior : undefined;
+    const { rows } = await this.pool.query(
+      `WITH selected AS (
+         SELECT * FROM ${this.q('app_drafts')} WHERE id = $1 AND team_id = $2 AND operation_id = $3 AND slug = $7
+           AND document ? 'compose' FOR UPDATE
+       ), archived AS (
+         INSERT INTO ${this.q('app_definition_revisions')}
+           (app_id, team_id, author_id, operation_id, request_digest, definition_digest, document)
+         SELECT id, team_id, author_id, operation_id, request_digest, document #>> '{compose,digest}', document FROM selected
+         RETURNING app_id
+       )
+       UPDATE ${this.q('app_drafts')} AS draft SET document = $4, operation_id = $5, author_id = $6, request_digest = $8
+       FROM archived WHERE draft.id = archived.app_id RETURNING draft.document`,
+      [draft.id, draft.teamId, expectedOperationId, draft, draft.operationId, draft.authorId, draft.slug, draft.requestDigest]);
+    if (rows[0]) return AppDraftSchema.parse(rows[0].document);
+    const replay = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
+    return replay?.inputDigest === draft.inputDigest ? replay : undefined;
+  }
+
+  async findAppDefinition(teamId: string, appId: string, digest: string) {
+    const current = await this.findAppDraft(teamId, { id: appId });
+    if (current?.compose?.digest === digest) return current;
+    if (!current) return;
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_definition_revisions')} WHERE team_id = $1 AND app_id = $2 AND definition_digest = $3 LIMIT 1`,
+      [teamId, appId, digest]);
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
+  }
+
+  async listPublicationDrafts(teamId: string, kind: PublicationDraftRecord['kind']) {
+    const { rows } = await this.pool.query<PublicationDraftRecord>(
+      `SELECT team_id AS "teamId", id, kind, revision, document FROM ${this.q('spoke_publication_drafts')}
+       WHERE team_id = $1 AND kind = $2 ORDER BY id`, [teamId, kind]);
+    return rows;
+  }
+
+  async readPublicationDraft(teamId: string, id: string) {
+    const { rows } = await this.pool.query<PublicationDraftRecord>(
+      `SELECT team_id AS "teamId", id, kind, revision, document FROM ${this.q('spoke_publication_drafts')}
+       WHERE team_id = $1 AND id = $2`, [teamId, id]);
+    return rows[0];
+  }
+
+  async writePublicationDraft(record: PublicationDraftRecord, previousRevision?: string) {
+    const table = this.q('spoke_publication_drafts');
+    const values = [record.teamId, record.id, record.kind, record.revision, record.document];
+    const { rows } = await this.pool.query<PublicationDraftRecord>(previousRevision === undefined
+      ? `INSERT INTO ${table} (team_id, id, kind, revision, document) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING RETURNING team_id AS "teamId", id, kind, revision, document`
+      : `UPDATE ${table} SET revision = $4, document = $5 WHERE team_id = $1 AND id = $2 AND kind = $3 AND revision = $6
+         RETURNING team_id AS "teamId", id, kind, revision, document`,
+    previousRevision === undefined ? values : [...values, previousRevision]);
+    return rows[0];
+  }
+
   async listAppDrafts(teamId: string) {
     const { rows } = await this.pool.query(
       `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 ORDER BY slug`, [teamId]);
@@ -2361,7 +2421,8 @@ export class PostgresStore implements Store {
 
   async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
     const { rows } = await this.pool.query(
-      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3
+       UNION ALL SELECT document FROM ${this.q('app_definition_revisions')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
       [teamId, authorId, requestDigest]);
     return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
@@ -2369,7 +2430,8 @@ export class PostgresStore implements Store {
   async findAppDraftByOperation(operationId: string) {
     if (!z.uuid().safeParse(operationId).success) return;
     const { rows } = await this.pool.query(
-      `SELECT document FROM ${this.q('app_drafts')} WHERE operation_id = $1`, [operationId]);
+      `SELECT document FROM ${this.q('app_drafts')} WHERE operation_id = $1
+       UNION ALL SELECT document FROM ${this.q('app_definition_revisions')} WHERE operation_id = $1`, [operationId]);
     return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
 

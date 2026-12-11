@@ -13,6 +13,7 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
 ---
 {services.map((service, index) => {
   const saved = mappings.find(({ service: name }) => name === service.name);
+  const extra = saved?.inputs.filter((entry) => 'name' in entry && !service.inputs.includes(entry.input)) ?? [];
   return <fieldset class="panel hosting-service" data-hosting-service>
     <legend>{service.name}</legend>
     <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
@@ -25,6 +26,16 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
           selected={saved?.placement?.kind === 'pre_deploy' && saved.placement.consumerService === name}>Run before {name} deploys</option>)}
     </select></label>
     <div class="hosting-options" data-hosting-options hidden={Boolean(saved?.placement)}>
+    {allowSourceSettings && <div class="hosting-options" data-hosting-container>
+      <label>Image source <select name={index + '-imageSource'}>
+        <option value="">From Compose</option>
+        {service.source === 'build' && <option value="build" selected={saved?.imageSource?.kind === 'build'}>Build in GitHub Actions</option>}
+        {service.image && <option value="compose_image" selected={saved?.imageSource?.kind === 'compose_image'}>Collect the image declared in Compose</option>}
+        {service.source === 'build' && <option value="publisher_release" selected={saved?.imageSource?.kind === 'publisher_release'}>Publisher’s release image</option>}
+      </select></label>
+      {service.source === 'build' && <label><input type="checkbox" name={index + '-useImageStartup'} checked={saved?.useImageStartup} />
+        Use the image’s startup command</label>}
+    </div>}
     <label>Public access <select name={index + '-exposure'} data-hosting-exposure>
       <option value="private" selected={saved?.exposure === 'private'}>Private</option>
       {service.containerPorts.length > 0 && <option value="https" selected={saved?.exposure === 'https'}>Public HTTPS</option>}
@@ -60,6 +71,28 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
           value={entry && 'name' in entry ? entry.name : input} /></label>
       </div>;
     })}
+    {allowSourceSettings && <div class="hosting-options" data-hosting-container data-extra-inputs>
+      <div class="hosting-options" data-input-rows>
+        {extra.map((entry) => <div class="hosting-input">
+          <label>Input name <input name={index + '-extra-input'} value={entry.input} maxlength="128" autocomplete="off" /></label>
+          <label>Input type <select name={index + '-extra-kind'}>
+            <option value="variable" selected={entry.source === 'variable'}>Environment variable</option>
+            <option value="secret" selected={entry.source === 'secret'}>Vault secret</option>
+          </select></label>
+          <button class="button secondary" type="button" data-remove-input>Remove input</button>
+        </div>)}
+      </div>
+      <template>
+        <div class="hosting-input">
+          <label>Input name <input name={index + '-extra-input'} maxlength="128" autocomplete="off" /></label>
+          <label>Input type <select name={index + '-extra-kind'}><option value="variable">Environment variable</option>
+            <option value="secret">Vault secret</option></select></label>
+          <button class="button secondary" type="button" data-remove-input>Remove input</button>
+        </div>
+      </template>
+      <button class="button secondary" type="button" data-add-input>Add input</button>
+      <small>Enter the name here. Save its value through Configuration or Vault.</small>
+    </div>}
     {allowSourceSettings && developmentSettings.filter(([name]) =>
       issues.some(({ field }) => field === `services.${service.name}.${name}`) || saved?.omitDevelopmentSettings?.includes(name))
       .map(([name, label]) => <label><input type="checkbox" name={index + '-omit-' + name}
@@ -92,9 +125,27 @@ for (const service of document.querySelectorAll<HTMLElement>('[data-hosting-serv
   const update = () => {
     options.hidden = runtime.value === 'omit' || runtime.value.startsWith('pre-deploy:');
     if (readiness) readiness.hidden = runtime.value !== 'container' || exposure?.value !== 'https' || !port?.value;
+    for (const container of service.querySelectorAll<HTMLElement>('[data-hosting-container]')) container.hidden = runtime.value !== 'container';
   };
   service.addEventListener('change', update);
   update();
+}
+for (const group of document.querySelectorAll<HTMLElement>('[data-extra-inputs]')) {
+  const rows = group.querySelector<HTMLElement>('[data-input-rows]')!;
+  const template = group.querySelector('template')!;
+  const add = group.querySelector<HTMLButtonElement>('[data-add-input]')!;
+  add.addEventListener('click', () => {
+    const item = template.content.cloneNode(true) as DocumentFragment;
+    const input = item.querySelector('input');
+    rows.append(item);
+    input?.focus();
+  });
+  rows.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element) || !target.closest('[data-remove-input]')) return;
+    target.closest('.hosting-input')?.remove();
+    add.focus();
+  });
 }
 for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting-input]')) {
   const name = source.closest('.hosting-input')?.querySelector<HTMLElement>('[data-hosting-name]');

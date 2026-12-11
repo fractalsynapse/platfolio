@@ -1,0 +1,82 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+
+interface Props {
+  publication: components['schemas']['ReleasePublicationProjection'];
+  digest: string;
+  environment: string | undefined;
+}
+const { publication, digest, environment } = Astro.props;
+const delivery = { source: 'GitHub source', hub_registry: 'Platfolio registry', public_upstream: 'Public upstream registry',
+  private_proxy: 'Private upstream proxy', mixed: 'Mixed delivery' } as const;
+const provider = (item: NonNullable<typeof publication.images>[number]) => item.delivery !== 'public_upstream'
+  ? delivery[item.delivery] : item.repository.startsWith('docker.io/') ? 'Docker Hub' :
+    item.repository.startsWith('ghcr.io/') ? 'GitHub Container Registry' : delivery.public_upstream;
+const providers = [...new Set(publication.images?.map(provider))].join(', ') || delivery[publication.delivery];
+---
+<WorkspaceHeading title="Review publication" description={publication.listing.title + ' · ' + publication.version} />
+<nav class="breadcrumbs review-steps" aria-label="Release progress">
+  <span>Listing</span><span aria-hidden="true">›</span><span>Release</span><span aria-hidden="true">›</span>
+  <strong aria-current="step">Review</strong><span aria-hidden="true">›</span><span>Publish</span>
+</nav>
+<div class="release-review">
+  <div class="release-details">
+    <section class="panel review-panel">
+      <h2>Listing and release notes</h2>
+      <p>{publication.listing.summary}</p>
+      {publication.changes && <p class="notes">{publication.changes}</p>}
+    </section>
+    <section class="panel review-panel">
+      <h2>Release package</h2>
+      {publication.sourceUrl && <p><a href={publication.sourceUrl}>Open GitHub source at {publication.version}</a></p>}
+      {publication.images?.map((item) => <div class="review-image">
+        <strong>{item.service}</strong><span>Verified image · {provider(item)}</span>
+        <code class="workspace-wrap-code">{item.repository}@{item.digest}</code>
+      </div>)}
+      {publication.recipe && <details class="panel generated" open>
+        <summary>Generated Compose</summary>
+        <div class="recipe"><pre><code>{publication.recipe.compose}</code></pre>
+          <p>Each workspace supplies its own configuration and Vault values.</p></div>
+      </details>}
+      <details class="review-checksum"><summary>Review digests</summary>
+        <p>Approval <code class="workspace-wrap-code">{digest}</code></p>
+        {publication.recipe && <p>Recipe <code class="workspace-wrap-code">{publication.recipe.digest}</code></p>}
+      </details>
+    </section>
+  </div>
+  <aside class="panel review-panel approval">
+    <h2>Publication approval</h2>
+    <dl>
+      <div><dt>From</dt><dd>{environment ? 'Verified ' + environment + ' deployment' : 'Verified source'} · {publication.version}</dd></div>
+      <div><dt>Visibility</dt><dd>{publication.visibility === 'published' ? 'Public after hub verification' : 'Unlisted after hub verification'}</dd></div>
+      <div><dt>Images served by</dt><dd>{providers}</dd></div>
+      <div><dt>Stays in your workspace</dt><dd>Source Compose files, private images and configuration values</dd></div>
+    </dl>
+  </aside>
+</div>
+<style>
+  .review-steps { margin-block: 0 1.15rem; }
+  .review-steps strong { color: var(--link); }
+  .release-review { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+  .release-details { display: grid; gap: 1rem; }
+  .review-panel { padding: 1rem; }
+  .review-panel h2 { margin: 0 0 .65rem; font-size: 1.13rem; }
+  .review-panel p { margin: 0 0 .6rem; }
+  .review-panel p:last-child { margin: 0; }
+  .review-image { display: grid; gap: .2rem; margin-block-end: .75rem; }
+  .review-image span, .notes, .recipe p { color: var(--muted); }
+  .review-image span, dt { font-size: .8rem; }
+  .notes, pre { white-space: pre-wrap; }
+  .generated { background: var(--subtle); }
+  summary { cursor: pointer; font-weight: 650; }
+  .generated summary { border-bottom: 1px solid var(--line); padding: .65rem; }
+  .recipe { padding: .65rem; }
+  pre { margin: 0 0 .5rem; padding: .75rem; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: .4rem; }
+  .review-checksum { margin-top: .75rem; }
+  .review-checksum p { overflow-wrap: anywhere; }
+  dl, dd { margin: 0; }
+  dl > div + div { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .65rem; }
+  dt { color: var(--muted); font-weight: 650; }
+  @container (width < 42rem) { .release-review { grid-template-columns: 1fr; } }
+</style>

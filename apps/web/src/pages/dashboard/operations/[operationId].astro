@@ -75,6 +75,7 @@ const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
 const deploymentCancelled = operation.action === 'deploy' && operation.state === 'cancelled';
 const build = operation.action === 'build_source';
+const imagePreparation = build ? operation.imagePreparation : undefined;
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
 const registryAttach = operation.action === 'attach_registry';
@@ -100,13 +101,8 @@ const restoredBinding = cutover && operation.state === 'cancelled';
 const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
 // Stable evidence changes refresh the view while an operation is still active.
 const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
-const revision = createHash('sha256').update(JSON.stringify([operation.state, checks, operation.blockers, operation.retryable, operation.cancellable])).digest('hex');
-const next = fromSetup && ready ? setupLink : undefined;
-if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
-  const verified = operation.evidence.filter(({ result }) => result === 'verified').length;
-  return Response.json({ working, ready, next, verified, checks: operation.evidence.length, revision, needsRailway,
-    blocker: operation.blockers[0]?.message }, { headers: { 'Cache-Control': 'no-store' } });
-}
+const revision = createHash('sha256').update(JSON.stringify([operation.state, checks, imagePreparation, operation.blockers,
+  operation.retryable, operation.cancellable])).digest('hex');
 const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const appDomain = operation.action.endsWith('_app_domain');
@@ -122,7 +118,8 @@ const domainProgress = attachedAppDomain ? 'Railway attachment' : detachedAppDom
 const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
-const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
+const heading = imagePreparation ? ready ? 'Images verified' : working ? 'Preparing images' : 'Image preparation needs attention'
+  : successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
   : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
   : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
   : stop ? ready ? 'Stopped with storage retained' : working ? 'Stopping workloads' : 'Stop needs attention'
@@ -138,7 +135,8 @@ const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
     : deploymentCancelled ? 'Deployment cancelled' : title;
-const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
+const description = imagePreparation ? 'Platfolio verifies the selected images in this workspace’s registry.'
+  : build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
   : operation.state === 'verifying' ? 'GitHub confirmed the tag built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected tag.')
   : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
@@ -191,6 +189,16 @@ const app = (deployment || build || appDomain || checkpoint || appHealth || hand
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
+const imageConfiguration = imagePreparation && environmentPage ? environmentPage + '/configuration?hosting=edit' : undefined;
+const fromImagePreparation = Boolean(imageConfiguration && Astro.url.searchParams.get('from') === 'prepare-images');
+const next = ready && fromImagePreparation ? imageConfiguration + '&images=' + encodeURIComponent(operation.id)
+  : fromSetup && ready ? setupLink : undefined;
+if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
+  const verified = imagePreparation ? imagePreparation.filter(({ state }) => state === 'verified').length
+    : operation.evidence.filter(({ result }) => result === 'verified').length;
+  return Response.json({ working, ready, next, verified, checks: imagePreparation?.length ?? operation.evidence.length, revision, needsRailway,
+    blocker: operation.blockers[0]?.message }, { headers: { 'Cache-Control': 'no-store' } });
+}
 const fromVerification = Astro.url.searchParams.get('from') === 'verification';
 const verificationReturn = appDomain && environmentPage ? environmentPage + '/domains'
   : domain ? workspacePage : appHealth ? environmentPage : undefined;
@@ -420,6 +428,16 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
   <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke || binding) && 'workspace-full']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <OperationProgress {working} {revision} quiet={successor} {...(next ? { next } : {})} />
+    {imagePreparation && <section class="panel panel-body">
+      <h2>Image preparation</h2>
+      <ul>{imagePreparation.map(({ service, state, source }) => <li>
+        <strong>{service}</strong> · {state === 'verified' ? 'Verified' : state === 'collecting' ? 'Copying to the workspace registry'
+          : state === 'verifying' ? 'Verifying the selected image' : state === 'building' ? 'Building in GitHub'
+          : state === 'blocked' ? 'Needs attention' : 'Queued'}
+        <small> · {source === 'build' ? 'GitHub build' : source === 'publisher_release' ? 'Publisher’s release image' : 'Image declared in Compose'}</small>
+      </li>)}</ul>
+      {imageConfiguration && <a href={imageConfiguration}>Back to Configuration</a>}
+    </section>}
     {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
     {removing && <h2>{progress}</h2>}
     {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
