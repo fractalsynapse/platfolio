@@ -79,6 +79,7 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
       await page.getByRole('button', { name: 'Approve domain change' }).click();
       await complete();
       await expect(panel.getByText('Active', { exact: true })).toBeVisible();
+      await expect(page.locator('[data-domain-probe] h2')).toHaveText(['Site', label!]);
       await addresses.locator('summary').click();
       await expect(addresses.getByRole('link', { name: 'https://' + hostname })).toBeVisible();
       await expect(panel.locator('a[href$=".up.railway.app"]')).toHaveCount(0);

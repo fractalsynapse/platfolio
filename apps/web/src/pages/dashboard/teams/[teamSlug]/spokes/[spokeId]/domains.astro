@@ -32,7 +32,8 @@ let reconnect = false;
 const services = { site: 'Site', api: 'API', identity: 'Identity', registry: 'Registry' } as const;
 type Service = keyof typeof services;
 const label = (service: string) => Object.hasOwn(services, service) ? services[service as Service] : service;
-const choices = (Object.keys(services) as Service[]).filter((service) => !domains.data!.items.some((item) => item.service === service));
+const serviceOrder = Object.keys(services) as Service[];
+const choices = serviceOrder.filter((service) => !domains.data!.items.some((item) => item.service === service));
 let hostname = '';
 let selected = '';
 if (Astro.request.method === 'POST') {
@@ -65,7 +66,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 const activeAddresses = domains.data.activeAddresses ?? [];
-const attached = domains.data.items;
+const attached = serviceOrder.flatMap((service) => domains.data!.items.filter((item) => item.service === service));
 const customServices = new Set(activeAddresses.filter(({ source }) => source === 'custom').map(({ service }) => service));
 const firstCheck = attached.find((domain) => !activeAddresses.some(({ service, source }) =>
   service === domain.service && source === 'custom')) ?? attached[0];
