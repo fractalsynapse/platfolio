@@ -1,4 +1,4 @@
-# Locked contract. MCP tool definitions linked to the target OpenAPI operations.
+# Compose-to-release design candidate. The locked staging revision remains authoritative pending approval.
 contract: platfolio.mcp
 version: 0.1.13
 governanceRef: sitemap.yaml#/governance
@@ -61,7 +61,6 @@ bindings:
     - planSpokeDomain
     - planBindingChange
     - planServicePublication
-    - planPublication
     - planListingVisibility
     - planCoverage
     - planConnectionChange
@@ -69,6 +68,9 @@ bindings:
   journalMutationPolicy: Apply only a plan made by an applicablePlans operation and granted to this executor.
     Retry or cancel only an eligible operation with the same underlying scope and action authority. A
     browser-only, payment or grant-management operation cannot be dispatched through these generic tools.
+    Marketplace publication requires interactive owner apply on the spoke. Product tools can prepare a
+    private draft, preview it and follow authorized evidence. They cannot approve, begin, apply, or retry
+    delivery to the hub. Bridge intake and upload grants are installation-worker only.
   journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
     app access, payment, and account management plans and evidence out of product tool results.
   credentialPolicy: Agent API keys authenticate the HTTP transport only. Never accept them in tool arguments or
@@ -731,6 +733,39 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: app-new
+  platfolio_list_github_compose_files:
+    description: Find Compose file paths at an existing tag in an authorized spoke repository
+    audience: product
+    operationId: listGithubComposeFiles
+    installation: spoke
+    policy: { scope: team, actor: owner, capability: connect:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, repository, tag ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        repository: { type: string, minLength: 3, maxLength: 256, pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$' }
+        tag: { $ref: openapi.yaml#/components/schemas/GithubTagName }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, repository: query:repository, tag: query:tag, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/GithubComposeFilePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app-new
   platfolio_list_apps:
     description: List apps in the current private team
     audience: product
@@ -951,7 +986,8 @@ tools:
       properties:
         teamId: { $ref: openapi.yaml#/components/schemas/Id }
         appId: { $ref: openapi.yaml#/components/schemas/Id }
-    argumentBindings: { teamId: path:teamId, appId: path:appId }
+        definitionDigest: { $ref: openapi.yaml#/components/schemas/Digest }
+    argumentBindings: { teamId: path:teamId, appId: path:appId, definitionDigest: query:definitionDigest }
     outputSchema:
       oneOf:
         - type: object
@@ -2043,8 +2079,39 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: dependencies
+  platfolio_draft_release:
+    description: Draft a release privately from a verified deployment or tagged starter source
+    audience: product
+    operationId: draftRelease
+    installation: spoke
+    policy: { scope: team, actor: owner, capability: publisher:write, effect: record }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ReleaseDraft }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Release }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: listing-editor
   platfolio_plan_release_publication:
-    description: Review publishing an approved release and its access mode
+    description: Preview the exact recipe, images and public metadata for an owner's publication review
     audience: product
     operationId: planPublication
     installation: spoke
@@ -2054,7 +2121,7 @@ tools:
         actor: owner,
         capability: publisher:plan,
         effect: preview,
-        confirmation: Preview only. No provider change or public publication. Show review link.
+        confirmation: Preview only. Show the spoke review link. A human must approve and apply publication in the browser.
       }
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
@@ -2269,6 +2336,39 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: app-new
+  platfolio_prepare_app_images:
+    description: Prepare or reuse the exact service images in the private spoke registry for a saved definition
+    audience: product
+    operationId: requestBuild
+    installation: spoke
+    policy: { scope: environment, actor: owner, capability: deployment:write, effect: record }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/BuildDispatch }
+    argumentBindings: { teamId: path:teamId, appId: path:appId, environment: path:environment, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: configuration
   platfolio_retain_acquired_release:
     description: Sync the exact acquired release into the selected spoke registry
     audience: product

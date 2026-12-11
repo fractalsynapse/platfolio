@@ -1,4 +1,4 @@
-# Locked contract. First public API surface over the existing backend.
+# Compose-to-release design candidate. The locked staging revision remains authoritative pending approval.
 openapi: 3.1.1
 info:
   title: Platfolio product API
@@ -2588,6 +2588,39 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/github/compose-files:
+    get:
+      operationId: listGithubComposeFiles
+      summary: Find Compose files in the selected Git tag
+      description: Uses the same authorized repository as the tag picker. Return paths only, with the cursor
+        bound to the caller, repository and resolved tag. Incomplete discovery still allows a relative path.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: connect:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - name: repository
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 256, pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$' }
+        - { name: tag, in: query, required: true, schema: { $ref: "#/components/schemas/GithubTagName" } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Compose file suggestions in the selected tag
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GithubComposeFilePage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/connections:
     get:
       operationId: listConnections
@@ -3042,10 +3075,11 @@ paths:
     post:
       operationId: prepareApp
       summary: Prepare a Compose import, source starter, or exact acquired release
+      description: A Compose request inspects the selected source locally. With an existing app ID it saves
+        a new definition for review on the same app, preserving the running deployment and previous definitions.
+        Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment,
+        or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs.
       tags: [ Apps ]
-      description: Persist an app draft and verify the selected source or receipt. This can prepare CI and
-        artifacts but does not provision an environment. Keep supplied Compose bytes intact and report
-        separate platform settings.
       x-installation: spoke
       security:
         - Operator: []
@@ -3153,6 +3187,7 @@ paths:
       parameters:
         - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
         - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/DefinitionDigest" }
       responses:
         "200":
           description: App definition and inspection
@@ -3169,7 +3204,7 @@ paths:
     get:
       operationId: getAppComposeSource
       summary: Reopen the original Compose file inside the spoke workspace
-      description: An interactive team owner may read the unchanged UTF-8 Compose text saved for this app.
+      description: An interactive team owner may read one unchanged UTF-8 Compose file from this saved definition.
         Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
       tags: [ Apps ]
       x-installation: spoke
@@ -3179,6 +3214,11 @@ paths:
       parameters:
         - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
         - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/DefinitionDigest" }
+        - name: path
+          in: query
+          schema: { $ref: "#/components/schemas/ComposePath" }
+          description: Exact saved file path. Omission selects the base file.
       responses:
         "200":
           description: Original Compose text and its pinned digest
@@ -3830,9 +3870,12 @@ paths:
   /teams/{teamId}/apps/{appId}/environments/{environment}/builds:
     post:
       operationId: requestBuild
-      summary: Ask the approved repository workflow to build a concrete commit
+      summary: Prepare the exact images for a saved Compose definition
       tags: [ Deployments ]
-      description: Dispatches the scoped build only. Environment mutation follows reviewed deployment apply.
+      description: Reuse or verify each required image from the selected build, declared registry image, or
+        authorized upstream release. Copy verified OCI graphs to the spoke registry and verify readback.
+        Journal per-service progress and keep retries on the saved source, settings and image digests.
+        Deployment and publication are separately reviewed operations. This operation has no hub side effect.
       x-installation: spoke
       security:
         - Operator: []
@@ -5058,6 +5101,7 @@ paths:
         action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan
         requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes
         require interactive team-owner execution. A delegated executor cannot apply those plans.
+        Marketplace publication also requires interactive team-owner execution on the spoke.
       x-installation: both
       security:
         - Operator: []
@@ -5699,6 +5743,9 @@ paths:
     post:
       operationId: draftRelease
       summary: Prepare the exact reviewed source revision or OCI digest set
+      description: For a hosted Compose release, derive the version, pin and portable recipe from the named
+        verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft
+        entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
       tags: [ Publishing ]
       x-installation: spoke
       security:
@@ -5738,8 +5785,9 @@ paths:
       operationId: planPublication
       summary: Review publishing an approved release and its access mode
       tags: [ Publishing ]
-      description: The spoke owns CI and repository permissions. Only the explicit digest set and reviewed recipe
-        or source release leave the spoke. The hub verifies publishable evidence before public visibility.
+      description: Compute the review and full release digest locally. Show the exact version, recipe, per-service
+        images, visibility and delivery. Only the original reviewed projection can be sent after an authorized
+        human approves and the plan is applied. A changed projection requires a fresh plan and approval.
       x-installation: spoke
       security:
         - Operator: []
@@ -5913,6 +5961,10 @@ paths:
     post:
       operationId: acceptPublication
       summary: Verify and accept specifically approved publication artifacts
+      description: Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only
+        the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically
+        registers the release. Reject altered, expired, cross-team or unapproved submissions before intake.
+        Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
       tags: [ Installation bridge ]
       x-installation: hub
       security:
@@ -5927,10 +5979,13 @@ paths:
             schema: { $ref: "#/components/schemas/PublishEvidence" }
       responses:
         "200":
-          description: Result
+          description: The approved byte transfer grant or the verified release, according to the requested phase
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Release" }
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/PublicationIntake" }
+                  - { $ref: "#/components/schemas/Release" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -9254,6 +9309,11 @@ components:
           secret.
       }
   parameters:
+    DefinitionDigest:
+      name: definitionDigest
+      in: query
+      description: Select a saved definition for this app. Omission uses the definition shown by the requested app view.
+      schema: { $ref: "#/components/schemas/Digest" }
     Idempotency:
       name: Idempotency-Key
       in: header
@@ -10126,13 +10186,41 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/GithubTagName" }
         nextCursor: { type: string, minLength: 1, maxLength: 512 }
+    ComposePath:
+      type: string
+      minLength: 1
+      maxLength: 300
+      description: Repository-relative file path. Resolve inside the exact tagged tree and reject escapes.
+    GithubComposeFilePage:
+      type: object
+      additionalProperties: false
+      required: [ items, complete ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ComposePath" }
+        complete: { type: boolean, description: Whether discovery covered the entire tagged tree. }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
     ComposeInput:
       type: object
       additionalProperties: false
       required: [ kind, composePath, repository, tag ]
       properties:
         kind: { const: compose }
-        composePath: { type: string, minLength: 1, maxLength: 300 }
+        composePath: { $ref: "#/components/schemas/ComposePath" }
+        overrides:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: Optional explicitly selected files at the same tag, applied in the listed order using Compose merge rules.
+          items: { $ref: "#/components/schemas/ComposePath" }
+        profiles:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          description: Explicitly enabled Compose profiles. Omission uses the default active services.
+          items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
         repository: { type: string, minLength: 1, maxLength: 256 }
         tag: { $ref: "#/components/schemas/GithubTagName" }
         connectionId: { $ref: "#/components/schemas/Id" }
@@ -10226,6 +10314,21 @@ components:
         definitionDigest: { $ref: "#/components/schemas/Digest" }
         sourceKind: { type: string, enum: [ compose, compose_document, starter, acquisition ] }
         compose: { $ref: "#/components/schemas/ComposeSourceReference" }
+        overrides:
+          type: array
+          maxItems: 8
+          description: Exact overlay inputs in merge order, with their original text digests.
+          items: { $ref: "#/components/schemas/ComposeSourceReference" }
+        availableProfiles:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
+        profiles:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
         releaseId: { $ref: "#/components/schemas/Id" }
         services:
           type: array
@@ -10297,6 +10400,17 @@ components:
       properties:
         service: { $ref: "#/components/schemas/ComposeServiceName" }
         runtime: { type: string, enum: [ container, managed_postgres, managed_redis ] }
+        imageSource:
+          $ref: "#/components/schemas/HostingImageSource"
+          description: Inferred for a single unambiguous Compose source. Confirm a source when build and image coexist or when adopting a publisher's existing release image.
+        buildTarget:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: A discovered Dockerfile target in the selected build context, with the choice recorded in image preparation.
+        useImageStartup:
+          const: true
+          description: Use the verified image's own command and entrypoint in place of the Compose development overrides.
         exposure: { type: string, enum: [ private, https ] }
         containerPort: { type: integer, minimum: 1, maximum: 65535 }
         healthPath:
@@ -10310,13 +10424,19 @@ components:
           description: Explicit handling for a Compose source service that will not run as a separate hosted container.
         omitDevelopmentSettings:
           type: array
-          maxItems: 2
+          maxItems: 5
           uniqueItems: true
-          items: { type: string, enum: [ extra_hosts, memswap_limit ] }
-          description: Explicitly omit a local host gateway alias or swap limit from the reviewed hosted service. Managed PostgreSQL only accepts omission of the local swap limit.
+          items: { type: string, enum: [ extra_hosts, memswap_limit, tmpfs, develop, working_dir ] }
+          description: Show each explicit omission in the plan. Only supported omissions for the chosen runtime may be saved.
+        bindMounts:
+          type: array
+          maxItems: 50
+          description: Handle explicit local bind mounts by target path. Without a reviewed mapping an unsupported mount blocks deployment.
+          items: { $ref: "#/components/schemas/HostingBindMount" }
         inputs:
           type: array
           maxItems: 100
+          description: Map Compose inputs or declare an extra variable or secret name for a container. An extra input uses the same input and name. Save values separately through Configuration or Vault.
           items: { $ref: "#/components/schemas/HostingInputMapping" }
         volumes:
           type: array
@@ -10342,6 +10462,34 @@ components:
                 - required: [ healthPath ]
                 - required: [ sharedIdentity ]
                 - required: [ omitDevelopmentSettings ]
+                - required: [ imageSource ]
+                - required: [ buildTarget ]
+                - required: [ useImageStartup ]
+                - required: [ bindMounts ]
+    HostingImageSource:
+      type: object
+      additionalProperties: false
+      required: [ kind ]
+      properties:
+        kind: { type: string, enum: [ build, compose_image, publisher_release ] }
+        registryConnectionId:
+          $ref: "#/components/schemas/Id"
+          description: An eligible saved spoke connection. A publisher release image must be discovered and paired with this source service by verified release evidence. Callers cannot supply an arbitrary image or digest here.
+      allOf:
+        - if: { properties: { kind: { const: build } } }
+          then: { not: { required: [ registryConnectionId ] } }
+    HostingBindMount:
+      type: object
+      additionalProperties: false
+      required: [ target, action ]
+      properties:
+        target: { type: string, minLength: 1, maxLength: 4096, pattern: '^/' }
+        action: { type: string, enum: [ omit, named_volume ] }
+        volume: { $ref: "#/components/schemas/ComposeServiceName" }
+      allOf:
+        - if: { properties: { action: { const: named_volume } } }
+          then: { required: [ volume ] }
+          else: { not: { required: [ volume ] } }
     HostingMappings:
       type: object
       additionalProperties: false
@@ -10384,11 +10532,27 @@ components:
     AppCreate:
       type: object
       additionalProperties: false
-      required: [ slug, displayName, source ]
+      required: [ source ]
       properties:
         slug: { $ref: "#/components/schemas/Slug" }
         displayName: { type: string, minLength: 1, maxLength: 120 }
         source: { $ref: "#/components/schemas/AppSource" }
+        appId:
+          $ref: "#/components/schemas/Id"
+          description: For a new Compose definition on an existing app. Reuse the existing team, name, URL and environments.
+      allOf:
+        - if: { required: [ appId ] }
+          then:
+            not:
+              anyOf:
+                - required: [ slug ]
+                - required: [ displayName ]
+            properties:
+              source:
+                oneOf:
+                  - { $ref: "#/components/schemas/ComposeInput" }
+                  - { $ref: "#/components/schemas/ComposeDocument" }
+          else: { required: [ slug, displayName ] }
     Artifact:
       type: object
       additionalProperties: false
@@ -10499,6 +10663,7 @@ components:
         state: { $ref: "#/components/schemas/OperationState" }
         desired: { $ref: "#/components/schemas/Pin" }
         applied: { $ref: "#/components/schemas/Pin" }
+        definitionDigest: { $ref: "#/components/schemas/Digest" }
         operationId: { $ref: "#/components/schemas/Id" }
         summary: { $ref: "#/components/schemas/DeploymentHistorySummary" }
         review: { $ref: "#/components/schemas/DeploymentHistoryReview" }
@@ -11107,6 +11272,7 @@ components:
         expected: { $ref: "#/components/schemas/Pin" }
         proposed: { $ref: "#/components/schemas/Pin" }
         configurationChange: { $ref: "#/components/schemas/PlannedConfigurationChange" }
+        publication: { $ref: "#/components/schemas/ReleasePublicationProjection" }
         handover: { $ref: "#/components/schemas/AppHandoverDetails" }
         targetConnection: { $ref: "#/components/schemas/Id" }
         services:
@@ -11167,6 +11333,26 @@ components:
         retryable: { type: boolean }
         before: { $ref: "#/components/schemas/Pin" }
         observed: { $ref: "#/components/schemas/Pin" }
+        definitionDigest: { $ref: "#/components/schemas/Digest" }
+        imagePreparation:
+          type: array
+          maxItems: 100
+          description: Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence.
+          items: { $ref: "#/components/schemas/PreparedServiceImage" }
+    PreparedServiceImage:
+      type: object
+      additionalProperties: false
+      required: [ service, source, state ]
+      properties:
+        service: { $ref: "#/components/schemas/ComposeServiceName" }
+        source: { type: string, enum: [ build, compose_image, publisher_release ] }
+        state: { type: string, enum: [ queued, building, collecting, verifying, blocked, verified ] }
+        artifact: { $ref: "#/components/schemas/Artifact" }
+        evidence: { $ref: "#/components/schemas/Observation" }
+        blocker: { $ref: "#/components/schemas/Issue" }
+      allOf:
+        - if: { properties: { state: { const: verified } } }
+          then: { required: [ artifact, evidence ] }
     MarketplacePriceFilter:
       type: string
       enum: [ all, free ]
@@ -11253,23 +11439,37 @@ components:
         publishedAt: { $ref: "#/components/schemas/Timestamp" }
         delivery:
           type: string
-          enum: [ source, hub_registry, public_upstream, private_proxy ]
+          enum: [ source, hub_registry, public_upstream, private_proxy, mixed ]
         changes: { type: string, minLength: 1, maxLength: 6000 }
     ReleaseDraft:
-      type: object
-      description: When a release uses connected GitHub source, version must be its exact verified tag and the reviewed pin must match the resolved source and artifacts.
-      additionalProperties: false
-      required: [ listingId, version, pin, delivery ]
-      properties:
-        listingId: { $ref: "#/components/schemas/Id" }
-        version: { type: string, minLength: 1, maxLength: 80 }
-        pin: { $ref: "#/components/schemas/Pin" }
-        delivery:
-          type: string
-          enum: [ source, hub_registry, public_upstream, private_proxy ]
-        changes: { type: string, minLength: 1, maxLength: 6000 }
-        upstreamConnectionId: { $ref: "#/components/schemas/Id" }
-        sourceConnectionId: { $ref: "#/components/schemas/Id" }
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ listingId, deploymentId, delivery, visibility ]
+          properties:
+            listingId: { $ref: "#/components/schemas/Id" }
+            deploymentId:
+              $ref: "#/components/schemas/Id"
+              description: An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing.
+            delivery:
+              type: string
+              enum: [ hub_registry, public_upstream, private_proxy, mixed ]
+              description: Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
+            visibility: { type: string, enum: [ published, unlisted ] }
+            upstreamConnectionId:
+              $ref: "#/components/schemas/Id"
+              description: Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub.
+            changes: { type: string, minLength: 1, maxLength: 6000 }
+        - type: object
+          additionalProperties: false
+          required: [ listingId, version, pin, delivery ]
+          properties:
+            listingId: { $ref: "#/components/schemas/Id" }
+            version: { $ref: "#/components/schemas/GithubTagName" }
+            pin: { $ref: "#/components/schemas/Pin" }
+            delivery: { const: source }
+            changes: { type: string, minLength: 1, maxLength: 6000 }
+            sourceConnectionId: { $ref: "#/components/schemas/Id" }
     PublicationPlan:
       type: object
       additionalProperties: false
@@ -11719,17 +11919,124 @@ components:
     PublishEvidence:
       type: object
       additionalProperties: false
-      required: [ draftReleaseId, planId, digest, artifacts ]
+      required: [ draftReleaseId, planId, digest, phase, approvalProof, projection ]
       properties:
         draftReleaseId: { $ref: "#/components/schemas/Id" }
         planId: { $ref: "#/components/schemas/Id" }
+        digest:
+          $ref: "#/components/schemas/Digest"
+          description: The exact approved plan digest, binding the canonical projection and release identity to the authorized installation and publisher.
+        phase: { type: string, enum: [ begin, finalize ] }
+        intakeId:
+          $ref: "#/components/schemas/Id"
+          description: Exact intake returned by begin for this plan and projection.
+        approvalProof:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          description: Short-lived spoke-signed proof issued only after exact human-approved apply. Verify installation, hub audience, grant, plan and projection digest, operation purpose, and expiry. Keep out of browser, MCP and logs.
+        projection: { $ref: "#/components/schemas/ReleasePublicationProjection" }
+      allOf:
+        - if: { properties: { phase: { const: finalize } } }
+          then: { required: [ intakeId ] }
+          else: { not: { required: [ intakeId ] } }
+    ReleasePublicationProjection:
+      type: object
+      additionalProperties: false
+      required: [ listing, version, visibility, delivery ]
+      description: The only listing and release data sent across the bridge. Derive publisher from the hub enrollment, verify listing ownership and validate the exact canonical projection approved on the spoke.
+      properties:
+        listing:
+          allOf:
+            - { $ref: "#/components/schemas/ListingWrite" }
+            - { not: { required: [ status ] } }
+        version:
+          allOf:
+            - { $ref: "#/components/schemas/GithubTagName" }
+            - { maxLength: 80 }
+          description: Exact verified tag within the marketplace's version limit.
+        visibility: { type: string, enum: [ published, unlisted ] }
+        delivery:
+          type: string
+          enum: [ source, hub_registry, public_upstream, private_proxy, mixed ]
+          description: Matches the image delivery mode when uniform. Mixed requires more than one image delivery mode.
+        sourceUrl:
+          $ref: "#/components/schemas/WebUrl"
+          description: An explicitly approved public, tagged starter source URL with no private access material.
+        images:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses.
+          items: { $ref: "#/components/schemas/ReleaseImage" }
+        recipe: { $ref: "#/components/schemas/InstallRecipe" }
+        changes: { type: string, minLength: 1, maxLength: 6000 }
+      allOf:
+        - if: { properties: { delivery: { const: source } } }
+          then:
+            required: [ sourceUrl ]
+            not:
+              anyOf:
+                - required: [ recipe ]
+                - required: [ images ]
+          else:
+            required: [ recipe, images ]
+            not: { required: [ sourceUrl ] }
+    ReleaseImage:
+      type: object
+      additionalProperties: false
+      required: [ service, digest, repository, delivery ]
+      properties:
+        service: { $ref: "#/components/schemas/ComposeServiceName" }
         digest: { $ref: "#/components/schemas/Digest" }
-        artifacts:
+        repository:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Exact distribution repository. The spoke and hub validate digest ownership, repository mapping, and manifest and blob availability for the supported delivery mode.
+        delivery: { type: string, enum: [ hub_registry, public_upstream, private_proxy ] }
+        mediaType: { type: string, minLength: 1, maxLength: 160 }
+    InstallRecipe:
+      type: object
+      additionalProperties: false
+      required: [ digest, compose, inputs ]
+      properties:
+        digest:
+          $ref: "#/components/schemas/Digest"
+          description: Digest of canonical recipe content, including the named input inventory. Both peers verify it and the image map before acceptance.
+        compose:
+          type: string
+          minLength: 1
+          maxLength: 131072
+          description: Generated portable Compose with exact image references and sanitized runtime declarations. Excludes source build steps, private defaults, credentials, workspaces, provider IDs, and local bind paths.
+        inputs:
           type: array
           maxItems: 100
-          items: { $ref: "#/components/schemas/Artifact" }
-        recipeDigest: { $ref: "#/components/schemas/Digest" }
-        sourceCommit: { type: string, minLength: 1, maxLength: 64 }
+          items:
+            type: object
+            additionalProperties: false
+            required: [ service, name, kind, required ]
+            properties:
+              service: { $ref: "#/components/schemas/ComposeServiceName" }
+              name: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$' }
+              kind: { type: string, enum: [ variable, secret, service_binding ] }
+              required: { type: boolean }
+    PublicationIntake:
+      type: object
+      additionalProperties: false
+      required: [ id, expiresAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        transfer:
+          type: object
+          additionalProperties: false
+          required: [ registry, username, token ]
+          description: Worker-only short-lived access to upload approved OCI graphs into isolated intake scope. Issued only when an approved image uses hub registry delivery. It grants no general registry or public pull access.
+          properties:
+            registry: { $ref: "#/components/schemas/WebUrl" }
+            username: { type: string, minLength: 1, maxLength: 128 }
+            token: { type: string, minLength: 1, maxLength: 4096 }
     HubEnrollment:
       type: object
       additionalProperties: false
@@ -12130,10 +12437,18 @@ components:
     BuildDispatch:
       type: object
       additionalProperties: false
-      required: [ sourceTag ]
+      description: A Git-linked definition must resolve to an existing Git tag. An unlinked upload can prepare
+        only its declared registry images. Use definition and hosting revision for the saved configuration,
+        or select a tag for an existing build workflow. If both are supplied they must match. Resolve and
+        bind the effective definition and hosting revision once before side effects.
+      anyOf:
+        - required: [ sourceTag ]
+        - required: [ definitionDigest, hostingRevision ]
       properties:
         sourceTag: { $ref: "#/components/schemas/GithubTagName" }
         workflowRef: { type: string, minLength: 1, maxLength: 240 }
+        definitionDigest: { $ref: "#/components/schemas/Digest" }
+        hostingRevision: { $ref: "#/components/schemas/HostingMappingRevision" }
     RegistryPushEvidence:
       type: object
       additionalProperties: false
