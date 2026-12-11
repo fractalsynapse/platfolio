@@ -207,11 +207,6 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Back to connection' }).click();
   await expect(page).toHaveURL(connection);
   await expect(page.getByText(/Revoked connection for/)).toBeVisible();
-  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=connected');
-  await expect(page.getByText(/Verified connection for/)).toBeVisible();
-
   const connections = connection.slice(0, -'/railway'.length);
   const appImport = connections.slice(0, -'/connections'.length) + '/apps/new?source=github';
   await page.goto(appImport);
@@ -255,7 +250,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Return to private Platfolio' }).click();
   await expect(page).toHaveURL(appImport);
   await expect(page.getByRole('combobox', { name: 'Repository' })).toBeVisible();
-  await page.unrouteAll({ behavior: 'wait' });
+  await page.unroute((url) => url.origin + url.pathname === github);
+  await page.unroute((url) => url.origin + url.pathname === authTarget);
   await page.goto(github);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
@@ -280,6 +276,22 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Selected GitHub file');
   const importedDraft = page.url();
+  await page.getByRole('button', { name: 'Configure environment' }).click();
+  const hosting = new URL(page.url());
+  await expect(page.getByRole('heading', { name: 'Platfolio hosting settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Connect Railway', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp('/connections/railway\\?return='));
+  const back = page.getByRole('link', { name: 'Back to app configuration' });
+  hosting.hash = 'hosting-settings';
+  await expect(back).toHaveAttribute('href', hosting.pathname + hosting.search + hosting.hash);
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
+  await expect(page).toHaveURL(hosting.href);
+  await expect(page.getByRole('combobox', { name: 'Hosting connection' })).toHaveValue('railway');
+  await expect(page.getByRole('button', { name: 'Connect Railway', exact: true })).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'wait' });
+  hosting.hash = '';
+  await page.goto(hosting.href);
   await verifySourceDeploymentAndPromotion(page, importedDraft, info);
   await page.goto(connections);
   await page.getByRole('link', { name: 'Open registry', exact: true }).click();
