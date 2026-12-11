@@ -36,7 +36,7 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
-const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; canonical?: boolean }>();
+const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; endpointChecked?: boolean; canonical?: boolean }>();
 const domainSignIn = candidate === 'domain-sign-in';
 const removed = new Set<string>();
 const interruptedUpdates = new Set<string>();
@@ -147,9 +147,13 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
 const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
   ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
   : fetch(url, options);
-const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? async (_host, _origin, _pin, id) => {
+const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? async (_host, _origin, _pin, id, service) => {
   const domain = domains.get(id);
   if (!domain?.checked) return { reachable: false };
+  if (service === 'registry' && !domain.endpointChecked) {
+    domain.endpointChecked = true;
+    return { reachable: false };
+  }
   const checks = domain.activationChecks;
   if (checks === undefined) return { reachable: true };
   domain.activationChecks = checks + 1;

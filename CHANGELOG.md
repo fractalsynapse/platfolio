@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Simplify private workspace Domains (#288)
+
+One service URL list replaces separate fallback panels. Each attached service
+shows compact DNS records and its next action. Temporary endpoint failures
+are rechecked automatically, and the workspace record labels a pending Site
+hostname separately from its current address.
+
 ### Fixed — Keep domain verification on the Domains page (#288)
 
 Workspace and app Domains check pending records automatically and offer one

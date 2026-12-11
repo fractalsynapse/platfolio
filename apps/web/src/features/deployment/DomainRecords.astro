@@ -4,29 +4,30 @@ import CopyText from '@platfolio/ui/components/CopyText.astro';
 import StatusChip from '../account/StatusChip.astro';
 import { recordPurpose } from './domain-records.ts';
 
-interface Props { records: components['schemas']['DnsRecord'][]; prefix: string; hostname: string }
-const { records, prefix, hostname } = Astro.props;
+interface Props { records: components['schemas']['DnsRecord'][]; prefix: string; hostname: string; compact?: boolean }
+const { records, prefix, hostname, compact = false } = Astro.props;
 const zones = Array.from(new Set(records.flatMap(({ zone }) => zone ? [zone] : [])));
 const labels = { pending: 'Pending', verified: 'Verified', action_needed: 'Action needed' } as const;
 const tones = { pending: 'neutral', verified: 'success', action_needed: 'attention' } as const;
 ---
 {records.length ? <>
-  {zones.length === 1 && <p class="dns-zone"><strong>DNS zone</strong><code>{zones[0]}</code></p>}
-  <p class="dns-instructions">Use Name for relative fields or Full name for complete hostnames. For a root hostname, use your provider’s CNAME flattening option.</p>
-  <ul class="panel dns-records" aria-label="Required DNS records">
+  {zones.length === 1 && !compact && <p class="dns-zone"><strong>DNS zone</strong><code>{zones[0]}</code></p>}
+  {!compact && <p class="dns-instructions">Use Name for relative fields or Full name for complete hostnames. For a root hostname, use your provider’s CNAME flattening option.</p>}
+  <ul class:list={['panel dns-records', { compact }]} aria-label="Required DNS records">
     {records.map((record, index) => {
       const { type, name, value, fullName, zone, status } = record;
       const key = `dns-${prefix}-${index}`;
       const purpose = recordPurpose(record, hostname);
       const heading = purpose === 'routing' ? 'Route traffic' : purpose === 'ownership' ? 'Verify ownership' : `${type} · ${name}`;
       const fields = [
-        { label: 'Type', value: type }, { label: 'Name', value: name },
+        ...(!compact ? [{ label: 'Type', value: type }] : []), { label: 'Name', value: name },
         ...(fullName ? [{ label: 'Full name', value: fullName }] : []),
         ...(zone && zones.length > 1 ? [{ label: 'Zone', value: zone }] : []),
         { label: 'Value', value },
       ];
       return <li aria-labelledby={`${key}-heading`}>
         <div class="dns-record-heading"><strong id={`${key}-heading`}>{heading}</strong>
+          {compact && <code>{type}</code>}
           {status && <StatusChip tone={tones[status]}>{labels[status]}</StatusChip>}</div>
         <dl>{fields.map(({ label, value }, field) => <div>
           <dt>{label}</dt><dd><code id={`${key}-${field}`} class="workspace-wrap-code">{value}</code>
@@ -51,5 +52,12 @@ const tones = { pending: 'neutral', verified: 'success', action_needed: 'attenti
   dd code { min-width: 0; }
   @container (min-width: 46rem) {
     dl > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .8rem; align-items: center; }
+  }
+  .compact .dns-record-heading { justify-content: start; align-items: baseline; }
+  .compact .dns-record-heading code { font-size: .85rem; color: var(--muted); }
+  .compact .dns-record-heading :global(.status-chip) { margin-inline-start: auto; }
+  .compact dl > div { display: block; min-inline-size: 0; }
+  @container (min-width: 48rem) {
+    .compact dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.5fr); column-gap: 1rem; }
   }
 </style>

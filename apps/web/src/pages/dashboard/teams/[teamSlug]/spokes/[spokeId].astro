@@ -38,13 +38,14 @@ const adminSetupKey = owner && spoke.site && !removal && spoke.state === 'succee
   firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname, 'identity-admin');
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
-const [installed, available, domainAddresses] = await Promise.all([
+const [installed, available, domains] = await Promise.all([
   client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId } } }).then(({ data }) => data).catch(() => undefined),
   owner && !removal && spoke.state === 'succeeded' ? client.GET('/spoke-packages').then(({ data }) => data?.items[0]).catch(() => undefined) : undefined,
   adminSetupKey ? client.GET('/teams/{teamId}/spokes/{spokeId}/domains', { params: { path: { teamId: team.id, spokeId: spoke.id } } })
-    .then(({ data }) => data?.activeAddresses).catch(() => undefined) : undefined,
+    .then(({ data }) => data).catch(() => undefined) : undefined,
 ]);
-const identityAddress = domainAddresses?.find(({ service }) => service === 'identity')?.url;
+const identityAddress = domains?.activeAddresses?.find(({ service }) => service === 'identity')?.url;
+const siteCandidate = domains?.items.find(({ service, hostname }) => service === 'site' && 'https://' + hostname !== spoke.site);
 const consoleUrl = identityAddress ? new URL('/admin/master/console/', identityAddress).href : undefined;
 const revision = (installed?.pin ?? recordedSpokePin(spoke.packageReleaseId))?.sourceCommit;
 const installer = spokePackageLabel(installed?.version, revision);
@@ -149,7 +150,10 @@ if (owner && Astro.request.method === 'POST') {
     <h2>Workspace address</h2>
     <WorkspaceFacts>
       <div><dt>Current address</dt><dd><a href={spoke.site}>{new URL(spoke.site).hostname}</a></dd></div>
-      {owner && <div><dt>Custom domain</dt><dd><a href={Astro.url.pathname + '/domains'}>Manage domains</a></dd></div>}
+      {owner && <div><dt>Custom domain</dt><dd>
+        {siteCandidate && <p class="muted"><span class="workspace-wrap-code">{siteCandidate.hostname}</span> · {siteCandidate.endpoint === 'verified' ? 'Activation pending' : 'Verification pending'}</p>}
+        <a href={Astro.url.pathname + '/domains'}>Manage domains</a>
+      </dd></div>}
     </WorkspaceFacts>
   </section>}
   <section class="workspace-block details-section">
