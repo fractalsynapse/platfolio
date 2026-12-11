@@ -1,4 +1,4 @@
-export { parseCompose, inspectComposeSource, parseComposeDeploymentConfiguration, renderProdOverlay, mergeVolumes, type ComposeIssue, type ParsedCompose } from './compose.ts';
+export { parseCompose, inspectComposeSource, parseComposeDeploymentConfiguration, literalComposeDefault, renderProdOverlay, mergeVolumes, type ComposeIssue, type ParsedCompose } from './compose.ts';
 export { parseComposeYaml } from './compose-yaml.ts';
 export { ManifestSchema, RENDERER_VERSION, SUPPORTED_API_VERSIONS, type Manifest, type ServiceSpec } from './schema.ts';
 export { validateManifest, requiredSecrets, type Issue } from './validate.ts';

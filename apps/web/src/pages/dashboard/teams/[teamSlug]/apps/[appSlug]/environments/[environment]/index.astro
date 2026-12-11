@@ -145,7 +145,7 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
           {recordedAt && <ObservationTime value={recordedAt} />}{recordedAt && deployment && ' · '}
           {deployment && <a href={deployment}>Deployment record</a>}
           <details class="workspace-wrap-code"><summary>Show exact pin</summary>
-            {applied.sourceCommit && <div>Commit <code>{applied.sourceCommit}</code></div>}
+            {applied.sourceTag && <div>Git tag <code>{applied.sourceTag}</code></div>}
             <div>Digest <code>{applied.digest}</code></div>
           </details></> : removed ? 'Environment removed' : 'Awaiting verification'}</dd></div>
         {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}

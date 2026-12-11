@@ -111,9 +111,7 @@ const ready = retained?.status === 'verified_offline';
         {receipt.pin.recipeDigest && <div><dt>Recipe</dt><dd><details>
           <summary>Show recipe digest</summary><code>{receipt.pin.recipeDigest}</code>
         </details></dd></div>}
-        {receipt.pin.sourceCommit && <div><dt>Source</dt><dd><details>
-          <summary>Show source commit</summary><code>{receipt.pin.sourceCommit}</code>
-        </details></dd></div>}
+        {receipt.pin.sourceTag && <div><dt>Git tag</dt><dd><code>{receipt.pin.sourceTag}</code></dd></div>}
         <div><dt>Release</dt><dd><details>
           <summary>Show release digest</summary><code>{receipt.pin.digest}</code>
         </details></dd></div>

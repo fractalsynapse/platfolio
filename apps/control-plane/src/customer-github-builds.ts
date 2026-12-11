@@ -1,7 +1,8 @@
 import { parse } from 'yaml';
-import { GithubBuildDispatchSchema, GithubBuildHeadSchema, GithubBuildRepositorySchema, GithubBuildRunListSchema,
+import { GithubBuildDispatchSchema, GithubBuildRunListSchema,
   GithubBuildRunSchema, GithubBuildWorkflowSchema, type GithubBuildObservation, type GithubBuildRequest,
   type GithubBuildResult, type GithubBuildRun } from '../../../packages/contracts/src/github-build.ts';
+import { githubTagCommit } from '../../../packages/contracts/src/github-tags.ts';
 import { createInstallationAccessToken, readRepositoryFile, revokeInstallationAccessToken } from '../../../packages/contracts/src/scm-github.ts';
 
 export type BuildRepository = { id: number; fullName: string; appId: number; installationId: number; privateKeyPem: string };
@@ -41,25 +42,17 @@ export function customerGithubBuilds(select: (repo: string) => Promise<BuildRepo
   return {
     async dispatch(input: GithubBuildRequest): Promise<GithubBuildResult> {
       return withToken(input, 'write', async (repository, api) => {
-        const branch = await (async () => {
-          const result = await api('');
-          if (!result.ok) return;
-          const { id, default_branch } = GithubBuildRepositorySchema.parse(await result.json());
-          if (id !== repository.id) return;
-          return default_branch;
-        })().catch(() => undefined);
-        if (!branch) return connection;
+        if (!input.tag || await githubTagCommit(input.tag, api).catch(() => undefined) !== input.commit) {
+          return { state: 'blocked', reason: 'source' };
+        }
         try {
           const file = await readRepositoryFile({ ...repository, repo: repository.fullName, ref: input.commit,
             path: '.github/workflows/' + input.workflow, verifiedRepositoryId: repository.id, fetch: github });
           if (!GithubBuildWorkflowSchema.safeParse(parse(file.content)).success) return { state: 'blocked', reason: 'workflow' };
         } catch { return { state: 'blocked', reason: 'workflow' }; }
-        const head = await api('/commits/' + encodeURIComponent(branch)).then(async (result) =>
-          result.ok ? GithubBuildHeadSchema.parse(await result.json()).sha : undefined).catch(() => undefined);
-        if (head !== input.commit) return { state: 'blocked', reason: 'source' };
         try {
           const reply = await api('/actions/workflows/' + encodeURIComponent(input.workflow) + '/dispatches',
-            { ref: branch, inputs: { source_commit: input.commit, build_id: correlation(input) } });
+            { ref: 'refs/tags/' + input.tag, inputs: { source_commit: input.commit, build_id: correlation(input) } });
           if (reply.status === 401 || reply.status === 403) return connection;
           if (reply.status === 404 || reply.status === 422) return { state: 'blocked', reason: 'workflow' };
           if (reply.status !== 200) return unconfirmed;

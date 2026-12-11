@@ -105,6 +105,24 @@ test('Compose fragments preserve inherited inputs and explicit overrides', () =>
   assert.doesNotMatch(password!.message, /fixture-inline-value/);
 });
 
+test('hosted Compose preserves default resource limits and a numeric token cache lifetime', () => {
+  const authored = BASE.replace('    environment: { LOG_LEVEL: info }', [
+    '    cpus: ${APP_CPU_LIMIT:-4.0}',
+    '    mem_limit: ${APP_MEMORY_LIMIT:-4g}',
+    '    environment:',
+    '      AUTH_TOKEN_CACHE_TTL_MS: ${AUTH_TOKEN_CACHE_TTL_MS:-5000}',
+  ].join('\n'));
+  assert.deepEqual(inspectComposeSource(authored).issues, []);
+  const { manifest, issues } = parseCompose([authored, overlay()]);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(manifest?.spec.services.web?.limits, { cpu: 4, memoryMB: 4096 });
+
+  const unsafe = authored.replace('${AUTH_TOKEN_CACHE_TTL_MS:-5000}', 'fixture-inline-value');
+  assert.ok(inspectComposeSource(unsafe).issues.some(({ code }) => code === 'compose-inline-credential'));
+  const conflicting = authored.replace('    mem_limit:', '    deploy: { resources: { limits: { cpus: 2 } } }\n    mem_limit:');
+  assert.ok(parseCompose([conflicting, overlay()]).issues.some(({ code }) => code === 'compose-cpu-conflict'));
+});
+
 test('the overlay pins tag AND digest, because a bare digest is accepted and never deploys (E26)', () => {
   const text = overlay();
     assert.ok(text.includes(`image: ghcr.io/acme/demo:1.0.0@sha256:${DIGEST_PIN}`), text);

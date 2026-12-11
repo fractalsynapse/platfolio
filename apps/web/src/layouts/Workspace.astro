@@ -73,7 +73,7 @@ const teamLinks = [
         destinations={teamLinks} current={teamLinks.find(({ match }) => match)?.href} />
     </div>}
   </Fragment>
-  {team && !setup ? <ScopeHeader parent="Your workspaces" back="/dashboard" label={team.displayName} name={team.displayName}
+  {team && !setup ? <ScopeHeader name={team.displayName} home={'/dashboard/teams/' + encodeURIComponent(team.slug)}
     avatar={team.profile.avatarUrl} description={(role === 'hub' ? 'Hub team' : 'Private workspace team') + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={role === 'hub' && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
   <div class:list={['wrap workspace-content', Astro.props.accountLayout && 'account-layout']}>

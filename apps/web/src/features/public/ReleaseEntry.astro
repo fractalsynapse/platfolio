@@ -18,7 +18,7 @@ const url = releaseHref(listing.id, release.id);
     {release.changes ? <Markdown document={release.changes} /> : <p>No changelog was published for this release.</p>}
     {detail && <dl class="release-pin">
       <dt>Release pin</dt><dd><code>{release.pin.digest}</code></dd>
-      {release.pin.sourceCommit && <><dt>Source commit</dt><dd><code>{release.pin.sourceCommit}</code></dd></>}
+      {release.pin.sourceTag && <><dt>Git tag</dt><dd><code>{release.pin.sourceTag}</code></dd></>}
       {release.pin.images?.map((image) => <><dt>{image.service}</dt><dd><code>{image.digest}</code></dd></>)}
     </dl>}
   </div>

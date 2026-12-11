@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resume GitHub setup and import a tagged Compose project (#288)
+
+GitHub setup returns to the originating app import. The team icon opens its
+workspace, and an app can derive its URL name from its display name. Select a
+Git tag for GitHub imports and source builds. Platfolio verifies the resolved
+source and exact artifacts internally. Compose import recognizes numeric cache
+settings and hosted resource defaults while keeping inline credentials blocked.
+
 ### Fixed — Verify workspace domains after Railway authorization expires (#288)
 
 The hub checks the saved public DNS records and the reviewed spoke’s sign-in

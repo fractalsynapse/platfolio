@@ -34,7 +34,7 @@ export const queuedBuild = (intent: AppBuildIntent): AppBuild => ({
 });
 export const sameBuild = (record: AppBuild, intent: AppBuildIntent) => record.appId === intent.appId &&
   record.environment === intent.environment && record.source.repository === intent.source.repository && record.source.commit === intent.source.commit &&
-  record.source.workflow === intent.source.workflow && record.composeDigest === intent.composeDigest &&
+  record.source.tag === intent.source.tag && record.source.workflow === intent.source.workflow && record.composeDigest === intent.composeDigest &&
   record.definitionCommit === intent.definitionCommit && record.pinDigest === intent.pinDigest;
 
 export interface AppBuilds {

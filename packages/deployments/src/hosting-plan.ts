@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
-import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
+import { buildPlan, enabledEnvironments, inspectComposeSource, literalComposeDefault, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
@@ -179,16 +179,20 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
   // Each preserved name is resolved through the provider's scoped service configuration.
   // Wiring aliases require a worker that can resolve the selected name at apply time.
   for (const [input, value] of Object.entries(service.env)) {
+    const fallback = literalComposeDefault(value);
+    const configured = fallback !== undefined && /^\d+(?:\.\d+)?$/.test(fallback) && safeConfigurationValue(input, fallback)
+      ? fallback : value;
     const mapped = selected.get(input);
     if (!mapped) {
-      if (value === '' || value.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
+      if (configured === '' || configured.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
+      else service.env[input] = configured;
       continue;
     }
     delete service.env[input];
     if (mapped.source === 'resource') {
       service.references.push({ variable: input, database: mapped.service, output: outputs[mapped.output] });
     } else if (mapped.source === 'variable') {
-      const literal = values.get(mapped.name) ?? value;
+      const literal = values.get(mapped.name) ?? configured;
       if (!safeConfigurationValue(input, literal) || literal.startsWith('$')) {
         issues.push(issue('Save the declared variable in this environment before reviewing deployment.', prefix + input));
       } else service.env[input] = literal;

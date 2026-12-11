@@ -4,6 +4,8 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { receiptLabel } from '../../../../../features/deployment/receipt-label.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import GithubTagSelect from '../../../../../features/deployment/GithubTagSelect.astro';
+import { readGithubTags } from '../../../../../server/github-tags.ts';
 import RepositorySelect from '../../../../../features/deployment/RepositorySelect.astro';
 import ComposeSource from '../../../../../features/deployment/ComposeSource.astro';
 import { installationRole } from '../../../../../server/installation.ts';
@@ -17,6 +19,12 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/apps';
+const tagsEndpoint = base + '/new?source=github&options=tags';
+if (Astro.request.method === 'GET' && Astro.url.searchParams.get('options') === 'tags') {
+  const repository = Astro.url.searchParams.get('repository') ?? '';
+  const result = await readGithubTags(client, team.id, repository, Astro.url.searchParams.get('cursor') ?? undefined);
+  return Response.json(result?.data ?? {}, { status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store' } });
+}
 const appId = Astro.url.searchParams.get('draft');
 const receiptId = Astro.url.searchParams.get('receipt');
 const requestedRelease = !appId && !receiptId ? Astro.url.searchParams.get('release') : null;
@@ -35,14 +43,16 @@ const github = !appId && (githubSource || starter)
   ? await client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'github' } } }).catch(() => null)
   : undefined;
 const repos = github?.data?.items.find((connection) => connection.status === 'verified')?.allowedResources ?? [];
+const sourceConnection = teamPath + '/connections/github?' + new URLSearchParams(
+  starter && receiptId ? { import: 'starter', receipt: receiptId } : { import: 'compose' }).toString();
 let error: string | undefined;
 let app: components['schemas']['App'] | undefined;
 let source: components['schemas']['AppComposeSource'] | undefined;
 let inspection: components['schemas']['AppDeploymentDefinition'] | undefined;
 let slug = '';
 let displayName = '';
-let repository = '';
-let commit = '';
+let repository = githubSource ? repos[0] ?? '' : '';
+let tag = '';
 let composePath = 'compose.yaml';
 let requestKey = randomUUID().toString();
 
@@ -50,6 +60,8 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
   const form = await Astro.request.formData().catch(() => null);
   slug = String(form?.get('slug') ?? '').trim();
   displayName = String(form?.get('displayName') ?? '').trim();
+  slug ||= displayName.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '').slice(0, 63).replace(/-$/, '');
   if (form) requestKey = String(form.get('requestKey') ?? '');
   let selected: components['schemas']['AppSource'] | undefined;
   if (requestedRelease && form) {
@@ -68,11 +80,11 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
     else error = 'Choose an approved destination repository.';
   } else if (githubSource) {
     repository = String(form?.get('repository') ?? '');
-    commit = String(form?.get('commit') ?? '').trim().toLowerCase();
+    tag = String(form?.get('tag') ?? '');
     composePath = String(form?.get('composePath') ?? '').trim();
-    if (repos.includes(repository) && /^[a-f0-9]{40}([a-f0-9]{24})?$/.test(commit) && composePath) {
-      selected = { kind: 'compose', connectionId: 'github', repository, commit, composePath };
-    } else error = 'Choose an approved repository, full commit SHA, and Compose path.';
+    if (repos.includes(repository) && tag && composePath) {
+      selected = { kind: 'compose', connectionId: 'github', repository, tag, composePath };
+    } else error = 'Choose an approved repository, Git tag, and Compose path.';
   } else {
     const file = form?.get('compose');
     if (file instanceof File && file.size > 0 && file.size <= 1_048_576) {
@@ -83,7 +95,8 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
     }
     error ??= selected ? undefined : 'Choose a UTF-8 Compose file up to 1 MiB.';
   }
-  if (selected && form) {
+  if (selected && form && !slug) error = 'Enter a URL name using lowercase letters and numbers.';
+  if (selected && form && slug) {
     const result = await client.POST('/teams/{teamId}/apps', { params: { path: { teamId: team.id },
       header: { 'Idempotency-Key': requestKey } }, body: { slug, displayName, source: selected } }).catch(() => null);
     if (result?.data?.planId && result.data.state === 'waiting') return redirect('/dashboard/changes/' + encodeURIComponent(result.data.planId));
@@ -116,6 +129,7 @@ if (appId) {
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the environment.';
   }
 }
+const tags = githubSource && repos.includes(repository) ? await readGithubTags(client, team.id, repository) : undefined;
 const fromAcquisition = inspection?.sourceKind === 'acquisition';
 const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect Compose services')
   : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : composeImport ? 'Import Docker Compose' : 'Add app';
@@ -195,24 +209,30 @@ const choices = [
       {(githubSource || starter) && !repos.length ? <div>
         <p>{starter ? 'Connect GitHub and grant access to the repository where you want to start your project.'
           : 'Connect GitHub and grant access to the repository that contains your Compose file.'}</p>
-        <a class="button primary" href={teamPath + '/connections/github'}>Open GitHub connection</a>
-      </div> : <form class="workspace-form" method="post" enctype={githubSource || receipt ? undefined : 'multipart/form-data'}>
+        <a class="button primary" href={sourceConnection}>Connect GitHub</a>
+      </div> : <>
+        {(githubSource || starter) && <p class="muted">GitHub connected · <a href={sourceConnection + '&manage=1'}>Manage GitHub access</a></p>}
+        <form class="workspace-form" method="post" enctype={githubSource || receipt ? undefined : 'multipart/form-data'}>
         <input name="requestKey" type="hidden" value={requestKey} />
         <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
-        <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" required /></label>
+        <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}"
+          aria-describedby="app-path-help" /></label>
+        <p id="app-path-help" class="muted">Optional. This is the final part of the app’s address in Platfolio. Leave it blank to use a URL-friendly version of the app name.</p>
         {starter ? <>
           <RepositorySelect repositories={repos} selected={repository} label="Destination repository" />
-          <p>Use a repository with an empty default branch. Platfolio will show the commit and workflows before making any changes.</p>
+          <p>Use a repository with an empty default branch. Platfolio will show the files and workflows before making any changes.</p>
         </> : receipt ? null : githubSource ? <>
           <RepositorySelect repositories={repos} selected={repository} />
-          <label>Commit SHA <input name="commit" value={commit} pattern="[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?" maxlength="64" required /></label>
-          <label>Compose path <input name="composePath" value={composePath} maxlength="300" required /></label>
+          <GithubTagSelect endpoint={tagsEndpoint} {repository} page={tags?.data} selected={tag} unavailable={Boolean(repository && !tags?.data)} />
+          <label>Compose path <input name="composePath" value={composePath} maxlength="300" aria-describedby="compose-path-help" required /></label>
+          <p id="compose-path-help" class="muted">Use the repository’s hosting Compose file if it has one, such as <code>compose.prod.yaml</code>.</p>
         </> : <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>}
         <div class="workspace-actions">
           <button type="submit" class="button primary">{starter ? 'Review starter import' : receipt ? 'Verify release images' : 'Inspect Compose'}</button>
           {composeImport && <a href={base + '/new'}>Back to Add app</a>}
         </div>
-      </form>}
+        </form>
+      </>}
     </section>
     {composeImport && <aside class="panel source-pane">
       <h2>What Platfolio inspects</h2>

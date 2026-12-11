@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
@@ -213,9 +213,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
   const connections = connection.slice(0, -'/railway'.length);
-  await page.goto(connections);
-  await page.getByRole('link', { name: /GitHub access/ }).click();
-  const github = page.url();
+  const appImport = connections.slice(0, -'/connections'.length) + '/apps/new?source=github';
+  await page.goto(appImport);
+  await page.getByRole('link', { name: 'Connect GitHub', exact: true }).click();
+  const github = page.url().split('?')[0]!;
+  await expect(page.getByRole('link', { name: /workspace home$/ })).toHaveAttribute('href', new URL(connections).pathname.slice(0, -'/connections'.length));
   const githubStatePath = process.env.PLATFOLIO_TEST_GITHUB_STATE!;
   let githubState = '';
   const authTarget = 'https://github.com/organizations/platfolio-fixtures/settings/apps/new';
@@ -251,9 +253,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   });
   await page.getByRole('button', { name: 'Choose repositories in GitHub' }).click();
   await page.getByRole('link', { name: 'Return to private Platfolio' }).click();
+  await expect(page).toHaveURL(appImport);
+  await expect(page.getByRole('combobox', { name: 'Repository' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.goto(github);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
-  await page.unrouteAll({ behavior: 'wait' });
   await verifyGithubRepositoryReturn(page, { path: githubStatePath, state: githubState, repository: githubFixtureRepo });
   await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
@@ -265,9 +270,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await captureLayout(page, info, 'import-from-github');
   await page.getByRole('link', { name: 'Import from GitHub' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Compose from GitHub');
-  await page.getByLabel('App URL name').fill('compose-from-github');
   await page.getByRole('combobox', { name: 'Repository', exact: true }).selectOption(githubFixtureRepo);
-  await page.getByLabel('Commit SHA').fill(githubFixtureCommit);
+  await page.getByLabel('Git tag').selectOption(githubFixtureTag);
+  await expect(page.getByRole('button', { name: 'Show older tags', includeHidden: true })).toBeHidden();
   await page.getByLabel('Compose path').fill('infra/compose.yaml');
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
   await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();

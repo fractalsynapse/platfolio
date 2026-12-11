@@ -24,7 +24,7 @@ export async function browserBuildReport(options: {
     registryImage: initial,
     async publish(buildId: string, run: 'production' | 'staging' | 'update') {
       const target = run === 'update' ? update : initial;
-      const ref = 'refs/heads/main';
+      const ref = 'refs/tags/' + ({ production: '0.1.0', staging: '0.1.1', update: '0.1.2' }[run]);
       const commits = { production: githubFixtureCommit, staging: githubFixtureNextCommit, update: githubFixtureUpdateCommit };
       const runs = { production: '2', staging: '3', update: '4' };
       const commit = commits[run];

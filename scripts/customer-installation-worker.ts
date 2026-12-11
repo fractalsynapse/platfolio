@@ -183,6 +183,11 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         reply(result ? 200 : 409, result ?? null);
         return;
       }
+      case 'github-repository-tags': {
+        const tags = await github.listTags(command.body);
+        reply(tags ? 200 : 404, tags ?? null);
+        return;
+      }
       case 'github-compose-source': {
         const source = await github.readCompose(command.body);
         reply(source ? 200 : 422, source ?? null);

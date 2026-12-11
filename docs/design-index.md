@@ -168,6 +168,16 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Accept when** The review ties the original Compose and separate hosting settings to one target, with incompatibilities surfaced before provisioning.
 
+##### Approved tag-based app import and publication
+
+The maintainer approved exact contract revision `e09e06be8155d71f2f1d4b9a9cb3395cd1e63243` on December 11, 2026.
+
+The private workspace resumes the originating import after GitHub access is confirmed. The operator selects an authorized repository, an existing tag, and the Compose path. The spoke lists tags through its GitHub App, resolves the exact selected tag to a commit, and stores the commit and Compose digest with the tag. Build and publication check the tag against that pin again. A missing or moved tag asks the owner to select and review a fresh source. Builds still verify the exact checked-out commit and image digests. UI labels use the tag.
+
+Repository-linked Compose imports and build requests change from accepting a commit to accepting a tag. Existing imported records retain their exact pins, including records with no tag. Their previous deployments remain identifiable by their saved release evidence. Users need a real tag before a new source build or GitHub-linked publication. Imported file-only sources and exact marketplace acquisitions keep their separate inputs. Public marketplace versions come from verified tags for GitHub-linked sources. The public listing receives reviewed release metadata and its exact recipe and artifacts.
+
+Acceptance covers untagged repositories, unauthorized repository access, tag deletion or movement, safe restart of GitHub setup, unchanged Compose bytes and existing deployment pins, and preventing unreviewed artifacts from reaching the hub. TreeDX is the first planned external app. Use the repository's hosted Compose file and connected identity settings for the pilot. [GitHub tags](https://docs.github.com/en/rest/repos/repos#list-repository-tags) · [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+
 #### 3.3 Acquire and prepare a shared service or hosted application
 
 **Workflow** [Acquire and prepare a shared service or hosted application](workflows.md#acquire-and-prepare-a-shared-service-or-hosted-application)

@@ -16,7 +16,8 @@ async function createTeam(page: Page, slug = 'workspace-' + randomUUID().slice(0
   const destination = origin + '/dashboard/teams/' + slug;
   await expect(page).toHaveURL(destination);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
-  await expect(page.getByRole('navigation', { name: 'Team path' })).toContainText(displayName);
+  await expect(page.getByRole('link', { name: displayName + ' workspace home', exact: true })).toHaveAttribute('href', new URL(destination).pathname);
+  await expect(page.getByRole('navigation', { name: 'Team path' })).toHaveCount(0);
   return { destination, displayName };
 }
 

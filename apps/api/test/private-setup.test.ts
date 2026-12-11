@@ -7,7 +7,7 @@ import { createIdentityFixture, dropSchema, RAILWAY_AUTHORIZATION_CALLBACK, sign
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
-import { githubFixtureCommit, githubFixtureCompose, githubFixtureRepo } from '../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureCommit, githubFixtureCompose, githubFixtureRepo, githubFixtureTag } from '../../control-plane/test/fixtures-github-connection.ts';
 import { verifyMarketplaceReenrollment } from './fixtures/marketplace-disconnection.ts';
 import { registryUpstreamFixture, verifyRegistryUpstream } from './fixtures/registry-upstream.ts';
 
@@ -130,11 +130,16 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         ...(githubRegistered ? { slug: 'platfolio-fixture-app' } : {}),
         ...(githubInstalled ? { repositories: ['platfolio-fixtures/source-fixture'] } : {}),
       });
+      if (command.action === 'github-repository-tags') {
+        return githubInstalled && command.body.repository === githubFixtureRepo
+          ? Response.json({ items: [githubFixtureTag], hasNext: false }) : new Response(null, { status: 404 });
+      }
       if (command.action === 'github-compose-source') {
-        const { repository, commit, composePath } = command.body;
+        const { repository, tag, composePath } = command.body;
+        const commit = githubFixtureCommit;
         githubReads++;
-        return githubInstalled && repository === githubFixtureRepo && commit === githubFixtureCommit && composePath === 'infra/compose.yaml'
-          ? Response.json({ repository, commit, composePath, text: githubFixtureCompose }) : new Response(null, { status: 422 });
+        return githubInstalled && repository === githubFixtureRepo && tag === githubFixtureTag && composePath === 'infra/compose.yaml'
+          ? Response.json({ repository, tag, commit, composePath, text: githubFixtureCompose }) : new Response(null, { status: 422 });
       }
       if (command.action === 'github-register') {
         assert.equal(command.body.account, 'platfolio-fixtures');
@@ -433,9 +438,15 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
     { result?: typeof github } | undefined;
   assert.deepEqual(mcpGithub, { ok: true, result: { ...github, evidence: {
     ...github?.evidence, observedAt: mcpGithub?.result?.evidence?.observedAt } } });
+  const tagParams = { path: team, query: { repository: githubFixtureRepo } };
+  const tags = await rest.GET('/teams/{teamId}/connections/github/tags', { headers: ownerHeaders, params: tagParams });
+  assert.deepEqual(tags.data, { items: [githubFixtureTag] });
+  assert.equal((await rest.GET('/teams/{teamId}/connections/github/tags', { headers: strangerHeaders, params: tagParams })).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_github_repository_tags',
+    arguments: { ...team, repository: githubFixtureRepo } })).structuredContent, { ok: true, result: tags.data });
   const importKey = randomUUID();
   const importedInput = { slug: 'compose-from-github', displayName: 'Compose from GitHub',
-    source: { kind: 'compose' as const, repository: githubFixtureRepo, commit: githubFixtureCommit,
+    source: { kind: 'compose' as const, repository: githubFixtureRepo, tag: githubFixtureTag,
       composePath: 'infra/compose.yaml', connectionId: 'github' } };
   const importCompose = (authorization = ownerHeaders) => rest.POST('/teams/{teamId}/apps', {
     headers: authorization, params: { path: team, header: { 'Idempotency-Key': importKey } }, body: importedInput,
@@ -454,6 +465,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
     { headers: ownerHeaders, params: { path: { ...team, appId: importedApp } } })).data;
   assert.equal(importedDefinition?.sourceKind, 'compose');
   assert.equal(importedDefinition?.compose?.commit, githubFixtureCommit);
+  assert.equal(importedDefinition?.compose?.tag, githubFixtureTag);
   assert.equal(importedDefinition?.compose?.filename, 'infra/compose.yaml');
   assert.equal(importedDefinition?.compose?.repository, githubFixtureRepo);
   assert.doesNotMatch(JSON.stringify(importedDefinition), /Selected GitHub file/);

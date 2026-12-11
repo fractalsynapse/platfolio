@@ -73,7 +73,7 @@ const status = build ? state === 'succeeded' ? 'The spoke registry verified the 
   : state === 'succeeded' ? 'The deployment operation completed.'
   : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
   : 'The provider is still checking the selected environment.';
-const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
+const pinLabel = (pin: typeof desired) => pin?.sourceTag ?? pin?.releaseId ?? 'Recorded source';
 const settings = routes.environment(environment) + '/configuration?hosting=edit';
 const canRedeploy = team.role === 'owner' && state === 'succeeded' && applied;
 const verifiedStaging = environment === 'staging' && canRedeploy;

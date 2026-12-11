@@ -20,14 +20,27 @@ export const GithubConnectionStatusSchema = z.object({
 }).strict();
 
 const repositoryName = z.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+export const GithubTagNameSchema = z.string().min(1).max(160).refine((tag) =>
+  tag !== '@' && !tag.startsWith('refs/') && !tag.includes('..') && !tag.includes('@{') && !tag.endsWith('.') &&
+  !/[\x00-\x20\x7f~^:?*\[\\]/.test(tag) &&
+  tag.split('/').every((part) => part && !part.startsWith('.') && !part.endsWith('.lock')));
 export const GithubComposeSourceSchema = z.strictObject({
   repository: repositoryName,
   commit: z.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
+  tag: GithubTagNameSchema.optional(),
   composePath: z.string().min(1).max(300).refine((path) =>
     !/[\u0000-\u001f\u007f\\]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..')),
 });
+export const GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
+export const GithubComposeReadSchema = z.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
+export const GithubTagRequestSchema = z.strictObject({
+  repository: repositoryName, page: z.number().int().min(1).max(1000), limit: z.number().int().min(1).max(100),
+});
+export const GithubTagPageSchema = z.strictObject({ items: z.array(GithubTagNameSchema).max(100), hasNext: z.boolean() });
+
 export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: z.string().min(1).max(1048576) });
 export type GithubComposeSource = z.infer<typeof GithubComposeSourceSchema>;
+export type GithubComposeRead = z.infer<typeof GithubComposeReadSchema>;
 export type GithubComposeFile = z.infer<typeof GithubComposeFileSchema>;
 export const GithubStarterSourceSchema = z.strictObject({
   sourceRepository: repositoryName,

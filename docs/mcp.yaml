@@ -695,6 +695,42 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: spoke-domains
+  platfolio_list_github_repository_tags:
+    description: List existing Git tags in a repository granted to the private workspace
+    audience: product
+    operationId: listGithubRepositoryTags
+    installation: spoke
+    policy:
+      scope: team
+      actor: owner
+      capability: connect:read
+      effect: read
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, repository ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        repository: { type: string, minLength: 3, maxLength: 256, pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$' }
+        cursor: { type: string, minLength: 1, maxLength: 512 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, repository: query:repository, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/GithubTagPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app-new
   platfolio_list_apps:
     description: List apps in the current private team
     audience: product
@@ -2197,7 +2233,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: connections
   platfolio_prepare_app_draft:
-    description: Prepare a Compose import, source starter, or exact acquired release
+    description: Prepare a Compose import from a selected Git tag or uploaded document, a source starter, or an exact acquired release
     audience: product
     operationId: prepareApp
     installation: spoke
