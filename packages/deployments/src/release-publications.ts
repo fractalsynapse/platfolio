@@ -5,8 +5,7 @@ import type { Store } from '@platfolio/contracts';
 import { portableInstallRecipe } from '@platfolio/manifest';
 import { composeRuntimeSource } from '../../contracts/src/app-draft.ts';
 import type { PublicationDraftRecord } from '../../contracts/src/spoke-publication-draft.ts';
-import type { GithubComposeSourceSchema } from '../../contracts/src/github-connection.ts';
-import type { z } from 'zod';
+import type { GithubComposeSource } from '../../contracts/src/github-connection.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { verifiedBuildPin } from './verified-build.ts';
@@ -39,7 +38,7 @@ function withoutStatus({ status: _status, ...listing }: Model['ListingWrite']) {
 export function releasePublications(store: PublicationStore, siteOrigin: string, installationId: string, options: {
   hubRegistry?: string;
   checkPublicImage?: (reference: string) => Promise<boolean>;
-  checkPublicSource?: (source: z.infer<typeof GithubComposeSourceSchema>) => Promise<string | undefined>;
+  checkPublicSource?: (source: GithubComposeSource) => Promise<string | undefined>;
 } = {}) {
   const hasRole = async (scope: AppDraftScope, owner = false) => {
     const member = await store.getTeamMember(scope.teamId, scope.personId);
