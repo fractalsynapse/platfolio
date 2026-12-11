@@ -29,6 +29,7 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
     </section>
     <section class="panel review-panel">
       <h2>Release package</h2>
+      {publication.sourceUrl && <p><a href={publication.sourceUrl}>Open GitHub source at {publication.version}</a></p>}
       {publication.images?.map((item) => <div class="review-image">
         <strong>{item.service}</strong><span>Verified image · {provider(item)}</span>
         <code class="workspace-wrap-code">{item.repository}@{item.digest}</code>

@@ -161,6 +161,7 @@ if (!releasePublication && Astro.request.method === 'POST') {
 {releasePublication ? <Workspace title="Review publication" team={team} teams={teams ?? [team]} navigationPath={back}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Publishing</a> / <span aria-current="page">Review release</span></nav>
   <ReleasePublicationDetails publication={releasePublication} digest={plan.digest} environment={plan.scope.environment} />
+  {plan.blockers.map(({ message }) => <p class="workspace-notice">{message}</p>)}
   <div class="workspace-actions"><a class="button secondary" href={back}>Back to Publishing</a></div>
 </Workspace> : <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || configuring ? teamPath + '/deployments' : back}>
   {(publication || dependencyChange || appAccessChange) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">

@@ -29,7 +29,7 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
     {allowSourceSettings && <div class="hosting-options" data-hosting-container>
       <label>Image source <select name={index + '-imageSource'}>
         <option value="">From Compose</option>
-        {service.source === 'build' && <option value="build" selected={saved?.imageSource?.kind === 'build'}>Build from the selected Git tag</option>}
+        {service.source === 'build' && <option value="build" selected={saved?.imageSource?.kind === 'build'}>Build in GitHub Actions</option>}
         {service.image && <option value="compose_image" selected={saved?.imageSource?.kind === 'compose_image'}>Collect the image declared in Compose</option>}
         {service.source === 'build' && <option value="publisher_release" selected={saved?.imageSource?.kind === 'publisher_release'}>Publisher’s release image</option>}
       </select></label>

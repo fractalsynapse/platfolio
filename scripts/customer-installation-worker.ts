@@ -13,7 +13,7 @@ import { customerMarketplaceOperations } from './customer-marketplace-operations
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
 import { customerBuildDeployments, verifyBuildImages } from './customer-build-images.ts';
-import { checkPublicSourceImage, resolveSourceImage, retainSourceImage } from './customer-source-images.ts';
+import { customerSourceCommands } from './customer-source-commands.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
 import { customerDeploymentCommands } from './customer-deployment-commands.ts';
 import { customerRegistryStatus, customerRegistryUpstream } from './customer-registry-upstream.ts';
@@ -75,6 +75,7 @@ if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBacke
     !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(process.env.PORT ?? 8080))) {
   throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
 }
+const imagePreparation = customerSourceCommands(github, team, upstreamRegistry.pullImage, registryBackend || undefined, gatewayOrigin);
 const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
 const registryCommands = customerRegistryCommands(registryKeys, gatewayOrigin);
 
@@ -184,46 +185,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         reply(result ? 200 : 409, result ?? null);
         return;
       }
-      case 'github-repository-tags': {
-        const tags = await github.listTags(command.body);
-        reply(tags ? 200 : 404, tags ?? null);
-        return;
-      }
-      case 'github-compose-source': {
-        const source = await github.readCompose(command.body);
-        reply(source ? 200 : 422, source ?? null);
-        return;
-      }
-      case 'github-compose-files': {
-        const files = await github.listComposeFiles(command.body);
-        reply(files === 'changed' ? 409 : files ? 200 : 404, files ?? null);
-        return;
-      }
-      case 'github-release-image': {
-        const { source, service, singleBuild } = command.body;
-        const found = 'commit' in source && source.tag
-          ? await github.releaseImage({ repository: source.repository, commit: source.commit, tag: source.tag }, service, singleBuild)
-          : undefined;
-        reply(found ? 200 : 422, found ?? null);
-        return;
-      }
-      case 'registry-check-public-image': {
-        const eligible = await checkPublicSourceImage(command.body.image).catch(() => false);
-        reply(eligible ? 200 : 422, eligible);
-        return;
-      }
-      case 'registry-resolve-source-image': {
-        const image = await resolveSourceImage(command.body.image, upstreamRegistry.pullImage).catch(() => undefined);
-        reply(image ? 200 : 422, image ? { image } : null);
-        return;
-      }
-      case 'registry-collect-source-image': {
-        const { app, service, image } = command.body;
-        const retained = registryBackend && gatewayOrigin && await retainSourceImage(team!, app, service, image,
-          registryBackend, gatewayOrigin, upstreamRegistry.pullImage).catch(() => undefined);
-        reply(retained ? 200 : 422, retained ?? null);
-        return;
-      }
+      case 'github-repository-tags':
+      case 'github-compose-source':
+      case 'github-compose-files':
+      case 'github-public-tag':
+      case 'github-release-image':
+      case 'registry-check-public-image':
+      case 'registry-resolve-source-image':
+      case 'registry-collect-source-image':
+        return imagePreparation(command, reply);
       case 'github-register': reply(200, await github.register(command.body)); return;
       case 'github-disconnect-target': {
         const target = await github.disconnectTarget();

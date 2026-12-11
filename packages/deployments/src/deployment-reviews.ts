@@ -7,7 +7,7 @@ import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import { reviewAppConfiguration } from './app-configuration-review.ts';
 import { receiptEvidenceLink } from './deployment-evidence.ts';
-import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
+import { hasImageSelections, reviewedBuildPin, scopedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
@@ -403,13 +403,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const connection = input.hostingConnectionId ?? settings.mappings.connectionId;
     const source = appSourcePin(app.compose);
     const build = source && await store.findVerifiedAppBuild({ teamId, appId, environment, pinDigest: source.digest });
-    const matchesImageSelection = !build?.preparation || settings.mappings.services.every((mapping) => {
-      const selected = build.preparation?.entries.find(({ service }) => service === mapping.service);
-      return !mapping.imageSource || mapping.placement?.kind === 'omit' || mapping.runtime !== 'container' || selected?.source === mapping.imageSource.kind;
-    });
-    const verified = matchesImageSelection ? verifiedBuildPin(build) : undefined;
-    const requiresPreparedImages = settings.mappings.services.some(({ imageSource, placement, runtime }) =>
-      imageSource && placement?.kind !== 'omit' && runtime === 'container');
+    const verified = reviewedBuildPin(build, settings.mappings);
     const intentDigest = hash(['deployment', address, settings.revision, connection, verified?.digest, ...(input.expectedAppliedDigest ? [input.expectedAppliedDigest] : [])]);
     const requestKey = hash(key);
     const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
@@ -440,7 +434,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const configured = applied?.providerPlan?.environments[0];
     const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured);
     const blockers = [...compiled.issues];
-    if (!app.acquisition && requiresPreparedImages && (!build?.preparation || !verified)) {
+    if (!app.acquisition && hasImageSelections(settings.mappings) && (!build?.preparation || !verified)) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Prepare and verify the selected images in the private registry before deploying.' });
     }
     if (compiled.plan && !named) blockers.push({ code: 'invalid_request', message: 'Shorten the team or service name to fit the Railway address.' });

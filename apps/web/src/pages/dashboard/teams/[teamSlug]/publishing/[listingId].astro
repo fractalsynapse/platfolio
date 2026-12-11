@@ -25,6 +25,10 @@ const [listing, releases] = await Promise.all([
 ]);
 if (listing?.response.status === 404) return Astro.rewrite('/404');
 if (!listing?.data || !releases?.data) return sessionUnavailable();
+const sourceApp = listing.data.kind === 'starter_template' ? (await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+  params: { path: { teamId: team.id, appSlug: listing.data.slug } },
+}).catch(() => null))?.data : undefined;
+const starterPin = sourceApp?.kind === 'starter_template' ? sourceApp.source : undefined;
 let error: string | undefined;
 
 if (Astro.request.method === 'POST') {
@@ -44,6 +48,15 @@ if (Astro.request.method === 'POST') {
     }).catch(() => null);
     release = drafted?.data;
     if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t prepare this release.';
+  }
+  if (!release && starterPin?.kind === 'source' && starterPin.sourceTag) {
+    const changes = String(form?.get('changes') ?? '').trim();
+    const drafted = await client.POST('/teams/{teamId}/release-drafts', {
+      params, body: { listingId, version: starterPin.sourceTag, pin: starterPin, delivery: 'source',
+        ...(changes ? { changes } : {}) },
+    }).catch(() => null);
+    release = drafted?.data;
+    if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t verify this starter’s public source.';
   }
   if (release) {
     const review = await client.POST('/teams/{teamId}/publication-plans', {
@@ -67,10 +80,19 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Image delivery<select name="delivery">
         <option value="public_upstream">Public upstream registry</option>
-        <option value="mixed">Use public images and retain other images at the hub</option>
-        <option value="hub_registry">Retain all images at the hub</option>
+        <option value="mixed" disabled>Use public images and retain other images at the hub</option>
+        <option value="hub_registry" disabled>Retain all images at the hub</option>
       </select></label>
       <label>Marketplace visibility<select name="visibility"><option value="published">Public listing</option><option value="unlisted">Unlisted</option></select></label>
+      <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
+      <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
+    </form>
+  </section>}
+  {starterPin?.sourceTag && <section class="workspace-block panel">
+    <h2>New source release</h2>
+    <p>{sourceApp?.displayName} · {starterPin.sourceTag}</p>
+    <form class="workspace-form" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
       <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
     </form>

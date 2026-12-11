@@ -134,7 +134,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       }
       if (!item.resolved) {
         entries[index] = { ...item, resolved: pinned };
-        const next = await write(current, { preparation: { ...prep, entries, collected } });
+        const next = await write(current, { preparation: { ...prep, entries, ...(collected.length ? { collected } : {}) } });
         if (!next) return;
         current = next;
       }

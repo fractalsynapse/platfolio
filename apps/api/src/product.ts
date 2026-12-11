@@ -1,3 +1,4 @@
+import { spokeImagePreparationWorker } from './spoke-image-preparation.ts';
 import { releasePublications } from '@platfolio/deployments/release-publications';
 import { bindReleasePublications } from './release-publications.ts';
 import { webSessionPath } from '@platfolio/web-session/protocol';
@@ -48,9 +49,7 @@ import { teamBackups } from '@platfolio/deployments/backups';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import type { BuildDispatchInput } from '../../../packages/contracts/src/app-build.ts';
 import { bindRecordTool } from './record-tool.ts';
-import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
 import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
-import { SpokeVerifiedBuildSchema } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
 import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
@@ -180,44 +179,19 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (response.ok) return HostingVolumeChoicesSchema.safeParse(response.body).data?.map(({ displayName, ...choice }) =>
           ({ ...choice, ...(displayName ? { displayName } : {}) }));
       };
-      const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, {
-        readCompose: spokeGithub?.readCompose,
-        async dispatch(input) {
-          const response = await worker.call('github-build-dispatch', input);
-          if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
-        },
-        async observe(input) {
-          const response = await worker.call('github-build-observe', input);
-          if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
-        },
-        async verify(input) {
-          const response = await worker.call('registry-verify-build', input);
-          if (response.ok) return SpokeVerifiedBuildSchema.safeParse(response.body).data;
-        },
-        async releaseImage(input) {
-          const response = await worker.call('github-release-image', input);
-          const value = response.ok ? response.body as { service?: unknown; image?: unknown } | undefined : undefined;
-          if (value?.service === input.service && typeof value.image === 'string') return value.image;
-        },
-        async resolveImage(image) {
-          const response = await worker.call('registry-resolve-source-image', { image });
-          const value = response.ok ? response.body as { image?: unknown } | undefined : undefined;
-          if (typeof value?.image === 'string') return value.image;
-        },
-        async collectImage(input) {
-          const response = await worker.call('registry-collect-source-image', input);
-          const body = response.ok ? response.body as { artifact?: unknown; verifiedAt?: unknown; upstream?: unknown } | undefined : undefined;
-          const parsed = SpokeVerifiedBuildSchema.safeParse(body && { verifiedAt: body.verifiedAt, artifacts: [body.artifact] });
-          if (parsed.success && typeof body?.upstream === 'string') return { artifact: parsed.data.artifacts[0]!,
-            verifiedAt: parsed.data.verifiedAt, upstream: body.upstream };
-        },
-      });
+      const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId,
+        spokeImagePreparationWorker(worker, spokeGithub?.readCompose));
       const requestBuild = (personId: string, path: Record<string, unknown>, input: BuildDispatchInput, key: string) =>
         builds ? builds.request({ personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
           input, key) : Promise.resolve({ status: 404 as const });
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const publications = worker ? bindReleasePublications(contract, context, releasePublications(context.store, siteOrigin, id, {
+        async checkPublicSource(source) {
+          const response = await worker.call('github-public-tag', source);
+          const value = response.ok ? response.body as { href?: unknown } | undefined : undefined;
+          if (typeof value?.href === 'string' && value.href.startsWith('https://github.com/')) return value.href;
+        },
         async checkPublicImage(image) {
           const response = await worker.call('registry-check-public-image', { image });
           return response.ok && response.body === true;

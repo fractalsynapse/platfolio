@@ -37,7 +37,7 @@ function portableDefault(name: string, original: unknown, applied: string | unde
 
 /** Generate a buyer-facing document from verified resources and source defaults. */
 export function portableInstallRecipe(source: string, plan: EnvironmentPlan, images: readonly RecipeImage[], meta: Metadata) {
-  if (images.length !== plan.services.length || plan.buckets.length || plan.databases.some(({ kind }) => kind !== 'postgres')) {
+  if (images.length !== plan.services.length || plan.buckets.length || plan.databases.length) {
     throw new Error('This deployment has a resource that needs a portable mapping before publication.');
   }
   const original = record(record(parseComposeYaml(source)).services);

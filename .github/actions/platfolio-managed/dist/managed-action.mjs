@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "49.0.0";
+var CONTRACT_VERSION = "49.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -31225,6 +31225,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("github-compose-source", GithubComposeReadSchema),
   command("github-repository-tags", GithubTagRequestSchema),
   command("github-compose-files", GithubComposeFilesRequestSchema),
+  command("github-public-tag", GithubComposeSourceSchema),
   command("github-release-image", external_exports.strictObject({
     source: GithubComposeReadSchema,
     service: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),

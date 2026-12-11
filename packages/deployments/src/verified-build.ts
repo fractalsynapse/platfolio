@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppBuild } from '../../contracts/src/app-build.ts';
+import type { AppHostingMappings } from '../../contracts/src/app-environment.ts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { appSourcePin } from './app-drafts.ts';
 
@@ -27,3 +28,14 @@ export function scopedBuildPin(build: AppBuild | undefined, app: AppDraft, envir
     build.pinDigest !== appSourcePin(app.compose)?.digest) return;
   return verifiedBuildPin(build);
 }
+
+export function reviewedBuildPin(build: AppBuild | undefined, mappings: AppHostingMappings) {
+  const prepared = build?.preparation;
+  if (prepared && mappings.services.some(({ service, imageSource, runtime, placement }) =>
+    imageSource && runtime === 'container' && placement?.kind !== 'omit' &&
+    prepared.entries.find((entry) => entry.service === service)?.source !== imageSource.kind)) return;
+  return verifiedBuildPin(build);
+}
+
+export const hasImageSelections = (mappings: AppHostingMappings) => mappings.services.some(({ imageSource, placement, runtime }) =>
+  imageSource && placement?.kind !== 'omit' && runtime === 'container');

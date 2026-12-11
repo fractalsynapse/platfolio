@@ -5,7 +5,9 @@ import type { Store } from '@platfolio/contracts';
 import { portableInstallRecipe } from '@platfolio/manifest';
 import { composeRuntimeSource } from '../../contracts/src/app-draft.ts';
 import type { PublicationDraftRecord } from '../../contracts/src/spoke-publication-draft.ts';
-import type { AppDraftScope } from './app-drafts.ts';
+import type { GithubComposeSourceSchema } from '../../contracts/src/github-connection.ts';
+import type { z } from 'zod';
+import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { verifiedBuildPin } from './verified-build.ts';
 
@@ -37,6 +39,7 @@ function withoutStatus({ status: _status, ...listing }: Model['ListingWrite']) {
 export function releasePublications(store: PublicationStore, siteOrigin: string, installationId: string, options: {
   hubRegistry?: string;
   checkPublicImage?: (reference: string) => Promise<boolean>;
+  checkPublicSource?: (source: z.infer<typeof GithubComposeSourceSchema>) => Promise<string | undefined>;
 } = {}) {
   const hasRole = async (scope: AppDraftScope, owner = false) => {
     const member = await store.getTeamMember(scope.teamId, scope.personId);
@@ -78,7 +81,22 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const listing = await listingRecord(scope, input.listingId);
     if (!listing) return { status: 404 as const };
     const listingValue = withoutStatus(listingData(listing).listing);
-    if (!('deploymentId' in input)) return invalid('Select a verified deployment to create this release.');
+    if (!('deploymentId' in input)) {
+      const app = await store.findAppDraft(scope.teamId, { slug: listingValue.slug });
+      const source = app?.compose?.repositorySource;
+      const pin = appSourcePin(app?.compose);
+      if (listingValue.kind !== 'starter_template' || !app || app.kind !== 'starter_template' || !source?.tag ||
+          source.tag !== input.version || source.tag.length > 80 || !pin || pin.digest !== input.pin.digest || input.pin.sourceCommit !== source.commit ||
+          input.sourceConnectionId && input.sourceConnectionId !== 'github') {
+        return invalid('Choose the exact tagged source of this starter.');
+      }
+      const sourceUrl = await options.checkPublicSource?.(source);
+      if (!sourceUrl) return invalid('The tagged source must be available from the selected public repository.');
+      const projection: Model['ReleasePublicationProjection'] = { listing: listingValue, version: source.tag,
+        delivery: 'source', visibility: listingData(listing).listing.status === 'unlisted' ? 'unlisted' : 'published',
+        sourceUrl, ...(input.changes ? { changes: input.changes } : {}) };
+      return saveDraft(scope, listing, pin, projection, key, { appId: app.id });
+    }
     const saved = await store.readWorkspaceReview(input.deploymentId, scope.personId);
     const review = saved?.document as DeploymentReview | undefined;
     const appId = review?.plan.scope.appId;
@@ -119,7 +137,6 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
           mediaType: image.mediaType, delivery: 'hub_registry' });
       }
     }
-    const id = identity('release', [listing.id, pin.sourceTag]);
     let recipe: Model['InstallRecipe'];
     try {
       recipe = portableInstallRecipe(composeRuntimeSource(definition.compose), plan, images,
@@ -128,15 +145,20 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const delivery = new Set(images.map((image) => image.delivery)).size > 1 ? 'mixed' : images[0]!.delivery;
     const projection: Model['ReleasePublicationProjection'] = { listing: listingValue, version: pin.sourceTag, visibility: input.visibility,
       delivery, recipe, images, ...(input.changes ? { changes: input.changes } : {}) };
-    const release: Model['Release'] = { id, listingId: listing.id, version: projection.version, kind: listingValue.kind,
-      pin, status: 'draft', delivery, ...(input.changes ? { changes: input.changes } : {}) };
+    return saveDraft(scope, listing, pin, projection, key, { deploymentId: input.deploymentId, appId, environment });
+  }
+
+  async function saveDraft(scope: AppDraftScope, listing: PublicationDraftRecord, pin: Model['Pin'],
+    projection: Model['ReleasePublicationProjection'], key: string, target: Pick<DraftData, 'deploymentId' | 'appId' | 'environment'>) {
+    const id = identity('release', [listing.id, projection.version]);
+    const release: Model['Release'] = { id, listingId: listing.id, version: projection.version, kind: projection.listing.kind,
+      pin, status: 'draft', delivery: projection.delivery, ...(projection.changes ? { changes: projection.changes } : {}) };
     const existing = await store.readPublicationDraft(scope.teamId, id);
-    const request = publicationDigest([scope.personId, key, input, projection]);
-    if (existing && draftData(existing).request === request) return { status: 201 as const, body: draftData(existing).release };
+    const request = publicationDigest([scope.personId, key, projection, target]);
+    if (existing?.kind === 'release' && draftData(existing).request === request) return { status: 201 as const, body: draftData(existing).release };
     if (existing && (existing.kind !== 'release' || draftData(existing).release.status === 'published' ||
-      draftData(existing).deploymentId !== input.deploymentId)) return conflict;
-    const data: DraftData = { release, projection, deploymentId: input.deploymentId, appId, environment,
-      listingRevision: listing.revision, request };
+      draftData(existing).deploymentId !== target.deploymentId || draftData(existing).release.pin.digest !== pin.digest)) return conflict;
+    const data: DraftData = { release, projection, ...target, listingRevision: listing.revision, request };
     const stored = await store.writePublicationDraft({ id, teamId: scope.teamId, kind: 'release', revision: revision(), document: data },
       existing?.revision);
     return stored ? { status: 201 as const, body: release } : conflict;
@@ -153,18 +175,24 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const digest = publicationDigest([installationId, scope.teamId, release.id, projection]);
     const requestKey = publicationDigest(key).slice(7);
     const prior = await store.findWorkspaceReviewByRequest(scope.teamId, scope.personId, requestKey);
-    if (prior) return prior.intentDigest === digest
-      ? { status: 201 as const, body: (prior.document as ReleasePublicationReview).plan } : conflict;
+    if (prior) {
+      const stored = prior.document as ReleasePublicationReview;
+      return stored.kind === 'release-publication' && prior.intentDigest === digest
+        ? { status: 201 as const, body: stored.plan, location: stored.plan.review!.href } : conflict;
+    }
     const id = randomUUID();
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
     const review: Model['Plan'] = { id, digest, scope: { installationId, teamId: scope.teamId, ...(appId ? { appId } : {}),
-      ...(environment ? { environment } : {}) }, action: 'publish_release', approval: 'human', expiresAt, blockers: [],
+      ...(environment ? { environment } : {}) }, action: 'publish_release', approval: 'human', expiresAt, blockers: [{ code: 'unsupported_capability',
+        message: 'This workspace can prepare an exact review. Marketplace submission is not available on this build.' }],
       changes: ['Publish ' + projection.listing.title + ' ' + projection.version + ' with its reviewed images and install recipe.'],
       proposed: release.pin, publication: projection, review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href } };
     const record = await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: scope.personId, requestKey,
       intentDigest: digest, digest, expiresAt, document: { kind: 'release-publication', plan: review, draftId: draft.id,
         listingRevision } satisfies ReleasePublicationReview });
-    return record ? { status: 201 as const, body: (record.document as ReleasePublicationReview).plan } : conflict;
+    if (!record) return conflict;
+    const result = (record.document as ReleasePublicationReview).plan;
+    return { status: 201 as const, body: result, location: result.review!.href };
   }
 
   return { writeListing, createDraft, plan,

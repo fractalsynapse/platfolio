@@ -196,6 +196,22 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
       publishedGithubImage({ ...source, repository: selected.fullName }, selected.id, service, singleBuild, api, request));
   }
 
+  async function publicTag(source: { repository: string; commit: string; tag?: string | undefined }) {
+    if (!source.tag) return;
+    return readScopedRepository(source.repository, async (selected, scoped) => {
+      const path = 'https://api.github.com/repos/' + selected.fullName;
+      const anonymous = (suffix: string) => request(path + suffix, { redirect: 'error',
+        headers: { accept: 'application/vnd.github+json', 'user-agent': 'platfolio' }, signal: AbortSignal.timeout(5000) });
+      const response = await anonymous('');
+      if (!response.ok) return;
+      const repository = await response.json() as { id?: unknown; private?: unknown; visibility?: unknown };
+      if (repository.id !== selected.id || repository.private !== false || repository.visibility !== 'public' ||
+          await githubTagCommit(source.tag!, anonymous) !== source.commit ||
+          await githubTagCommit(source.tag!, scoped) !== source.commit) return;
+      return 'https://github.com/' + selected.fullName + '/tree/refs/tags/' + source.tag!.split('/').map(encodeURIComponent).join('/');
+    });
+  }
+
   async function impact(grant: GithubAppGrant, selected: GithubAppInstallation | undefined) {
     const repositories = selected?.repository_selection === 'selected' && !selected.suspended_at
       ? (await listRepositories(grant, selected.id)).map((item) => item.full_name) : [];
@@ -234,5 +250,5 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, 'unavailable');
   }
 
-  return { register, status, disconnectTarget, disconnect, readCompose, listTags, listComposeFiles, releaseImage, inspectStarter, publishStarter, builds };
+  return { register, status, disconnectTarget, disconnect, readCompose, listTags, listComposeFiles, releaseImage, publicTag, inspectStarter, publishStarter, builds };
 }
