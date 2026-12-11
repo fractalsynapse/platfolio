@@ -63,10 +63,10 @@ On the proposed flat colors, primary action text measures **8.08:1 light / 8.06:
 
 ## Navigation and page anatomy
 
-Use the same layout vocabulary for the hub and each private spoke. A person can tell the two apart from a named installation in the global header and the active team in the menu. Show **Hub** or **Private workspace** in words where the current destination could otherwise be mistaken for its counterpart.
+Use the same layout vocabulary for the hub and each private spoke. The wide hub header identifies the installation with **Hub** beside the wordmark. Page headings provide the installation and team context for the current task.
 
 ```text
-Global header       Menu · Platfolio wordmark · Installation and team
+Global header       Menu · Platfolio wordmark · Hub (hub only) · Team selector
                     Search                     Notifications · Feedback · Account
 
                     Content header             Optional evidence pane
@@ -78,8 +78,8 @@ Global header       Menu · Platfolio wordmark · Installation and team
 
 | Region | Placement and behavior |
 | --- | --- |
-| Global header | A single 56 px row where it fits. From the leading edge, menu, wordmark, then installation and team control. Search has a labeled button at compact widths and an input affordance when there is room. Notifications, the feedback icon, and Account sit at the trailing edge. Keep the anonymous **Sign in** entry in the header. Help and documentation live in the menu. |
-| Global menu | Lists Home, accessible workspaces, Marketplace where available, invitations, and help. It remains the entry to global navigation from compact or wide layouts. Group choices by purpose. Show site and team destinations together. The Switch team group preserves the selected section when that team supports it. |
+| Global header | A single 56 px row where it fits. From the leading edge, menu, wordmark, optional Hub label, then team selector. Search has a labeled button at compact widths and an input affordance when there is room. Notifications, the feedback icon, and Account sit at the trailing edge. Keep the anonymous **Sign in** entry in the header. Help and documentation live in the menu. |
+| Global menu | Lists Home, accessible workspaces, Marketplace where available, invitations, and help. It remains the entry to global navigation from compact or wide layouts. Group choices by purpose. Show site and team destinations together. At compact widths, the menu includes **Switch team**. Both switchers preserve the selected section when the destination team supports it. |
 | Account menu | Put personal settings, installation administration, and sign-out under the avatar. Show administrative links when the current operator has access. The launcher, a destination, an outside click, and Escape close their menu. |
 | Content header | Display the parent path, the primary title, active environment when relevant, and one recommended action. Place view-level status next to the title. Order a contextual breadcrumb as team, app, and destination. Use real links for ancestors. |
 | App views | Use one line of local links such as **Overview**, **Deployments**, **Configuration**, **Domains**, and **Lifecycle**. Show **Dependencies** when an app exposes or consumes bindings. These are URL-backed pages. The selected environment has its own explicit route and stays in the URL on each relevant view. A worker with no public endpoint can omit Domains. |
@@ -103,7 +103,7 @@ Keep the object model stable across surfaces. A **person** signs in. A **team** 
 | Public team profile | Team avatar, title, handle, short description, optional site, featured listings, and a link to the team's catalog. A year of daily activity dots opens the team's published events for the selected date. | The preview shows the same data as the anonymous profile. Include activity and maintainers explicitly published by the team. Private spokes, members, infrastructure, logs, and amounts are internal. The team owner can edit the public description separately from infrastructure configuration. |
 | Authenticated team workspace | Team overview starts with a next action and a concise operating summary. **Members** has a name-first roster with role, invitation state where relevant, and an owner-visible role menu. **Connections** shows status and scope for each connected system. **Settings** owns display name, stable address, role policy, and lifecycle actions. | Show the logged-in person's role in context. Invite by email with explicit recipient and role. Show pending invitations, re-send or revoke, and link the recipient to accept after proving their address. A pending invitation is visibly separate from a claimed membership. Use a server-owned role model and show only permissions granted on this installation. |
 
-Use the same team header, navigation, and page components across the hub and spokes. Show the active installation before the team in the switcher and expose the destinations available in that installation. Use **Fractal Synapse** for first-party walkthroughs on the hub and its **Studio Sandbox** private workspace. Workflows that exercise a different buyer, publisher, or permission scope can name a separate team.
+Use the same team header, navigation, and page components across the hub and spokes. The wide header shows a team selector with the current team’s name and a chevron. On compact screens, **Switch team** lives in the main menu. Both controls list the teams the current account can access. Use **Fractal Synapse** for first-party walkthroughs on the hub and its **Studio Sandbox** private workspace. Workflows that exercise a different buyer, publisher, or permission scope can name a separate team.
 
 The profile menu shows **View profile**, **Account settings**, **Your teams**, **Invitations**, **Appearance**, and **Sign out**. The account menu never edits a team setting. Profiles use a small avatar there, a 64–80 px avatar at profile entry, and 24–32 px in lists. Use a meaningful initials fallback. Provide a clear profile-link copy action when there is a public address. [GitHub profile concepts](https://docs.github.com/en/account-and-profile/concepts/personal-profile) · [GitLab account guide](https://docs.gitlab.com/user/profile/)
 

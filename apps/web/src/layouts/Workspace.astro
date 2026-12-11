@@ -3,6 +3,7 @@ import Public from './Public.astro';
 import { installationRole } from '../server/installation.ts';
 import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
+import LinkDisclosure from '../features/account/LinkDisclosure.astro';
 import MenuLinks from '../features/account/MenuLinks.astro';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
 import TeamNavigation from '../features/account/TeamNavigation.astro';
@@ -46,6 +47,10 @@ const teamHref = (item: components['schemas']['Team']) => {
   if (item.role === 'owner' && (section === 'settings' || section === 'members/invitations')) return path + '/' + section;
   return path;
 };
+const teamLinks = [
+  ...teams.map((item) => ({ name: item.displayName, href: teamHref(item), match: item.id === team?.id })),
+  { name: 'Create team', href: '/dashboard/create-team', match: false },
+];
 ---
 <Public title={title} workspace {setup} administration={Astro.props.administration} account={profile}>
   <Fragment slot="workspace-tools">
@@ -56,14 +61,18 @@ const teamHref = (item: components['schemas']['Team']) => {
   </Fragment>
   <Fragment slot="workspace-menu">
     {!setup && team && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
-    {!setup && <MenuLinks label="Switch team" links={[
-      ...teams.map((item) => ({ name: item.displayName, href: teamHref(item), match: item.id === team?.id })),
-      { name: 'Create team', href: '/dashboard/create-team' },
-    ]} />}
+    {!setup && client && <div class="compact-team-picker">
+      <MenuLinks label="Switch team" links={teamLinks} />
+    </div>}
   </Fragment>
-  <div slot="workspace-navigation" class="workspace-scope">
-    <span>{installation}</span>{team && <span>{team.displayName}</span>}
-  </div>
+  <Fragment slot="workspace-navigation">
+    {client && <div class="workspace-scope">
+      {role === 'hub' && <span class="workspace-hub-label">Hub</span>}
+      <LinkDisclosure variant="header" label={team?.displayName ?? 'Select team'}
+        accessibleLabel={team ? 'Switch team, current team ' + team.displayName : 'Select team'}
+        destinations={teamLinks} current={teamLinks.find(({ match }) => match)?.href} />
+    </div>}
+  </Fragment>
   {team && !setup ? <ScopeHeader parent="Your workspaces" back="/dashboard" label={team.displayName} name={team.displayName}
     avatar={team.profile.avatarUrl} description={(role === 'hub' ? 'Hub team' : 'Private workspace team') + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={role === 'hub' && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
