@@ -21,7 +21,17 @@ export const AppHostingMappingsSchema = z.strictObject({
       z.strictObject({ kind: z.literal('omit') }),
       z.strictObject({ kind: z.literal('pre_deploy'), consumerService: serviceName }),
     ]).optional(),
-    omitDevelopmentSettings: z.array(z.enum(['extra_hosts', 'memswap_limit'])).max(2).optional(),
+    omitDevelopmentSettings: z.array(z.enum(['extra_hosts', 'memswap_limit', 'tmpfs', 'develop', 'working_dir'])).max(5).optional(),
+    imageSource: z.strictObject({
+      kind: z.enum(['build', 'compose_image', 'publisher_release']),
+      registryConnectionId: id.optional(),
+    }).optional(),
+    buildTarget: z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/).optional(),
+    useImageStartup: z.literal(true).optional(),
+    bindMounts: z.array(z.discriminatedUnion('action', [
+      z.strictObject({ target: z.string().max(4096).startsWith('/'), action: z.literal('omit') }),
+      z.strictObject({ target: z.string().max(4096).startsWith('/'), action: z.literal('named_volume'), volume: serviceName }),
+    ])).max(50).optional(),
     inputs: z.array(z.union([
       z.strictObject({ input: namedInput, source: z.enum(['secret', 'variable']), name: namedInput }),
       z.strictObject({ input: namedInput, source: z.literal('resource'), service: serviceName,

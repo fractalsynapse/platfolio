@@ -3,14 +3,14 @@ import { paginateById } from '@platfolio/api-contract';
 import { databaseObservationReference } from '@platfolio/api-contract/database-observation';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
-import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import { AppHostingMappingsSchema, type AppEnvironmentDraft, type AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
-import { readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { declaredHostingInput, readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
 import { placementMappingIssue } from './compose-placement.ts';
 
 type Environment = components['schemas']['Environment'];
@@ -83,7 +83,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
     }
     const inputs = new Set<string>();
     for (const entry of item.inputs) {
-      if (inputs.has(entry.input) || !service.inputs.includes(entry.input)) {
+      if (inputs.has(entry.input) || (source.sourceKind === 'acquisition'
+        ? !service.inputs.includes(entry.input) : !declaredHostingInput(item, service.inputs, entry))) {
         return 'Map each input once using its name in the Compose service.';
       }
       inputs.add(entry.input);
@@ -94,9 +95,13 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
         }
       }
     }
+    if (item.buildTarget && item.imageSource?.kind && item.imageSource.kind !== 'build') return 'Choose a Dockerfile target only when building the image.';
+    if (item.imageSource?.kind === 'build' && service.source !== 'build') return 'Choose a service with a Compose build context.';
+    if (item.imageSource?.kind === 'compose_image' && !service.image) return 'Choose a service with a declared registry image.';
+    const converted = new Set(item.bindMounts?.flatMap((mount) => mount.action === 'named_volume' ? [mount.volume] : []));
     const volumes = new Set<string>();
     for (const entry of item.volumes) {
-      if (volumes.has(entry.volume) || !service.volumes.includes(entry.volume)) {
+      if (volumes.has(entry.volume) || !service.volumes.includes(entry.volume) && !converted.has(entry.volume)) {
         return 'Map each volume once using its name in the Compose service.';
       }
       volumes.add(entry.volume);
@@ -200,7 +205,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       environment, volumes: placement.volumes ?? [] } as const;
   }
 
-  async function volumeIssue(scope: Address, source: Definition, mappings: Mappings) {
+  async function volumeIssue(scope: Address, source: Definition, mappings: AppEnvironmentDraft['mappings']) {
     const selected = mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
       volume.storage === 'existing' ? [{ service, volume: volume.volume, resourceId: volume.resourceId }] : []));
     if (!selected.length) return;
@@ -240,8 +245,10 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     if (!source) return { status: 404 } as const;
     const creating = 'name' in input;
     const name = creating ? input.name : target!.environment;
-    const mappings: Mappings = creating ? { definitionDigest: source.definitionDigest, services: [],
-      ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input;
+    const selected = AppHostingMappingsSchema.safeParse(creating ? { definitionDigest: source.definitionDigest, services: [],
+      ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input);
+    if (!selected.success) return { status: 422, reason: 'Check the saved hosting settings and try again.' } as const;
+    const mappings = selected.data;
     if (!creating && source.definitionDigest !== mappings.definitionDigest) return failure({ status: 'stale' });
     const reason = mappingIssue(source, mappings) ?? await connectionIssue(address, mappings.connectionId) ??
       await volumeIssue({ ...address, environment: name }, source, mappings);

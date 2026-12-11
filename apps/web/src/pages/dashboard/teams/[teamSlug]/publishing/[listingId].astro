@@ -1,0 +1,85 @@
+---
+import { randomUUID } from 'node:crypto';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '../../../../../features/account/StatusChip.astro';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { productClient } from '../../../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready' || Astro.locals.identity.state !== 'authenticated') return sessionUnavailable();
+const { team, teams, client } = scope;
+if (team.role !== 'owner') return Astro.rewrite('/404');
+const { listingId } = Astro.params;
+if (!listingId) return Astro.rewrite('/404');
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
+const deploymentId = Astro.url.searchParams.get('deployment');
+const path = { teamId: team.id, listingId };
+const [listing, releases] = await Promise.all([
+  client.GET('/teams/{teamId}/listings/{listingId}', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/listings/{listingId}/releases', { params: { path, query: { limit: 50 } } }).catch(() => null),
+]);
+if (listing?.response.status === 404) return Astro.rewrite('/404');
+if (!listing?.data || !releases?.data) return sessionUnavailable();
+let error: string | undefined;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('requestKey') ?? '');
+  const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': key } };
+  const selected = releases.data.items.find(({ id }) => id === form?.get('draftReleaseId'));
+  let release = selected;
+  if (!release && deploymentId && listing.data.kind !== 'starter_template') {
+    const requested = form?.get('delivery');
+    const delivery = requested === 'hub_registry' || requested === 'mixed' ? requested : 'public_upstream';
+    const changes = String(form?.get('changes') ?? '').trim();
+    const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
+    const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
+      params, body: { listingId, deploymentId, delivery, visibility: form?.get('visibility') === 'unlisted' ? 'unlisted' : 'published',
+        ...(changes ? { changes } : {}) },
+    }).catch(() => null);
+    release = drafted?.data;
+    if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t prepare this release.';
+  }
+  if (release) {
+    const review = await client.POST('/teams/{teamId}/publication-plans', {
+      params, body: { draftReleaseId: release.id, expectedPinDigest: release.pin.digest },
+    }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.detail ?? 'Platfolio couldn’t open the exact release review.';
+  }
+}
+---
+<Workspace title={listing.data.title} team={team} teams={teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Publishing</a> / <span aria-current="page">{listing.data.title}</span></nav>
+  <WorkspaceHeading title={listing.data.title} description={listing.data.summary ?? ''}>
+    <StatusChip slot="status" tone="neutral">Draft</StatusChip>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {deploymentId && listing.data.kind !== 'starter_template' && <section class="workspace-block panel">
+    <h2>New release</h2>
+    <p>The version, images, and install recipe come from the verified deployment you selected.</p>
+    <form class="workspace-form" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Image delivery<select name="delivery">
+        <option value="public_upstream">Public upstream registry</option>
+        <option value="mixed">Use public images and retain other images at the hub</option>
+        <option value="hub_registry">Retain all images at the hub</option>
+      </select></label>
+      <label>Marketplace visibility<select name="visibility"><option value="published">Public listing</option><option value="unlisted">Unlisted</option></select></label>
+      <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
+      <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
+    </form>
+  </section>}
+  <h2>Releases</h2>
+  {releases.data.items.length ? <ul class="workspace-list panel">
+    {releases.data.items.map((release) => <li><div><strong>{release.version}</strong><span>{release.status}</span></div>
+      <form method="post"><input type="hidden" name="draftReleaseId" value={release.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button secondary" type="submit">Review release</button></form>
+    </li>)}
+  </ul> : <p>{deploymentId ? 'No release drafts yet.' : 'Open a verified deployment and choose Create release to prepare the first release.'}</p>}
+</Workspace>

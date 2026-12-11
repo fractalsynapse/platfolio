@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ManagedRegistryKeyInputSchema, RegistryUpstreamAttachSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
-import { GithubComposeReadSchema, GithubTagRequestSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
+import { GithubComposeFilesRequestSchema, GithubComposeReadSchema, GithubTagRequestSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { AppDomainCommandSchema, AppDomainServiceSchema } from './app-domain.ts';
@@ -265,6 +265,17 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('github-build-observe', GithubBuildObservationSchema),
   command('github-compose-source', GithubComposeReadSchema),
   command('github-repository-tags', GithubTagRequestSchema),
+  command('github-compose-files', GithubComposeFilesRequestSchema),
+  command('github-release-image', z.strictObject({
+    source: GithubComposeReadSchema, service: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+    singleBuild: z.boolean(),
+  })),
+  command('registry-check-public-image', z.strictObject({ image: z.string().min(1).max(512) })),
+  command('registry-resolve-source-image', z.strictObject({ image: z.string().min(1).max(512) })),
+  command('registry-collect-source-image', z.strictObject({
+    app: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+    service: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63), image: z.string().min(1).max(512),
+  })),
   command('github-register', GithubRegistrationSchema),
   command('github-disconnect-target', empty),
   command('github-disconnect', GithubDisconnectSchema),

@@ -528,7 +528,7 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 ##### Proposed Compose-to-release contract
 
-**Review status.** Draft based on the approved Git tag picker. This proposal supersedes the TreeDX hosting inputs and publication handoff draft at `921bb6cc`. It covers a general Compose project, including TreeDX, and has no implementation approval.
+**Review status.** The maintainer approved exact contract revision `7a23b0fc627996e0f24e05da6d180317c167c788` on December 11, 2026. It supersedes the TreeDX hosting inputs and publication handoff draft at `921bb6cc`. The approval covers implementation and staging verification. The exact TreeDX release needs its own review before publication.
 
 | Step | One place to do it | Source of truth |
 | --- | --- | --- |

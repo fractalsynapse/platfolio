@@ -1,3 +1,4 @@
+import type { ReleasePublicationReview } from '@platfolio/deployments/release-publications';
 import { workspaceRailwayHostnames } from '../../../packages/contracts/src/railway-installation-addresses.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -29,7 +30,7 @@ import { isAppAccessReview, type AppAccessReview } from '@platfolio/deployments/
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
-  ServiceRetirementReview | AppAccessReview;
+  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -101,6 +102,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
           ? { status: 200, body: presentRegistryHandoverPlan(stored, selection.data, siteOrigin) } : { status: 404 };
       }
       if (review.kind === 'app-health') return { status: 404 };
+      if (review.kind === 'release-publication') {
+        const membership = await store.getTeamMember(stored.teamId, personId);
+        if (review.plan.scope.installationId !== installationId || !membership.ok ||
+            membership.value.role !== 'owner') return { status: 404 };
+      }
       if (isAppAccessReview(review) && (review.plan.scope.installationId !== installationId || operator?.claims.clientId !== 'platfolio-web')) {
         return { status: 404 };
       }
@@ -128,6 +134,9 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||
       operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };
+    if ('kind' in review && review.kind === 'release-publication') {
+      return { status: 503, reason: 'Marketplace release submission is unavailable.' };
+    }
     if ('kind' in review && isAppAccessReview(review)) {
       if (review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web') return { status: 404 };
       if (review.plan.blockers.length) return { status: 422, reason: 'Verify the app enrollment requirements before approving.' };

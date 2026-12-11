@@ -1,3 +1,5 @@
+import { releasePublications } from '@platfolio/deployments/release-publications';
+import { bindReleasePublications } from './release-publications.ts';
 import { webSessionPath } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
@@ -44,6 +46,8 @@ import { deploymentExecution } from '@platfolio/deployments/execution';
 import { appCheckpoints } from '@platfolio/deployments/checkpoints';
 import { teamBackups } from '@platfolio/deployments/backups';
 import { sourceBuilds } from '@platfolio/deployments/builds';
+import type { BuildDispatchInput } from '../../../packages/contracts/src/app-build.ts';
+import { bindRecordTool } from './record-tool.ts';
 import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
 import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { SpokeVerifiedBuildSchema } from '../../../packages/contracts/src/spoke-registry-key.ts';
@@ -190,10 +194,35 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const response = await worker.call('registry-verify-build', input);
           if (response.ok) return SpokeVerifiedBuildSchema.safeParse(response.body).data;
         },
+        async releaseImage(input) {
+          const response = await worker.call('github-release-image', input);
+          const value = response.ok ? response.body as { service?: unknown; image?: unknown } | undefined : undefined;
+          if (value?.service === input.service && typeof value.image === 'string') return value.image;
+        },
+        async resolveImage(image) {
+          const response = await worker.call('registry-resolve-source-image', { image });
+          const value = response.ok ? response.body as { image?: unknown } | undefined : undefined;
+          if (typeof value?.image === 'string') return value.image;
+        },
+        async collectImage(input) {
+          const response = await worker.call('registry-collect-source-image', input);
+          const body = response.ok ? response.body as { artifact?: unknown; verifiedAt?: unknown; upstream?: unknown } | undefined : undefined;
+          const parsed = SpokeVerifiedBuildSchema.safeParse(body && { verifiedAt: body.verifiedAt, artifacts: [body.artifact] });
+          if (parsed.success && typeof body?.upstream === 'string') return { artifact: parsed.data.artifacts[0]!,
+            verifiedAt: parsed.data.verifiedAt, upstream: body.upstream };
+        },
       });
+      const requestBuild = (personId: string, path: Record<string, unknown>, input: BuildDispatchInput, key: string) =>
+        builds ? builds.request({ personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
+          input, key) : Promise.resolve({ status: 404 as const });
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
-        builds.request({ personId: operator.person.id, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
-          body as components['schemas']['BuildDispatch'], headers.get('Idempotency-Key')!));
+        requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
+      const publications = worker ? bindReleasePublications(contract, context, releasePublications(context.store, siteOrigin, id, {
+        async checkPublicImage(image) {
+          const response = await worker.call('registry-check-public-image', { image });
+          return response.ok && response.body === true;
+        },
+      })) : undefined;
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes,
@@ -333,9 +362,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
         deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
+        requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
+          requestBuild(personId, args, args.input as BuildDispatchInput, String(args.requestKey))) : undefined,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
-        planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool };
+        planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool,
+        draftRelease: publications?.draftTool, planPublication: publications?.planTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -374,7 +406,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
-        ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
+        ...(publications?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
         ...(appAccess?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
@@ -448,7 +480,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(appAccess?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
         ...(services ? [services.route, ...services.providerSetup] : []), ...(services?.peer ? [services.peer] : []), ...(services?.placement ? [services.placement.route] : []),
-        ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
+        ...(publications?.routes ?? []), ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation]) {

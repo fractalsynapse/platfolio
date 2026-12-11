@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
+import ReleasePublicationDetails from '../../../features/deployment/ReleasePublicationDetails.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
 import ConfigurationReview from '../../../features/deployment/ConfigurationReview.astro';
@@ -37,6 +38,8 @@ const plan = result.data;
 const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const releasePublication = plan.action === 'publish_release' && plan.publication;
+if (plan.action === 'publish_release' && !releasePublication) return Astro.rewrite('/404');
 const redeploy = plan.action === 'redeploy';
 const configuring = plan.action === 'apply_configuration';
 const headerLabel = configuring && plan.configurationChange?.name === 'UI_BRAND';
@@ -106,7 +109,7 @@ const configurationBack = headerLabel ? '/configuration?view=app-settings' : '/c
 const bindingReturn = dependencyChange ? plan.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link : undefined;
 const accessRequestsLink = retiring && plan.evidence?.find(({ link }) => link?.rel === 'access_requests')?.link;
 const bindingLocation = bindingReturn && new URL(bindingReturn.href);
-const back = bindingLocation ? bindingLocation.pathname + bindingLocation.search : rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (appAccessChange ? '/configuration?view=app-access' : publication ? '/dependencies' : handover ? '/lifecycle?handover=1' : lifecycle ? '/lifecycle' : appDomain ? '/domains' : configuring ? configurationBack : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
+const back = releasePublication ? teamPath + '/publishing' : bindingLocation ? bindingLocation.pathname + bindingLocation.search : rollbackBack ? new URL(rollbackBack.href).pathname : environmentPath ? environmentPath + (appAccessChange ? '/configuration?view=app-access' : publication ? '/dependencies' : handover ? '/lifecycle?handover=1' : lifecycle ? '/lifecycle' : appDomain ? '/domains' : configuring ? configurationBack : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
@@ -125,7 +128,7 @@ if (removingSpoke && !spoke?.data) return spoke?.response.status === 404 ? Astro
 const needsRailway = removingSpoke && removalConnection?.data?.status !== 'verified';
 const removalTarget = removing && app?.data && deployment ? app.data.slug + '/' + deployment.environment : undefined;
 let error: string | undefined;
-if (Astro.request.method === 'POST') {
+if (!releasePublication && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const digest = String(form?.get('digest') ?? '');
   const key = String(form?.get('requestKey') ?? '');
@@ -155,7 +158,11 @@ if (Astro.request.method === 'POST') {
   }
 }
 ---
-<Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || configuring ? teamPath + '/deployments' : back}>
+{releasePublication ? <Workspace title="Review publication" team={team} teams={teams ?? [team]} navigationPath={back}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Publishing</a> / <span aria-current="page">Review release</span></nav>
+  <ReleasePublicationDetails publication={releasePublication} digest={plan.digest} environment={plan.scope.environment} />
+  <div class="workspace-actions"><a class="button secondary" href={back}>Back to Publishing</a></div>
+</Workspace> : <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || configuring ? teamPath + '/deployments' : back}>
   {(publication || dependencyChange || appAccessChange) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={routes.apps}>Apps</a> / <a href={routes.app}>{app?.data?.displayName}</a> /
     <a href={environmentPath}>{environmentName(plan.scope.environment ?? '')}</a> / <span aria-current="page">{appEnrollment ? 'Registration review' : appAccessRevocation ? 'App access revocation' : retiring ? 'Service retirement' : binding ? 'Connection review' : 'Publication review'}</span>
@@ -304,7 +311,7 @@ if (Astro.request.method === 'POST') {
       </div>
     </form>
   </section>
-</Workspace>
+</Workspace>}
 
 <style>
   .app-access-remove { background: var(--danger); border-color: var(--danger); color: var(--surface); }

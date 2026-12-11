@@ -255,6 +255,11 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   createAppEnvironment(...args: Parameters<Store['createAppEnvironment']>) { return this.inner.createAppEnvironment(...args); }
   writeAppEnvironment(...args: Parameters<Store['writeAppEnvironment']>) { return this.inner.writeAppEnvironment(...args); }
   reserveAppDraft(...args: Parameters<Store['reserveAppDraft']>) { return this.inner.reserveAppDraft(...args); }
+  reviseAppDraft(...args: Parameters<Store['reviseAppDraft']>) { return this.inner.reviseAppDraft(...args); }
+  findAppDefinition(...args: Parameters<Store['findAppDefinition']>) { return this.inner.findAppDefinition(...args); }
+  listPublicationDrafts(...args: Parameters<Store['listPublicationDrafts']>) { return this.inner.listPublicationDrafts(...args); }
+  readPublicationDraft(...args: Parameters<Store['readPublicationDraft']>) { return this.inner.readPublicationDraft(...args); }
+  writePublicationDraft(...args: Parameters<Store['writePublicationDraft']>) { return this.inner.writePublicationDraft(...args); }
   listAppDrafts(...args: Parameters<Store['listAppDrafts']>) { return this.inner.listAppDrafts(...args); }
   findAppDraft(...args: Parameters<Store['findAppDraft']>) { return this.inner.findAppDraft(...args); }
   findAppDraftByRequest(...args: Parameters<Store['findAppDraftByRequest']>) { return this.inner.findAppDraftByRequest(...args); }

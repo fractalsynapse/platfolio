@@ -39,7 +39,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(String(path.planId), operator.person.id);
       if (!saved) return { status: 404 };
       const review = saved.document as StoredReviewDocument;
-      if ('kind' in review && review.kind === 'app-health') return { status: 404 };
+      if ('kind' in review && (review.kind === 'app-health' || review.kind === 'release-publication')) return { status: 404 };
       if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
@@ -121,7 +121,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && isAppAccessReview(review)) return interactive ? appAccess?.operation(review, saved) : undefined;
       if ('kind' in review && review.kind === 'service-binding') return services?.placement?.operation(review, saved);
       if ('kind' in review && review.kind === 'service-retirement') return services?.retirement?.operation(review, saved);
-      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover' || review.kind === 'service-publication')) return;
+      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover' || review.kind === 'service-publication' || review.kind === 'release-publication')) return;
       if ('kind' in review && review.kind === 'app-domain') return domains?.operation(review, saved);
       if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);

@@ -22,25 +22,15 @@ export async function verifyComposeInclude(
   assert.equal(includeOnly.response.status, 422);
   assert.match(JSON.stringify(includeOnly.error), /all required services/);
   const draft = await prepare(input);
-  assert.equal(draft.response.status, 202);
-  assert.equal(draft.data?.state, 'failed');
-  const path = { teamId, appId: draft.data!.scope.appId! };
-  const definition = await client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { headers, params: { path } });
-  assert.deepEqual(definition.data?.issues, draft.data?.blockers);
-  assert.ok(definition.data?.issues.some(({ code, field }) => code === 'unsupported_capability' && field === 'include'));
-  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
-    { ok: true, result: definition.data });
-  const environment = 'production';
-  assert.equal((await client.POST('/teams/{teamId}/apps/{appId}/environments',
-    { headers, params: { path, header: header() }, body: { name: environment } })).response.status, 201);
-  const plan = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans',
-    { headers, params: { path: { ...path, environment }, header: header() }, body: { action: 'deploy' } });
-  assert.ok(plan.data);
-  assert.ok(plan.data.blockers.some(({ field }) => field === 'include'));
-  assert.equal(plan.data.services, undefined);
-  assert.equal((await client.POST('/plans/{planId}/approvals', {
-    headers, params: { path: { planId: plan.data.id }, header: header() }, body: { digest: plan.data.digest },
-  })).response.status, 422);
+  assert.equal(draft.response.status, 422);
+  assert.match(JSON.stringify(draft.error), /without external includes/);
+  const denied = await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: {
+    teamId, requestKey: randomUUID(), input,
+  } });
+  assert.equal(denied.isError, true);
+  assert.match(JSON.stringify(denied.structuredContent), /without external includes/);
+  const apps = await client.GET('/teams/{teamId}/apps', { headers, params: { path: { teamId } } });
+  assert.equal(apps.data?.items.some(({ slug }) => slug === input.slug), false);
 }
 
 export async function verifyComposeMappingMcp(

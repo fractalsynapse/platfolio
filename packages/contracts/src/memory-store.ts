@@ -8,6 +8,7 @@ import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-d
 import { appDeploymentInProgress, appRemovalFencesBindings, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
   type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope, type AppWorkEntry, type AppWorkWindow } from './app-deployment.ts';
 import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
+import type { PublicationDraftRecord } from './spoke-publication-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
@@ -156,7 +157,8 @@ export class MemoryStore implements Store {
 
   async pendingAppBuilds(teamId: string, at: string) {
     return [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.state !== 'uncertain' &&
-      (activeBuild(entry.state) || entry.state === 'awaiting_artifacts' && entry.artifactReport) && entry.nextCheck <= at)
+      (activeBuild(entry.state) || entry.state === 'awaiting_artifacts' &&
+        (entry.artifactReport || entry.preparation?.entries.every(({ source }) => source !== 'build'))) && entry.nextCheck <= at)
       .sort((a, b) => a.nextCheck.localeCompare(b.nextCheck) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
   }
 
@@ -1986,6 +1988,46 @@ export class MemoryStore implements Store {
     return AppDraftSchema.parse(draft);
   }
 
+  private readonly appDefinitionRevisions = new Map<string, AppDraft>();
+  private readonly publicationDrafts = new Map<string, PublicationDraftRecord>();
+
+  async listPublicationDrafts(teamId: string, kind: PublicationDraftRecord['kind']) {
+    return [...this.publicationDrafts.values()].filter((record) => record.teamId === teamId && record.kind === kind).map(copy);
+  }
+
+  async readPublicationDraft(teamId: string, id: string) {
+    const record = this.publicationDrafts.get(teamId + '\u0000' + id);
+    return record && copy(record);
+  }
+
+  async writePublicationDraft(record: PublicationDraftRecord, previousRevision?: string) {
+    const key = record.teamId + '\u0000' + record.id;
+    const prior = this.publicationDrafts.get(key);
+    if (this.closed || prior?.revision !== previousRevision || prior && prior.kind !== record.kind) return;
+    this.publicationDrafts.set(key, copy(record));
+    return copy(record);
+  }
+
+  async reviseAppDraft(input: AppDraft, expectedOperationId: string) {
+    const next = AppDraftSchema.parse(input);
+    const current = this.appDrafts.get(next.id);
+    const replay = [...this.appDefinitionRevisions.values(), ...this.appDrafts.values()].find((entry) =>
+      entry.teamId === next.teamId && entry.authorId === next.authorId && entry.requestDigest === next.requestDigest);
+    if (replay) return replay.inputDigest === next.inputDigest ? AppDraftSchema.parse(replay) : undefined;
+    if (this.closed || current?.teamId !== next.teamId || current.operationId !== expectedOperationId ||
+      current.slug !== next.slug || !current.compose || !next.compose) return;
+    this.appDefinitionRevisions.set(current.operationId, current);
+    this.appDrafts.set(next.id, next);
+    return AppDraftSchema.parse(next);
+  }
+
+  async findAppDefinition(teamId: string, appId: string, digest: string) {
+    const current = await this.findAppDraft(teamId, { id: appId });
+    if (current?.compose?.digest === digest) return current;
+    const past = [...this.appDefinitionRevisions.values()].find((entry) => entry.teamId === teamId && entry.id === appId && entry.compose?.digest === digest);
+    return past && AppDraftSchema.parse(past);
+  }
+
   async listAppDrafts(teamId: string) {
     if (this.closed) return [];
     return [...this.appDrafts.values()].filter((entry) => entry.teamId === teamId).map((entry) => AppDraftSchema.parse(entry));
@@ -1999,14 +2041,14 @@ export class MemoryStore implements Store {
   }
 
   async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
-    const found = [...this.appDrafts.values()].find((draft) =>
+    const found = [...this.appDrafts.values(), ...this.appDefinitionRevisions.values()].find((draft) =>
       draft.teamId === teamId && draft.authorId === authorId && draft.requestDigest === requestDigest);
     return found && AppDraftSchema.parse(found);
   }
 
   async findAppDraftByOperation(operationId: string) {
     if (this.closed) return;
-    const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId);
+    const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId) ?? this.appDefinitionRevisions.get(operationId);
     return found && AppDraftSchema.parse(found);
   }
 

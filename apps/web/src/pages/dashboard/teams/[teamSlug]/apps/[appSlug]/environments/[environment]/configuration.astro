@@ -58,6 +58,15 @@ let buildTag = definition.compose?.tag ?? '';
 let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
 const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
+const changeSourceHref = routes.apps + '/new?' + new URLSearchParams({
+  source: 'github', change: app.id, environment,
+}).toString();
+const preparedImageId = Astro.url.searchParams.get('images');
+const preparedOperation = preparedImageId ? await client.GET('/operations/{operationId}', {
+  params: { path: { operationId: preparedImageId } },
+}).catch(() => null) : undefined;
+const imagesReady = preparedOperation?.data?.state === 'succeeded' && preparedOperation.data.scope.appId === app.id &&
+  preparedOperation.data.scope.environment === environment && preparedOperation.data.definitionDigest === definition.definitionDigest;
 const saved = Astro.url.searchParams.get('saved') === 'hosting';
 let error: string | undefined;
 let proposed = read.data.mappings;
@@ -164,6 +173,16 @@ if (Astro.request.method === 'POST' && !showAppAccess) {
         params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
         body: updated,
       }).catch(() => null);
+      if (result?.data && form.get('intent') === 'prepare-images') {
+        const started = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
+          params: { path, header: { 'Idempotency-Key': 'images-' + requestKey } },
+          body: { definitionDigest: definition.definitionDigest, hostingRevision: result.data.revision },
+        }).catch(() => null);
+        if (started?.data) return redirect('/dashboard/operations/' + encodeURIComponent(started.data.id) + '?from=prepare-images');
+        proposed = result.data.mappings;
+        requestKey = randomUUID();
+        error = started?.error?.detail ?? 'The settings were saved. Platfolio couldn’t prepare the images.';
+      }
       if (result?.data && form.get('intent') === 'review') {
         const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
         const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
@@ -173,8 +192,8 @@ if (Astro.request.method === 'POST' && !showAppAccess) {
         if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
         proposed = result.data.mappings;
         error = review?.error?.detail ?? 'Hosting settings were saved. Platfolio couldn’t prepare the deployment review.';
-      } else if (result?.data) return redirect(Astro.url.pathname + '?saved=hosting&hosting=edit');
-      else {
+      } else if (result?.data && form.get('intent') !== 'prepare-images') return redirect(Astro.url.pathname + '?saved=hosting&hosting=edit');
+      else if (!result?.data) {
         error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
         if (result?.response.status === 422) proposed = updated;
         if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
@@ -258,6 +277,8 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
     </section> : <ComposeSource definition={definition} source={original?.data} expanded />}
     {owner ? <form class="workspace-form hosting-editor" method="post">
       <h2>Platfolio hosting settings</h2>
+      {definition.compose?.repository && <a href={changeSourceHref}>Change source</a>}
+      {imagesReady && <p role="status">Images verified in this workspace’s registry.</p>}
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
       <input type="hidden" name="revision" value={read.data.revision} />
       <input type="hidden" name="requestKey" value={requestKey} />
@@ -272,7 +293,10 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
         allowSourceSettings={definition.sourceKind !== 'acquisition'} issues={definition.issues} />
       <div class="workspace-actions">
-        <button type="submit" class="button primary" name="intent" value="review">{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
+        {definition.sourceKind !== 'acquisition' && !imagesReady && <button type="submit" class="button primary"
+          name="intent" value="prepare-images">Prepare images</button>}
+        <button type="submit" class:list={['button', (imagesReady || definition.sourceKind === 'acquisition') && 'primary']}
+          name="intent" value="review">{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>

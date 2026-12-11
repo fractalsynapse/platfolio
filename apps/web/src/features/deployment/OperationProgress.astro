@@ -4,7 +4,7 @@ const { working, next, revision, watch, quiet } = Astro.props;
 ---
 {(working || next || watch) && <p class:list={[quiet ? 'progress-background' : 'workspace-notice']} role="status" data-operation-progress
   data-next={next} data-revision={revision} data-watch={watch ? 'true' : undefined}>
-  {next ? 'Verified. Continuing to setup…' : 'Checking progress automatically…'}
+  {next ? 'Verified. Continuing…' : 'Checking progress automatically…'}
 </p>}
 
 <script>
@@ -52,6 +52,7 @@ const { working, next, revision, watch, quiet } = Astro.props;
     schedule(notice.dataset.next ? 600 : 1000);
     window.addEventListener('pagehide', () => window.clearTimeout(timer));
     window.addEventListener('pageshow', ({ persisted }) => { if (persisted) schedule(100); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(100); });
   }
 </script>
 <style>

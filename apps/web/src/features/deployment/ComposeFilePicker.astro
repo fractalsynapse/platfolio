@@ -1,0 +1,49 @@
+---
+const { endpoint, value } = Astro.props as { endpoint: string; value: string };
+---
+<div data-compose-files={endpoint}>
+  <label>Compose path <input name="composePath" value={value} list="compose-files" maxlength="300"
+    aria-describedby="compose-path-help" required /></label>
+  <datalist id="compose-files"></datalist>
+  <small id="compose-path-help" class="muted">Choose a file from the tag or enter its relative path.</small>
+  <small data-compose-files-status role="status"></small>
+</div>
+
+<script>
+  import type { components } from '@platfolio/api-contract/product-types';
+  for (const picker of document.querySelectorAll<HTMLElement>('[data-compose-files]')) {
+    const form = picker.closest('form');
+    const repository = form?.querySelector<HTMLSelectElement>('select[name="repository"]');
+    const tag = form?.querySelector<HTMLSelectElement>('select[name="tag"]');
+    const list = picker.querySelector<HTMLDataListElement>('datalist')!;
+    const status = picker.querySelector<HTMLElement>('[data-compose-files-status]')!;
+    const field = picker.querySelector<HTMLInputElement>('input')!;
+    let current: AbortController | undefined;
+    async function update() {
+      current?.abort();
+      list.replaceChildren();
+      status.textContent = '';
+      if (!repository?.value || !tag?.value) return;
+      const pending = new AbortController();
+      current = pending;
+      const url = new URL(picker.dataset.composeFiles!, location.origin);
+      url.searchParams.set('repository', repository.value);
+      url.searchParams.set('tag', tag.value);
+      try {
+        const response = await fetch(url, { signal: pending.signal });
+        if (!response.ok) throw new Error('unavailable');
+        const page: components['schemas']['GithubComposeFilePage'] = await response.json();
+        if (pending.signal.aborted) return;
+        list.replaceChildren(...page.items.map((path) => new Option(path)));
+        if (!field.value && page.items.includes('compose.yaml')) field.value = 'compose.yaml';
+        status.textContent = page.complete && page.items.length && !page.nextCursor ? ''
+          : 'You can enter a relative path if your file is missing.';
+      } catch {
+        if (!pending.signal.aborted) status.textContent = 'File suggestions are unavailable. Enter the relative path.';
+      }
+    }
+    repository?.addEventListener('change', () => void update());
+    tag?.addEventListener('change', () => void update());
+    void update();
+  }
+</script>

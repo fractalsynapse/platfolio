@@ -15,3 +15,7 @@ export { validateWorkerSource } from './starter-worker-release.ts';
 export { validateIdentitySource } from './shared-identity-release.ts';
 export { marketplaceBundleManifest } from './marketplace-bundle.ts';
 export { sameImageReleaseRecipe } from './image-release.ts';
+export { composeDefinition } from './compose-definition.ts';
+export { installRecipeDigest, portableInstallRecipe } from './install-recipe.ts';
+
+export { composeHostMounts } from "./compose-host-mounts.ts";

@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
-import { buildPlan, enabledEnvironments, inspectComposeSource, literalComposeDefault, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
-import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import { buildPlan, composeHostMounts, enabledEnvironments, inspectComposeSource, literalComposeDefault, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
+import { composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
@@ -27,6 +27,12 @@ const issue = (message: string, field: string, code: Issue['code'] = 'invalid_re
 type Placement = InfraPlan['environments'][number];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 const managedIdentityInputs = new Set<string>([...activeIdentityInputs, ...successorIdentityInputs, 'OIDC_APP_ACCOUNTS']);
+
+export function declaredHostingInput(mapping: Mapping, inputs: readonly string[], input: Mapping['inputs'][number]) {
+  return inputs.includes(input.input) || (mapping.runtime === 'container' && !mapping.placement &&
+    input.source !== 'resource' && input.input === input.name && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(input.input) &&
+    !managedIdentityInputs.has(input.input));
+}
 
 export function readinessMappingIssue({ healthPath, exposure, runtime, containerPort }: Mapping): string | undefined {
   if (healthPath !== undefined && (exposure !== 'https' || runtime !== 'container' || containerPort === undefined)) {
@@ -170,7 +176,7 @@ function serviceConfiguration(mapping: Mapping, preDeploy: string | undefined, d
   return { hosting: { public: mapping.exposure === 'https', ...(preDeploy ? { preDeploy } : {}) },
     compose: { ...(mapping.containerPort ? { ports: [], expose: [mapping.containerPort] } : {}),
       ...(dependsOn === undefined ? {} : { depends_on: dependsOn }) },
-    unset: mapping.omitDevelopmentSettings ?? [] };
+    unset: [...(mapping.omitDevelopmentSettings ?? []), ...(mapping.useImageStartup ? ['command', 'entrypoint'] : [])] };
 }
 
 function mapInputs(name: string, service: ManifestService, mapping: Mapping, values: Map<string, string>, issues: Issue[]) {
@@ -178,7 +184,9 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
   const selected = new Map(mapping.inputs.map((input) => [input.input, input]));
   // Each preserved name is resolved through the provider's scoped service configuration.
   // Wiring aliases require a worker that can resolve the selected name at apply time.
-  for (const [input, value] of Object.entries(service.env)) {
+  const inputs = new Map(Object.entries(service.env));
+  for (const { input } of mapping.inputs) if (!inputs.has(input)) inputs.set(input, '');
+  for (const [input, value] of inputs) {
     const fallback = literalComposeDefault(value);
     const configured = fallback !== undefined && /^\d+(?:\.\d+)?$/.test(fallback) && safeConfigurationValue(input, fallback)
       ? fallback : value;
@@ -205,18 +213,21 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
   }
 }
 
-export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact']): Compilation {
+export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact'], prepared = false): Compilation {
   const { compose } = app;
   const { mappings, name } = environment;
   if (!compose || environment.appId !== app.id || environment.teamId !== app.teamId ||
     mappings.definitionDigest !== compose.digest ||
-    'sha256:' + createHash('sha256').update(compose.text).digest('hex') !== compose.digest) {
+    hashComposeDefinition(compose) !== compose.digest) {
     return { issues: [issue('Open the current app and review its Compose definition again.', 'definitionDigest', 'precondition_failed')] };
   }
   if (name !== 'production' && name !== 'staging') {
     return { issues: [issue('Railway supports the production and staging targets here.', 'environment', 'unsupported_capability')] };
   }
-  const inspected = inspectComposeSource(compose.text);
+  const transformed = composeHostMounts(composeRuntimeSource(compose), mappings.services);
+  if (transformed.issues.length) return { issues: transformed.issues.map(({ path, message }) => issue(message, path)) };
+  const source = transformed.text;
+  const inspected = inspectComposeSource(source);
   const selected = new Map(mappings.services.map((mapping) => [mapping.service, mapping]));
   const ignored = new Set(mappings.services.flatMap(({ service, omitDevelopmentSettings }) =>
     (omitDevelopmentSettings ?? []).map((setting) => `services.${service}.${setting}`)));
@@ -265,14 +276,14 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
       issues.push(issue('Managed PostgreSQL supplies its own configuration and disk. Use a container for custom inputs or multiple mounts.',
         field, 'unsupported_capability'));
     }
-    if (mapping.inputs.some((input) => !service.inputs.includes(input.input) ||
+    if (mapping.inputs.some((input) => !declaredHostingInput(mapping, service.inputs, input) ||
       input.source === 'resource' && selected.get(input.service)?.runtime !== 'managed_postgres') ||
       new Set(mapping.inputs.map(({ input }) => input)).size !== mapping.inputs.length) {
       issues.push(issue('Map each declared input once to a named value or the selected managed PostgreSQL database.', field + '.environment'));
     }
   }
   if (issues.length) return { issues: issues.slice(0, 100) };
-  const placement = resolveComposePlacement(compose.text, selected, inspected.dependencies);
+  const placement = resolveComposePlacement(source, selected, inspected.dependencies);
   if (placement.issues.length) return { issues: placement.issues.map(({ field, message }) => issue(message, field, 'unsupported_capability')) };
 
   const publicService = mappings.services.some(({ exposure }) => exposure === 'https');
@@ -286,9 +297,8 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
     services: Object.fromEntries(mappings.services.filter(({ placement: choice }) => !choice).map((mapping) =>
       [mapping.service, serviceConfiguration(mapping, placement.preDeploy.get(mapping.service), placement.dependsOn.get(mapping.service))])),
   };
-  const built = new Set(inspected.services.filter(({ source }) => source === 'build').map(({ name }) => name));
-  const parsed = parseCompose(compose.text, { configuration,
-    ...(sourceImages ? { resolveArtifact: (name) => built.has(name) ? sourceImages(name) : undefined } : {}) });
+  const parsed = parseCompose(source, { configuration,
+    ...(sourceImages ? { resolveArtifact: sourceImages, ...(prepared ? { resolvePreparedImage: sourceImages } : {}) } : {}) });
   if (!parsed.manifest) return { issues: parsed.issues.slice(0, 100).map(({ path, code }) =>
     code === 'no-artifact' || code === 'compose-image-unpinned'
       ? issue('Provide the verified image digest for this Compose service.', path, 'artifact_verification_failed')

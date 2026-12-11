@@ -8,7 +8,7 @@ import type { AppDraftScope } from './app-drafts.ts';
 
 type StarterStore = Pick<Store, 'getTeamMember' | 'listSpokeAcquisitions' | 'reserveAppDraft' | 'findAppDraft' |
   'reserveWorkspaceReview' | 'findWorkspaceReviewByRequest' | 'readWorkspaceReview' | 'completeWorkspaceReview'>;
-type AppInput = Pick<components['schemas']['AppCreate'], 'slug' | 'displayName'>;
+type AppInput = Required<Pick<components['schemas']['AppCreate'], 'slug' | 'displayName'>>;
 type StarterInput = components['schemas']['StarterInput'];
 type Plan = components['schemas']['Plan'];
 type Operation = components['schemas']['Operation'];

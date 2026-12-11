@@ -14,7 +14,7 @@ const team = [
     { name: 'Settings', href: base + '/settings' }] : [])];
 const spoke = [{ name: 'Apps', href: base + '/apps' },
   { name: 'Deployments', href: base + '/deployments' },
-  { name: 'Marketplace', href: base + '/marketplace' }];
+  { name: 'Marketplace', href: base + '/marketplace' }, { name: 'Publishing', href: base + '/publishing' }];
 const destinations = [...workspace, ...(installationRole() === 'spoke' ? spoke : []), ...team].map((item) => ({
   ...item, match: pathname === item.href || (item.href === base ? pathname.startsWith(base + '/spokes/') : pathname.startsWith(item.href + '/')),
 }));

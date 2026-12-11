@@ -358,7 +358,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return { status: 422, reason: 'Deploy and verify the app’s own source build in staging before promotion.' } as const;
     }
     const images = new Map(verified.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
-    const compiled = compileHostingPlan(app, settings, (name) => images.get(name));
+    const compiled = compileHostingPlan(app, settings, (name) => images.get(name), Boolean(build.preparation));
     const blockers = [...compiled.issues];
     const original = applied.providerPlan?.environments[0];
     const providerPlan = original && nameDeploymentDomains(compiled.plan, '', app.slug, original);
@@ -403,7 +403,13 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const connection = input.hostingConnectionId ?? settings.mappings.connectionId;
     const source = appSourcePin(app.compose);
     const build = source && await store.findVerifiedAppBuild({ teamId, appId, environment, pinDigest: source.digest });
-    const verified = verifiedBuildPin(build);
+    const matchesImageSelection = !build?.preparation || settings.mappings.services.every((mapping) => {
+      const selected = build.preparation?.entries.find(({ service }) => service === mapping.service);
+      return !mapping.imageSource || mapping.placement?.kind === 'omit' || mapping.runtime !== 'container' || selected?.source === mapping.imageSource.kind;
+    });
+    const verified = matchesImageSelection ? verifiedBuildPin(build) : undefined;
+    const requiresPreparedImages = settings.mappings.services.some(({ imageSource, placement, runtime }) =>
+      imageSource && placement?.kind !== 'omit' && runtime === 'container');
     const intentDigest = hash(['deployment', address, settings.revision, connection, verified?.digest, ...(input.expectedAppliedDigest ? [input.expectedAppliedDigest] : [])]);
     const requestKey = hash(key);
     const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
@@ -428,12 +434,15 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     try { release = packageRecord ? acquiredDeployment(packageRecord) : undefined; }
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
     const images = new Map(verified?.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
-    const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release) : compileHostingPlan(app, settings, (name) => images?.get(name));
+    const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release) : compileHostingPlan(app, settings, (name) => images?.get(name), Boolean(build?.preparation && verified));
     const team = await store.getTeam(teamId);
     if (!team.ok) return { status: 404 } as const;
     const configured = applied?.providerPlan?.environments[0];
     const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured);
     const blockers = [...compiled.issues];
+    if (!app.acquisition && requiresPreparedImages && (!build?.preparation || !verified)) {
+      blockers.push({ code: 'artifact_verification_failed', message: 'Prepare and verify the selected images in the private registry before deploying.' });
+    }
     if (compiled.plan && !named) blockers.push({ code: 'invalid_request', message: 'Shorten the team or service name to fit the Railway address.' });
     if (verified && compiled.plan && !buildImagesMatchPlan(compiled.plan, environment, verified.images)) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Match each verified build image to a container in this environment.' });

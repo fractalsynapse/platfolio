@@ -8,6 +8,17 @@ const report = z.strictObject({
   observedAt: z.iso.datetime({ offset: true }),
   artifacts: SpokeBuildImagesSchema.shape.artifacts,
 });
+const preparedImage = z.strictObject({
+  service: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
+  source: z.enum(['build', 'compose_image', 'publisher_release']),
+  reference: z.string().min(1).max(512).optional(),
+  resolved: z.string().min(1).max(512).optional(),
+});
+const preparation = z.strictObject({
+  hostingRevision: z.string().min(1).max(180),
+  entries: preparedImage.array().min(1).max(100),
+  collected: SpokeVerifiedBuildSchema.shape.artifacts.optional(),
+});
 
 export const AppBuildSchema = z.strictObject({
   id: z.uuid(), teamId: z.string().min(1).max(160), actorId: z.string().min(1).max(160), appId: z.uuid(),
@@ -22,12 +33,14 @@ export const AppBuildSchema = z.strictObject({
   repositoryId: GithubBuildRepositorySchema.shape.id.optional(),
   retryKeys: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(1000).optional(),
   artifactReport: report.optional(),
+  preparation: preparation.optional(),
+  upstream: z.record(z.string(), z.string().min(1).max(512)).optional(),
   verifiedArtifacts: SpokeVerifiedBuildSchema.optional(),
 });
 export type AppBuild = z.infer<typeof AppBuildSchema>;
 export type AppBuildReport = z.infer<typeof report>;
-export type AppBuildIntent = Pick<AppBuild, 'id' | 'teamId' | 'actorId' | 'appId' | 'environment' | 'requestKey' |
-  'source' | 'composeDigest' | 'definitionCommit' | 'pinDigest' | 'createdAt'>;
+export type AppBuildIntent = Pick<AppBuild, 'id' | 'teamId' | 'actorId' | 'appId' | 'environment' | 'requestKey' | 'source' | 'composeDigest' | 'definitionCommit' | 'pinDigest' | 'createdAt' | 'preparation'>;
+export type BuildDispatchInput = { sourceTag?: string; workflowRef?: string; definitionDigest?: string; hostingRevision?: string };
 export const activeBuild = (state: AppBuild['state']) => ['queued', 'dispatching', 'running', 'uncertain'].includes(state);
 export const queuedBuild = (intent: AppBuildIntent): AppBuild => ({
   ...intent, state: 'queued', revision: 0, attempt: 1, nextCheck: intent.createdAt, updatedAt: intent.createdAt,
@@ -35,7 +48,8 @@ export const queuedBuild = (intent: AppBuildIntent): AppBuild => ({
 export const sameBuild = (record: AppBuild, intent: AppBuildIntent) => record.appId === intent.appId &&
   record.environment === intent.environment && record.source.repository === intent.source.repository && record.source.commit === intent.source.commit &&
   record.source.tag === intent.source.tag && record.source.workflow === intent.source.workflow && record.composeDigest === intent.composeDigest &&
-  record.definitionCommit === intent.definitionCommit && record.pinDigest === intent.pinDigest;
+  record.definitionCommit === intent.definitionCommit && record.pinDigest === intent.pinDigest &&
+  record.preparation?.hostingRevision === intent.preparation?.hostingRevision;
 
 export interface AppBuilds {
   reserveAppBuild(intent: AppBuildIntent): Promise<AppBuild | undefined>;

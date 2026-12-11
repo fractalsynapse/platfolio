@@ -45,6 +45,28 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
     return rows;
   }
   return [
+    bindOperatorReader(contract, context, 'listGithubComposeFiles', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (github?.teamId !== teamId) return { status: 404 };
+      const member = await store.getTeamMember(teamId, personId);
+      if (!member.ok) return { status: 404 };
+      if (member.value.role !== 'owner') return { status: 403 };
+      const repository = String(query.repository);
+      const tag = String(query.tag);
+      const limit = typeof query.limit === 'number' ? query.limit : 30;
+      const cursor = scopedCursor(['github-compose-files', teamId, personId, repository.toLowerCase(), tag, limit]);
+      const position = typeof query.cursor === 'string' ? cursor.decode(query.cursor) : '';
+      const continuation = /^([a-f0-9]{40}(?:[a-f0-9]{24})?):(\d{1,5})$/.exec(position);
+      if (position && !continuation) throw new InvalidCursor();
+      const offset = continuation ? Number(continuation[2]) : 0;
+      if (offset > 10000) throw new InvalidCursor();
+      const result = await github.listComposeFiles({ repository, tag, limit, offset,
+        ...(continuation ? { commit: continuation[1]! } : {}) });
+      if (result.status !== 200) return result;
+      const { items, complete, hasNext, commit } = result.body;
+      return { status: 200, body: { items, complete,
+        ...(hasNext ? { nextCursor: cursor.encode(commit + ':' + (offset + limit)) } : {}) } };
+    }),
     bindOperatorReader(contract, context, 'listGithubRepositoryTags', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
       if (github?.teamId !== teamId) return { status: 404 };

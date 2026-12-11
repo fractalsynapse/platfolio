@@ -1125,6 +1125,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/connections/github/compose-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Compose files in the selected Git tag
+         * @description Uses the same authorized repository as the tag picker. Return paths only, with the cursor bound to the caller, repository and resolved tag. Incomplete discovery still allows a relative path.
+         */
+        get: operations["listGithubComposeFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/connections": {
         parameters: {
             query?: never;
@@ -1315,7 +1335,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a Compose import, source starter, or exact acquired release
-         * @description Persist an app draft and verify the selected source or receipt. This can prepare CI and artifacts but does not provision an environment. Keep supplied Compose bytes intact and report separate platform settings.
+         * @description A Compose request inspects the selected source locally. With an existing app ID it saves a new definition for review on the same app, preserving the running deployment and previous definitions. Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment, or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs.
          */
         post: operations["prepareApp"];
         delete?: never;
@@ -1387,7 +1407,7 @@ export interface paths {
         };
         /**
          * Reopen the original Compose file inside the spoke workspace
-         * @description An interactive team owner may read the unchanged UTF-8 Compose text saved for this app. Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
+         * @description An interactive team owner may read one unchanged UTF-8 Compose file from this saved definition. Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
          */
         get: operations["getAppComposeSource"];
         put?: never;
@@ -1638,8 +1658,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask the approved repository workflow to build a concrete commit
-         * @description Dispatches the scoped build only. Environment mutation follows reviewed deployment apply.
+         * Prepare the exact images for a saved Compose definition
+         * @description Reuse or verify each required image from the selected build, declared registry image, or authorized upstream release. Copy verified OCI graphs to the spoke registry and verify readback. Journal per-service progress and keep retries on the saved source, settings and image digests. Deployment and publication are separately reviewed operations. This operation has no hub side effect.
          */
         post: operations["requestBuild"];
         delete?: never;
@@ -2127,7 +2147,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -2405,7 +2425,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Prepare the exact reviewed source revision or OCI digest set */
+        /**
+         * Prepare the exact reviewed source revision or OCI digest set
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+         */
         post: operations["draftRelease"];
         delete?: never;
         options?: never;
@@ -2424,7 +2447,7 @@ export interface paths {
         put?: never;
         /**
          * Review publishing an approved release and its access mode
-         * @description The spoke owns CI and repository permissions. Only the explicit digest set and reviewed recipe or source release leave the spoke. The hub verifies publishable evidence before public visibility.
+         * @description Compute the review and full release digest locally. Show the exact version, recipe, per-service images, visibility and delivery. Only the original reviewed projection can be sent after an authorized human approves and the plan is applied. A changed projection requires a fresh plan and approval.
          */
         post: operations["planPublication"];
         delete?: never;
@@ -2510,7 +2533,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify and accept specifically approved publication artifacts */
+        /**
+         * Verify and accept specifically approved publication artifacts
+         * @description Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically registers the release. Reject altered, expired, cross-team or unapproved submissions before intake. Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
+         */
         post: operations["acceptPublication"];
         delete?: never;
         options?: never;
@@ -4285,10 +4311,22 @@ export interface components {
             items: components["schemas"]["GithubTagName"][];
             nextCursor?: string;
         };
+        /** @description Repository-relative file path. Resolve inside the exact tagged tree and reject escapes. */
+        ComposePath: string;
+        GithubComposeFilePage: {
+            items: components["schemas"]["ComposePath"][];
+            /** @description Whether discovery covered the entire tagged tree. */
+            complete: boolean;
+            nextCursor?: components["schemas"]["Cursor"];
+        };
         ComposeInput: {
             /** @constant */
             kind: "compose";
-            composePath: string;
+            composePath: components["schemas"]["ComposePath"];
+            /** @description Optional explicitly selected files at the same tag, applied in the listed order using Compose merge rules. */
+            overrides?: components["schemas"]["ComposePath"][];
+            /** @description Explicitly enabled Compose profiles. Omission uses the default active services. */
+            profiles?: string[];
             repository: string;
             tag: components["schemas"]["GithubTagName"];
             connectionId?: components["schemas"]["Id"];
@@ -4341,6 +4379,10 @@ export interface components {
             /** @enum {string} */
             sourceKind: "compose" | "compose_document" | "starter" | "acquisition";
             compose?: components["schemas"]["ComposeSourceReference"];
+            /** @description Exact overlay inputs in merge order, with their original text digests. */
+            overrides?: components["schemas"]["ComposeSourceReference"][];
+            availableProfiles?: string[];
+            profiles?: string[];
             releaseId?: components["schemas"]["Id"];
             services: components["schemas"]["DetectedComposeService"][];
             issues: components["schemas"]["Issue"][];
@@ -4386,6 +4428,15 @@ export interface components {
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
             runtime: "container" | "managed_postgres" | "managed_redis";
+            /** @description Inferred for a single unambiguous Compose source. Confirm a source when build and image coexist or when adopting a publisher's existing release image. */
+            imageSource?: components["schemas"]["HostingImageSource"];
+            /** @description A discovered Dockerfile target in the selected build context, with the choice recorded in image preparation. */
+            buildTarget?: string;
+            /**
+             * @description Use the verified image's own command and entrypoint in place of the Compose development overrides.
+             * @constant
+             */
+            useImageStartup?: true;
             /** @enum {string} */
             exposure: "private" | "https";
             containerPort?: number;
@@ -4398,11 +4449,26 @@ export interface components {
             sharedIdentity?: true;
             /** @description Explicit handling for a Compose source service that will not run as a separate hosted container. */
             placement?: components["schemas"]["HostingServicePlacement"];
-            /** @description Explicitly omit a local host gateway alias or swap limit from the reviewed hosted service. Managed PostgreSQL only accepts omission of the local swap limit. */
-            omitDevelopmentSettings?: ("extra_hosts" | "memswap_limit")[];
+            /** @description Show each explicit omission in the plan. Only supported omissions for the chosen runtime may be saved. */
+            omitDevelopmentSettings?: ("extra_hosts" | "memswap_limit" | "tmpfs" | "develop" | "working_dir")[];
+            /** @description Handle explicit local bind mounts by target path. Without a reviewed mapping an unsupported mount blocks deployment. */
+            bindMounts?: components["schemas"]["HostingBindMount"][];
+            /** @description Map Compose inputs or declare an extra variable or secret name for a container. An extra input uses the same input and name. Save values separately through Configuration or Vault. */
             inputs: components["schemas"]["HostingInputMapping"][];
             volumes: components["schemas"]["HostingVolumeMapping"][];
         } & (unknown & unknown);
+        HostingImageSource: {
+            /** @enum {string} */
+            kind: "build" | "compose_image" | "publisher_release";
+            /** @description An eligible saved spoke connection. A publisher release image must be discovered and paired with this source service by verified release evidence. Callers cannot supply an arbitrary image or digest here. */
+            registryConnectionId?: components["schemas"]["Id"];
+        } & unknown;
+        HostingBindMount: {
+            target: string;
+            /** @enum {string} */
+            action: "omit" | "named_volume";
+            volume?: components["schemas"]["ComposeServiceName"];
+        } & unknown;
         HostingMappings: {
             /** @description Digest of the inspected Compose text or pinned deployment recipe */
             definitionDigest: components["schemas"]["Digest"];
@@ -4424,10 +4490,12 @@ export interface components {
             displayName?: string;
         };
         AppCreate: {
-            slug: components["schemas"]["Slug"];
-            displayName: string;
+            slug?: components["schemas"]["Slug"];
+            displayName?: string;
             source: components["schemas"]["AppSource"];
-        };
+            /** @description For a new Compose definition on an existing app. Reuse the existing team, name, URL and environments. */
+            appId?: components["schemas"]["Id"];
+        } & unknown;
         Artifact: {
             service: components["schemas"]["Slug"];
             digest: components["schemas"]["Digest"];
@@ -4490,6 +4558,7 @@ export interface components {
             state: components["schemas"]["OperationState"];
             desired?: components["schemas"]["Pin"];
             applied?: components["schemas"]["Pin"];
+            definitionDigest?: components["schemas"]["Digest"];
             operationId?: components["schemas"]["Id"];
             summary?: components["schemas"]["DeploymentHistorySummary"];
             review?: components["schemas"]["DeploymentHistoryReview"];
@@ -4812,6 +4881,7 @@ export interface components {
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            publication?: components["schemas"]["ReleasePublicationProjection"];
             handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
@@ -4848,7 +4918,20 @@ export interface components {
             retryable?: boolean;
             before?: components["schemas"]["Pin"];
             observed?: components["schemas"]["Pin"];
+            definitionDigest?: components["schemas"]["Digest"];
+            /** @description Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence. */
+            imagePreparation?: components["schemas"]["PreparedServiceImage"][];
         };
+        PreparedServiceImage: {
+            service: components["schemas"]["ComposeServiceName"];
+            /** @enum {string} */
+            source: "build" | "compose_image" | "publisher_release";
+            /** @enum {string} */
+            state: "queued" | "building" | "collecting" | "verifying" | "blocked" | "verified";
+            artifact?: components["schemas"]["Artifact"];
+            evidence?: components["schemas"]["Observation"];
+            blocker?: components["schemas"]["Issue"];
+        } & unknown;
         /**
          * @default all
          * @enum {string}
@@ -4903,18 +4986,30 @@ export interface components {
             status: "draft" | "verified" | "published" | "withdrawn";
             publishedAt?: components["schemas"]["Timestamp"];
             /** @enum {string} */
-            delivery?: "source" | "hub_registry" | "public_upstream" | "private_proxy";
+            delivery?: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             changes?: string;
         };
-        /** @description When a release uses connected GitHub source, version must be its exact verified tag and the reviewed pin must match the resolved source and artifacts. */
         ReleaseDraft: {
             listingId: components["schemas"]["Id"];
-            version: string;
-            pin: components["schemas"]["Pin"];
+            /** @description An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing. */
+            deploymentId: components["schemas"]["Id"];
+            /**
+             * @description Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
+             * @enum {string}
+             */
+            delivery: "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             /** @enum {string} */
-            delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy";
-            changes?: string;
+            visibility: "published" | "unlisted";
+            /** @description Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub. */
             upstreamConnectionId?: components["schemas"]["Id"];
+            changes?: string;
+        } | {
+            listingId: components["schemas"]["Id"];
+            version: components["schemas"]["GithubTagName"];
+            pin: components["schemas"]["Pin"];
+            /** @constant */
+            delivery: "source";
+            changes?: string;
             sourceConnectionId?: components["schemas"]["Id"];
         };
         PublicationPlan: {
@@ -5199,10 +5294,66 @@ export interface components {
         PublishEvidence: {
             draftReleaseId: components["schemas"]["Id"];
             planId: components["schemas"]["Id"];
+            /** @description The exact approved plan digest, binding the canonical projection and release identity to the authorized installation and publisher. */
             digest: components["schemas"]["Digest"];
-            artifacts: components["schemas"]["Artifact"][];
-            recipeDigest?: components["schemas"]["Digest"];
-            sourceCommit?: string;
+            /** @enum {string} */
+            phase: "begin" | "finalize";
+            /** @description Exact intake returned by begin for this plan and projection. */
+            intakeId?: components["schemas"]["Id"];
+            /** @description Short-lived spoke-signed proof issued only after exact human-approved apply. Verify installation, hub audience, grant, plan and projection digest, operation purpose, and expiry. Keep out of browser, MCP and logs. */
+            approvalProof: string;
+            projection: components["schemas"]["ReleasePublicationProjection"];
+        } & unknown;
+        /** @description The only listing and release data sent across the bridge. Derive publisher from the hub enrollment, verify listing ownership and validate the exact canonical projection approved on the spoke. */
+        ReleasePublicationProjection: {
+            listing: components["schemas"]["ListingWrite"] & unknown;
+            /** @description Exact verified tag within the marketplace's version limit. */
+            version: components["schemas"]["GithubTagName"] & unknown;
+            /** @enum {string} */
+            visibility: "published" | "unlisted";
+            /**
+             * @description Matches the image delivery mode when uniform. Mixed requires more than one image delivery mode.
+             * @enum {string}
+             */
+            delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
+            /** @description An explicitly approved public, tagged starter source URL with no private access material. */
+            sourceUrl?: components["schemas"]["WebUrl"];
+            /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */
+            images?: components["schemas"]["ReleaseImage"][];
+            recipe?: components["schemas"]["InstallRecipe"];
+            changes?: string;
+        } & unknown;
+        ReleaseImage: {
+            service: components["schemas"]["ComposeServiceName"];
+            digest: components["schemas"]["Digest"];
+            /** @description Exact distribution repository. The spoke and hub validate digest ownership, repository mapping, and manifest and blob availability for the supported delivery mode. */
+            repository: string;
+            /** @enum {string} */
+            delivery: "hub_registry" | "public_upstream" | "private_proxy";
+            mediaType?: string;
+        };
+        InstallRecipe: {
+            /** @description Digest of canonical recipe content, including the named input inventory. Both peers verify it and the image map before acceptance. */
+            digest: components["schemas"]["Digest"];
+            /** @description Generated portable Compose with exact image references and sanitized runtime declarations. Excludes source build steps, private defaults, credentials, workspaces, provider IDs, and local bind paths. */
+            compose: string;
+            inputs: {
+                service: components["schemas"]["ComposeServiceName"];
+                name: string;
+                /** @enum {string} */
+                kind: "variable" | "secret" | "service_binding";
+                required: boolean;
+            }[];
+        };
+        PublicationIntake: {
+            id: components["schemas"]["Id"];
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @description Worker-only short-lived access to upload approved OCI graphs into isolated intake scope. Issued only when an approved image uses hub registry delivery. It grants no general registry or public pull access. */
+            transfer?: {
+                registry: components["schemas"]["WebUrl"];
+                username: string;
+                token: string;
+            };
         };
         HubEnrollment: {
             intentId: components["schemas"]["Id"];
@@ -5437,10 +5588,13 @@ export interface components {
             id: components["schemas"]["Id"];
             expiresAt: components["schemas"]["Timestamp"];
         };
+        /** @description A Git-linked definition must resolve to an existing Git tag. An unlinked upload can prepare only its declared registry images. Use definition and hosting revision for the saved configuration, or select a tag for an existing build workflow. If both are supplied they must match. Resolve and bind the effective definition and hosting revision once before side effects. */
         BuildDispatch: {
-            sourceTag: components["schemas"]["GithubTagName"];
+            sourceTag?: components["schemas"]["GithubTagName"];
             workflowRef?: string;
-        };
+            definitionDigest?: components["schemas"]["Digest"];
+            hostingRevision?: components["schemas"]["HostingMappingRevision"];
+        } | unknown | unknown;
         RegistryPushEvidence: {
             connectionId: components["schemas"]["Id"];
             artifacts: components["schemas"]["Artifact"][];
@@ -5891,6 +6045,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Select a saved definition for this app. Omission uses the definition shown by the requested app view. */
+        DefinitionDigest: components["schemas"]["Digest"];
         Idempotency: string;
         Revision: string;
         Cursor: components["schemas"]["Cursor"];
@@ -8440,6 +8596,40 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    listGithubComposeFiles: {
+        parameters: {
+            query: {
+                repository: string;
+                tag: components["schemas"]["GithubTagName"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compose file suggestions in the selected tag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubComposeFilePage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listConnections: {
         parameters: {
             query?: {
@@ -8979,7 +9169,10 @@ export interface operations {
     };
     getAppDeploymentDefinition: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Select a saved definition for this app. Omission uses the definition shown by the requested app view. */
+                definitionDigest?: components["parameters"]["DefinitionDigest"];
+            };
             header?: never;
             path: {
                 teamId: components["schemas"]["Id"];
@@ -9008,7 +9201,12 @@ export interface operations {
     };
     getAppComposeSource: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Select a saved definition for this app. Omission uses the definition shown by the requested app view. */
+                definitionDigest?: components["parameters"]["DefinitionDigest"];
+                /** @description Exact saved file path. Omission selects the base file. */
+                path?: components["schemas"]["ComposePath"];
+            };
             header?: never;
             path: {
                 teamId: components["schemas"]["Id"];
@@ -11486,13 +11684,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Result */
+            /** @description The approved byte transfer grant or the verified release, according to the requested phase */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Release"];
+                    "application/json": components["schemas"]["PublicationIntake"] | components["schemas"]["Release"];
                 };
             };
             400: components["responses"]["Invalid"];

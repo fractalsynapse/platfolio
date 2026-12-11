@@ -26,6 +26,7 @@
     "./identity-provider-target": "./src/identity-provider-target.ts",
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",
+    "./release-publications": "./src/release-publications.ts",
     "./starter-review": "./src/starter-review.ts"
   },
   "dependencies": {
