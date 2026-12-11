@@ -90,6 +90,7 @@ function startDomainChecks(workspace: boolean, form: HTMLFormElement, results: H
     window.clearTimeout(timer);
     running = true;
     button.setAttribute('aria-disabled', 'true');
+    if (manual) announce('Checking DNS…');
     request = new AbortController();
     try {
       if (workspace) {

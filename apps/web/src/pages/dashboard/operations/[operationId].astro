@@ -190,7 +190,8 @@ const app = (deployment || build || appDomain || checkpoint || appHealth || hand
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
 const fromVerification = Astro.url.searchParams.get('from') === 'verification';
-const verificationReturn = appDomain && environmentPage ? environmentPage + '/domains' : domain ? workspacePage : undefined;
+const verificationReturn = appDomain && environmentPage ? environmentPage + '/domains'
+  : domain ? workspacePage : appHealth ? environmentPage : undefined;
 if (Astro.request.method === 'GET' && ready && fromVerification && verificationReturn) return redirect(verificationReturn);
 const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && !binding && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
 const currentEnvironment = configuring && ready && team && operation.scope.appId && operation.scope.environment

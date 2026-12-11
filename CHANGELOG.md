@@ -8,7 +8,8 @@ change; entries describe merged intent, not aspirations.
 ### Fixed — Keep domain verification on the Domains page (#288)
 
 Workspace and app Domains check pending records automatically and offer one
-immediate check. Successful reviewed domain changes return to Domains. Each
+immediate check. Successful domain and environment checks return to the page
+that started them. Each
 active custom address replaces the Railway address on its service, and the
 desktop team controls and public profile link have room to breathe.
 
