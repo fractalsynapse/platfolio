@@ -447,6 +447,15 @@ test('the team profile publishes only fields the owner chose to make public', as
     await page.getByLabel('Publish team profile').check();
     await page.getByRole('button', { name: 'Save team settings' }).click();
     await expect(page.getByRole('status')).toHaveText('Team settings saved.');
+    const link = page.getByRole('link', { name: 'Public team profile' });
+    await expect(link).toBeVisible();
+    const linkLines = await link.evaluate((anchor) => {
+      const range = document.createRange();
+      range.selectNodeContents(anchor);
+      return new Set(Array.from(range.getClientRects(), ({ top }) => top)).size;
+    });
+    if (page.viewportSize()!.width >= 640) expect(linkLines).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     await reader.goto(publicProfile);
     await expect(reader.getByRole('heading', { level: 1 })).toHaveText(displayName);
     await expect(reader.getByText('A small studio building useful software.')).toBeVisible();
@@ -477,8 +486,11 @@ test('switching between owned teams keeps the settings section', async ({ page }
     await mobileMenu.click();
     await expect(compactSwitcher).toBeVisible();
   } else {
-    await expect(header.getByText('Hub', { exact: true })).toBeVisible();
+    const hub = header.getByText('Hub', { exact: true });
+    await expect(hub).toBeVisible();
     await expect(switcher).toHaveText(second.displayName + '⌄');
+    const hubBounds = (await hub.boundingBox())!;
+    expect((await switcher.boundingBox())!.x - hubBounds.x - hubBounds.width).toBeGreaterThanOrEqual(16);
     await mobileMenu.click();
     await expect(compactSwitcher).toBeHidden();
     await switcher.press('Enter');

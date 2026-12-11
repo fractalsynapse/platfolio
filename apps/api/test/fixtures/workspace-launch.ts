@@ -22,6 +22,9 @@ const environment = {
   PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_INSTALLATION_ROLE: 'hub',
   PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api',
   PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+  PLATFOLIO_DB_URL: process.env.PLATFOLIO_DB_URL,
+  PLATFOLIO_DB_SCHEMA: process.env.PLATFOLIO_DB_SCHEMA,
+  PLATFOLIO_WEB_SESSION_KEY: process.env.PLATFOLIO_WEB_SESSION_KEY,
   HOST: '127.0.0.1', PORT: '37882',
 };
 const config = configFromEnv(environment);

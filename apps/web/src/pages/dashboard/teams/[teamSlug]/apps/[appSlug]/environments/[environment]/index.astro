@@ -61,7 +61,7 @@ if (Astro.request.method === 'POST') {
     params: { path: { teamId: team.id, appId: app.id, environment: name }, header: { 'Idempotency-Key': key } },
     body: { kind },
   }).catch(() => null);
-  if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+  if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?from=verification');
   if (!result || result.response.status === 503) requestKey = key;
   checkError = result?.error?.detail ?? 'Platfolio couldn’t check this environment. Try again.';
 }

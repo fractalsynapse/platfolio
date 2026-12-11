@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep domain verification on the Domains page (#288)
+
+Workspace and app Domains check pending records automatically and offer one
+immediate check. Successful domain and environment checks return to the page
+that started them. Each
+active custom address replaces the Railway address on its service, and the
+desktop team controls and public profile link have room to breathe.
+
 ### Fixed — Switch teams directly from the desktop header (#288)
 
 The hub shows a short Hub label after the wordmark. The desktop team selector

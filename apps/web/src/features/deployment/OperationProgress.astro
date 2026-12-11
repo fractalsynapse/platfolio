@@ -8,6 +8,8 @@ const { working, next, revision, watch, quiet } = Astro.props;
 </p>}
 
 <script>
+  import { readOperationStatus } from './operation-status.ts';
+
   const notice = document.querySelector<HTMLElement>('[data-operation-progress]');
   if (notice) {
     let failures = 0;
@@ -24,15 +26,11 @@ const { working, next, revision, watch, quiet } = Astro.props;
       }
       if (!document.hidden) {
         try {
-          const response = await fetch(location.pathname + location.search, {
-            headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10_000),
-          });
-          if (response.type === 'opaqueredirect' || response.status === 404) {
+          const status = await readOperationStatus(location.pathname + location.search);
+          if (!status) {
             location.reload();
             return;
           }
-          if (!response.ok) throw new Error('Status unavailable');
-          const status = await response.json() as { working: boolean; next?: string; verified: number; checks: number; revision: string };
           if (status.next === '/dashboard/setup') {
             location.replace(status.next);
             return;
