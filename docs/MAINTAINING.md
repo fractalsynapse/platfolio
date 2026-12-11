@@ -85,22 +85,24 @@ In the first shell, run the fixture gateway and consent page.
 
 ```sh
 platfolio_fixture_dir=$(mktemp -d)
+openssl rand -hex 32 > "$platfolio_fixture_dir/web-session-key"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
   -addext subjectAltName=IP:127.0.0.1 \
   -keyout "$platfolio_fixture_dir/key.pem" -out "$platfolio_fixture_dir/cert.pem"
 PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
 PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_DB_MIGRATE=true \
+PLATFOLIO_WEB_SESSION_KEY=$(cat "$platfolio_fixture_dir/web-session-key") \
   pnpm exec tsx apps/api/test/fixtures/workspace-launch.ts \
     "$platfolio_fixture_dir/cert.pem" "$platfolio_fixture_dir/key.pem"
 ```
 
-In the second shell, run the web gateway against the fixture API.
+In the second shell, set `platfolio_fixture_dir` to the directory from the
+first shell and run the web gateway against the fixture API.
 
 ```sh
 PLATFOLIO_INSTALLATION_ROLE=hub PLATFOLIO_SITE_ORIGIN=http://localhost:5173 \
 PLATFOLIO_URL=http://127.0.0.1:37882 PLATFOLIO_IDENTITY_ISSUER=http://localhost:8081/realms/platfolio \
-PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
-PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_WEB_SESSION_KEY=$(openssl rand -hex 32) \
+PLATFOLIO_WEB_SESSION_KEY=$(cat "$platfolio_fixture_dir/web-session-key") \
 PLATFOLIO_WEB_CACHE_DIR=$(mktemp -d) \
   pnpm --filter @platfolio/web exec astro dev --host 127.0.0.1 --port 5173
 ```

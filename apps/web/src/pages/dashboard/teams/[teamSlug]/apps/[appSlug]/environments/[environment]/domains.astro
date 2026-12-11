@@ -4,6 +4,7 @@ import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
 import DomainRecords from '../../../../../../../../features/deployment/DomainRecords.astro';
+import DomainVerification from '../../../../../../../../features/deployment/DomainVerification.astro';
 import AppDomainStatus from '../../../../../../../../features/deployment/AppDomainStatus.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
@@ -38,7 +39,7 @@ const services = mapping?.data?.mappings.services.filter(({ exposure }) => expos
 const addresses = domains?.data?.providerAddresses ?? [];
 const attached = domains?.data?.items ?? [];
 const liveAddresses = domains?.data?.activeAddresses ?? [];
-const customAddress = liveAddresses.some(({ source }) => source === 'custom');
+const usingProviderOnly = !attached.length && liveAddresses.every(({ source }) => source === 'provider');
 const canAdd = enabled && owner && Boolean(domains && domains.data && appEnvironment.data.applied && services.length);
 let adding = canAdd && Astro.url.searchParams.has('add');
 let hostname = '';
@@ -60,12 +61,6 @@ if (Astro.request.method === 'POST') {
     if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
     adding = action === 'attach';
     error = result?.error?.detail ?? 'Platfolio couldn’t prepare the domain review.';
-  } else if (action === 'probe') {
-    const result = await writer.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/domain-probes', {
-      params, body: { domainId },
-    }).catch(() => null);
-    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
-    error = result?.error?.detail ?? 'Platfolio couldn’t check the domain.';
   }
 }
 const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', failed: 'Check failed' } as const;
@@ -76,6 +71,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
     / <a href={environment}>{environmentName(name)}</a> / <span aria-current="page">Domains</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
   <EnvironmentNavigation path={environment} lifecycle={team.role === 'owner'} />
+  <DomainVerification mode="app" domainId={adding ? undefined : attached[0]?.id}>
   {!adding && attached.length === 1 && <AppDomainStatus domain={attached[0]!} {owner} />}
   <div class="workspace-launch-layout app-domain-layout">
     <section aria-labelledby="custom-domains">
@@ -114,19 +110,22 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
       {domains && domains.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(domains.data.nextCursor)}>Next page</a>}
     </section>
     <aside aria-labelledby="railway-address">
-      <h2 id="railway-address">{customAddress ? 'Current addresses' : 'Current Railway address'}</h2>
+      <h2 id="railway-address">{usingProviderOnly ? 'Current Railway address' : 'Service addresses'}</h2>
       {liveAddresses.length ? liveAddresses.map(({ url, service, source }) => {
         const provider = addresses.find((address) => address.service === service);
-        return <WorkspaceFacts stacked>
+        const waiting = source === 'provider' && attached.some((domain) => domain.service === service);
+        const facts = <WorkspaceFacts stacked>
           <div><dt>{source === 'custom' ? 'Custom address' : 'Railway address'}</dt><dd><a href={url}>{new URL(url).host}</a></dd></div>
           <div><dt>Service</dt><dd>{service}</dd></div>
           {source === 'custom' ? <div><dt>HTTPS</dt><dd><StatusChip tone="success">Verified</StatusChip></dd></div>
             : provider && <div><dt>HTTPS</dt><dd><StatusChip tone={stateTone[provider.https]}>{provider.https === 'ready' ? 'Verified' : stateLabel[provider.https]}</StatusChip>
               <small class="muted"> Checked <ObservationTime value={provider.observedAt} /></small></dd></div>}
         </WorkspaceFacts>;
+        return waiting ? <details id={'app-fallback-' + service}><summary>Current Railway address during setup</summary>{facts}</details> : facts;
       }) : <p>Awaiting provider evidence.</p>}
     </aside>
   </div>
+  </DomainVerification>
 </Workspace>
 
 <style>

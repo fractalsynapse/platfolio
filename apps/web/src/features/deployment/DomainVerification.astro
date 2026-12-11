@@ -1,0 +1,30 @@
+---
+import { randomUUID } from 'node:crypto';
+
+interface Props { mode: 'workspace' | 'app'; domainId: string | undefined }
+const { mode, domainId } = Astro.props;
+---
+<div data-domain-verification={mode}>
+  {domainId && <form method={mode === 'workspace' ? 'post' : 'get'} class="workspace-actions domain-verification-actions" data-domain-check>
+    {mode === 'workspace' && <>
+      <input type="hidden" name="action" value="probe" />
+      <input type="hidden" name="domainId" value={domainId} />
+      <input type="hidden" name="key" value={randomUUID()} />
+    </>}
+    <button type="submit" class="button secondary">Check DNS now</button>
+    <span class="muted" role="status" data-domain-status></span>
+    <a data-domain-recovery hidden>View DNS check</a>
+  </form>}
+  <div data-domain-results><slot /></div>
+</div>
+
+<script>
+  import { watchDomains } from './domain-verification.ts';
+
+  const section = document.querySelector<HTMLElement>('[data-domain-verification]');
+  if (section) watchDomains(section);
+</script>
+
+<style>
+  .domain-verification-actions { margin-block-end: 1rem; }
+</style>

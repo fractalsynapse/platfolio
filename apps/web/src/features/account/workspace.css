@@ -8,7 +8,7 @@
 .workspace-heading p { color: var(--muted); }
 .workspace-heading .workspace-title + p { margin-block: .4rem 0; }
 .workspace-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
-.workspace-scope { display: flex; align-items: center; gap: .55rem; min-inline-size: 0; border-inline-start: 1px solid var(--line); padding-inline: .65rem; font-weight: 600; }
+.workspace-scope { display: flex; align-items: center; gap: 1rem; min-inline-size: 0; border-inline-start: 1px solid var(--line); padding-inline: .65rem; font-weight: 600; }
 .workspace-hub-label { flex: none; }
 .compact-team-picker { display: none; }
 .workspace-block { max-width: 46rem; margin-block: 1.4rem; }

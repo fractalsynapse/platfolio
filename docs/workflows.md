@@ -148,6 +148,8 @@ From the chosen environment, list required input names, where they will be place
 
 When Railway has verified some of the DNS records, preserve each record’s status and direct the operator to the remaining records that need attention. Ownership verification and certificate issuance can still be pending after the routing record verifies. [App Domains mockups](design-index.md#app-domains) · [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
 
+Check pending DNS, certificate, and endpoint evidence every ten seconds while Domains is visible. Offer one **Check DNS now** action for an immediate check. After a reviewed domain operation succeeds, return automatically to Domains. Keep the operation visible when it needs attention, and keep the overall launch and update progress pages available for review. Use the verified, active custom address for each service's public links. During setup, keep the currently working Railway address available under that service, separate from the custom address and the DNS records.
+
 ### Change application-specific settings
 
 Start from the running app and selected environment. Show supported options and who can change them, such as the public header label in the verified Starter Web staging path. Preview what users of the app will see, then distinguish changes served immediately by the app from changes that require a scoped redeploy. Verify the result at the affected app and retain the related deployment evidence. **Done when** the operator can see the change on the intended app and identify the affected environment. A common experience for other app settings needs each platform's supported configuration contract.
