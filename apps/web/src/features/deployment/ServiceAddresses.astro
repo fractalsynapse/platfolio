@@ -1,0 +1,34 @@
+---
+import CopyText from '@platfolio/ui/components/CopyText.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+
+interface Props { addresses: { service: string; label: string; url: string }[] }
+const { addresses } = Astro.props;
+---
+<details id="workspace-service-urls" class="service-addresses panel">
+  <summary>
+    <strong>Current service URLs</strong>
+    <span class="service-address-toggle" aria-hidden="true"><span>Show URLs</span><span>Hide URLs</span></span>
+  </summary>
+  <WorkspaceFacts>
+    {addresses.map(({ service, label, url }) => <div>
+      <dt>{label}</dt>
+      <dd class="workspace-actions">
+        <a class="workspace-wrap-code" id={'active-address-' + service} href={url}>{url}</a>
+        <CopyText target={'active-address-' + service} label={'Copy ' + label + ' address'} text="Copy address" />
+      </dd>
+    </div>)}
+  </WorkspaceFacts>
+</details>
+
+<style>
+  .service-addresses { margin-block: 0 1.1rem; }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .55rem .85rem; min-block-size: 2.75rem; cursor: pointer; }
+  summary::marker { content: ''; }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible { outline-offset: -3px; }
+  .service-address-toggle { color: var(--link); font-weight: 650; white-space: nowrap; }
+  summary:hover .service-address-toggle { text-decoration: underline; }
+  details[open] .service-address-toggle span:first-child, details:not([open]) .service-address-toggle span:last-child { display: none; }
+  .service-addresses :global(.workspace-facts) { border: 0; border-block-start: 1px solid var(--line); border-radius: 0; }
+</style>

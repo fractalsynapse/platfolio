@@ -5,10 +5,11 @@ const labels = { pending: 'Pending', verified: 'Verified', ready: 'Ready', faile
 const tones = { pending: 'neutral', verified: 'success', ready: 'success', failed: 'danger' } as const;
 interface Props {
   checks: { label: string; state: keyof typeof labels; value?: string | undefined }[];
+  compact?: boolean;
 }
-const { checks } = Astro.props;
+const { checks, compact = false } = Astro.props;
 ---
-<ul class="panel domain-checks" aria-label="Domain checks">
+<ul class:list={['domain-checks', compact ? 'compact' : 'panel']} aria-label="Domain checks">
   {checks.map(({ label, state, value }) => <li>
     <strong>{label}</strong>
     <StatusChip tone={value === 'Action needed' || value === 'Waiting for DNS' ? 'attention' : tones[state]}>
@@ -26,4 +27,7 @@ const { checks } = Astro.props;
     .domain-checks li { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
     .domain-checks li + li { border-inline-start: 0; border-top: 1px solid var(--line); }
   }
+  .domain-checks.compact { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-block: .55rem .75rem; }
+  .domain-checks.compact li { display: flex; align-items: center; padding: 0; gap: .45rem; }
+  .domain-checks.compact li + li { border: 0; }
 </style>

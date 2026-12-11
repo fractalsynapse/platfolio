@@ -2070,6 +2070,8 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 **MCP tools pointing to this surface** [`platfolio_list_spoke_domains`](mcp.yaml#L659) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872)
 
+The workspace page groups the four active addresses in one **Current service URLs** disclosure. Each attached service shows DNS, HTTPS, and endpoint evidence alongside compact records and its next action. Site also shows sign-in verification. The attachment form follows the configured services.
+
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
 | Add a custom domain | `/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add` | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add/compact-dark.webp) |

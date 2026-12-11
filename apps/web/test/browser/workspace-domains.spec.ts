@@ -34,21 +34,28 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
   await page.getByRole('button', { name: 'Copy CNAME value for workspace' }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('target.up.railway.app');
   await expect(page.getByRole('button', { name: 'Check DNS now' })).toHaveCount(1);
+  const addresses = page.locator('details').filter({ hasText: 'Current service URLs' });
+  await expect(page.locator('main details')).toHaveCount(1);
+  await expect(addresses.locator('a').first()).toBeHidden();
+  await addresses.locator('summary').press('Enter');
+  await expect(addresses.getByRole('link', { name: 'https://staged-fixture-site.up.railway.app', exact: true })).toBeVisible();
+  await addresses.locator('summary').press('Enter');
   const checks = page.getByRole('list', { name: 'Domain checks' });
   await expect(checks.getByRole('listitem').filter({ hasText: 'DNS' })).toContainText('Verified', { timeout: 20_000 });
   await complete();
   await expect(checks.getByRole('listitem').filter({ hasText: 'HTTPS' })).toContainText(domainSignIn ? 'Ready' : 'Check failed');
   await expect(checks).toContainText('Waiting for activation');
   if (domainSignIn) {
-    await page.getByRole('button', { name: 'Review sign-in setup' }).click();
+    await page.getByRole('button', { name: 'Review activation' }).click();
     await expect(page.getByText('Enable sign-in at workspace.example.com.')).toBeVisible();
     await page.getByRole('button', { name: 'Approve domain change' }).click();
     await complete();
     await expect(checks).toContainText('Waiting for sign-in');
     await expect(page.getByRole('link', { name: 'Sign in on custom address' })).toHaveAttribute('href', 'https://workspace.example.com/sign-in');
-    await expect(page.getByText('DNS, HTTPS, and local sign-in are verified. Platfolio links to this address.')).toBeVisible({ timeout: 20_000 });
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Sign-in' })).toContainText('Verified', { timeout: 20_000 });
     await complete();
     await expect(page.locator('main a[href="https://staged-fixture-site.up.railway.app"]')).toHaveCount(0);
+    await addresses.locator('summary').click();
     await expect(page.getByRole('link', { name: 'https://workspace.example.com', exact: true })).toBeVisible();
     await page.goto(workspace);
     await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://workspace.example.com');
@@ -64,12 +71,18 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
       await complete();
       const panel = page.locator('section.workspace-block').filter({ has: page.getByRole('heading', { name: label!, exact: true }) });
       await page.getByRole('button', { name: 'Check DNS now' }).click();
-      await panel.getByRole('button', { name: 'Review activation' }).click();
+      if (service === 'registry') {
+        await expect(panel.getByRole('listitem').filter({ hasText: 'Endpoint' })).toContainText('Check failed');
+        await expect(panel.getByText(/The endpoint did not respond as expected/)).toBeVisible();
+      }
+      await panel.getByRole('button', { name: 'Review activation' }).click({ timeout: 20_000 });
       await page.getByRole('button', { name: 'Approve domain change' }).click();
       await complete();
-      await expect(panel.getByRole('link', { name: 'https://' + hostname })).toBeVisible();
+      await expect(panel.getByText('Active', { exact: true })).toBeVisible();
+      await addresses.locator('summary').click();
+      await expect(addresses.getByRole('link', { name: 'https://' + hostname })).toBeVisible();
       await expect(panel.locator('a[href$=".up.railway.app"]')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'https://workspace.example.com', exact: true })).toBeVisible();
+      await expect(addresses.getByRole('link', { name: 'https://workspace.example.com', exact: true })).toBeVisible();
       await panel.getByRole('button', { name: 'Review removal' }).click();
       await page.getByRole('button', { name: 'Approve domain change' }).click();
       await complete();
