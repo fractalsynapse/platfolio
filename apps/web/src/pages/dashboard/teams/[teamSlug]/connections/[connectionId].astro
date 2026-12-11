@@ -59,7 +59,7 @@ const boundRailwayReturn = returnBinding && savedRailwayReturn?.startsWith(retur
   ? railwayAppReturn(savedRailwayReturn.slice(returnBinding.length + 1), base) : undefined;
 const returnToApp = requestedRailwayReturn ?? (renewal ? boundRailwayReturn : undefined);
 if (returnToApp && Astro.request.method === 'GET' && item.status === 'verified' &&
-    (requestedRailwayReturn || renewal === 'connected')) {
+    (requestedRailwayReturn?.endsWith('#hosting-settings') || renewal === 'connected')) {
   Astro.cookies.delete(returnCookie, { path: returnCookieOptions.path });
   return redirect(returnToApp);
 }
