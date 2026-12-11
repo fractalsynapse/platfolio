@@ -4,7 +4,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
-import { observeWorkspaceDomains, presentDomainReview, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceDomainIsActive, workspaceDomainTarget, workspaceServiceAddress,
+import { observePublishedDomain, observeWorkspaceDomains, presentDomainReview, presentWorkspaceDomain, probeWorkspaceEndpoint, railwayDomainAuthorization, reviewWorkspaceDomain, workspaceDomainIsActive, workspaceDomainTarget, workspaceServiceAddress,
   type DomainCommand, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import type { InstallationDomainEvidence, InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
@@ -21,8 +21,9 @@ type DomainScope = { owner: Owner; row: InstallationJournal; target: NonNullable
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function workspaceDomainOperations(context: KernelContext, connections: ReturnType<typeof workspaceConnections> | undefined,
-  active: Set<() => void>, probeEndpoint = probeWorkspaceEndpoint) {
+  active: Set<() => void>, checks: { endpoint?: typeof probeWorkspaceEndpoint; dns?: Parameters<typeof observePublishedDomain>[4] } = {}) {
   const { store } = context;
+  const probeEndpoint = checks.endpoint ?? probeWorkspaceEndpoint;
   const read = async (owner: Owner, id: string) =>
     (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find((row) => row.id === id);
   function hostingConnection(owner: Owner, workspaceId: string) {
@@ -55,19 +56,22 @@ export function workspaceDomainOperations(context: KernelContext, connections: R
       return { status: 409, reason: 'The domain changed. Reload the workspace domains.' } as const;
     }
     const granted = connections?.grant(owner, review.hostingConnectionId, current.target.workspaceId);
-    if (!granted?.domains) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
+    if (!granted?.domains && command.action !== 'probe') {
+      return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
+    }
     const next: InstallationJournal = { ...row, state: 'running', version: row.version + 1, leaseUntil: leaseDeadline(),
       updateOperationId: review.id, maintenance: { action: 'domain' }, events: [] };
     if (!await store.saveInstallationJournal(next)) {
       const winner = (await store.readWorkspaceReview(review.id, owner.personId))?.operation;
       return winner ? { row: winner } : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
-    const administer = granted.domains.bind(granted);
+    const administer = granted?.domains?.bind(granted);
     runInstallation(store, next, active, async (observer, beforeWrite, checkpoint) => {
       const label = { attach: 'Attach the reviewed hostname', activate: command.service ? 'Apply the verified service address' : 'Enable the reviewed sign-in callback',
         detach: 'Remove the reviewed hostname', probe: 'Refresh domain evidence' }[command.action];
       await observer.step(label, 'WORKING');
-      const loadEvidence = async (action: Parameters<typeof administer>[1]) => {
+      const loadEvidence = async (action: Parameters<NonNullable<typeof administer>>[1]) => {
+        if (!administer) throw new Error('The approved Railway connection expired');
         const observed = await administer(current.target, action, async () => {
           const member = await store.getTeamMember(owner.teamId, owner.personId);
           if (!member.ok || member.value.role !== 'owner' || connections?.grant(owner, review.hostingConnectionId, workspaceId) !== granted) {
@@ -77,9 +81,18 @@ export function workspaceDomainOperations(context: KernelContext, connections: R
         });
         return observeWorkspaceDomains(observed, current.target, current.revision, probeEndpoint);
       };
+      const list = { action: 'list' as const, ...(command.service ? { service: command.service } : {}) };
       let evidence;
+      if (command.action === 'probe' && reviewedDomain) {
+        evidence = administer ? await loadEvidence(list).catch(() => undefined) : undefined;
+        if (!evidence) {
+          const published = await observePublishedDomain(reviewedDomain, current.target, current.revision, probeEndpoint, checks.dns);
+          if (published.needsRailway) await observer.step(railwayDomainAuthorization, 'FAILED');
+          evidence = [published.evidence];
+        }
+      }
       if (command.action === 'activate') {
-        const observed = await loadEvidence({ action: 'list', ...(command.service ? { service: command.service } : {}) });
+        const observed = await loadEvidence(list);
         const verified = observed.find(({ id, host }) => id === command.domainId && host === command.hostname);
         if (verified?.endpoint !== 'verified') throw new Error('DNS, HTTPS, or the pinned workspace could not be verified');
         // Keep enough state to safely revoke a callback after an interrupted deployment.
@@ -91,7 +104,7 @@ export function workspaceDomainOperations(context: KernelContext, connections: R
         await checkpoint((saved) => ({ domains: saved.domains?.map((entry) => entry.id === command.domainId
           ? { ...entry, identityManaged: true, identityConfigured: false, identityVerified: false, canonical: false } : entry) }));
       }
-      evidence ??= await loadEvidence(command.action === 'probe' ? { action: 'list', ...(command.service ? { service: command.service } : {}) } : command);
+      evidence ??= await loadEvidence(command.action === 'probe' ? list : command);
       if ((command.action === 'activate' || command.action === 'probe') &&
           !evidence.some(({ id, host, identityConfigured, canonical }) => id === command.domainId && host === command.hostname &&
             (command.action === 'probe' || identityConfigured || canonical))) {
@@ -141,9 +154,9 @@ export function bindWorkspaceDomains(contract: ProductContract, context: KernelC
   async function reserve(key: string | null, scoped: DomainScope, command: DomainCommand): Promise<{ saved: StoredWorkspaceReview; review: DomainReview } | DomainFailure> {
     const { row, owner, target } = scoped;
     const connection = operations.hostingConnection(owner, row.workspaceId);
-    if (!connection) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
+    if (!connection && command.action !== 'probe') return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
     const review = reviewWorkspaceDomain({ ...target, id: randomUUID(), actorId: owner.personId, teamId: owner.teamId,
-      installationId, command, hostingConnectionId: connection.id, createdAt: new Date().toISOString() });
+      installationId, command, hostingConnectionId: connection?.id ?? 'public-domain-evidence', createdAt: new Date().toISOString() });
     const requestKey = hash(['workspace-domains', key]);
     const intentDigest = hash([installationId, target, command]);
     const saved = await store.reserveWorkspaceReview({ id: review.id, actorId: owner.personId, teamId: owner.teamId, requestKey,
@@ -173,7 +186,8 @@ export function bindWorkspaceDomains(contract: ProductContract, context: KernelC
     } else {
       if (!current || requested.currentDomainId !== current.id) return { status: 409, reason: 'Reload the workspace domains before reviewing this change' };
       const activating = requested.action === 'activate' || requested.action === 'attach';
-      if (activating && (current.endpoint !== 'verified' || current.identityConfigured || current.canonical)) {
+      if (activating && (current.dnsStatus !== 'verified' || current.certificateStatus !== 'issued' ||
+          current.endpoint !== 'verified' || current.identityConfigured || current.canonical)) {
         return { status: 409, reason: 'Check DNS, HTTPS, and the workspace before reviewing sign-in' };
       }
       command = activating ? { action: 'activate', hostname, domainId: current.id, ...placement }

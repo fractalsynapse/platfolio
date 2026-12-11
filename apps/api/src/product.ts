@@ -92,7 +92,7 @@ function origin(value: string | undefined): string {
 }
 
 export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetchKeys: typeof fetch = fetch,
-  probeWorkspaceEndpoint?: Parameters<typeof bindWorkspaceLaunch>[8]): ExtensionDescriptor {
+  domainChecks?: Parameters<typeof bindWorkspaceLaunch>[8]): ExtensionDescriptor {
   const apiOrigin = origin(env.PLATFOLIO_API_ORIGIN);
   const siteOrigin = origin(env.PLATFOLIO_SITE_ORIGIN ?? config.cors?.allowedOrigins[0]);
   const id = env.PLATFOLIO_INSTALLATION_ID;
@@ -147,7 +147,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys),
       ].filter((binding) => binding !== undefined);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
-        customDomainsEnabled, probeWorkspaceEndpoint);
+        customDomainsEnabled, domainChecks);
       const readHosting: ReadConnection = async (scope) =>
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;

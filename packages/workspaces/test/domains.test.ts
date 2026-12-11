@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { InstallationDomainEvidence, InstallationJournal } from '../../contracts/src/installation-journal.ts';
 import { presentSpoke } from '../src/directory.ts';
 import { workspaceRemovalTarget } from '../src/removal.ts';
-import { observeWorkspaceDomains, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceServiceAddress } from '../src/domains.ts';
+import { observePublishedDomain, observeWorkspaceDomains, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceServiceAddress } from '../src/domains.ts';
 
 const target = { id: 'workspace', projectId: 'provider-project', name: 'workspace', workspaceId: 'provider-workspace',
   requested: ['production'] as const, siteOrigin: 'https://workspace.up.railway.app' };
@@ -25,6 +25,40 @@ test('domain evidence preserves the verified DNS result when HTTPS or the applic
   assert.equal(reachable?.identityVerified, false);
   assert.deepEqual(await probeWorkspaceEndpoint(domain.host, 'https://workspace.example.com', revision, domain.id), { reachable: false });
   assert.deepEqual(await probeWorkspaceEndpoint(domain.host, target.siteOrigin + ':8443', revision, domain.id), { reachable: false });
+});
+
+test('saved DNS and the reviewed spoke sign-in can be verified without Railway authorization', async () => {
+  const domain: InstallationDomainEvidence = {
+    id: 'site-domain', host: 'workspace.example.com', endpoint: 'verified',
+    dnsStatus: 'verified', certificateStatus: 'issued', observedAt: '2026-12-05T00:00:00.000Z', identityManaged: true,
+    records: [
+      { type: 'CNAME', fqdn: 'workspace.example.com', host: 'workspace', zone: 'example.com',
+        purpose: 'traffic', status: 'requires-update', value: 'workspace.up.railway.app' },
+      { type: 'TXT', fqdn: '_railway-verify.workspace.example.com', host: '_railway-verify.workspace', zone: 'example.com',
+        purpose: 'ownership', status: 'requires-update', value: 'railway-verify=example' },
+    ],
+  };
+  const signedIn = async (...args: Parameters<typeof probeWorkspaceEndpoint>) => {
+    assert.deepEqual(args, [domain.host, target.siteOrigin, revision, domain.id, undefined]);
+    return { reachable: true, signIn: 'verified' } as const;
+  };
+  const read = async ({ type, value }: typeof domain.records[number]) => type === 'CNAME'
+    ? [value.toUpperCase() + '.'] : ['other-value', value];
+  const complete = await observePublishedDomain(domain, target, revision, signedIn, read);
+  assert.equal(complete.needsRailway, false);
+  assert.equal(complete.evidence.identityVerified, true);
+  assert.deepEqual(complete.evidence.records.map(({ status }) => status), ['propagated', 'propagated']);
+
+  const noApproval = await observePublishedDomain({ ...domain, identityManaged: false }, target, revision, signedIn, read);
+  assert.equal(noApproval.evidence.identityVerified, false);
+  const mismatched = await observePublishedDomain(domain, target, revision, async () => ({ reachable: false, tls: true }),
+    async (record) => record.type === 'TXT' ? [] : read(record));
+  assert.equal(mismatched.needsRailway, true);
+  assert.equal(mismatched.evidence.dnsStatus, 'pending');
+  assert.equal(mismatched.evidence.certificateStatus, 'issued');
+  assert.equal(mismatched.evidence.endpoint, 'failed');
+  assert.equal(mismatched.evidence.identityVerified, false);
+  assert.deepEqual(mismatched.evidence.records.map(({ status }) => status), ['propagated', 'requires-update']);
 });
 
 test('the approval digest binds the provider placement, hostname, and currently installed revision', () => {

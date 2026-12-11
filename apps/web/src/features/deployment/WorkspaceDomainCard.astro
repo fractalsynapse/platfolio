@@ -18,10 +18,12 @@ const configured = site && domain.evidence?.some(({ reference, result }) =>
   reference === 'Workspace sign-in configuration' && result === 'verified');
 const at = domain.evidence?.[0]?.observedAt;
 const needsSignIn = configured && !domain.identityVerified;
-const canActivate = enabled && domain.endpoint === 'verified' && !configured && !active;
-const checking = enabled && (domain.dns !== 'verified' || domain.https !== 'ready' || domain.endpoint !== 'verified' || Boolean(needsSignIn));
+const dnsReady = domain.dns === 'verified' && domain.https === 'ready';
+const canActivate = enabled && dnsReady && domain.endpoint === 'verified' && !configured && !active;
+const checking = enabled && (domain.dns !== 'verified' || domain.https !== 'ready' || domain.endpoint !== 'verified' ||
+  Boolean(needsSignIn) || domain.records.some(({ status }) => status !== 'verified'));
 const message = domain.https === 'failed' ? 'Railway reported a certificate issue. Check the DNS records while Platfolio rechecks the certificate.'
-  : domain.endpoint === 'failed' ? 'DNS and HTTPS are ready. The endpoint did not respond as expected. Platfolio will check again.'
+  : dnsReady && domain.endpoint === 'failed' ? 'DNS and HTTPS are ready. The endpoint did not respond as expected. Platfolio will check again.'
   : needsSignIn ? 'Sign in at the new Site address to finish activation.'
   : canActivate ? 'DNS and HTTPS are ready. Activate this address to use it in Platfolio.'
   : domain.dns !== 'verified' ? 'Add the required records at your DNS provider.'

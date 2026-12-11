@@ -166,11 +166,11 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       process.env.PLATFOLIO_DB_SCHEMA = schema;
       process.env.PLATFOLIO_DB_MIGRATE = 'true';
     }
-    const app = await boot(config, keys, [productGateway(config, env, keys, async (host, origin, expected, domain, service) => {
+    const app = await boot(config, keys, [productGateway(config, env, keys, { endpoint: async (host, origin, expected, domain, service) => {
       if (service && service !== 'site') return publicDomains.probe(host, origin, domain, service);
       assert.deepEqual([host, origin, expected, domain], ['workspace.example.com', 'https://private-site.up.railway.app', revision, 'fixture-domain']);
       return { reachable: true, ...(domainFixture.signInEnabled ? { signIn: domainFixture.signInObserved ? 'verified' : 'pending' } : {}) };
-    })]);
+    } })]);
     t.after(async () => {
       await app.stop();
       if (database) await dropSchema(database, schema);

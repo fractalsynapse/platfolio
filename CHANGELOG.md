@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify workspace domains after Railway authorization expires (#288)
+
+The hub checks the saved public DNS records and the reviewed spoke’s sign-in
+proof independently of Railway consent. When provider verification is needed,
+Check DNS now opens consent and checks again automatically on return.
+
 ### Fixed — Simplify private workspace Domains (#288)
 
 One service URL list replaces separate fallback panels. Each attached service

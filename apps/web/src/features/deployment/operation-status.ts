@@ -6,6 +6,7 @@ export interface OperationStatus {
   checks: number;
   revision: string;
   blocker?: string;
+  needsRailway?: boolean;
 }
 
 export async function readOperationStatus(url: string, signal = AbortSignal.timeout(10_000)) {

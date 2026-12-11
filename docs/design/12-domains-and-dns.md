@@ -36,11 +36,14 @@ production placement. The spoke reports completed sign-in separately.
 Use the existing attachment review to finish an already attached hostname.
 After the DNS, certificate, and endpoint checks pass, the owner reviews the
 Site and Keycloak changes for that exact attachment. Recheck the evidence
-at approval and keep both pinned images. If Railway authorization expires
-while DNS propagates, show the reconnect action on the same domain record.
-An ordinary evidence refresh records observations only. Showing the updated
-review before changing authentication keeps those writes separate from the
-read-only provider check.
+at approval and keep both pinned images. The hub can keep checking saved
+public DNS records and the exact spoke endpoint when its Railway grant is
+unavailable. A matching deployment and a completed Site sign-in can be
+recorded through that read-only check. When the public checks leave provider
+evidence unresolved, **Check DNS now** opens Railway consent and resumes
+the checks on return. An ordinary evidence refresh records observations
+only. Show the updated review before changing authentication to keep those
+writes separate from the read-only provider check.
 
 The spoke records sign-in when it completes the callback and verifies the local
 session. The evidence binds the provider domain ID, hostname, and workspace
