@@ -1,7 +1,6 @@
 import { customerGithubStarters } from './customer-github-starters.ts';
 import { customerGithubBuilds } from '../apps/control-plane/src/customer-github-builds.ts';
 import { createHash } from 'node:crypto';
-import type { z } from 'zod';
 import { githubTagCommit } from '../packages/contracts/src/github-tags.ts';
 import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeReadSchema, GithubTagNameSchema, type GithubTagRequestSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeRead, type GithubComposeFile,
@@ -142,7 +141,7 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     } finally { await revokeInstallationAccessToken({ token, fetch: github }); }
   }
 
-  async function listTags({ repository, page, limit }: z.infer<typeof GithubTagRequestSchema>) {
+  async function listTags({ repository, page, limit }: ReturnType<typeof GithubTagRequestSchema.parse>) {
     return readScopedRepository(repository, async (_selected, api) => {
       const response = await api('/tags?' + new URLSearchParams({ per_page: String(limit), page: String(page) }).toString());
       if (!response.ok) throw new Error('GitHub tags could not be read');
