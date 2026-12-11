@@ -4,6 +4,9 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { InstallationDomainEvidence, InstallationJournal } from '../../contracts/src/installation-journal.ts';
 import type { InstallationDomain, InstallationDomainCommand, InstallationDomainTarget, InstallationPublicService } from '../../contracts/src/installation-provider.ts';
 import { presentDnsRecords } from '../../contracts/src/railway-domains.ts';
+export { observePublishedDomain } from './public-domain-evidence.ts';
+
+export const railwayDomainAuthorization = 'Reconnect Railway to finish provider verification';
 
 type Domain = components['schemas']['Domain'];
 type Plan = components['schemas']['Plan'];
@@ -77,7 +80,7 @@ export function presentWorkspaceDomain(domain: InstallationDomainEvidence): Doma
 }
 
 /** Check the custom TLS name and HTTP routing through the workspace's verified Railway ingress. */
-type WorkspaceEndpoint = { reachable: boolean; signIn?: 'pending' | 'verified' };
+type WorkspaceEndpoint = { reachable: boolean; tls?: true; signIn?: 'pending' | 'verified' };
 const endpointPaths = {
   site: '/version.json', api: '/version', identity: '/realms/platfolio/.well-known/openid-configuration', registry: '/v2/',
 } as const;
@@ -85,6 +88,7 @@ const endpointPaths = {
 export function probeWorkspaceEndpoint(host: string, siteOrigin: string, revision: string, domainId: string,
   service: InstallationPublicService = 'site'): Promise<WorkspaceEndpoint> {
   const unavailable = { reachable: false };
+  const tlsOnly = { reachable: false, tls: true } as const;
   const ingress = new URL(siteOrigin);
   if (!/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(ingress.origin) || ingress.origin !== siteOrigin ||
       !/^[a-zA-Z0-9_-]{1,160}$/.test(domainId)) return Promise.resolve(unavailable);
@@ -95,24 +99,24 @@ export function probeWorkspaceEndpoint(host: string, siteOrigin: string, revisio
         const reachable = response.statusCode === 401 && response.headers['docker-distribution-api-version'] === 'registry/2.0' &&
           response.headers['www-authenticate']?.startsWith('Basic ') === true;
         response.destroy();
-        resolve({ reachable });
+        resolve({ reachable, tls: true });
         return;
       }
-      if (response.statusCode !== 200) { response.destroy(); resolve(unavailable); return; }
+      if (response.statusCode !== 200) { response.destroy(); resolve(tlsOnly); return; }
       let body = '';
       response.setEncoding('utf8').on('data', (chunk: string) => {
         body += chunk;
-        if (body.length > 8192) { response.destroy(); resolve(unavailable); }
-      }).once('error', () => resolve(unavailable)).once('close', () => resolve(unavailable)).once('end', () => {
+        if (body.length > 8192) { response.destroy(); resolve(tlsOnly); }
+      }).once('error', () => resolve(tlsOnly)).once('close', () => resolve(tlsOnly)).once('end', () => {
         try {
           const signIn = response.headers['x-platfolio-workspace-domain-sign-in'];
           const evidence = JSON.parse(body);
           const matching = service === 'identity'
             ? typeof evidence.issuer === 'string' && evidence.issuer.endsWith('/realms/platfolio')
             : evidence.commit === revision;
-          resolve(!matching ? unavailable : { reachable: true,
+          resolve(!matching ? tlsOnly : { reachable: true, tls: true,
             ...(service === 'site' && (signIn === 'verified' || signIn === 'pending') ? { signIn } : {}) });
-        } catch { resolve(unavailable); }
+        } catch { resolve(tlsOnly); }
       });
     }).once('error', () => resolve(unavailable));
   });

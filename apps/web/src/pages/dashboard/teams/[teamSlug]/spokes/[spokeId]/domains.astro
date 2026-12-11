@@ -28,7 +28,8 @@ const enabled = installation.data.capabilities.includes('custom_domains');
 const back = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/' + encodeURIComponent(path.spokeId);
 const progress = spoke.data.evidence?.find(({ link }) => link?.rel === 'workspace-domain')?.link;
 let error: string | undefined;
-let reconnect = false;
+let reconnect = ['required', 'expired'].includes(Astro.url.searchParams.get('railway') ?? '');
+const resume = Astro.url.searchParams.get('resume') === 'domain-checks';
 const services = { site: 'Site', api: 'API', identity: 'Identity', registry: 'Registry' } as const;
 type Service = keyof typeof services;
 const label = (service: string) => Object.hasOwn(services, service) ? services[service as Service] : service;
@@ -76,11 +77,11 @@ const firstCheck = attached.find((domain) => !activeAddresses.some(({ service, s
     <p><a href={back}>{spoke.data.name}</a></p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  <DomainVerification mode="workspace" domainId={enabled ? firstCheck?.id : undefined}>
-  <form data-domain-reconnect hidden={!reconnect} method="post">
+  <DomainVerification mode="workspace" domainId={enabled ? firstCheck?.id : undefined} {reconnect} {resume}>
+  {reconnect && !firstCheck && <form method="post">
     <input type="hidden" name="key" value={randomUUID()} />
     <button class="button secondary" type="submit" name="action" value="reconnect">Reconnect Railway</button>
-  </form>
+  </form>}
   {activeAddresses.length > 0 && <ServiceAddresses addresses={activeAddresses.map((address) => ({ ...address, label: label(address.service) }))} />}
   {!activeAddresses.length && !attached.length && <p>Finish launching the workspace to see its addresses.</p>}
   {attached.length > 0 && <p class="muted">Use Name for relative DNS fields and Full name for complete hostnames.</p>}

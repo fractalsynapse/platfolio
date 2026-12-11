@@ -6,7 +6,8 @@ test.skip(!['localhost', '127.0.0.1'].includes(new URL(origin).hostname), 'Uses 
 
 test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks separate', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const domainSignIn = process.env.PLAYWRIGHT_WORKSPACE_FIXTURE === 'domain-sign-in';
+  const domainReconnect = process.env.PLAYWRIGHT_WORKSPACE_FIXTURE === 'domain-reconnect';
+  const domainSignIn = process.env.PLAYWRIGHT_WORKSPACE_FIXTURE === 'domain-sign-in' || domainReconnect;
   test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'domains' && !domainSignIn, 'Uses the saved workspace and the local Railway DNS fixture.');
   await signIn(page, 'adrian');
   await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
@@ -53,6 +54,7 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
     await expect(checks).toContainText('Waiting for sign-in');
     await expect(page.getByRole('link', { name: 'Sign in on custom address' })).toHaveAttribute('href', 'https://workspace.example.com/sign-in');
     await expect(checks.getByRole('listitem').filter({ hasText: 'Sign-in' })).toContainText('Verified', { timeout: 20_000 });
+    await expect(page.getByText(/Railway authorization is needed/)).toHaveCount(0);
     await complete();
     await expect(page.locator('main a[href="https://staged-fixture-site.up.railway.app"]')).toHaveCount(0);
     await addresses.locator('summary').click();
@@ -70,7 +72,16 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
       await page.getByRole('button', { name: 'Approve domain change' }).click();
       await complete();
       const panel = page.locator('section.workspace-block').filter({ has: page.getByRole('heading', { name: label!, exact: true }) });
-      await page.getByRole('button', { name: 'Check DNS now' }).click();
+      const checkDns = page.getByRole('button', { name: 'Check DNS now' });
+      if (domainReconnect && service === 'registry') {
+        await expect(page.getByText('Railway authorization is needed. Use Check DNS now to reconnect.')).toBeVisible({ timeout: 20_000 });
+        await checkDns.click();
+        await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+        await complete();
+        await expect(panel.getByRole('listitem').filter({ hasText: 'DNS' })).toContainText('Verified');
+      } else {
+        await checkDns.click();
+      }
       if (service === 'registry') {
         await expect(panel.getByRole('listitem').filter({ hasText: 'Endpoint' })).toContainText('Check failed');
         await expect(panel.getByText(/The endpoint did not respond as expected/)).toBeVisible();

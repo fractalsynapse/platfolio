@@ -5,7 +5,7 @@ import type { InstallationAuthorization, InstallationAuthorizationRequest, Insta
 type Connection = components['schemas']['Connection'];
 type Flow = components['schemas']['BrowserFlow'];
 type Owner = { teamId: string; personId: string };
-type Origin = { key: string; label: string; path: string; resource?: string };
+type Origin = { key: string; label: string; path: string; resource?: string; resumeDomains?: boolean };
 type Callback = Parameters<InstallationAuthorizationRequest['complete']>[0];
 type Pending = {
   owner: Owner; origin: Origin; request: InstallationAuthorizationRequest; flow: Flow; expiry: number; sequence: number; claimed: boolean;
@@ -56,7 +56,8 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
     const key = digest([owner.teamId, owner.personId, origin.key]);
     const previous = requests.get(key);
     if (previous) {
-      const matches = previous.origin.label === origin.label && previous.origin.path === origin.path && previous.origin.resource === origin.resource;
+      const matches = previous.origin.label === origin.label && previous.origin.path === origin.path &&
+        previous.origin.resource === origin.resource && previous.origin.resumeDomains === origin.resumeDomains;
       return matches && !previous.claimed ? { status: 200, body: previous.flow } as const : { status: 409 } as const;
     }
     const request = provider.authorize();
@@ -86,6 +87,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
       if (record.expiry <= now()) return record.origin.path + '?railway=expired';
       const grant = await record.request.complete(callback);
       if (record.expiry <= now() || grant.expires <= now() || !await isOwner(record.owner)) return record.origin.path;
+      let connected = false;
       for (const workspace of grant.workspaces) {
         if (record.origin.resource && workspace.id !== record.origin.resource) continue;
         const id = 'railway-' + digest([record.owner.teamId, record.owner.personId, workspace.id]);
@@ -97,7 +99,9 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
         };
         authorized.set(id, { connection, owner: record.owner, grant, expiry: grant.expires,
           revision: randomUUID(), sequence: record.sequence });
+        connected = true;
       }
+      if (connected && record.origin.resumeDomains) return record.origin.path + '?resume=domain-checks';
     } catch {
       // A rejected callback returns to the same form so the owner can request a new grant.
     }
