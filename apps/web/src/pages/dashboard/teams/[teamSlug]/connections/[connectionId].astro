@@ -4,10 +4,11 @@ import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { connectionLabels } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
-import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { redirect, sessionActionKey, sessionUnavailable } from '../../../../../server/session.ts';
 import { siteOrigin } from '../../../../../server/oidc.ts';
 import { installationRole } from '../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
+import { railwayAppReturn } from '../../../../../server/railway-app-return.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
@@ -48,6 +49,20 @@ const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
 const start = github ? !githubRegistered : railway && !hub && (item.status === 'pending' || item.status === 'failed');
 const renewal = Astro.url.searchParams.get(item.integrationId);
+const returnCookie = 'platfolio-railway-app-return';
+const returnCookieOptions = { path: base + '/connections/railway', maxAge: 10 * 60, httpOnly: true,
+  sameSite: 'lax' as const, secure: Astro.url.protocol === 'https:' };
+const returnBinding = railway && !hub ? sessionActionKey(Astro.cookies, returnCookie) : undefined;
+const savedRailwayReturn = returnBinding ? Astro.cookies.get(returnCookie)?.value : undefined;
+const requestedRailwayReturn = returnBinding ? railwayAppReturn(Astro.url.searchParams.get('return'), base) : undefined;
+const boundRailwayReturn = returnBinding && savedRailwayReturn?.startsWith(returnBinding + ':')
+  ? railwayAppReturn(savedRailwayReturn.slice(returnBinding.length + 1), base) : undefined;
+const returnToApp = requestedRailwayReturn ?? (renewal ? boundRailwayReturn : undefined);
+if (returnToApp && Astro.request.method === 'GET' && item.status === 'verified' &&
+    (requestedRailwayReturn || renewal === 'connected')) {
+  Astro.cookies.delete(returnCookie, { path: returnCookieOptions.path });
+  return redirect(returnToApp);
+}
 let registration: ReturnType<typeof githubBrowserRegistration>;
 let error: string | undefined;
 if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
@@ -78,7 +93,11 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
       }
     } else {
       const handoff = openProviderFlow(href);
-      if (handoff) return handoff;
+      if (handoff) {
+        if (returnBinding && returnToApp) Astro.cookies.set(returnCookie, `${returnBinding}:${returnToApp}`, returnCookieOptions);
+        else if (returnBinding) Astro.cookies.delete(returnCookie, { path: returnCookieOptions.path });
+        return handoff;
+      }
     }
     if (!registration) error = consent?.error?.detail ?? `Platfolio couldn’t open ${name} authorization.`;
   }
@@ -92,6 +111,7 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
     <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
+  {returnToApp && <p><a href={returnToApp}>Back to app configuration</a></p>}
   {railway && !hub && renewal === 'retry' && <p class="workspace-error" role="status">
     Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
   </p>}

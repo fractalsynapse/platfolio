@@ -39,9 +39,9 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
     await openDeploymentOptions(page);
     await page.getByRole('link', { name: 'Open configuration' }).click();
   }
-  else {
+  else if (staging) {
     await page.goto(draft);
-    if (staging) await page.getByLabel('Environment name').fill(environment);
+    await page.getByLabel('Environment name').fill(environment);
     await page.getByRole('button', { name: 'Configure environment' }).click();
   }
   const tag = { production: githubFixtureTag, staging: githubFixtureNextTag, update: githubFixtureUpdateTag }[run];

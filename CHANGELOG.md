@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Return to app configuration after Railway authorization (#288)
+
+Connecting Railway from hosting settings saves the app draft. After a verified
+connection, the same environment opens with Railway selected. The connection
+page links back to the originating configuration if authorization needs a retry.
+
 ### Fixed — Resume GitHub setup and import a tagged Compose project (#288)
 
 GitHub setup returns to the originating app import. The team icon opens its

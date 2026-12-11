@@ -25,6 +25,8 @@ const { app, team, teams, client } = scope;
 const owner = team.role === 'owner';
 const routes = appRoutes(team.slug, app.slug);
 const environmentPath = routes.environment(environment);
+const railwayConnection = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway';
+const connectRailway = (destination: string) => railwayConnection + '?' + new URLSearchParams({ return: destination });
 const appPath = { teamId: team.id, appId: app.id };
 const path = { ...appPath, environment };
 const appAccessAddress = Astro.url.pathname + '?view=app-access';
@@ -173,6 +175,10 @@ if (Astro.request.method === 'POST' && !showAppAccess) {
         params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
         body: updated,
       }).catch(() => null);
+      if (result?.data && intent === 'connect-railway') {
+        const resume = new URLSearchParams({ hosting: 'edit', ...(imagesReady && preparedImageId ? { images: preparedImageId } : {}) });
+        return redirect(connectRailway(Astro.url.pathname + '?' + resume));
+      }
       if (result?.data && form.get('intent') === 'prepare-images') {
         const started = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
           params: { path, header: { 'Idempotency-Key': 'images-' + requestKey } },
@@ -207,6 +213,7 @@ const suggestedNames = Array.from(new Set(mappedInputs.flatMap(({ input }) => in
 const references = mappedInputs.flatMap(({ service, input }) => input.source === 'resource'
   ? [{ name: input.input, from: input.service, to: service }] : []);
 const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
+const selectedHosting = proposed.connectionId ?? (verifiedHosting.length === 1 ? verifiedHosting[0]?.id : undefined);
 const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name === secretEdit)
   ? await client.GET('/setup/vault').then(({ data }) => data).catch(() => undefined) : undefined;
 const buildRepository = definition.compose?.repository;
@@ -250,7 +257,7 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
     reviewVariable={Astro.url.searchParams.get('reviewVariable')}
     applyTarget={appliedTarget} applyError={applyError}
     secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, ...path,
-      connection: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway' }} />
+      connection: connectRailway(Astro.url.pathname + '?' + new URLSearchParams({ secret: secretEdit ?? '' })) }} />
     : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
   {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
@@ -287,9 +294,12 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
         <option value="">Choose later</option>
         {proposed.connectionId && !verifiedHosting.some(({ id }) => id === proposed.connectionId) &&
           <option value={proposed.connectionId} selected>Reconnect Railway to use this connection</option>}
-        {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
+        {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === selectedHosting}>{label}</option>)}
       </select></label>
-      {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
+      {!verifiedHosting.length && <div class="workspace-actions">
+        <button class="button secondary" type="submit" name="intent" value="connect-railway">Connect Railway</button>
+        <small>Save these settings and return after authorizing Railway.</small>
+      </div>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
         allowSourceSettings={definition.sourceKind !== 'acquisition'} issues={definition.issues} />
       <div class="workspace-actions">
