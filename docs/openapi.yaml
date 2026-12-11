@@ -2555,6 +2555,39 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/github/tags:
+    get:
+      operationId: listGithubRepositoryTags
+      summary: List tags in an authorized GitHub repository
+      description: Uses the private installation grant. Returns names for existing Git tags only.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: connect:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: repository
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 256, pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$' }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Tags in the selected repository
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GithubTagPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/connections:
     get:
       operationId: listConnections
@@ -10078,15 +10111,30 @@ components:
         key: { $ref: "#/components/schemas/RegistryKey" }
         username: { type: string, minLength: 1, maxLength: 128 }
         token: { type: string, minLength: 1, maxLength: 4096 }
+    GithubTagName:
+      type: string
+      minLength: 1
+      maxLength: 160
+      description: Exact Git tag name, without the refs/tags/ prefix. The server validates the Git name and looks it up in the connected repository.
+    GithubTagPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/GithubTagName" }
+        nextCursor: { type: string, minLength: 1, maxLength: 512 }
     ComposeInput:
       type: object
       additionalProperties: false
-      required: [ kind, composePath, repository, commit ]
+      required: [ kind, composePath, repository, tag ]
       properties:
         kind: { const: compose }
         composePath: { type: string, minLength: 1, maxLength: 300 }
         repository: { type: string, minLength: 1, maxLength: 256 }
-        commit: { type: string, minLength: 1, maxLength: 64 }
+        tag: { $ref: "#/components/schemas/GithubTagName" }
         connectionId: { $ref: "#/components/schemas/Id" }
     ComposeDocument:
       type: object
@@ -10138,6 +10186,7 @@ components:
         filename: { type: string, minLength: 1, maxLength: 300 }
         digest: { $ref: "#/components/schemas/Digest" }
         repository: { type: string, minLength: 1, maxLength: 256 }
+        tag: { $ref: "#/components/schemas/GithubTagName" }
         commit: { type: string, minLength: 40, maxLength: 64, pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' }
     AppComposeSource:
       type: object
@@ -10360,6 +10409,7 @@ components:
           enum: [ source, release ]
         releaseId: { $ref: "#/components/schemas/Id" }
         sourceCommit: { type: string, minLength: 1, maxLength: 64 }
+        sourceTag: { $ref: "#/components/schemas/GithubTagName" }
         composeDigest: { $ref: "#/components/schemas/Digest" }
         recipeDigest: { $ref: "#/components/schemas/Digest" }
         images:
@@ -11207,6 +11257,7 @@ components:
         changes: { type: string, minLength: 1, maxLength: 6000 }
     ReleaseDraft:
       type: object
+      description: When a release uses connected GitHub source, version must be its exact verified tag and the reviewed pin must match the resolved source and artifacts.
       additionalProperties: false
       required: [ listingId, version, pin, delivery ]
       properties:
@@ -12079,9 +12130,9 @@ components:
     BuildDispatch:
       type: object
       additionalProperties: false
-      required: [ sourceCommit ]
+      required: [ sourceTag ]
       properties:
-        sourceCommit: { type: string, minLength: 1, maxLength: 64 }
+        sourceTag: { $ref: "#/components/schemas/GithubTagName" }
         workflowRef: { type: string, minLength: 1, maxLength: 240 }
     RegistryPushEvidence:
       type: object
