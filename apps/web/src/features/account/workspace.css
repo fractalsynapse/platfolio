@@ -9,8 +9,8 @@
 .workspace-heading .workspace-title + p { margin-block: .4rem 0; }
 .workspace-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
 .workspace-scope { display: flex; align-items: center; gap: .55rem; min-inline-size: 0; border-inline-start: 1px solid var(--line); padding-inline: .65rem; font-weight: 600; }
-.workspace-scope span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-scope span + span { border-inline-start: 1px solid var(--line); padding-inline-start: .55rem; }
+.workspace-hub-label { flex: none; }
+.compact-team-picker { display: none; }
 .workspace-block { max-width: 46rem; margin-block: 1.4rem; }
 .workspace-block > h2 { margin-block-end: .5rem; font-size: 1.125rem; line-height: 1.333; }
 .workspace-block.workspace-full { max-inline-size: none; margin-block: 1rem; }
@@ -41,6 +41,7 @@
 .workspace-wrap-code { overflow-wrap: anywhere; }
 @container header (width < 40rem) {
   .workspace-scope { display: none; }
+  .compact-team-picker { display: block; }
 }
 @container (width < 40rem) {
   .workspace-launch-layout { grid-template-columns: minmax(0, 1fr); }

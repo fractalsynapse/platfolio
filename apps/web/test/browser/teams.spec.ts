@@ -467,8 +467,29 @@ test('switching between owned teams keeps the settings section', async ({ page }
   const second = await createTeam(page);
   await openSection(page, 'Team', 'Settings');
   await expect(page).toHaveURL(second.destination + '/settings');
-  await page.getByLabel('Menu', { exact: true }).click();
-  await page.getByRole('group', { name: 'Switch team' }).getByRole('link', { name: first.displayName, exact: true }).click();
+  const header = page.getByRole('banner');
+  const switcher = header.getByLabel('Switch team, current team ' + second.displayName, { exact: true });
+  const mobileMenu = header.getByLabel('Menu', { exact: true });
+  const compactSwitcher = header.getByRole('group', { name: 'Switch team', exact: true });
+  const teamLink = header.getByRole('link', { name: first.displayName, exact: true });
+  if (page.viewportSize()!.width < 640) {
+    await expect(switcher).toBeHidden();
+    await mobileMenu.click();
+    await expect(compactSwitcher).toBeVisible();
+  } else {
+    await expect(header.getByText('Hub', { exact: true })).toBeVisible();
+    await expect(switcher).toHaveText(second.displayName + '⌄');
+    await mobileMenu.click();
+    await expect(compactSwitcher).toBeHidden();
+    await switcher.press('Enter');
+    await expect(header.getByRole('link', { name: second.displayName, exact: true })).toHaveAttribute('aria-current', 'page');
+    await switcher.press('Escape');
+    await expect(teamLink).toBeHidden();
+    await expect(switcher).toBeFocused();
+    await switcher.click();
+  }
+  await teamLink.click();
   await expect(page).toHaveURL(first.destination + '/settings');
+  await expect(teamLink).toBeHidden();
   await expect(page.getByLabel('Team name', { exact: true })).toHaveValue(first.displayName);
 });

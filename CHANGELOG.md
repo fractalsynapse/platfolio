@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Switch teams directly from the desktop header (#288)
+
+The hub shows a short Hub label after the wordmark. The desktop team selector
+opens the teams the current account can access, and compact screens keep
+team switching in the hamburger menu.
+
 ### Added — Private Keycloak administrator handoff (#288)
 
 The verified workspace owner can confirm hub sign-in, copy a temporary
