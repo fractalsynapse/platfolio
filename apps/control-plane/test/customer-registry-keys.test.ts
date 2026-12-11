@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { customerRegistryKeys } from '../../../scripts/customer-registry-keys.ts';
+import type { MarketplacePlatformAcquisition } from '../../../packages/contracts/src/marketplace-release.ts';
+import { marketplaceRetainedNamespace } from '../../../scripts/customer-marketplace-copy.ts';
 import { registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 
 test('managed registry keys issue once and survive restart with their expiry, scope and revocation intact', async (t) => {
@@ -38,4 +40,25 @@ test('managed registry keys issue once and survive restart with their expiry, sc
   assert.equal(await worker().managed.revoke(key.id), true);
   assert.ok((await worker().managed.list())[0]?.revokedAt);
   assert.equal(await worker().managed.revoke(key.id), true);
+});
+
+test('deployment keys authorize only the verified private copy of a public upstream release', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'platfolio-upstream-keys-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const digest = 'sha256:' + 'ab21'.repeat(16);
+  const published = 'docker.io/platfolio-fixtures/web@' + digest;
+  const receipt: MarketplacePlatformAcquisition = { id: 'fixture-acquisition', teamId: 'buyer', variant: 'shared-service',
+    acquiredAt: new Date().toISOString(), release: { platformId: 'fixture', version: '1.0.0-rc.1', installer: 'public-compose@1',
+      descriptorDigest: 'cd32'.repeat(16), images: [published] } };
+  const origin = 'https://registry.example.test';
+  const namespace = registryTeamNamespace('buyer') + '/' + marketplaceRetainedNamespace(receipt.release);
+  const repo = namespace + '/upstream-image';
+  const tag = 'sha-' + digest.slice(7);
+  const ready = async () => ({ state: 'ready' as const, registry: origin, verifiedAt: new Date().toISOString(),
+    images: [{ published, retained: new URL(origin).host + '/' + repo + ':' + tag + '@' + digest }] });
+  const keys = customerRegistryKeys(directory, 'buyer', ready);
+  const key = await keys.deployment(receipt);
+  const authorization = 'Basic ' + Buffer.from(key.username + ':' + key.password).toString('base64');
+  assert.deepEqual(await keys.authorize(authorization), { operation: 'pull', namespace, images: [{ repo, tag, digest }] });
+  assert.equal(await customerRegistryKeys(directory, 'another-team', ready).authorize(authorization), undefined);
 });

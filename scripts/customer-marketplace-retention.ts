@@ -8,7 +8,7 @@ import { registryTeamNamespace } from '../packages/contracts/src/spoke-registry-
 import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { copyImage, verifyCustomerCopy, type Registry } from '../apps/control-plane/src/artifact-transfer.ts';
 import { parseSourceImage, publicImagePull } from './customer-source-images.ts';
-import { marketplaceLayoutReader, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
+import { marketplaceLayoutReader, marketplaceRetainedNamespace, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
 export { copyImage, verifyCustomerCopy, type Registry };
 
@@ -33,8 +33,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
 
   function copies(receipt: MarketplacePlatformAcquisition, origin: string) {
     const publicUpstream = receipt.release.installer === 'public-compose@1';
-    const namespace = publicUpstream ? 'upstream/' + createHash('sha256').update(receipt.release.platformId).digest('hex').slice(0, 24)
-      : artifactNamespace(receipt.release.platformId, receipt.release.version);
+    const namespace = marketplaceRetainedNamespace(receipt.release);
     const images = publicUpstream ? receipt.release.images.map((reference) => {
       const image = parseSourceImage(reference);
       if (!image?.digest || reference !== image.repository + '@' + image.digest ||
@@ -46,7 +45,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     return images.map((image, index) => {
       const published = receipt.release.images[index]!;
       const publicImage = publicUpstream ? parseSourceImage(published) : undefined;
-      const path = publicImage ? namespace + '/' + createHash('sha256').update(publicImage.repository).digest('hex').slice(0, 24) : image.repo;
+      const path = publicImage ? namespace + '/' + createHash('sha256').update(published).digest('hex').slice(0, 24) : image.repo;
       const copy = { ...image, repo: `${prefix}/${path}`, tag: `sha-${image.digest.slice(7)}` };
       return { image, copy, publicImage, mapping: { published,
         retained: `${destination.host}/${copy.repo}:${copy.tag}@${copy.digest}` } };
