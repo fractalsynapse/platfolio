@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep app environment pages available during domain checks (#288)
+
+Domain reads reuse the current Railway placement and DNS evidence. Environment
+and Domains pages allow the worker's provider check to finish and report
+deployment errors separately from sign-in.
+
 ### Fixed — Keep app secrets in the spoke Vault and verify app domains (#288)
 
 The private workspace saves app secrets in its Vault and can restore a missing

@@ -10,10 +10,10 @@ import EnvironmentNavigation from '../../../../../../../../features/deployment/E
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
-import { productClient } from '../../../../../../../../server/product.ts';
+import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
-const scope = await readAppPage(Astro);
+const scope = await readAppPage(Astro, hostingReadTimeout);
 const name = Astro.params.environment;
 if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -29,7 +29,7 @@ const [system, appEnvironment, mapping] = await Promise.all([
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', { params: { path } }),
 ]).catch(() => []);
 if (appEnvironment?.response.status === 404) return Astro.rewrite('/404');
-if (!appEnvironment?.data || !system?.data) return sessionUnavailable();
+if (!appEnvironment?.data || !system?.data) return new Response('Platfolio could not read this environment. Try again in a moment.', { status: 503 });
 const enabled = system.data.capabilities.includes('custom_domains');
 const cursor = Astro.url.searchParams.get('cursor');
 const domains = enabled ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {

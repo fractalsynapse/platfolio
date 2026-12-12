@@ -2,10 +2,10 @@ import type { APIContext } from 'astro';
 import { installationRole } from './installation.ts';
 import { readTeamPage } from './team.ts';
 
-export async function readAppPage(context: Pick<APIContext, 'locals' | 'request' | 'params'>) {
+export async function readAppPage(context: Pick<APIContext, 'locals' | 'request' | 'params'>, timeout?: number) {
   const { appSlug } = context.params;
   if (installationRole() !== 'spoke' || !appSlug) return { state: 'hidden' as const };
-  const scope = await readTeamPage(context);
+  const scope = await readTeamPage(context, timeout);
   if (scope.state !== 'ready') return scope;
   const result = await scope.client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
     params: { path: { teamId: scope.team.id, appSlug } },

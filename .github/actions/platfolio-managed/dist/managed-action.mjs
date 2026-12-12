@@ -28386,32 +28386,28 @@ var RailwayInfraProvider = class {
     const selected = (await this.environments(projectId, workspace)).find(({ name: name2 }) => name2 === environment3);
     const placed = selected && await this.serviceInEnvironment(projectId, selected, service2.service, workspace);
     if (!selected || !placed) return;
-    const credential = await this.credentials.forEnvironment(projectId, environment3);
+    const { credential, instance: active } = placed;
     const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
-    const active = await read();
-    const ingress = active?.domainHosts.find(railwayIngress);
-    const expectedId = command2.action === "list" ? active?.observedDeployment?.id : service2.deploymentId;
-    const verify = async () => {
-      const current = await read();
-      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment && current.observedDeployment.id === expectedId && current.observedDeployment.digest === service2.digest);
-    };
+    const ingress = active.domainHosts.find(railwayIngress);
+    const listing = command2.action === "list";
+    const expectedId = listing ? active.observedDeployment?.id : service2.deploymentId;
+    const matches = (current) => Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment && current.observedDeployment.id === expectedId && current.observedDeployment.digest === service2.digest);
     const domains = railwayServiceDomains(
       { transport: this.transport, credential },
       { projectId, environmentId: selected.id, serviceId: placed.id },
       "app"
     );
+    const attached = active.customDomains;
     const observed = await observeRailwayAppDomains(
-      domains,
+      listing && attached ? { ...domains, list: async () => attached } : domains,
       command2,
       service2.port,
       ingress,
-      verify,
+      async () => matches(listing ? active : await read()),
       appDomainReadinessProbe(service2.healthPath),
-      ingress ? active?.domainStates[ingress]?.certificateStatus : void 0
+      ingress ? active.domainStates[ingress]?.certificateStatus : void 0
     );
-    if (command2.action !== "list" || !expectedId) return observed;
-    if (await verify()) return { ...observed, activeDeploymentId: expectedId };
-    return { ...observed, domains: observed.domains.map((domain4) => ({ ...domain4, endpoint: "pending" })) };
+    return listing && expectedId && matches(active) ? { ...observed, activeDeploymentId: expectedId } : observed;
   }
   async appSecretConfiguration(input2) {
     if (!this.project || this.project.instanceId !== input2.instanceId || input2.value !== void 0 && input2.secrets.length !== 1) return;
@@ -28757,14 +28753,14 @@ var RailwayInfraProvider = class {
    * it renames the row, and delivery then resolves.
    */
   async serviceInEnvironment(projectId, environment3, logical, workspaceCredential) {
-    const [projectServices, token] = await Promise.all([
+    const [projectServices, placement] = await Promise.all([
       this.listServices(projectId, workspaceCredential),
-      this.credentials.forEnvironment(projectId, environment3.name)
+      this.credentials.forEnvironment(projectId, environment3.name).then(async (credential) => ({ credential, instances: await this.environmentInstances(projectId, environment3.id, credential) }))
     ]);
-    const placed = await this.environmentInstances(projectId, environment3.id, token);
     const name2 = physicalServiceName(logical, environment3.name);
     const row = projectServices.find((s) => s.name === name2);
-    return row && placed.has(row.id) ? row : void 0;
+    const instance = row && placement.instances.get(row.id);
+    return row && instance ? { ...row, credential: placement.credential, instance } : void 0;
   }
   /**
    * Move a legacy project row onto the name the deterministic rule gives it, so the migration is a rename
@@ -29105,6 +29101,7 @@ var RailwayInfraProvider = class {
         ...deployment?.id ? { deploymentId: deployment.id } : {},
         hasRepository: Boolean(source2?.repo),
         rawStatus: typeof deployment?.status === "string" ? deployment.status : void 0,
+        ...domains?.customDomains ? { customDomains: domains.customDomains } : {},
         // After removal, Railway clears latestDeployment even though the source image remains configured.
         deploymentsStopped: active?.length === 0 && (deployment === null || deployment?.status === "REMOVED" || deployment?.status === "SUCCESS"),
         // `SUCCESS` is a deployment outcome, not a process state. Measured on our own deployment
