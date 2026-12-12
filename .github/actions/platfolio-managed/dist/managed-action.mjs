@@ -25764,7 +25764,7 @@ var MintingRailwayCredentials = class {
 };
 
 // packages/contracts/src/railway-provider.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
 // packages/contracts/src/railway-template.ts
@@ -26299,6 +26299,14 @@ async function listRailwayProjects({ transport, credential }, workspaceId) {
   return projects;
 }
 
+// packages/contracts/src/railway-hostname.ts
+import { createHash } from "node:crypto";
+function compactRailwayName(name2, maximum) {
+  if (name2.length <= maximum) return name2;
+  const suffix = createHash("sha256").update(name2).digest("hex").slice(0, 6);
+  return name2.slice(0, maximum - suffix.length - 1).replace(/-+$/, "") + "-" + suffix;
+}
+
 // packages/contracts/src/railway-removal.ts
 import { setTimeout as delay } from "node:timers/promises";
 async function requestRailwayVolumeDeletion(transport, credential, volumeId) {
@@ -26380,7 +26388,7 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
 import { isDeepStrictEqual } from "node:util";
 
 // packages/contracts/src/marketplace-release.ts
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 
 // packages/contracts/src/marketplace-source.ts
 var marketplaceSourceFilePath = /^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
@@ -26486,7 +26494,7 @@ function marketplacePlatformDescriptorDigest(descriptor) {
   const parsed = MarketplacePlatformDescriptorSchema.parse(descriptor);
   const deployment = parsed.bundle?.deployment;
   if (deployment) deployment.services = Object.fromEntries(Object.entries(deployment.services).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
-  return createHash("sha256").update(JSON.stringify(parsed)).digest("hex");
+  return createHash2("sha256").update(JSON.stringify(parsed)).digest("hex");
 }
 var MarketplacePlatformSchema = external_exports.object({
   id: MarketplacePlatformIdSchema,
@@ -27192,6 +27200,7 @@ async function railwayCheckpointBackup(connection, volume, checkpoint) {
 }
 
 // packages/contracts/src/railway-provider.ts
+var railwayProjectNameLimit = 32;
 function physicalServiceName(logical, environment3) {
   return `${logical}-${environment3.toLowerCase()}`;
 }
@@ -27742,7 +27751,7 @@ var RailwayInfraProvider = class {
     try {
       const placements2 = await this.volumeInstances(project.id, environment3.id, credential);
       if (placements2.some(({ isPendingDeletion }) => isPendingDeletion)) throw new Error("Storage is scheduled for deletion");
-      return placements2.map(({ volumeId, serviceId, mountPath }) => createHash2("sha256").update(JSON.stringify([volumeId, serviceId, mountPath])).digest("hex")).sort();
+      return placements2.map(({ volumeId, serviceId, mountPath }) => createHash3("sha256").update(JSON.stringify([volumeId, serviceId, mountPath])).digest("hex")).sort();
     } catch {
       throw new ReleaseSwitchBlocked("existing-volume-changed");
     }
@@ -28648,7 +28657,8 @@ var RailwayInfraProvider = class {
     return [railwayProjectDescription(this.project?.instanceId), ...siblings.sort()].join(" ");
   }
   async findProject(name2) {
-    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2);
+    const compact = compactRailwayName(name2, railwayProjectNameLimit);
+    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2 || project2.name === compact);
     if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
     const project = this.toProject(projects[0]);
     if (this.project?.existingId && project?.id !== this.project.existingId) {
@@ -28677,7 +28687,7 @@ var RailwayInfraProvider = class {
   }
   async createProject(name2, defaultEnvironmentName) {
     return createRailwayProject({ transport: this.transport, credential: await this.credentials.workspace() }, {
-      name: name2,
+      name: compactRailwayName(name2, railwayProjectNameLimit),
       workspaceId: this.workspaceId,
       defaultEnvironmentName,
       prDeploys: false,
@@ -29889,10 +29899,10 @@ var IdentityConfigSchema = external_exports.object({
 }).strict();
 
 // packages/contracts/src/marketplace-publication.ts
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 function marketplacePublicationDigest(input2) {
   const document = JSON.stringify(input2, (_key, value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value);
-  return "sha256:" + createHash3("sha256").update(document).digest("hex");
+  return "sha256:" + createHash4("sha256").update(document).digest("hex");
 }
 
 // packages/contracts/src/marketplace-coverage.ts

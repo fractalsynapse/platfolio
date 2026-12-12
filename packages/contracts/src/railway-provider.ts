@@ -19,6 +19,7 @@ import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
   railwayProjectDescription, readRailwayProjectPlacement } from './railway-project.ts';
+import { compactRailwayName } from './railway-hostname.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
@@ -29,6 +30,8 @@ import { AppBackupInventorySchema, AppBackupPlacementSchema, AppCheckpointResult
   type AppCheckpointIntent, type AppBackupPlacement, type BackupScheduleChange } from './app-recovery.ts';
 import { reconcileRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpointBackup, railwayScheduledBackups,
   railwayVolumeBackups } from './railway-backups.ts';
+
+const railwayProjectNameLimit = 32;
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -1820,7 +1823,9 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async findProject(name: string): Promise<ProjectNode | null> {
-    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project) => project.name === name);
+    const compact = compactRailwayName(name, railwayProjectNameLimit);
+    const projects = (await this.workspaceProjects(await this.credentials.workspace()))
+      .filter((project) => project.name === name || project.name === compact);
     if (projects.length > 1) throw new Error('More than one Railway project matches this instance');
     const project = this.toProject(projects[0]);
     if (this.project?.existingId && project?.id !== this.project.existingId) {
@@ -1852,7 +1857,8 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async createProject(name: string, defaultEnvironmentName: string): Promise<string> {
     return createRailwayProject({ transport: this.transport, credential: await this.credentials.workspace() }, {
-      name, workspaceId: this.workspaceId, defaultEnvironmentName, prDeploys: false, description: this.projectDescription('none'),
+      name: compactRailwayName(name, railwayProjectNameLimit), workspaceId: this.workspaceId, defaultEnvironmentName, prDeploys: false,
+      description: this.projectDescription('none'),
     });
   }
 
