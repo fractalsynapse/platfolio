@@ -34,8 +34,8 @@ export function customerSourceCommands(github: ReturnType<typeof customerGithubC
         return;
       }
       case 'github-public-tag': {
-        const href = await github.publicTag(command.body).catch(() => undefined);
-        reply(href ? 200 : 422, href ? { href } : null);
+        const source = await github.publicTag(command.body).catch(() => undefined);
+        reply(source ? 200 : 422, source ?? null);
         return;
       }
       case 'github-release-image': {

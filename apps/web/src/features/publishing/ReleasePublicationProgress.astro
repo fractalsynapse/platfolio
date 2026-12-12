@@ -4,6 +4,8 @@ import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../account/StatusChip.astro';
 import WorkspaceHeading from '../account/WorkspaceHeading.astro';
 import OperationProgress from '../deployment/OperationProgress.astro';
+import ProgressMilestones from '../deployment/ProgressMilestones.astro';
+import type { ProgressMilestone } from '../deployment/progress-milestones.ts';
 
 interface Props {
   operation: components['schemas']['Operation'];
@@ -13,23 +15,44 @@ interface Props {
   publishingPage: string;
   next: string | undefined;
   error: string | undefined;
+  publication: components['schemas']['ReleasePublicationProjection'] | undefined;
 }
 
-const { operation, working, canRetry, revision, publishingPage, next, error } = Astro.props;
+const { operation, working, canRetry, revision, publishingPage, next, error, publication } = Astro.props;
 const ready = operation.state === 'succeeded';
+const source = publication?.sourceMaterials;
+const run = operation.evidence.find(({ link }) => link?.rel === 'workflow');
+const verified = run?.result === 'verified';
+const failed = run?.result === 'failed' || operation.state === 'failed' && !verified;
+const sourceSteps: ProgressMilestone[] = source ? [
+  { title: 'Verified starter source', description: source.repository + ' · ' + publication!.version, status: 'Recorded', tone: 'success' },
+  { title: 'Check Compose and CI materials', description: source.publicationWorkflow,
+    status: verified ? 'Verified' : failed ? 'Failed' : 'Waiting', tone: verified ? 'success' : failed ? 'attention' : 'neutral' },
+  { title: 'Public release record', description: publication!.listing.title + ' ' + publication!.version,
+    status: ready ? 'Published' : 'Pending', tone: ready ? 'success' : 'neutral' },
+] : [];
+const title = ready ? 'Release published' : source && !verified && !failed ? 'Waiting for publisher CI'
+  : working ? 'Publishing release' : 'Publication awaiting verification';
+const description = ready ? 'The connected hub confirmed the approved release.'
+  : source && !verified ? 'Platfolio checks the GitHub Actions run against the approved tag and workflow.'
+  : source ? 'The hub is verifying the reviewed GitHub source.' : 'The hub is checking the exact recipe and image digests from the approved review.';
 ---
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={publishingPage}>Publishing</a> / <span aria-current="page">Publication</span></nav>
-  <WorkspaceHeading title={ready ? 'Release published' : working ? 'Publishing release' : 'Publication awaiting verification'}
-    description={ready ? 'The connected hub confirmed the approved release.' : 'The hub is checking the exact recipe and image digests from the approved review.'}>
+  <WorkspaceHeading {title} {description}>
     <StatusChip slot="status" tone={ready ? 'success' : working ? 'neutral' : 'attention'}>
       {ready ? 'Verified' : working ? 'In progress' : 'Needs attention'}
     </StatusChip>
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
-  <OperationProgress {working} {revision} {...(next ? { next } : {})} />
+  <OperationProgress {working} {revision} watch={Boolean(source) && canRetry} {...(next ? { next } : {})} />
+  {source && <section aria-labelledby="publication-evidence">
+    <h2 id="publication-evidence">Publication evidence</h2>
+    <ProgressMilestones label="Publication evidence" steps={sourceSteps} />
+  </section>}
   <div class="workspace-actions">
     {canRetry && <form method="post"><input type="hidden" name="requestKey" value={randomUUID()} />
-      <button type="submit" class="button primary">Retry publication</button></form>}
+      <button type="submit" class="button primary">{source && !verified ? 'Check publication status' : 'Retry publication'}</button></form>}
+    {run?.link && <a href={run.link.href} rel="noreferrer" target="_blank">Open publishing workflow <span aria-hidden="true">↗</span></a>}
     <a class="button secondary" href={publishingPage}>Back to Publishing</a>
   </div>

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ManagedRegistryKeyInputSchema, RegistryUpstreamAttachSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
-import { GithubComposeFilesRequestSchema, GithubComposeReadSchema, GithubComposeSourceSchema, GithubTagRequestSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
+import { GithubComposeFilesRequestSchema, GithubComposeReadSchema, GithubPublicSourceReleaseSchema, GithubTagRequestSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { AppDomainCommandSchema, AppDomainServiceSchema } from './app-domain.ts';
@@ -270,7 +270,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('github-compose-source', GithubComposeReadSchema),
   command('github-repository-tags', GithubTagRequestSchema),
   command('github-compose-files', GithubComposeFilesRequestSchema),
-  command('github-public-tag', GithubComposeSourceSchema),
+  command('github-public-tag', GithubPublicSourceReleaseSchema),
   command('github-release-image', z.strictObject({
     source: GithubComposeReadSchema, service: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
     singleBuild: z.boolean(),

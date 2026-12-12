@@ -4,7 +4,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { projectRelease } from '@platfolio/catalog';
 import type { Store } from '@platfolio/contracts';
-import { MarketplacePlatformDescriptorSchema } from '../../../packages/contracts/src/marketplace-release.ts';
+import { MarketplacePlatformDescriptorSchema, type MarketplacePlatformDescriptor } from '../../../packages/contracts/src/marketplace-release.ts';
 import { approvedInstallBundle, marketplaceBundleManifest } from '../../../packages/manifest/src/index.ts';
 import { verifyReleaseSubmission } from '@platfolio/workspaces/marketplace-enrollment';
 import { approvedArtifactNamespace, publicArtifactRepository, publicPublicationInstaller, retainedPublicationInstaller,
@@ -12,6 +12,7 @@ import { approvedArtifactNamespace, publicArtifactRepository, publicPublicationI
 import { promoteIntakeImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
 import { issueArtifactIntakeGrant } from '../../control-plane/src/artifact-intake-grant.ts';
 import type { ArtifactConfig } from '../../control-plane/src/marketplace-artifacts.ts';
+import { readPublicSourceRelease } from '../../../scripts/github-source-release.ts';
 import { checkPublicSourceImage } from '../../../scripts/customer-source-images.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath } from './public-operations.ts';
@@ -20,7 +21,7 @@ type StoreAccess = Pick<Store, 'verifyMarketplaceCredential' | 'getMarketplacePu
   'recordApprovedMarketplacePublication' | 'findApprovedMarketplacePublication'>;
 
 export function bindMarketplacePublicationBridge(contract: ProductContract, store: StoreAccess, secret: string, origin: string,
-  verifyImage: (reference: string) => Promise<boolean> = checkPublicSourceImage, now = Date.now, artifacts?: ArtifactConfig) {
+  verifyImage: (reference: string) => Promise<boolean> = checkPublicSourceImage, now = Date.now, artifacts?: ArtifactConfig, verifySource = readPublicSourceRelease) {
   const name = 'acceptPublication';
   const operation = contract.operations.get(name)!;
   const path = operationPath(contract.base, operation);
@@ -51,7 +52,55 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
       try {
         if (!await store.verifyMarketplaceCredential(grant.spokeId, grant.registryDigest)) return productProblem(404);
         const { listing, recipe, images, delivery, version, visibility } = projection;
-        if (!recipe || !images?.length || listing.kind === 'starter_template') {
+        const variant = listing.kind === 'starter_template' ? 'starter-template'
+          : listing.kind === 'shared_service' ? 'shared-service' : 'hosted-application';
+        const previous = await store.getMarketplacePublisherPlatformBySlug(grant.hubTeamId, listing.slug);
+        const platformId = previous?.id ?? 'platform-' + digest([grant.hubTeamId, listing.slug]).slice(7, 40);
+        const publish = (descriptor: MarketplacePlatformDescriptor, recipeDigest: string,
+          mode: 'source' | 'hub_registry' | 'public_upstream' | 'mixed') => store.recordApprovedMarketplacePublication({
+          platform: { id: platformId, publisherTeamId: grant.hubTeamId, slug: listing.slug, title: listing.title, variant },
+          descriptor, visibility, delivery: mode, summary: listing.summary ?? '',
+          ...(listing.presentation ? { presentation: listing.presentation } : {}), ...(projection.changes ? { changes: projection.changes } : {}),
+          spokeId: grant.spokeId, registryDigest: grant.registryDigest, publicationDigest, recipeDigest,
+        });
+        const intake = 'intake-' + createHmac('sha256', secret).update(JSON.stringify([
+          'approved-marketplace-intake', grant.spokeId, grant.registryDigest, planId, input.digest,
+        ])).digest('hex');
+        const publicationDigest = digest(projection);
+        const lookup = () => store.findApprovedMarketplacePublication({
+          publisherTeamId: grant.hubTeamId, platformId, version, publicationDigest,
+          spokeId: grant.spokeId, registryDigest: grant.registryDigest,
+        });
+        const conflict = () => productProblem(409, 'This listing or version already has different publication details.');
+        const fromSaved = (recorded: NonNullable<ApprovedMarketplaceResult>) =>
+          recorded === 'conflict' ? conflict() : respond(projectRelease(recorded));
+        if (delivery === 'source') {
+          const source = projection.sourceMaterials;
+          if (!source || variant !== 'starter-template' || (phase === 'finalize' && intake !== input.intakeId)) {
+            return productProblem(409);
+          }
+          const ticket = { id: intake, expiresAt: grant.expiresAt };
+          const saved = await lookup();
+          if (saved === 'conflict') return conflict();
+          if (saved) return phase === 'begin' ? respond(ticket) : fromSaved(saved);
+          const checked = await verifySource({ repository: source.repository, repositoryId: source.repositoryId,
+            commit: source.commit, tag: version, composePath: source.compose.path,
+            overrides: source.overrides.map(({ path }) => path), profiles: source.profiles,
+            ...(source.inventory ? { inventory: source.inventory.path } : {}), publicationWorkflow: source.publicationWorkflow });
+          if (!checked || digest(checked) !== digest(source)) return productProblem(422, 'The reviewed source files or tag changed.');
+          if (phase === 'begin') return respond(ticket);
+          const descriptor = MarketplacePlatformDescriptorSchema.safeParse({
+            platformId, version, installer: 'source-compose@1', images: [],
+            source: { repo: source.repository, revision: source.commit, materials: source },
+          });
+          if (!descriptor.success) return productProblem(422, 'The exact source release did not pass validation.');
+          const status = await publish(descriptor.data, digest([version, source]), delivery);
+          if (status === 'conflict') return conflict();
+          if (status === 'not-found') return productProblem(404);
+          const recorded = await lookup();
+          return recorded ? fromSaved(recorded) : productProblem(503);
+        }
+        if (!recipe || !images?.length || variant === 'starter-template') {
           return productProblem(422, 'Use an approved recipe and exact images for every released service.');
         }
         const retained = images.filter((image) => image.delivery === 'hub_registry');
@@ -68,9 +117,6 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
           return productProblem(422, 'The approved retained images must use this hub registry.');
         }
 
-        const variant = listing.kind === 'shared_service' ? 'shared-service' : 'hosted-application';
-        const previous = await store.getMarketplacePublisherPlatformBySlug(grant.hubTeamId, listing.slug);
-        const platformId = previous?.id ?? 'platform-' + digest([grant.hubTeamId, listing.slug]).slice(7, 40);
         const refs = [...new Set(images.map(({ repository, digest }) => repository + '@' + digest))];
         let bundle: ReturnType<typeof approvedInstallBundle>;
         try {
@@ -84,17 +130,6 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
           platformId, version, bundle, images: refs, installer: retained.length ? retainedPublicationInstaller : publicPublicationInstaller,
         });
         if (!descriptor.success) return productProblem(422, 'The approved version or image map did not pass validation.');
-        const intake = 'intake-' + createHmac('sha256', secret).update(JSON.stringify([
-          'approved-marketplace-intake', grant.spokeId, grant.registryDigest, planId, input.digest,
-        ])).digest('hex');
-        const publicationDigest = digest(projection);
-        const lookup = () => store.findApprovedMarketplacePublication({
-          publisherTeamId: grant.hubTeamId, platformId, version, publicationDigest,
-          spokeId: grant.spokeId, registryDigest: grant.registryDigest,
-        });
-        const conflict = () => productProblem(409, 'This listing or version already has different publication details.');
-        const fromSaved = (recorded: NonNullable<ApprovedMarketplaceResult>) =>
-          recorded === 'conflict' ? conflict() : respond(projectRelease(recorded));
         const uploads = retained.map(({ service, digest }) => ({ repo: 'intake/' + intake.slice(7) + '/' + service, tag: digest, digest }));
         if (phase === 'begin') {
           const ticket = { id: intake, expiresAt: grant.expiresAt };
@@ -126,10 +161,7 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
           return concurrent ? fromSaved(concurrent)
             : productProblem(503, 'The exact image graph could not be verified. Retry the same release.');
         }
-        const status = await store.recordApprovedMarketplacePublication({ platform: { id: platformId, publisherTeamId: grant.hubTeamId,
-          slug: listing.slug, title: listing.title, variant }, descriptor: descriptor.data, visibility, delivery, summary: listing.summary ?? '',
-          ...(listing.presentation ? { presentation: listing.presentation } : {}), ...(projection.changes ? { changes: projection.changes } : {}),
-          spokeId: grant.spokeId, registryDigest: grant.registryDigest, publicationDigest, recipeDigest: recipe.digest });
+        const status = await publish(descriptor.data, recipe.digest, expectedDelivery);
         if (status === 'conflict') return conflict();
         if (status === 'not-found') return productProblem(404);
         const recorded = await lookup();

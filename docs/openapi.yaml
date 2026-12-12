@@ -1,8 +1,8 @@
-# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
+# Source starter publication design candidate. The locked staging revision remains authoritative pending approval.
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.25
+  version: 0.1.26
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -11564,6 +11564,11 @@ components:
           type: string
           enum: [ source, hub_registry, public_upstream, private_proxy, mixed ]
         changes: { type: string, minLength: 1, maxLength: 6000 }
+        sourceMaterials: { $ref: "#/components/schemas/SourceReleaseMaterials" }
+      allOf:
+        - if: { required: [ delivery ], properties: { delivery: { const: source } } }
+          then: { required: [ sourceMaterials ] }
+          else: { not: { required: [ sourceMaterials ] } }
     ReleaseDraft:
       oneOf:
         - type: object
@@ -11593,6 +11598,9 @@ components:
             delivery: { const: source }
             changes: { type: string, minLength: 1, maxLength: 6000 }
             sourceConnectionId: { $ref: "#/components/schemas/Id" }
+            publicationWorkflow:
+              $ref: "#/components/schemas/SourceWorkflowPath"
+              description: Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow.
     PublicationPlan:
       type: object
       additionalProperties: false
@@ -11623,6 +11631,9 @@ components:
           minLength: 1
           maxLength: 80
           description: The version of the exact acquired release.
+        sourceMaterials:
+          $ref: "#/components/schemas/SourceReleaseMaterials"
+          description: The approved source metadata saved with a source starter receipt for the buyer's repository and CI handoff. Present on source starter acquisitions and absent on OCI acquisitions.
     Acquire:
       type: object
       additionalProperties: false
@@ -12083,9 +12094,9 @@ components:
           type: string
           enum: [ source, hub_registry, public_upstream, private_proxy, mixed ]
           description: Matches the image delivery mode when uniform. Mixed requires more than one image delivery mode.
-        sourceUrl:
-          $ref: "#/components/schemas/WebUrl"
-          description: An explicitly approved public, tagged starter source URL with no private access material.
+        sourceMaterials:
+          $ref: "#/components/schemas/SourceReleaseMaterials"
+          description: Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag.
         images:
           type: array
           minItems: 1
@@ -12097,14 +12108,79 @@ components:
       allOf:
         - if: { properties: { delivery: { const: source } } }
           then:
-            required: [ sourceUrl ]
+            required: [ sourceMaterials ]
+            properties:
+              listing: { properties: { kind: { const: starter_template } } }
             not:
               anyOf:
                 - required: [ recipe ]
                 - required: [ images ]
           else:
             required: [ recipe, images ]
-            not: { required: [ sourceUrl ] }
+            not: { required: [ sourceMaterials ] }
+    SourceReleaseFile:
+      type: object
+      additionalProperties: false
+      required: [ path, digest ]
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 300
+          pattern: '^(?!(?:[.][.]?)(?:/|$))(?!.*[/][.][.]?(?:/|$))[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$'
+          description: Case-sensitive, repository-relative regular file. Reject redirects outside the repository, symlinks, submodules, duplicate paths and path traversal.
+        digest:
+          $ref: "#/components/schemas/Digest"
+          description: SHA-256 of the exact public Git blob bytes at the pinned commit.
+    SourceWorkflowPath:
+      type: string
+      maxLength: 300
+      pattern: '^\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml$'
+    SourceReleaseMaterials:
+      type: object
+      additionalProperties: false
+      required: [ repository, repositoryId, commit, compose, overrides, profiles, workflows, publicationWorkflow ]
+      description: Public coordinates and digests for one GitHub source tree. Source text and publisher connection details are excluded. The exact tree also pins the application source used by the buyer.
+      properties:
+        repository:
+          type: string
+          maxLength: 256
+          pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$'
+          description: Canonical owner and repository name, verified by numeric repository ID on github.com.
+        repositoryId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        commit:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+          description: Full GitHub commit resolved from the exact release tag. Retain for verification and show the tag in the browser.
+        compose: { $ref: "#/components/schemas/SourceReleaseFile" }
+        overrides:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: Selected public Compose overrides in reviewed merge order.
+          items: { $ref: "#/components/schemas/SourceReleaseFile" }
+        profiles:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          description: Selected Compose profiles, using the same format as the saved app definition.
+          items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
+        inventory:
+          $ref: "#/components/schemas/SourceReleaseFile"
+          description: Optional public input inventory file from the source tree. No live settings or Vault values are exported.
+        workflows:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: Workflow file descriptors in path order for review and buyer verification.
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/SourceReleaseFile" }
+              - { properties: { path: { $ref: "#/components/schemas/SourceWorkflowPath" } } }
+        publicationWorkflow:
+          $ref: "#/components/schemas/SourceWorkflowPath"
+          description: A member of workflows approved for a GitHub Actions run at this tag. The spoke verifies the exact correlated successful run before beginning hub intake.
     ReleaseImage:
       type: object
       additionalProperties: false

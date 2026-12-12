@@ -306,6 +306,22 @@ Deliver Platfolio through the complete hub and spoke journey first. Use the main
 
 For hub delivery, the spoke worker copies only approved OCI content. For eligible upstream delivery, the hub verifies and records approved distribution references. One release can use both, with delivery shown beside each image. The buyer's spoke retains the released digests in its private registry and deploys with its own hosting settings and Vault values. Use the same workflow for each new tag. A changed package or expired, unused approval returns to review, and an interrupted transfer resumes the same approved release. **Done when** the hub resolves the exact approved recipe and images and a buyer can verify that release in their own registry. [Registry workflow](#sync-or-retain-an-acquired-release) · [Publication screens](design/mockups/README.md#compose-to-release-candidate)
 
+#### Source starter publication review candidate
+
+In **Publishing**, select the starter's existing Git tag. **Review source publication** shows the
+public repository, selected Compose files, profiles, and CI materials the buyer will receive.
+Approve once in the spoke. The publication operation follows the publisher's GitHub Actions run
+and the hub verification milestones. If GitHub is waiting for approval, open that run from the
+operation. On success, the listing opens automatically. On failure, resume the same review while
+the tag and materials still match. If they changed, review the new package before trying again.
+
+From the acquired release, the buyer continues to the existing repository setup flow. The spoke
+fetches the exact public source, Compose, and CI materials from GitHub for the buyer's own
+repository. It verifies the saved source pin before making a destination change, then continues
+to the buyer's first build. **Done when** the hub and buyer agree on the approved source and CI
+materials and the buyer has their own repository ready to build.
+[Source starter contract review](design-index.md#proposed-exact-source-starter-publication)
+
 ### Manage a listing, release coverage, and delivery source
 
 Review the listing's active releases and delivery mode. Use the supported public upstream where applicable. For private releases prefer the verified publication and scoped pull path. An exact acquired release remains distinguishable from its current listing or offer. Where authorized, a publisher can grant a buyer team maintenance eligibility and review which versions it covers. Changes to offer terms apply through a new revision. Unpublishing an offer or ending access to future releases should leave prior acquisition and deployment history comprehensible. **Done when** current availability is clear to new buyers and existing buyers can identify what they acquired and what they can still run. [Bundle delivery](design/19-marketplace-migration.md#release-delivery-before-the-storefront-cutover) · [Release and service offers](design/23-checkout-and-seller-settlement-phase-four.md)

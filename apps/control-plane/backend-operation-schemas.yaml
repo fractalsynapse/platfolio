@@ -7216,6 +7216,63 @@ components:
           properties:
             repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
             revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+            materials:
+              type: object
+              required: [repository, repositoryId, commit, compose, overrides, profiles, workflows, publicationWorkflow]
+              properties:
+                repository: { type: string, pattern: '^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$', maxLength: 256 }
+                repositoryId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                compose:
+                  type: object
+                  required: [path, digest]
+                  properties:
+                    path:
+                      type: string
+                      pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                      maxLength: 300
+                    digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                  additionalProperties: false
+                overrides:
+                  type: array
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [path, digest]
+                    properties:
+                      path:
+                        type: string
+                        pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                        maxLength: 300
+                      digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                    additionalProperties: false
+                profiles:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
+                inventory:
+                  type: object
+                  required: [path, digest]
+                  properties:
+                    path:
+                      type: string
+                      pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                      maxLength: 300
+                    digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                  additionalProperties: false
+                workflows:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [path, digest]
+                    properties:
+                      path: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+                      digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                    additionalProperties: false
+                publicationWorkflow: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+              additionalProperties: false
           additionalProperties: false
         images:
           type: array
@@ -8523,6 +8580,63 @@ components:
               properties:
                 repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
                 revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+                materials:
+                  type: object
+                  required: [repository, repositoryId, commit, compose, overrides, profiles, workflows, publicationWorkflow]
+                  properties:
+                    repository: { type: string, pattern: '^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$', maxLength: 256 }
+                    repositoryId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                    commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                    compose:
+                      type: object
+                      required: [path, digest]
+                      properties:
+                        path:
+                          type: string
+                          pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                          maxLength: 300
+                        digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                      additionalProperties: false
+                    overrides:
+                      type: array
+                      maxItems: 8
+                      items:
+                        type: object
+                        required: [path, digest]
+                        properties:
+                          path:
+                            type: string
+                            pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                            maxLength: 300
+                          digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                        additionalProperties: false
+                    profiles:
+                      type: array
+                      maxItems: 20
+                      items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
+                    inventory:
+                      type: object
+                      required: [path, digest]
+                      properties:
+                        path:
+                          type: string
+                          pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                          maxLength: 300
+                        digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                      additionalProperties: false
+                    workflows:
+                      type: array
+                      minItems: 1
+                      maxItems: 50
+                      items:
+                        type: object
+                        required: [path, digest]
+                        properties:
+                          path: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+                          digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                        additionalProperties: false
+                    publicationWorkflow: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+                  additionalProperties: false
               additionalProperties: false
             images:
               type: array
@@ -8554,6 +8668,63 @@ components:
               properties:
                 repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
                 revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+                materials:
+                  type: object
+                  required: [repository, repositoryId, commit, compose, overrides, profiles, workflows, publicationWorkflow]
+                  properties:
+                    repository: { type: string, pattern: '^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$', maxLength: 256 }
+                    repositoryId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                    commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                    compose:
+                      type: object
+                      required: [path, digest]
+                      properties:
+                        path:
+                          type: string
+                          pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                          maxLength: 300
+                        digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                      additionalProperties: false
+                    overrides:
+                      type: array
+                      maxItems: 8
+                      items:
+                        type: object
+                        required: [path, digest]
+                        properties:
+                          path:
+                            type: string
+                            pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                            maxLength: 300
+                          digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                        additionalProperties: false
+                    profiles:
+                      type: array
+                      maxItems: 20
+                      items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
+                    inventory:
+                      type: object
+                      required: [path, digest]
+                      properties:
+                        path:
+                          type: string
+                          pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                          maxLength: 300
+                        digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                      additionalProperties: false
+                    workflows:
+                      type: array
+                      minItems: 1
+                      maxItems: 50
+                      items:
+                        type: object
+                        required: [path, digest]
+                        properties:
+                          path: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+                          digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                        additionalProperties: false
+                    publicationWorkflow: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+                  additionalProperties: false
               additionalProperties: false
             images:
               type: array
@@ -8594,6 +8765,63 @@ components:
           properties:
             repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
             revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+            materials:
+              type: object
+              required: [repository, repositoryId, commit, compose, overrides, profiles, workflows, publicationWorkflow]
+              properties:
+                repository: { type: string, pattern: '^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$', maxLength: 256 }
+                repositoryId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                compose:
+                  type: object
+                  required: [path, digest]
+                  properties:
+                    path:
+                      type: string
+                      pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                      maxLength: 300
+                    digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                  additionalProperties: false
+                overrides:
+                  type: array
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [path, digest]
+                    properties:
+                      path:
+                        type: string
+                        pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                        maxLength: 300
+                      digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                    additionalProperties: false
+                profiles:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
+                inventory:
+                  type: object
+                  required: [path, digest]
+                  properties:
+                    path:
+                      type: string
+                      pattern: '^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$'
+                      maxLength: 300
+                    digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                  additionalProperties: false
+                workflows:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [path, digest]
+                    properties:
+                      path: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+                      digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                    additionalProperties: false
+                publicationWorkflow: { type: string, pattern: '^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$', maxLength: 300 }
+              additionalProperties: false
           additionalProperties: false
         images:
           type: array

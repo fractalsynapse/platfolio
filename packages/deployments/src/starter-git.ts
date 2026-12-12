@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { marketplaceSourceFilePath, marketplaceSourceWorkflowPath, type MarketplaceSourceMaterials } from '../../contracts/src/marketplace-source.ts';
+
 const run = promisify(execFile);
 const commitPattern = /^[a-f0-9]{40}$/;
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
+const digestFile = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
 export type StarterSource = {
   source: string;
@@ -15,8 +18,10 @@ export type StarterSource = {
   composePath: string;
   composeDigest: string;
   reviewedAt: string;
+  materials?: MarketplaceSourceMaterials | undefined;
 };
-export type StarterSnapshot = { commit: string; tree: string; compose: string; workflows: string[] };
+export type StarterSnapshot = { commit: string; tree: string; compose: string; workflows: string[];
+  overrides?: { filename: string; text: string; digest: string }[] };
 type Destination = { url: string; branch: string; token?: string };
 
 export function createStarterGit(options: { fixtureFileRemotes?: boolean } = {}) {
@@ -50,11 +55,9 @@ export function createStarterGit(options: { fixtureFileRemotes?: boolean } = {})
     }
   }
 
-  async function snapshot<T>(input: StarterSource, use: (directory: string, tree: StarterSnapshot) => Promise<T>): Promise<T> {
-    if (!commitPattern.test(input.commit) || !digestPattern.test(input.composeDigest) || !Number.isFinite(Date.parse(input.reviewedAt)) ||
-      !input.composePath.split('/').every((part) => part && part !== '.' && part !== '..' && /^[a-zA-Z0-9_.-]+$/.test(part))) {
-      throw new Error('Choose a pinned starter commit and Compose path');
-    }
+  async function withPinnedTree<T>(input: Pick<StarterSource, 'source' | 'commit'>,
+    use: (directory: string, tree: string, listFiles: () => Promise<Map<string, string>>) => Promise<T>): Promise<T> {
+    if (!commitPattern.test(input.commit)) throw new Error('Choose a pinned starter commit');
     const directory = await mkdtemp(join(tmpdir(), 'platfolio-starter-source-'));
     try {
       await git(directory, ['init', '--bare', '-q']);
@@ -62,22 +65,85 @@ export function createStarterGit(options: { fixtureFileRemotes?: boolean } = {})
       const fetched = (await git(directory, ['rev-parse', 'FETCH_HEAD^{commit}'])).toString('utf8').trim();
       if (fetched !== input.commit) throw new Error('GitHub returned a different starter commit');
       const tree = (await git(directory, ['rev-parse', input.commit + '^{tree}'])).toString('utf8').trim();
-      const bytes = await git(directory, ['cat-file', 'blob', tree + ':' + input.composePath]);
-      const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-      if (digest !== input.composeDigest) throw new Error('The starter Compose file differs from the acquired digest');
-      const compose = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-      const listing = (await git(directory, ['ls-tree', '-r', '-z', tree])).toString('utf8').split('\u0000');
-      if (listing.some((line) => line.startsWith('160000 commit '))) throw new Error('This starter contains a Git submodule');
-      const workflows = listing.map((line) => /^100(?:644|755) blob [a-f0-9]{40}\t(\.github\/workflows\/[a-zA-Z0-9_.-]+\.ya?ml)$/.exec(line)?.[1])
-        .filter((path): path is string => !!path).sort();
-      if (!workflows.length) throw new Error('The selected release has no GitHub Actions workflow');
-      const commit = (await git(directory, ['commit-tree', tree, '-m', 'Start from published release ' + input.commit],
-        { date: input.reviewedAt })).toString('utf8').trim();
-      return await use(directory, { commit, tree, compose, workflows });
+      const listFiles = async () => {
+        const listing = (await git(directory, ['ls-tree', '-r', '-z', tree])).toString('utf8').split('\u0000');
+        if (listing.some((line) => line.startsWith('160000 commit '))) throw new Error('This starter contains a Git submodule');
+        const files = new Map<string, string>();
+        for (const line of listing) {
+          const item = /^100(?:644|755) blob ([a-f0-9]{40})\t(.+)$/s.exec(line);
+          if (!item) continue;
+          const path = item[2]!;
+          if (files.has(path)) throw new Error('The starter contains duplicate file paths');
+          files.set(path, item[1]!);
+        }
+        return files;
+      };
+      return await use(directory, tree, listFiles);
     } finally { await rm(directory, { recursive: true, force: true }); }
   }
 
+  async function snapshot<T>(input: StarterSource, use: (directory: string, tree: StarterSnapshot) => Promise<T>): Promise<T> {
+    if (!digestPattern.test(input.composeDigest) || !Number.isFinite(Date.parse(input.reviewedAt)) || !marketplaceSourceFilePath.test(input.composePath)) {
+      throw new Error('Choose a pinned starter commit and Compose path');
+    }
+    return withPinnedTree(input, async (directory, tree, listFiles) => {
+      const files = await listFiles();
+      const blob = files.get(input.composePath);
+      if (!blob) throw new Error('The starter Compose file is not a regular file');
+      const bytes = await git(directory, ['cat-file', 'blob', blob]);
+      if (digestFile(bytes) !== input.composeDigest) throw new Error('The starter Compose file differs from the acquired digest');
+      const compose = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      const workflows = [...files.keys()].filter((path) => marketplaceSourceWorkflowPath.test(path)).sort();
+      if (!workflows.length) throw new Error('The selected release has no GitHub Actions workflow');
+      const materials = input.materials;
+      const overrides: NonNullable<StarterSnapshot['overrides']> = [];
+      if (materials) {
+        if (materials.commit !== input.commit || materials.compose.path !== input.composePath || materials.compose.digest !== input.composeDigest ||
+            materials.workflows.length !== workflows.length ||
+            materials.workflows.some(({ path }, index) => path !== workflows[index])) throw new Error('The starter workflow files changed');
+        const selected = new Set(materials.overrides.map(({ path }) => path));
+        let composeSize = bytes.length;
+        for (const { path, digest } of [...materials.overrides, ...(materials.inventory ? [materials.inventory] : []), ...materials.workflows]) {
+          const artifact = files.get(path);
+          const contents = artifact && await git(directory, ['cat-file', 'blob', artifact]);
+          if (!contents || digestFile(contents) !== digest) throw new Error('A reviewed starter file differs from the acquired digest');
+          if (selected.has(path)) {
+            composeSize += contents.length;
+            if (composeSize > 1_048_576) throw new Error('Choose Compose files with at most 1 MiB of combined content');
+            overrides.push({ filename: path, digest, text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(contents) });
+          }
+        }
+      }
+      const commit = (await git(directory, ['commit-tree', tree, '-m', 'Start from published release ' + input.commit],
+        { date: input.reviewedAt })).toString('utf8').trim();
+      return await use(directory, { commit, tree, compose, workflows, ...(overrides.length ? { overrides } : {}) });
+    });
+  }
+
   return {
+    async readMaterials(input: Pick<StarterSource, 'source' | 'commit' | 'composePath'> & {
+      overrides: string[]; inventory?: string;
+    }) {
+      const chosen = [input.composePath, ...input.overrides, ...(input.inventory ? [input.inventory] : [])];
+      if (input.overrides.length > 8 || new Set(chosen).size !== chosen.length ||
+          chosen.some((path) => path.length > 300 || !marketplaceSourceFilePath.test(path))) throw new Error('Choose distinct starter file paths');
+      return withPinnedTree(input, async (directory, _tree, listFiles) => {
+        const files = await listFiles();
+        const inventory = input.composePath.slice(0, input.composePath.lastIndexOf('/') + 1) + 'environment.yaml';
+        const paths = !input.inventory && !chosen.includes(inventory) && files.has(inventory) ? [...chosen, inventory] : chosen;
+        const workflows = [...files.keys()].filter((path) => marketplaceSourceWorkflowPath.test(path)).sort();
+        if (!workflows.length || workflows.length > 50) throw new Error('Choose a starter with up to fifty workflow files');
+        if (paths.some((path) => !files.has(path)) || workflows.some((path) => path.length > 300 || paths.includes(path))) {
+          throw new Error('The reviewed starter paths must identify distinct regular files');
+        }
+        const materials = [];
+        for (const path of [...paths, ...workflows]) {
+          const bytes = await git(directory, ['cat-file', 'blob', files.get(path)!]);
+          materials.push({ path, digest: digestFile(bytes), bytes });
+        }
+        return { inputs: materials.slice(0, paths.length), workflows: materials.slice(paths.length) };
+      });
+    },
     inspect(input: StarterSource) { return snapshot(input, async (_directory, result) => result); },
     publish(input: StarterSource, expected: Pick<StarterSnapshot, 'commit' | 'tree'>, destination: Destination) {
       return snapshot(input, async (directory, prepared) => {

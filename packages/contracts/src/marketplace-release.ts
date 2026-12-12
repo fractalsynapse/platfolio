@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { MarketplaceSourceMaterialsSchema } from './marketplace-source.ts';
 
 export const MarketplaceReleaseSelectionSchema = z.object({
   version: z.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
@@ -27,7 +28,9 @@ const MarketplaceDescriptorDigestSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const MarketplacePlatformSourceSchema = z.object({
   repo: z.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
   revision: MarketplaceReleaseSelectionSchema.shape.revision,
-}).strict();
+  materials: MarketplaceSourceMaterialsSchema.optional(),
+}).strict().refine(({ repo, revision, materials }) =>
+  !materials || materials.repository === repo && materials.commit === revision);
 const MarketplaceImagesSchema = z.array(z.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
 export const MarketplaceArtifactVersionSchema = z.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
 const MarketplaceBundleSchema = z.object({
