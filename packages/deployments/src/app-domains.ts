@@ -185,7 +185,9 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       const service = scope.find(({ service }) => service.service === serviceName);
       if (!service) return;
       const evidence = await inspect([service]);
-      return evidence ? evidence.activeAddresses[0]?.url : null;
+      if (!evidence) return null;
+      const address = evidence.activeAddresses[0];
+      if (address?.source === 'custom' || evidence.providerAddresses[0]?.https === 'ready') return address?.url;
     },
     async activeWebAddress(address: DeploymentAddress) {
       const scope = await targets(address, false);

@@ -228,10 +228,12 @@ const buildRepository = definition.compose?.repository;
 const canBuild = editHosting && owner && buildRepository && definition.services.some(({ source }) => source === 'build');
 const buildTags = canBuild ? await readGithubTags(client, team.id, buildRepository) : undefined;
 const openAppEnvironment = loadedEnvironment?.data;
-const addresses = owner && !showAppAccess && openAppEnvironment?.applied && openAppEnvironment.state !== 'stopped'
+const domains = owner && !showAppAccess && openAppEnvironment?.applied && openAppEnvironment.state !== 'stopped'
   ? (await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {
       params: { path, query: { limit: 100 } },
-    }).catch(() => null))?.data?.activeAddresses ?? [] : [];
+    }).catch(() => null))?.data : undefined;
+const addresses = domains?.activeAddresses?.filter(({ service, source }) => source === 'custom' ||
+  domains.providerAddresses?.some((entry) => entry.service === service && entry.https === 'ready')) ?? [];
 
 ---
 <Workspace title="Configuration" team={team} teams={teams}>
