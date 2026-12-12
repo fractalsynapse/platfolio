@@ -61,7 +61,7 @@ COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
 COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts apps/identity/src/browser-identity.ts \
   apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
 # Ship every private worker module together. The boot smoke test exercises the built image's entry point.
-COPY scripts/customer-*.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts scripts/marketplace-image-verification.ts scripts/keycloak-application-realm.ts scripts/public-https.ts ./scripts/
+COPY scripts/customer-*.ts scripts/github-source-release.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts scripts/marketplace-image-verification.ts scripts/keycloak-application-realm.ts scripts/public-https.ts ./scripts/
 # CI records the commit and build time; a verified release tag is supplied at deployment.
 # Defaults that satisfy the published schema. The inherited values here were `unknown`, copied from the
 # status-api Dockerfile, and the OpenAPI spec for /version requires a hex commit and a date-time build time --
