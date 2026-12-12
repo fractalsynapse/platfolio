@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Reopen a saved tagged Compose revision (#288)
+
+The versioned Compose digest uses the same field order on import and read-back.
+Changing the Git tag still creates a distinct definition.
+
+
 ### Fixed — Give retained OCI uploads time to finish (#288)
 
 The approved intake has a separate bounded upload lifetime. The registry reuses

@@ -1450,6 +1450,8 @@ The exact-tag lookup was implemented in [PR #503](https://github.com/fractalsyna
 
 The hub accepted the approved retained publication and the spoke uploaded the first PostgreSQL manifest objects. The gateway returned HTTP 401 at the one-minute expiry of the signed bridge request. The hub did not receive finalization. The correction keeps the bridge proof short-lived and gives only the approved intake image graph its own bounded transfer lifetime. The registry reuses digest-verified manifest evidence within one intake repository and still verifies the complete stored graph before publication. [Retained operation](https://manage-staging.fractalsynapse.com/dashboard/operations/247195e8-bb36-4ae5-8377-9ab7c1428468)
 
+The same test app’s Staging environment saved the password-only Compose mapping. It selected the existing `0.1.1-staging.3` tag with the original `compose.delivery.yaml`; the already running rehearsal remained on `0.1.1-staging.2`. Reopening Configuration failed because validating a saved versioned Compose source hashed its repository fields in a different order from the writer. The regression reproduced the mismatch locally. The correction preserves saved digests and lets the mixed-delivery setup reopen without reimporting the source. [PR #504](https://github.com/fractalsynapse/platfolio/pull/504)
+
 ### Phase 7 staging authorization
 
 - On December 12, 2026, the maintainer authorized necessary staging changes,
