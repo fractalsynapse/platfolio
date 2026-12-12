@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify the private image before deploying an acquired release (#288)
+
+The spoke checks the retained image again before first deployment. If the
+private registry cannot supply the pinned content, the operation reports the
+registry problem before creating or changing Railway resources.
+
 ### Fixed — Connect an existing Docker Hub registry (#288)
 
 A private workspace can verify a pinned Docker Hub image with a scoped pull

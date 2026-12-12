@@ -7,10 +7,10 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.5`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
-| Next task | Inspect staging R2 lifecycle, then verify the retained and mixed publishing controls from PR #490 on the existing Fractal Synapse spoke after approved update. Integrate listing and coverage workflow wiring after exact contract approval. P4.2 external-registry acceptance was carried forward. P5 and P6 still need the hosted sign-in recheck, stateful backup, replacement, and enrollment evidence. [P6 staging checkpoint](#p63-staging-checkpoint) · [P7](#p7-marketplace-publishing-and-delivery) |
+| Next task | Inspect staging R2 lifecycle, then verify retained and mixed publishing plus offline buyer recovery on the existing Fractal Synapse spoke after approval to update it to `fc234816`. Integrate listing and coverage workflow wiring after exact contract approval. P4.2 external-registry acceptance was carried forward. P5 and P6 still need the hosted sign-in recheck, stateful backup, replacement, and enrollment evidence. [P6 staging checkpoint](#p63-staging-checkpoint) · [P7](#p7-marketplace-publishing-and-delivery) |
 | Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. [PR #488](https://github.com/fractalsynapse/platfolio/pull/488) merged retained and mixed delivery to staging at `f4582404`. [PR #489](https://github.com/fractalsynapse/platfolio/pull/489) merged the listing retirement and acquisition coverage fixes at `06aeac76`. [PR #490](https://github.com/fractalsynapse/platfolio/pull/490) merged retained and mixed release approval at `d563f9d5`. The listing decisions contract draft at `b1d79d42` is awaiting review. Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
 | Latest verified local candidate | `e09a0cc8` passed the repository gate with 855 tests and 31 environment-dependent skips. The live HTTP and MCP review, nine PostgreSQL and Distribution transfer checks, and the full local Compose browser journey passed. CI also passed Playwright, HTTP, MCP, and PostgreSQL conformance. [Publication review acceptance](#publisher-review-for-retained-and-mixed-delivery) · [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48962956285) |
-| Latest verified staging candidate | The existing hub site and API serve `d563f9d5`. CI confirmed no new Railway projects. The API, Keycloak and registry passed public read-back, and commerce reports sandbox mode. The spoke still serves `89f7d46b`. TreeDX is healthy on the approved `0.3.0-rc.18` recipe and image pin. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48964470813) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48964470848) |
+| Latest verified staging candidate | The existing hub site and API serve `fc234816`. The API, Keycloak and registry passed public read-back, and commerce reports sandbox mode. The spoke still serves `89f7d46b`. TreeDX is healthy on the approved `0.3.0-rc.18` recipe and image pin. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48967993939) |
 | Blocked tasks or required approvals | P4.2 still needs a suitable third-party staging registry, scoped credential, and Railway pull. The custom Site sign-in recheck needs approval of `064cf01f`. Hosted recovery needs a stateful Starter Web pin and approval for one temporary project. Phase 6 still needs hosted replacement and enrollment on suitable approved workloads. [P6 staging checkpoint](#p63-staging-checkpoint) · [Hosted verification costs](MAINTAINING.md#hosted-verification-costs) |
 | Current evidence or last failed check | P7 has one verified hosted public-upstream OCI publication and buyer pull. Hub-retained and mixed delivery passed locally, including verified retention after an authenticated private source went offline. Hosted R2 cleanup and acceptance remain open. Source-starter publication and the other delivery and coverage cases remain open. The first hosted pull exposed key issuance and gateway routing defects. Both fixes are on staging and the repeated pull passed. A duplicate CI acceptance run timed out at the DNS status assertion and passed on rerun. [TreeDX evidence](#treedx-staging-publication-and-delivery) · [CI rerun](https://github.com/fractalsynapse/platfolio/actions/runs/48937411383) |
 
@@ -1478,6 +1478,17 @@ With the approved settings, the original company Compose has three remaining pla
   access. Both Distribution 3 and PostgreSQL runs passed nine checks. The Docker rehearsal
   also pulled and ran both exact Starter Web pins with the hub offline and rejected altered
   content. [Registry acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
+
+### Verify the retained image before first deployment
+
+- The deployment regression reproduced an apply that prepared a Railway service
+  after a retained image became unreadable. The worker now verifies the acquired
+  image graph again before asking Railway to apply the plan. A missing local
+  verification record also blocks a deployment to a reviewed workspace. The
+  operation reports the registry blocker and can retry the same approved plan
+  after the copy is restored. The test exercises both failures at the provider
+  boundary, then verifies that retry uses the private image and prepares only one
+  service. [Deployment regression](../apps/control-plane/test/private-acquired-image-retry.test.ts)
 
 ### OCI publication replay and hub intake evidence
 
