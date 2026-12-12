@@ -13,10 +13,10 @@ import { projectRelease } from '@platfolio/catalog';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { approvedArtifactNamespace, marketplacePublicationDigest as digest } from '../../../packages/contracts/src/marketplace-publication.ts';
-import { registryBuildNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
+import { registryBuildNamespace, registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { installRecipeDigest } from '../../../packages/manifest/src/install-recipe.ts';
 import { createArtifactGateway, createRegistryGateway } from '../../control-plane/src/artifact-gateway.ts';
-import { verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
+import { copyImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
 import { registryAuthorization } from '../../control-plane/src/marketplace-artifacts.ts';
 import { buildCapabilities } from '../../control-plane/src/capabilities.ts';
 import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
@@ -24,6 +24,7 @@ import { customerRegistryUpstream } from '../../../scripts/customer-registry-ups
 import { checkPublicSourceImage, retainSourceImage } from '../../../scripts/customer-source-images.ts';
 import { customerPublicationImages } from '../../../scripts/customer-publication-images.ts';
 import { customerMarketplaceRetention } from '../../../scripts/customer-marketplace-retention.ts';
+import { marketplaceRetainedUpstreamRepository } from '../../../scripts/customer-marketplace-copy.ts';
 import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
 import { bindMarketplacePublicationBridge } from '../src/marketplace-publication-bridge.ts';
 
@@ -264,7 +265,32 @@ ${external ? `  helper:
         repo: local.slice(local.indexOf('/') + 1, local.indexOf(':sha-')), tag: 'sha-' + digest.slice(7), digest,
       });
     }
-    await retained.retain(artifacts, async () => assert.fail('An already verified private image can be recovered offline'));
+    const hubOffline = async () => { throw new Error('Hub unavailable in the local rehearsal'); };
+    await retained.retain(artifacts, hubOffline);
+
+    const resumed = customerMarketplaceRetention(join(disk, 'new-worker'), buyer.hubTeamId, { origin: buyerBackend! });
+    assert.equal((await resumed.status(artifacts)).state, 'available');
+    await resumed.retain(artifacts, hubOffline);
+    const reverified = await resumed.status(artifacts);
+    assert.equal(reverified.state, 'ready');
+    assert.deepEqual(reverified.images, saved.images);
+
+    if (external) {
+      const recoveryTeam = 'buyer-recovery-fixture';
+      const registry = { origin: buyerBackend! };
+      const partial = customerMarketplaceRetention(join(disk, 'partial-copy'), recoveryTeam, registry);
+      await assert.rejects(partial.retain(artifacts, hubOffline), /Hub unavailable/);
+      assert.equal((await partial.status(artifacts)).state, 'failed');
+      const retainedReference = repository + '@' + image;
+      const retainedRepo = marketplaceRetainedUpstreamRepository(artifacts.release, retainedReference);
+      const tag = 'sha-' + image!.slice(7);
+      await copyImage(registry, registry, { repo: registryTeamNamespace(buyer.hubTeamId) + '/' + retainedRepo, tag, digest: image! },
+        { repo: registryTeamNamespace(recoveryTeam) + '/' + retainedRepo, tag, digest: image! });
+      await partial.retain(artifacts, hubOffline);
+      const completed = await partial.status(artifacts);
+      assert.equal(completed.state, 'ready');
+      assert.deepEqual(completed.images.map(({ published }) => published), [retainedReference, external]);
+    }
     assert.deepEqual((await (await fetch(artifactBackend + '/v2/_catalog')).json() as { repositories: string[] }).repositories.sort(),
       [namespace + '/web', 'intake/' + ticket.id.slice(7) + '/web'].sort());
     assert.equal((await fetch(source + '/v2/' + registryBuildNamespace(publisherTeam, slug) + '/web/manifests/' + image,

@@ -32,7 +32,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
   const retained = join(directory, 'retained-marketplace-releases');
   const record = (id: string) => join(retained, id + '.json');
 
-  function copies(receipt: MarketplacePlatformAcquisition, origin: string) {
+  function copies(receipt: MarketplacePlatformAcquisition) {
     const portable = portablePublicationInstaller(receipt.release.installer);
     const namespace = marketplaceRetainedNamespace(receipt.release);
     const images = portable ? receipt.release.images.map((reference) => {
@@ -44,7 +44,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
         throw new Error('Use the acquired public upstream image repository and digest.');
       }
       return { ...image, digest: image.digest };
-    }) : artifactImages({ origin }, namespace, receipt.release.images);
+    }) : artifactImages({ origin: releaseOrigin(receipt) }, namespace, receipt.release.images);
     return images.map((image, index) => {
       const published = receipt.release.images[index]!;
       const approved = portable ? approvedArtifactCoordinates(published) : undefined;
@@ -61,7 +61,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
   }
 
   async function verifyCopies(receipt: MarketplacePlatformAcquisition) {
-    for (const { copy } of copies(receipt, releaseOrigin(receipt))) await verifyCustomerCopy(registry, copy);
+    for (const { copy } of copies(receipt)) await verifyCustomerCopy(registry, copy);
   }
 
   async function status(receipt: MarketplacePlatformAcquisition): Promise<PrivateRegistryReleaseStatus> {
@@ -76,7 +76,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
       const { registry: origin, verifiedAt, images } = JSON.parse(await readFile(record(id), 'utf8'));
       if (origin !== registry.origin) return { state: 'available' };
       const parsed = PrivateRegistryReleaseStatusSchema.parse({ state: 'ready', registry: origin, verifiedAt, images });
-      const expected = copies(receipt, releaseOrigin(receipt)).map(({ mapping }) => mapping);
+      const expected = copies(receipt).map(({ mapping }) => mapping);
       if (parsed.state !== 'ready' || parsed.images.length !== expected.length ||
           parsed.images.some(({ published, retained }, index) =>
             expected[index]?.published !== published || expected[index]?.retained !== retained)) return { state: 'failed' };
@@ -105,19 +105,24 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     if (!descriptor.bundle || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
       throw new Error('Use an acquired OCI release with its original descriptor digest');
     }
-    const saved = await savedStatus(receipt, id);
-    if (saved.state === 'ready' && await verifyCopies(receipt).then(() => true, () => false)) {
-      return saveVerification(receipt, id, saved.images);
+    const images = copies(receipt);
+    const missing: typeof images = [];
+    // The worker journal is a record of verification. Every image can be verified again
+    // from the receipt and private registry, including after an interrupted transfer.
+    for (const entry of images) {
+      const verified = await verifyCustomerCopy(registry, entry.copy).then(() => true, () => false);
+      if (!verified) missing.push(entry);
     }
-    if (portablePublicationInstaller(receipt.release.installer)) {
-      const images = copies(receipt, releaseOrigin(receipt));
-      const grant = images.some(({ approved }) => approved) ? await pull() : undefined;
+    if (!missing.length) return saveVerification(receipt, id, images.map(({ mapping }) => mapping));
+
+    if (portablePublicationInstaller(descriptor.installer)) {
+      const grant = missing.some(({ approved }) => approved) ? await pull() : undefined;
       const origin = grant && customerRegistryOrigin(grant.registry);
-      if (origin?.origin === destination.origin || images.some(({ approved }) => approved &&
+      if (origin?.origin === destination.origin || missing.some(({ approved }) => approved &&
         (approved.host !== origin?.host || approved.namespace !== grant?.namespace))) {
         throw new Error('Use a grant for this exact release and a separate customer registry');
       }
-      for (const { image, copy, publicImage, approved } of images) {
+      for (const { image, copy, publicImage, approved } of missing) {
         if (approved && grant) {
           await copyImage({ origin: grant.registry, authorization: registryAuthorization(grant) }, registry, image, copy);
         } else {
@@ -127,20 +132,20 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
         }
         await verifyCustomerCopy(registry, copy);
       }
-      return saveVerification(receipt, id, images.map(({ mapping }) => mapping));
-    }
-    const layout = await savedLayout?.(receipt);
-    const grant = layout ? undefined : await pull();
-    if (grant && (customerRegistryOrigin(grant.registry).origin === destination.origin ||
-        grant.namespace !== artifactNamespace(descriptor.platformId, descriptor.version))) {
-      throw new Error('Use a grant for this release and a separate customer registry');
-    }
-    const origin = grant?.registry ?? releaseOrigin(receipt);
-    const source = { origin, ...(grant ? { authorization: registryAuthorization(grant) } : {}) };
-    const images = copies(receipt, origin);
-    for (const { image, copy } of images) {
-      await copyImage(source, registry, image, copy, layout ? await marketplaceLayoutReader(layout, image) : fetch);
-      await verifyCustomerCopy(registry, copy);
+    } else {
+      const layout = await savedLayout?.(receipt);
+      const grant = layout ? undefined : await pull();
+      const published = new URL(releaseOrigin(receipt));
+      const origin = grant ? customerRegistryOrigin(grant.registry) : published;
+      if (grant && (origin.origin === destination.origin || origin.host !== published.host ||
+          grant.namespace !== artifactNamespace(descriptor.platformId, descriptor.version))) {
+        throw new Error('Use a grant for this release and a separate customer registry');
+      }
+      const source = { origin: origin.origin, ...(grant ? { authorization: registryAuthorization(grant) } : {}) };
+      for (const { image, copy } of missing) {
+        await copyImage(source, registry, image, copy, layout ? await marketplaceLayoutReader(layout, image) : fetch);
+        await verifyCustomerCopy(registry, copy);
+      }
     }
     await saveVerification(receipt, id, images.map(({ mapping }) => mapping));
   }
