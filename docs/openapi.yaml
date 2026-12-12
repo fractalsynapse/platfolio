@@ -1,8 +1,8 @@
-# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
+# Marketplace listing decisions proposal. The locked staging revision remains authoritative pending approval.
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.25
+  version: 0.1.27
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -9328,6 +9328,147 @@ paths:
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /bridge/marketplace/listings/{listingId}/visibility:
+    parameters:
+      - name: listingId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: readMarketplaceListingVisibility
+      summary: Read a publisher's current listing visibility and revision
+      description: Authenticate a read proof from the connected publisher spoke, scoped to this exact
+        listing and operation. A listing outside the enrolled publisher team is hidden.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read }
+      responses:
+        "200":
+          description: Authoritative status and revision for the publisher's review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceListingVisibilityState" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: applyMarketplaceListingVisibility
+      summary: Apply a publisher's exact approved listing visibility decision
+      description: Require a fresh installation grant and a separate owner approval proof bound to the
+        plan, listing, current revision, requested state and request key. Compare the revision
+        atomically with the write. An identical retry may return the observed decision while it remains
+        current. A later decision requires a new review. Retired closes new acquisitions and offers
+        while preserving exact receipts, retained copies, previously placed orders and deployed pins.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketplaceListingVisibilityDecision" }
+      responses:
+        "200":
+          description: Verified visibility and its current revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceListingVisibilityState" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/marketplace/listings/{listingId}/coverage/{buyerTeamId}:
+    parameters:
+      - name: listingId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - name: buyerTeamId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: readMarketplaceListingCoverage
+      summary: Read one buyer's listing coverage or the publisher's exact grant
+      description: The signed read proof includes the listing, buyer and view. For buyer view, require the
+        enrolled team to match the buyer and disclose that team's effective coverage. For publisher view,
+        require listing ownership. Return only its own grant and revision, with pending indicating no grant
+        has been made. Keep orders, payments and independently granted coverage outside the publisher view.
+        A request is exact and cannot enumerate teams or grants.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read }
+      parameters:
+        - name: view
+          in: query
+          required: true
+          schema: { type: string, enum: [ buyer, publisher ] }
+      responses:
+        "200":
+          description: Coverage for the authorized view
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/Coverage" }
+                  - { $ref: "#/components/schemas/MarketplacePublisherCoverageState" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: applyMarketplaceListingCoverage
+      summary: Apply an exact approved grant or revocation for one buyer
+      description: Resolve the publisher from the active enrollment. Verify a separate owner approval proof
+        covering the review, exact buyer and listing, expected revision, action, end date when granting, and
+        request key. Grant a future end date and use the hub clock. Revocation ends only the publisher's
+        grant for future use. Paid coverage, existing receipts and running releases are preserved. Serialize
+        the change with new acquisition. Accept an identical retry of the current decision and reject a
+        stale revision.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketplaceListingCoverageDecision" }
+      responses:
+        "200":
+          description: The publisher grant after verification
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplacePublisherCoverageState" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
 components:
   securitySchemes:
     Operator:
@@ -13278,3 +13419,56 @@ components:
         deploymentId: { $ref: "#/components/schemas/Id" }
         realm: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
         encryptedHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }
+
+    MarketplaceListingDecisionRevision:
+      type: string
+      minLength: 1
+      maxLength: 180
+      description: Opaque hub revision for the exact listing or publisher coverage grant.
+    MarketplaceListingDecisionProof:
+      type: string
+      minLength: 1
+      maxLength: 8192
+      description: Short-lived proof signed by the spoke worker after the owner applies the exact review.
+        Binds the active installation, hub audience, operation, plan, request key and complete decision.
+        Keep out of browser and MCP responses and logs.
+    MarketplaceListingVisibilityState:
+      type: object
+      additionalProperties: false
+      required: [ listingId, state, revision ]
+      properties:
+        listingId: { $ref: "#/components/schemas/Id" }
+        state: { type: string, enum: [ published, unlisted, retired ] }
+        revision: { $ref: "#/components/schemas/MarketplaceListingDecisionRevision" }
+    MarketplaceListingVisibilityDecision:
+      type: object
+      additionalProperties: false
+      required: [ planId, digest, expectedRevision, state, approvalProof ]
+      properties:
+        planId: { $ref: "#/components/schemas/Id" }
+        digest: { $ref: "#/components/schemas/Digest" }
+        expectedRevision: { $ref: "#/components/schemas/MarketplaceListingDecisionRevision" }
+        state: { type: string, enum: [ published, unlisted, retired ] }
+        approvalProof: { $ref: "#/components/schemas/MarketplaceListingDecisionProof" }
+    MarketplacePublisherCoverageState:
+      type: object
+      additionalProperties: false
+      required: [ coverage, revision ]
+      properties:
+        coverage: { $ref: "#/components/schemas/Coverage" }
+        revision: { $ref: "#/components/schemas/MarketplaceListingDecisionRevision" }
+    MarketplaceListingCoverageDecision:
+      type: object
+      additionalProperties: false
+      required: [ planId, digest, expectedRevision, action, approvalProof ]
+      properties:
+        planId: { $ref: "#/components/schemas/Id" }
+        digest: { $ref: "#/components/schemas/Digest" }
+        expectedRevision: { $ref: "#/components/schemas/MarketplaceListingDecisionRevision" }
+        action: { type: string, enum: [ grant, revoke ] }
+        endsAt: { $ref: "#/components/schemas/Timestamp" }
+        approvalProof: { $ref: "#/components/schemas/MarketplaceListingDecisionProof" }
+      allOf:
+        - if: { properties: { action: { const: grant } } }
+          then: { required: [ endsAt ] }
+          else: { not: { required: [ endsAt ] } }
