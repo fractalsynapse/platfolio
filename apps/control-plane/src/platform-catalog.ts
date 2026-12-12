@@ -1,3 +1,4 @@
+import { approvedArtifactCoordinates, portablePublicationInstaller, publicPublicationInstaller, retainedPublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import {
   MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformCreationSchema, MarketplacePlatformPublicationSchema,
@@ -65,7 +66,7 @@ async function readPlatforms(store: Pick<Store, 'listMarketplacePlatformAliases'
 
   const byPlatform = new Map<string, typeof teamReleases>();
   for (const entry of teamReleases) {
-    if (entry.descriptor.installer === 'public-compose@1') continue;
+    if (portablePublicationInstaller(entry.descriptor.installer)) continue;
     const entries = byPlatform.get(entry.platform.id) ?? [];
     entries.push(entry);
     byPlatform.set(entry.platform.id, entries);
@@ -320,7 +321,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
           const acquired = await store.findMarketplaceAcquisition(installationId, registryDigest, input.data.id);
           if (!acquired) return notFound('marketplace receipt', '');
           const approved = (await store.readMarketplaceCatalogPublications()).find(({ descriptor }) =>
-            descriptor.installer === 'public-compose@1' && descriptor.platformId === acquired.release.platformId &&
+            portablePublicationInstaller(descriptor.installer) && descriptor.platformId === acquired.release.platformId &&
             descriptor.version === acquired.release.version);
           const legacy = approved ? undefined : (await readPlatforms(store)).find(({ platform }) => platform.id === acquired.release.platformId);
           const variant = approved?.platform.variant ?? legacy?.platform.variant;
@@ -341,9 +342,14 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         const { platformId, version, descriptorDigest } = input.data;
         const descriptor = (await store.listMarketplacePublishedPlatformReleases()).find(({ descriptor: item }) =>
           item.platformId === platformId && item.version === version)?.descriptor;
-        if (!descriptor?.bundle || descriptor.installer === 'public-compose@1' || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return notFound('acquisition', '');
-        const namespace = artifactNamespace(platformId, version);
-        const images = artifactImages(artifacts, namespace, descriptor.images);
+        if (!descriptor?.bundle || descriptor.installer === publicPublicationInstaller || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return notFound('acquisition', '');
+        const retained = descriptor.installer === retainedPublicationInstaller
+          ? descriptor.images.map(approvedArtifactCoordinates).filter((image) => image !== undefined) : undefined;
+        const namespace = retained ? retained[0]?.namespace : artifactNamespace(platformId, version);
+        if (!namespace || retained?.some((entry) => entry.host !== new URL(artifacts.origin).host || entry.namespace !== namespace)) {
+          return notFound('acquisition', '');
+        }
+        const images = retained?.map(({ image }) => image) ?? artifactImages(artifacts, namespace, descriptor.images);
         return { ...send('issueMarketplacePullGrant', 200, issueArtifactGrant(artifacts, namespace, images)),
           headers: { 'cache-control': 'no-store' } };
       } catch { return unavailable(); }

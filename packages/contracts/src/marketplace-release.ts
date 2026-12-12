@@ -125,7 +125,7 @@ export interface MarketplaceCatalogPublication extends MarketplacePublishedPlatf
   firstPublishedAt: string;
   releaseId: string;
   publishedAt: string;
-  delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy';
+  delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy' | 'mixed';
   composeDigest?: string;
   recipeDigest?: string;
   changes?: string;

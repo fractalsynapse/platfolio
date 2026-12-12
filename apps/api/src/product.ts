@@ -100,6 +100,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const apiOrigin = origin(env.PLATFOLIO_API_ORIGIN);
   const siteOrigin = origin(env.PLATFOLIO_SITE_ORIGIN ?? config.cors?.allowedOrigins[0]);
   const id = env.PLATFOLIO_INSTALLATION_ID;
+  const artifactOrigin = env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN && origin(env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN);
   if (!id) throw new Error('PLATFOLIO_INSTALLATION_ID is required for the product gateway');
   if (!config.role) throw new Error('an explicit installation role is required for the product gateway');
   const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
@@ -188,6 +189,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const publications = worker ? bindReleasePublications(contract, context, releasePublications(context.store, siteOrigin, id, {
+        ...(artifactOrigin ? { hubRegistry: new URL(artifactOrigin).host } : {}),
         async submit(input) {
           const response = await worker.call('marketplace-submit-release', input);
           if (!response.ok) return { status: response.status ?? 503 };
@@ -318,7 +320,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin),
-          bindMarketplacePublicationBridge(contract, context.store, config.hubBootstrapKey, apiOrigin)] : [];
+          bindMarketplacePublicationBridge(contract, context.store, config.hubBootstrapKey, apiOrigin, undefined, Date.now, config.artifacts)] : [];
       const sharedServiceBridge = role === 'hub' && sharedServicesEnabled && config.hubBootstrapKey
         ? bindSharedServiceBridge(contract, context, config.hubBootstrapKey, apiOrigin) : undefined;
       const serviceRelay = sharedServiceBridge && config.hubBootstrapKey

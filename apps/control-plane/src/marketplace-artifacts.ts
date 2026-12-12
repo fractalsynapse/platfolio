@@ -1,12 +1,11 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { approvedArtifactNamespacePattern } from '../../../packages/contracts/src/marketplace-publication.ts';
 import type { MarketplaceArtifactGrant } from '@platfolio/contracts';
+import { artifactDigestPattern as digestPattern, artifactManifestAccept as accept, inspectArtifactManifest,
+  maxArtifactGraphBytes, readArtifactManifestBytes, type ArtifactManifestPin } from './artifact-manifest.ts';
 
-const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const namespacePattern = /^releases\/[a-z0-9-]{1,100}\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
 const servicePattern = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
-const indexes = new Set(['application/vnd.oci.image.index.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json']);
-const manifests = new Set(['application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.v2+json']);
-const accept = [...indexes, ...manifests].join(', ');
 const grantLifetime = 15 * 60 * 1000;
 
 export interface ArtifactConfig {
@@ -85,6 +84,7 @@ export interface ArtifactImage {
 }
 type ArtifactAccess = { namespace: string; expires: number } &
   ({ operation: 'push' } | { operation: 'pull'; images: ArtifactImage[] });
+type ApprovedArtifactAccess = { operation: 'approved-pull'; namespace: string; expires: number; pins: [string, string][] };
 
 export function artifactImages(config: Pick<ArtifactConfig, 'origin'>, namespace: string, references: readonly string[]): ArtifactImage[] {
   const prefix = `${new URL(config.origin).host}/${namespace}/`;
@@ -105,7 +105,13 @@ export function artifactImages(config: Pick<ArtifactConfig, 'origin'>, namespace
 export function issueArtifactGrant(config: ArtifactConfig, namespace: string, images?: ArtifactImage[], now = Date.now()): MarketplaceArtifactGrant {
   const expires = now + grantLifetime;
   const access: ArtifactAccess = images ? { operation: 'pull', namespace, images, expires } : { operation: 'push', namespace, expires };
-  const payload = Buffer.from(JSON.stringify(access)).toString('base64url');
+  // Store the shared namespace once so an approved multi-service release fits Docker's Basic header.
+  const compact: ApprovedArtifactAccess | undefined = images && approvedArtifactNamespacePattern.test(namespace) ? {
+    operation: 'approved-pull', namespace, expires, pins: images.map(({ repo, digest }) => [
+      repo.slice(namespace.length + 1), Buffer.from(digest.slice(7), 'hex').toString('base64url'),
+    ]),
+  } : undefined;
+  const payload = Buffer.from(JSON.stringify(compact ?? access)).toString('base64url');
   const signature = createHmac('sha256', config.key).update(payload).digest('base64url');
   return { registry: config.origin, namespace, username: 'platfolio', password: payload + '.' + signature, expiresAt: new Date(expires).toISOString() };
 }
@@ -118,23 +124,21 @@ export function verifyArtifactGrant(config: ArtifactConfig, authorization: strin
   const payload = match[1]!;
   const signature = createHmac('sha256', config.key).update(payload).digest('base64url');
   if (!timingSafeEqual(Buffer.from(signature), Buffer.from(match[2]!))) return;
-  const access = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ArtifactAccess;
-  if (access.expires <= now || !namespacePattern.test(access.namespace)) return;
-  return access;
+  const access = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ArtifactAccess | ApprovedArtifactAccess;
+  if (access.expires <= now) return;
+  if (access.operation === 'approved-pull') {
+    const { namespace, expires, pins } = access;
+    if (!approvedArtifactNamespacePattern.test(namespace) || pins.length === 0 || pins.length > 64 ||
+        pins.some(([service, digest]) => !servicePattern.test(service) || !/^[A-Za-z0-9_-]{43}$/.test(digest))) return;
+    return { operation: 'pull', namespace, expires, images: pins.map(([service, encoded]) => ({
+      repo: namespace + '/' + service, tag: 'release', digest: 'sha256:' + Buffer.from(encoded, 'base64url').toString('hex'),
+    })) };
+  }
+  if (namespacePattern.test(access.namespace)) return access;
 }
 
 export function registryAuthorization(grant: Pick<MarketplaceArtifactGrant, 'username' | 'password'>): string {
   return 'Basic ' + Buffer.from(`${grant.username}:${grant.password}`).toString('base64');
-}
-
-type OciDescriptor = { digest?: unknown; size?: unknown; urls?: unknown };
-
-function descriptor(value: OciDescriptor): { digest: string; size: number } {
-  if (!value || typeof value.digest !== 'string' || !digestPattern.test(value.digest) ||
-      typeof value.size !== 'number' || !Number.isSafeInteger(value.size) || value.size < 0 || value.urls !== undefined) {
-    throw new Error('OCI descriptors must reference digest-addressed content in this registry');
-  }
-  return { digest: value.digest, size: value.size };
 }
 
 export async function loadArtifactManifestGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers,
@@ -143,7 +147,7 @@ export async function loadArtifactManifestGraph(origin: string, image: ArtifactI
   const wire = new Headers(headers);
   wire.set('accept', accept);
   const options = { headers: wire, redirect: 'error', signal } as const;
-  const pending = [{ digest: image.digest, size: undefined as number | undefined }];
+  const pending: ArtifactManifestPin[] = [{ digest: image.digest }];
   const blobSizes = new Map<string, number>();
   let manifestBytes = 0;
   while (pending.length) {
@@ -155,46 +159,17 @@ export async function loadArtifactManifestGraph(origin: string, image: ArtifactI
     }
     if (entries.size >= 160) throw new Error('Too many nested OCI manifests');
     const response = await request(`${origin}/v2/${image.repo}/manifests/${item.digest}`, options);
-    if (!response.ok || !response.body) {
-      await response.body?.cancel();
-      throw new Error('A pinned OCI manifest is missing');
-    }
-    const chunks: Buffer[] = [];
-    const reader = response.body.getReader();
-    let size = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        manifestBytes += value.byteLength;
-        if (size > 4 * 1024 * 1024 || manifestBytes > 32 * 1024 * 1024) throw new Error('The OCI manifest exceeds release graph limits');
-        chunks.push(Buffer.from(value));
-      }
-    } finally { await reader.cancel(); }
-    const bytes = Buffer.concat(chunks, size);
-    if ((item.size !== undefined && bytes.length !== item.size) ||
-        'sha256:' + createHash('sha256').update(bytes).digest('hex') !== item.digest) {
-      throw new Error('An OCI manifest did not match its descriptor');
-    }
+    const bytes = await readArtifactManifestBytes(response, maxArtifactGraphBytes - manifestBytes);
+    manifestBytes += bytes.length;
     const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
-    const document = JSON.parse(bytes.toString('utf8')) as {
-      schemaVersion?: number; manifests?: OciDescriptor[]; config?: OciDescriptor; layers?: OciDescriptor[];
-    };
-    if (document.schemaVersion !== 2) throw new Error('Unsupported OCI manifest version');
-    let children: string[] = [];
-    if (indexes.has(type) && Array.isArray(document.manifests) && document.manifests.length > 0) {
-      const manifests = document.manifests.map(descriptor);
-      pending.push(...manifests);
-      children = manifests.map(({ digest }) => digest);
-    } else if (manifests.has(type) && document.config && Array.isArray(document.layers)) {
-      for (const entry of [document.config, ...document.layers].map(descriptor)) {
-        const previous = blobSizes.get(entry.digest);
-        if (previous !== undefined && previous !== entry.size) throw new Error('OCI blob sizes disagree');
-        blobSizes.set(entry.digest, entry.size);
-      }
-    } else {
-      throw new Error('Unsupported OCI image manifest');
+    // For normal distribution reads, the transport media type selects the parser.
+    const graph = inspectArtifactManifest(bytes, { digest: item.digest, ...(item.size === undefined ? {} : { size: item.size }) }, type);
+    pending.push(...graph.manifests);
+    const children = graph.manifests.map(({ digest }) => digest);
+    for (const entry of graph.blobs) {
+      const previous = blobSizes.get(entry.digest);
+      if (previous !== undefined && previous !== entry.size) throw new Error('OCI blob sizes disagree');
+      blobSizes.set(entry.digest, entry.size);
     }
     if (pending.length > 320 || blobSizes.size > 2048) throw new Error('The OCI image exceeds release graph limits');
     entries.set(item.digest, { bytes, type, children });

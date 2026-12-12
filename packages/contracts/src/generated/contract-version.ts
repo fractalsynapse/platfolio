@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `7a7d42d4fa2d7818`.
- * MINOR 49.4.0 -> 49.5.0 (surface diff: 0 removed, 0 widened, 8 added, 0 reordered)
+ * Derived from the baseline digest `bf84187e16b41894`.
+ * MAJOR 49.5.0 -> 50.0.0 (surface diff: 1 removed, 0 widened, 15 added, 0 reordered); acknowledged: The approved Compose-to-release contract includes mixed OCI delivery. Consumers of catalog records must handle this additional delivery value.
  */
-export const CONTRACT_VERSION: string = '49.5.0';
+export const CONTRACT_VERSION: string = '50.0.0';

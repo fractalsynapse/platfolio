@@ -708,6 +708,13 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Installation owner's fixed HTTPS hub origin for the private worker. The browser cannot override it."
+  - name: PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN
+    kind: value
+    secret: false
+    required: false
+    environments: [production]
+    deployedTo: railway:variable
+    note: "Approved hub OCI origin configured on the spoke API and worker for retained release transfers."
   - name: PLATFOLIO_MARKETPLACE_ENROLLMENT
     kind: secret
     secret: true

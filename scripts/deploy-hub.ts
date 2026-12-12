@@ -376,7 +376,7 @@ async function main() {
   if (target === 'preview' && oauth) throw new Error('Preview does not provision customer spokes.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
-  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api), 'staging', crossSpokeServices) : undefined;
+  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api), 'staging', crossSpokeServices, artifacts ? 'https://' + hostname(artifacts) : undefined) : undefined;
   const r2 = artifactR2Config(process.env);
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;

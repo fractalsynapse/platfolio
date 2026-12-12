@@ -1,3 +1,4 @@
+import { portablePublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { createHash } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -87,7 +88,7 @@ export function bindSpokeRegistry(contract: ProductContract, context: KernelCont
     if (retained && intent.access !== 'pull') return { status: 422, reason: 'Retained releases permit pull access.' };
     const candidates = retained ? (await context.store.listSpokeAcquisitions(worker.teamId))
       .filter(({ acquisition: { release }, receipt }) => receipt.pin.kind === 'release' &&
-        (release.installer === 'public-compose@1'
+        (portablePublicationInstaller(release.installer)
           ? release.images.some((image) => intent.repository === namespace + marketplaceRetainedUpstreamRepository(release, image))
           : intent.repository.startsWith(namespace + marketplaceRetainedNamespace(release) + '/')))
       .map(({ acquisition }) => acquisition) : [undefined];

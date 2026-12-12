@@ -9,6 +9,7 @@ import { customerIdentityCommands } from './customer-service-binding-provider.ts
 import { SharedIdentityWorkerError } from './customer-shared-identity.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
+import { customerPublicationImages } from './customer-publication-images.ts';
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
@@ -52,7 +53,6 @@ const github = customerGithubConnection(bao);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
 const enrollmentPlacement = process.env.PLATFOLIO_MARKETPLACE_ENROLLMENT;
 const managedEnrollment = registryOrigin && enrollmentPlacement ? spokeMarketplaceEnrollment(enrollmentPlacement, registryOrigin) : undefined;
-const marketplace = customerMarketplaceConnection(registryOrigin, bao, fetch, managedEnrollment);
 const marketplaceCopy = customerMarketplaceCopy(directory);
 const retainedRegistry = process.env.PLATFOLIO_RETAINED_REGISTRY;
 const retainedUser = process.env.PLATFOLIO_RETAINED_REGISTRY_USER;
@@ -65,6 +65,9 @@ const registryBackend = retainedRegistry && {
   origin: retainedRegistry,
   ...(retainedUser ? { authorization: 'Basic ' + Buffer.from(`${retainedUser}:${retainedPassword}`).toString('base64') } : {}),
 };
+const artifactOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN);
+const marketplace = customerMarketplaceConnection(registryOrigin, bao, fetch, managedEnrollment,
+  registryBackend && artifactOrigin ? customerPublicationImages(team, registryBackend, artifactOrigin) : undefined);
 const registryRetention = registryBackend ? customerMarketplaceRetention(directory, team, registryBackend, marketplaceCopy.savedLayout) : undefined;
 const gatewayUrl = process.env.PLATFOLIO_SPOKE_REGISTRY_ORIGIN;
 const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? spokeRegistryPort);

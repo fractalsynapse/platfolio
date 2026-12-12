@@ -11,11 +11,13 @@ import type { RailwayCustomDomain } from '../src/railway-domains.ts';
 
 const names = ['private-site', 'private-api', 'private-identity', 'private-db', 'openbao', 'installation-worker', 'spoke-registry-backend'];
 const image = 'example.test/private-site-staging@sha256:' + 'c'.repeat(64);
+const registryOrigin = 'https://registry.example.test';
 const raw = { services: Object.fromEntries(names.map((name, index) => [index, {
   name: name + '-staging', source: { image: name === 'spoke-registry-backend' ? 'registry:3@sha256:' + '9'.repeat(64) : image },
   ...(index < 3 ? { networking: { serviceDomains: {}, targetPort: 4321 } } : {}),
   ...(name === 'installation-worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } } } : {}),
-  variables: { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
+  variables: { ...(name === 'private-api' || name === 'installation-worker'
+    ? { PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: { defaultValue: registryOrigin } } : {}), HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
     ...(name === 'private-api' ? { PLATFOLIO_CROSS_SPOKE_SERVICES: { defaultValue: 'on' },
       PLATFOLIO_API_ORIGIN: { defaultValue: 'https://${{private-api-staging.RAILWAY_PUBLIC_DOMAIN}}' },
       PLATFOLIO_WEB_SESSION_KEY: { defaultValue: '${{private-site-staging.PLATFOLIO_WEB_SESSION_KEY}}' } } : {}),
@@ -152,6 +154,16 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
         }
         case 'variableUpsert': {
           const change = variables?.input as { name: string; value: string; projectId: string; serviceId: string; environmentId: string; skipDeploys: boolean };
+          if (change.name === 'PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN') {
+            assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: change.serviceId,
+              name: change.name, value: registryOrigin, skipDeploys: true });
+            assert.ok(['private-api-staging', 'installation-worker-staging'].includes(change.serviceId));
+            const service = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === change.serviceId);
+            assert.ok(service?.variables);
+            assert.equal(revisions.get(change.serviceId), undefined);
+            Object.assign(service.variables, { [change.name]: { defaultValue: change.value } });
+            return { variableUpsert: true } as T;
+          }
           if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' || change.name === 'PLATFOLIO_CROSS_SPOKE_SERVICES') {
             assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-api-staging',
               name: change.name, value: change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' ? 'fixture-upgrade-registration' : 'on', skipDeploys: true });
@@ -541,6 +553,9 @@ test('maintenance updates the installed environment in place and wipes only the 
   assert.deepEqual(apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES, { defaultValue: 'on' });
   delete apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES;
   delete apiVariables.PLATFOLIO_WEB_SESSION_KEY;
+  const workerVariables = worker.variables as Record<string, unknown>;
+  delete apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
+  delete workerVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
   assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);
@@ -549,9 +564,11 @@ test('maintenance updates the installed environment in place and wipes only the 
     PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' },
     PLATFOLIO_INTERNAL_API_ORIGIN: { defaultValue: 'http://${{private-api-staging.RAILWAY_PRIVATE_DOMAIN}}:8080' } });
   assert.deepEqual(apiVariables.PLATFOLIO_WEB_SESSION_KEY, { defaultValue: '${{private-site-staging.PLATFOLIO_WEB_SESSION_KEY}}' });
-  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 4);
+  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 6);
   assert.equal(run.calls.filter((name) => name === 'variableDelete').length, 1);
   assert.deepEqual(apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES, { defaultValue: 'on' });
+  assert.deepEqual(apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN, { defaultValue: registryOrigin });
+  assert.deepEqual(workerVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN, { defaultValue: registryOrigin });
   assert.deepEqual(run.deployments.get('env-production'), production);
   assert.deepEqual(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'), existingVault);
   assert.equal(run.calls.filter((name) => name === 'templateDeployV2').length, 2);

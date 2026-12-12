@@ -1106,7 +1106,7 @@ export class MemoryStore implements Store {
   private readonly approvedCatalogDigests = new Map<string, string>();
 
   async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication): Promise<CatalogRecoveryResult> {
-    const { platform, descriptor, publicationDigest, recipeDigest, visibility, summary, presentation, changes } = input;
+    const { platform, descriptor, publicationDigest, recipeDigest, visibility, summary, presentation, changes, delivery } = input;
     const { id, publisherTeamId, slug, variant } = platform;
     const link = this.marketplaceLinks.get(input.spokeId);
     const publisher = this.teams.get(publisherTeamId);
@@ -1134,7 +1134,7 @@ export class MemoryStore implements Store {
     this.approvedCatalogDigests.set(key, publicationDigest);
     this.recoveredCatalog.set(key, { platform: copy(platform), descriptor: copy(descriptor), visibility,
       publisher: publisher.name, summary, firstPublishedAt: first?.firstPublishedAt ?? publishedAt, publishedAt,
-      releaseId: newId('release'), delivery: 'public_upstream', recipeDigest, acquisitions: 0,
+      releaseId: newId('release'), delivery, recipeDigest, acquisitions: 0,
       ...(presentation ? { presentation: copy(presentation) } : {}), ...(changes ? { changes } : {}) });
     return 'created';
   }

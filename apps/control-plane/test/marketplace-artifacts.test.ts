@@ -17,8 +17,9 @@ import { customerMarketplaceCopy } from '../../../scripts/customer-marketplace-c
 import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
 import { createArtifactGateway } from '../src/artifact-gateway.ts';
 import { copyImage } from '../src/artifact-transfer.ts';
+import { artifactIntakeAuthorization, issueArtifactIntakeGrant } from '../src/artifact-intake-grant.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
-import { artifactBlobRedirect, registryAuthorization, requestArtifactBlob } from '../src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, issueArtifactGrant, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../src/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';
@@ -34,10 +35,112 @@ test('an OCI copy rejects a destination pin that differs from the source pin bef
     source, destination, request), /The destination image digest must match the source image digest/);
 });
 
+test('a buyer grant for 64 services fits the OCI Basic authentication header', () => {
+  const config = { origin: 'https://registry.example.test', backend: 'http://127.0.0.1:5000', key: randomBytes(48).toString('base64url') };
+  const namespace = 'approved/' + 'a'.repeat(64);
+  const images = Array.from({ length: 64 }, () => ({
+    repo: namespace + '/' + randomBytes(32).toString('hex'),
+    digest: 'sha256:' + randomBytes(32).toString('hex'),
+    tag: 'release',
+  }));
+  const auth = registryAuthorization(issueArtifactGrant(config, namespace, images));
+  assert.ok(auth.length < 14_000);
+  assert.deepEqual(verifyArtifactGrant(config, auth)?.operation, 'pull');
+  const grant = verifyArtifactGrant(config, auth);
+  assert.ok(grant?.operation === 'pull');
+  assert.deepEqual(grant.images, images);
+  assert.equal(verifyArtifactGrant(config, registryAuthorization(issueArtifactGrant(config, namespace))), undefined);
+});
+
 async function listen(server: Server) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
 }
+
+test('OCI intake admits only approved digest-addressed objects in one repository', async (t) => {
+  const indexType = 'application/vnd.oci.image.index.v1+json';
+  const sha = (value: string | Buffer) => 'sha256:' + hex(value);
+  const config = '{}';
+  const child = JSON.stringify({ schemaVersion: 2, mediaType, config: { mediaType: configType, size: config.length, digest: sha(config) }, layers: [] });
+  const root = JSON.stringify({ schemaVersion: 2, mediaType: indexType,
+    manifests: [{ mediaType, size: child.length, digest: sha(child) }] });
+  const namespace = 'intake/' + 'b'.repeat(64);
+  const repository = namespace + '/web';
+  const image = { repo: repository, digest: sha(root) };
+  const reviewed = Array.from({ length: 99 }, (_, index) => ({
+    repo: namespace + '/service-' + index, digest: sha('fixture-image-' + index),
+  })).concat(image);
+  const uploads = new Map<string, Buffer>();
+  const manifestWrites: string[] = [];
+  const backend = createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://local');
+    assert.equal(req.headers.authorization, undefined);
+    assert.ok(url.pathname.startsWith('/v2/' + repository + '/'));
+    const target = url.pathname.slice(('/v2/' + repository + '/').length);
+    if (target === 'blobs/uploads/') {
+      assert.equal(req.method, 'POST');
+      return res.writeHead(202, { location: '/v2/' + repository + '/blobs/uploads/test?_state=fake' }).end();
+    }
+    if (req.method === 'PUT') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const bytes = Buffer.concat(chunks);
+      const digest = sha(bytes);
+      if (target === 'blobs/uploads/test') {
+        assert.equal(url.searchParams.get('digest'), digest);
+        uploads.set(digest, bytes);
+      } else {
+        assert.equal(target, 'manifests/' + digest);
+        manifestWrites.push(digest);
+      }
+      return res.writeHead(201, { 'docker-content-digest': digest }).end();
+    }
+    const bytes = uploads.get(target.slice('blobs/'.length));
+    if (!bytes) return res.writeHead(404).end();
+    return res.writeHead(200, { 'content-length': bytes.length }).end(req.method === 'HEAD' ? undefined : bytes);
+  });
+  const backendOrigin = await listen(backend);
+  t.after(() => { backend.closeAllConnections(); backend.close(); });
+  const registry = { origin: 'http://127.0.0.1:1', backend: backendOrigin, key: randomBytes(48).toString('base64url') };
+  const timestamp = Date.now();
+  let now = timestamp;
+  const gateway = createArtifactGateway(registry, () => now);
+  registry.origin = await listen(gateway);
+  t.after(() => { gateway.closeAllConnections(); gateway.close(); });
+  const transfer = issueArtifactIntakeGrant(registry, namespace, reviewed, timestamp + 30_000, now);
+  assert.ok(transfer.token.length < 4096, 'the single transfer credential fits the approved response even for 100 services');
+  const authorization = artifactIntakeAuthorization(transfer, namespace, reviewed, image);
+  const call = (path: string, init?: RequestInit, auth = authorization) => fetch(registry.origin + '/v2/' + path, {
+    ...init, headers: { authorization: auth }, signal: AbortSignal.timeout(3000),
+  });
+  const changed = { ...image, digest: sha('unapproved root') };
+  const altered = artifactIntakeAuthorization(transfer, namespace, [...reviewed.slice(0, -1), changed], changed);
+  assert.equal((await call(repository + '/blobs/uploads/', { method: 'POST' }, altered)).status, 401);
+  const request = (path: string, init?: RequestInit) => call(repository + '/' + path, init);
+  assert.equal((await call('releases/fixture/1.0.0/web/blobs/uploads/', { method: 'POST' })).status, 404);
+  assert.equal((await request('blobs/uploads/?mount=' + sha(root), { method: 'POST' })).status, 404);
+  assert.equal((await request('manifests/release', { method: 'PUT', body: root })).status, 404);
+  const start = await request('blobs/uploads/', { method: 'POST' });
+  assert.equal(start.status, 202);
+  assert.equal(start.headers.get('location'), '/v2/' + repository + '/blobs/uploads/test?_state=fake');
+  const upload = 'blobs/uploads/test?_state=fake&digest=';
+  const put = (bytes: string, digest = sha(bytes)) => request(upload + digest, { method: 'PUT', body: bytes });
+  assert.equal((await put(config)).status, 404, 'no configuration can be stored before its manifest is proved');
+  assert.equal((await put(child)).status, 404, 'a child manifest must be authorized by the approved index');
+  assert.equal((await put(root)).status, 201);
+  assert.equal((await put(child + ' ', sha(child))).status, 404, 'require the descriptor byte length before forwarding');
+  assert.equal((await put(child)).status, 201);
+  assert.equal((await put('unrelated')).status, 404);
+  assert.equal((await put(config)).status, 201);
+  assert.equal((await request('blobs/' + sha(config), { method: 'HEAD' })).status, 200);
+  assert.equal((await request('manifests/' + sha(config), { method: 'PUT', body: config })).status, 404);
+  assert.equal((await request('manifests/' + sha(child), { method: 'PUT', body: child })).status, 201);
+  assert.equal((await request('manifests/' + sha(root), { method: 'PUT', body: root })).status, 201);
+  assert.deepEqual([...uploads.keys()], [sha(root), sha(child), sha(config)]);
+  assert.deepEqual(manifestWrites, [sha(child), sha(root)]);
+  now = timestamp + 30_000;
+  assert.equal((await request('blobs/' + sha(config), { method: 'HEAD' })).status, 401);
+});
 
 test('OCI delivery binds publication, checkout eligibility, and durable pulls to the exact release', async (t) => {
   const files = new Map<string, { content: Buffer; type: string }>();

@@ -80,9 +80,13 @@ async function customerControlPlanePlan(candidateFile: string) {
 }
 
 export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging',
-  crossSpokeServices?: 'on' | 'off') {
+  crossSpokeServices?: 'on' | 'off', artifactOrigin?: string) {
   const registry = new URL(registryOrigin);
   if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
+  if (artifactOrigin && (new URL(artifactOrigin).origin !== artifactOrigin || !artifactOrigin.startsWith('https://'))) {
+    throw new Error('Use an exact HTTPS marketplace registry origin');
+  }
+  const artifactSettings = artifactOrigin ? { PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: artifactOrigin } : {};
   const plan = await customerControlPlanePlan(candidateFile);
   const { database, identity, site, api, worker, vault, registry: storage } = customerInstallationNames(environment);
   const issuer = publicOrigin(identity) + '/realms/platfolio';
@@ -119,6 +123,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_MAIL_RELAY_KEY: reference(identity, 'PLATFOLIO_MAIL_RELAY_KEY'),
         PLATFOLIO_WEB_SESSION_KEY: reference(site, 'PLATFOLIO_WEB_SESSION_KEY'),
         PLATFOLIO_LAUNCH_WORKER_URL: 'http://' + privateHost(worker) + ':8080',
+        ...artifactSettings,
         ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
       }), { port: plan.api.port, health: '/readyz' }),
       [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, ...fromManifest(plan.site), PORT: String(plan.site.port),
@@ -139,6 +144,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
           PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200', PLATFOLIO_REGISTRY_ORIGIN: registryOrigin,
           PLATFOLIO_RETAINED_REGISTRY: 'http://' + privateHost(storage) + ':' + plan.storage.environment.PORT,
           PLATFOLIO_SPOKE_REGISTRY_ORIGIN: publicOrigin(worker),
+          ...artifactSettings,
           PLATFOLIO_RAILWAY_OAUTH_CALLBACK: publicOrigin(api) + RAILWAY_AUTHORIZATION_CALLBACK,
         }),
         RAILWAY_WORKSPACE_ID: { defaultValue: '', description: 'The ID of the Railway workspace that owns this project.' },

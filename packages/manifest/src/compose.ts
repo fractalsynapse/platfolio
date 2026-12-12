@@ -1,7 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { readinessPathSchema } from '../../contracts/src/app-environment.ts';
-import { ManifestSchema, type Manifest } from './schema.ts';
+import { ManifestSchema, PublishedManifestSchema, type Manifest } from './schema.ts';
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
 import { looksLikeCredential } from './validate.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
@@ -57,6 +57,8 @@ export function parseComposeDeploymentConfiguration(text: string) {
 }
 
 export interface ComposeOptions {
+  /** A portable marketplace recipe uses the approved Git tag as its version. */
+  publishedRecipe?: boolean;
   resolveArtifact?: (service: string) => string | undefined;
   /** Resolve third-party images that were previously verified in the spoke registry. */
   resolvePreparedImage?: (service: string) => string | undefined;
@@ -440,7 +442,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
   // Parse into the *validated* model, not a hand-built object: the intermediate schema carries defaults
   // (replicas, ownership, dependsOn) that the plan builder reads as present. Handing back a shape that
   // only looks right is how an adapter drifts from the model it claims to target.
-  const checked = ManifestSchema.safeParse(built);
+  const checked = (options.publishedRecipe ? PublishedManifestSchema : ManifestSchema).safeParse(built);
   if (!checked.success) {
     return {
       issues: issues.concat(checked.error.issues.map((i) => ({
