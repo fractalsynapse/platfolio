@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import ListingFields from '../../../../../features/publishing/ListingFields.astro';
+import PublishedRelease from '../../../../../features/publishing/PublishedRelease.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
@@ -19,15 +20,28 @@ const { listingId } = Astro.params;
 if (!listingId) return Astro.rewrite('/404');
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
 const deploymentId = Astro.url.searchParams.get('deployment');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const releaseId = Astro.url.searchParams.get('release');
 const path = { teamId: team.id, listingId };
 const [listing, releases] = await Promise.all([
   client.GET('/teams/{teamId}/listings/{listingId}', { params: { path } }).catch(() => null),
-  client.GET('/teams/{teamId}/listings/{listingId}/releases', { params: { path, query: { limit: 50 } } }).catch(() => null),
+  client.GET('/teams/{teamId}/listings/{listingId}/releases', { params: { path, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }).catch(() => null),
 ]);
 if (listing?.response.status === 404) return Astro.rewrite('/404');
 if (!listing?.data || !releases?.data) return sessionUnavailable();
 const listingPage = base + '/' + encodeURIComponent(listingId);
-const editUrl = listingPage + '?' + new URLSearchParams({ edit: '1', ...(deploymentId ? { deployment: deploymentId } : {}) });
+const releaseQuery = new URLSearchParams();
+if (deploymentId) releaseQuery.set('deployment', deploymentId);
+if (cursor) releaseQuery.set('cursor', cursor);
+function listingHref(changes: Record<string, string> = {}) {
+  const query = new URLSearchParams(releaseQuery);
+  for (const [name, value] of Object.entries(changes)) query.set(name, value);
+  return listingPage + (query.size ? '?' + query : '');
+}
+const releaseList = listingHref();
+const selectedRelease = releaseId && releases.data.items.find(({ id, status }) => id === releaseId && status === 'published');
+if (releaseId && !selectedRelease) return Astro.rewrite('/404');
+const editUrl = listingHref({ edit: '1' });
 const etag = listing.response.headers.get('ETag');
 const canEdit = Boolean(etag) && listing.data.status === 'draft' && releases.data.items.every(({ status }) => status === 'draft');
 const edit = canEdit && Astro.url.searchParams.has('edit');
@@ -37,7 +51,7 @@ const sourceApp = listing.data.kind === 'starter_template' ? (await client.GET('
 const starterPin = sourceApp?.kind === 'starter_template' ? sourceApp.source : undefined;
 let error: string | undefined;
 
-if (Astro.request.method === 'POST') {
+if (!selectedRelease && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const key = String(form?.get('requestKey') ?? '');
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': key } };
@@ -53,7 +67,7 @@ if (Astro.request.method === 'POST') {
         body: { slug, kind, title: String(form.get('title') ?? '').trim(), summary: String(form.get('summary') ?? '').trim(),
           ...(presentation ? { presentation } : {}), ...(requirements ? { requirements } : {}), ...(support ? { support } : {}) },
       }).catch(() => null);
-      if (saved?.data) return redirect(listingPage + (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : ''));
+      if (saved?.data) return redirect(releaseList);
       error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
     } else error = 'Choose a listing type.';
   }
@@ -88,6 +102,11 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title={listing.data.title} team={team} teams={teams} navigationPath={base}>
+  {selectedRelease ? <>
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Publishing</a> /
+      <a href={releaseList}>{listing.data.title}</a> / <span aria-current="page">Release {selectedRelease.version}</span></nav>
+    <PublishedRelease listing={listing.data} release={selectedRelease} back={releaseList} />
+  </> : <>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Publishing</a> / <span aria-current="page">{listing.data.title}</span></nav>
   <WorkspaceHeading title={listing.data.title} description={listing.data.summary ?? ''}>
     <StatusChip slot="status" tone={listing.data.status === 'published' ? 'success' : 'neutral'}>
@@ -133,8 +152,11 @@ if (Astro.request.method === 'POST') {
   <h2>Releases</h2>
   {releases.data.items.length ? <ul class="workspace-list panel">
     {releases.data.items.map((release) => <li><div><strong>{release.version}</strong><span>{release.status}</span></div>
+      {release.status === 'published' && <a class="button secondary" href={listingHref({ release: release.id })}>View delivery record</a>}
       {release.status === 'draft' && <form method="post"><input type="hidden" name="draftReleaseId" value={release.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
         <button class="button secondary" type="submit">Review release</button></form>}
     </li>)}
   </ul> : <p>{deploymentId ? 'No release drafts yet.' : 'Open a verified deployment and choose Create release to prepare the first release.'}</p>}
+  {releases.data.nextCursor && <a href={listingHref({ cursor: releases.data.nextCursor })}>Next page</a>}
+  </>}
 </Workspace>

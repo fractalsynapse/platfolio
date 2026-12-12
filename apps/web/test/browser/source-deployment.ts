@@ -106,9 +106,12 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   const delivery = page.getByLabel('Image delivery');
   await delivery.selectOption('mixed');
   await delivery.selectOption('hub_registry');
+  const releaseNotes = 'Verified Starter Web image for the first retained release.';
+  await page.getByLabel('Release notes').fill(releaseNotes);
   await page.getByRole('button', { name: 'Review exact release' }).click();
   await expect(page.getByRole('heading', { name: 'Review publication', exact: true })).toBeVisible();
   const bundle = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Release package', exact: true }) });
+  await expect(page.getByText(releaseNotes, { exact: true })).toBeVisible();
   await expect(bundle.getByText('Verified image · Platfolio registry')).toBeVisible();
   await expect(bundle.locator('pre')).toContainText(new RegExp('/approved/[a-f0-9]{64}/web@' + digest));
   await expect(page.getByText('Public after hub verification')).toBeVisible();
@@ -140,6 +143,24 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   expect(currentCatalog.ok()).toBe(true);
   const { items } = await currentCatalog.json() as components['schemas']['ListingPage'];
   expect(items).toHaveLength(1);
+  const listingId = items[0]!.id;
+  const publicReleases = await page.request.get(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/api/v2/platforms/' +
+    encodeURIComponent(listingId) + '/releases');
+  expect(publicReleases.ok()).toBe(true);
+  const publicRelease = (await publicReleases.json() as components['schemas']['ReleasePage']).items[0]!;
+  expect(publicRelease.changes).toBe(releaseNotes);
+  expect(publicRelease.pin.recipeDigest).toBe(reviewedRecipe);
+  await page.getByRole('link', { name: 'View delivery record', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Release delivery record', exact: true })).toBeVisible();
+  const deliveryRecord = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Published delivery', exact: true }) });
+  await expect(deliveryRecord.getByText('Platfolio registry', { exact: true })).toBeVisible();
+  for (const value of [publicRelease.pin.digest, reviewedRecipe!, reference!.split('@')[0]!, digest, releaseNotes]) {
+    await expect(deliveryRecord.getByText(value, { exact: true })).toBeVisible();
+  }
+  await expect(deliveryRecord.locator('time')).toHaveAttribute('datetime', publicRelease.publishedAt!);
+  await captureLayout(page, info, 'publisher-delivery-record');
+  await page.getByRole('link', { name: 'Back to releases', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'View delivery record', exact: true })).toBeVisible();
   const repositories = await registryRepositories(page, process.env.PLAYWRIGHT_HUB_REGISTRY_BACKEND!);
 
   await page.goto(catalog.href);
@@ -162,7 +183,7 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   expect(local.headers()['docker-content-digest']).toBe(digest);
   const receipt = page.url();
   await page.goto(deployment);
-  return { listingId: items[0]!.id, repositories, image: hubImage, marketplace: catalog.href, receipt };
+  return { listingId, repositories, image: hubImage, marketplace: catalog.href, receipt };
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {

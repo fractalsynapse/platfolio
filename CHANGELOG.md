@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Publisher release delivery history (#288)
+
+Publishing records now show the confirmed release pin, publication time,
+approved image repositories, and release notes after the hub verifies them.
+
 ### Fixed — Retired listings in private workspaces (#288)
 
 Retired listings explain that new acquisitions have closed and link buyers to
