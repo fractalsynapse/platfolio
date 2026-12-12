@@ -53,7 +53,7 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
       <div><dt>Type</dt><dd>{classification[publication.listing.kind]}</dd></div>
       <div><dt>Visibility</dt><dd>{publication.visibility === 'published' ? 'Public after hub verification' : 'Unlisted after hub verification'}</dd></div>
       <div><dt>Images served by</dt><dd>{providers}</dd></div>
-      <div><dt>Stays in your workspace</dt><dd>Source Compose files, private images and configuration values</dd></div>
+      <div><dt>Stays in your workspace</dt><dd>Source Compose files, images outside this release and private configuration values</dd></div>
     </dl>
   </aside>
 </div>

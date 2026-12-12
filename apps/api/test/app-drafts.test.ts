@@ -1,4 +1,4 @@
-import { composePublicationWorker, verifyComposePublication } from './fixtures/compose-publication-acceptance.ts';
+import { composePublicationWorker, publicationRegistry, verifyComposePublication } from './fixtures/compose-publication-acceptance.ts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -41,6 +41,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const workerKey = 'local-test-worker-key-at-least-thirty-two-characters';
   const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_INSTALLATION_ROLE: 'private',
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
+    PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: 'https://' + publicationRegistry,
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
     PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
     PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,

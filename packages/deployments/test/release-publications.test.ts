@@ -73,10 +73,14 @@ test('a local publication review freezes the exact image and recipe, and omits t
     },
   });
   let publicChecks = 0;
-  const publications = releasePublications(described, origin, installationId, { async checkPublicImage(image) {
-    publicChecks++;
-    return image === repository + '@' + digest;
-  } });
+  const publications = releasePublications(described, origin, installationId, {
+    hubRegistry: 'marketplace-registry.example.test',
+    async submit() { return assert.fail('A publication plan must leave the image in the spoke until approval'); },
+    async checkPublicImage(image) {
+      publicChecks++;
+      return image === repository + '@' + digest;
+    },
+  });
   const listingInput = { slug: app.slug, title: app.displayName, kind: app.kind, summary: 'A fixture app.' };
   const listing = await publications.writeListing(scope, listingInput, 'listing-request-key');
   assert.ok('body' in listing && listing.status === 201);
@@ -102,6 +106,13 @@ test('a local publication review freezes the exact image and recipe, and omits t
   assert.deepEqual(await publications.plan(scope, request, 'plan-request-key'), plan);
   assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
   assert.equal((await publications.plan(scope, { ...request, expectedPinDigest: 'sha256:' + '0'.repeat(64) }, 'stale-request-key')).status, 409);
+  const retained = await publications.createDraft(scope, { ...selected, delivery: 'hub_registry' }, 'retained-draft-key');
+  assert.ok('body' in retained);
+  const retainedPlan = await publications.plan(scope, { ...request, draftReleaseId: retained.body.id }, 'retained-plan-key');
+  assert.ok('body' in retainedPlan);
+  assert.deepEqual(retainedPlan.body.blockers, []);
+  assert.equal(retainedPlan.body.publication?.delivery, 'hub_registry');
+  assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
   await publications.writeListing(scope, { ...listingInput, summary: 'Changed draft.' }, 'update-request-key',
     { id: listing.body.id, previousRevision: listing.etag });
   assert.equal((await publications.plan(scope, request, 'stale-request-key')).status, 409);

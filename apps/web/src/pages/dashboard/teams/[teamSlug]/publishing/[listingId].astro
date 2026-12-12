@@ -113,8 +113,8 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Image delivery<select name="delivery">
         <option value="public_upstream">Public upstream registry</option>
-        <option value="mixed" disabled>Use public images and retain other images at the hub</option>
-        <option value="hub_registry" disabled>Retain all images at the hub</option>
+        <option value="mixed">Use public images and retain other images at the hub</option>
+        <option value="hub_registry">Retain all images at the hub</option>
       </select></label>
       <label>Marketplace visibility<select name="visibility"><option value="published">Public listing</option><option value="unlisted">Unlisted</option></select></label>
       <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
