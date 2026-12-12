@@ -68,7 +68,7 @@ if (Astro.request.method === 'POST') {
         body: { repository: rotate?.repository ?? String(form.get('repository') ?? '').trim(), access, expiresAt: expires.toISOString() },
       }).catch(() => null);
       credential = result?.data;
-      if (!credential) error = result?.error?.detail ?? 'Platfolio couldn’t create a registry key.';
+      if (!credential) error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t create a registry key.';
     }
   }
 }

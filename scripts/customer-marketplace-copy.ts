@@ -13,6 +13,10 @@ export function marketplaceRetainedNamespace(release: MarketplacePlatformAcquisi
     : artifactNamespace(release.platformId, release.version);
 }
 
+export function marketplaceRetainedUpstreamRepository(release: MarketplacePlatformAcquisition['release'], image: string) {
+  return marketplaceRetainedNamespace(release) + '/' + createHash('sha256').update(image).digest('hex').slice(0, 24);
+}
+
 export function marketplaceRetainedReleaseId(receipt: { id: string; release: { descriptorDigest: string } }) {
   return createHash('sha256').update(JSON.stringify([receipt.id, receipt.release.descriptorDigest])).digest('hex');
 }

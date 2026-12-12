@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Pull keys for retained upstream images (#288)
+
+Workspace owners can create and revoke short-lived pull-only keys for a
+retained image from a public upstream registry. The spoke verifies the
+acquisition and scopes the key to the requested image repository.
+
 ### Fixed — Reconnect Railway after consent expires (#288)
 
 The hub workspace record now shows **Reconnect Railway** next to the expired
