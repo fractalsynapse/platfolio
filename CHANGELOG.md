@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Recheck sign-in at a workspace’s custom address (#288)
+
+After an update, the hub’s Domains action opens the private workspace’s local
+sign-in to verify the current build. Keycloak can reuse an existing session,
+and the hub picks up verified evidence during its automatic refresh.
+
 ### Changed — Reuse OCI layers during hub publication (#288)
 
 The hub mounts approved intake blobs into the final repository when its

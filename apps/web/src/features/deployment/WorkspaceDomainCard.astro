@@ -42,7 +42,7 @@ const message = domain.https === 'failed' ? 'Railway reported a certificate issu
       <input type="hidden" name="domainId" value={domain.id} />
       <input type="hidden" name="hostname" value={domain.hostname} />
       {canActivate && <button type="submit" class="button primary" name="action" value="activate">Review activation</button>}
-      {needsSignIn && <a class="button primary" href={`https://${domain.hostname}/sign-in`} target="_blank" rel="noopener">Sign in on custom address</a>}
+      {needsSignIn && <a class="button primary" href={`https://${domain.hostname}/sign-in?purpose=verify-workspace-domain`} target="_blank" rel="noopener">Sign in on custom address</a>}
       <button type="submit" class="button secondary" name="action" value="detach">Review removal</button>
     </form>}
   </div>

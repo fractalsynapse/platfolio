@@ -105,14 +105,14 @@ export function resumeFirstSignIn(cookies: AstroCookies, origin: string, url: UR
 }
 
 export async function startSignIn(cookies: AstroCookies, origin: string, destination: string, confirm = false,
-  options: { hub?: boolean; hubUnlinked?: boolean } = {}): Promise<Response> {
+  options: { hub?: boolean; hubUnlinked?: boolean; localOnly?: boolean } = {}): Promise<Response> {
   try {
     const previous = cookies.get(browserCookie)?.value;
     const browser = isOpaqueCredential(previous) ? previous : opaqueCredential();
     const state = opaqueCredential();
     const verifier = opaqueCredential();
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const option = !confirm ? await hubSignInOption(origin) : undefined;
+    const option = !confirm && !options.localOnly ? await hubSignInOption(origin) : undefined;
     if (options.hub && !option) return redirect('/sign-in?next=' + encodeURIComponent(destination));
     const hub = options.hub ? option : undefined;
     await webSession({ action: 'begin', state, browser: browserBinding(browser, origin),

@@ -7,8 +7,8 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.5`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
-| Next task | Assemble and verify one staging candidate for the Phase 7 fixes, update the existing Fractal Synapse spoke in place, then verify retained and mixed publication, offline buyer recovery, and R2 lifecycle. Integrate listing and coverage workflow wiring after exact contract approval. P4.2 external-registry acceptance was carried forward. P5 and P6 still need the hosted sign-in recheck, stateful backup, replacement, and enrollment evidence. [P6 staging checkpoint](#p63-staging-checkpoint) · [P7](#p7-marketplace-publishing-and-delivery) |
-| Active branch or PR | `fix/288-marketplace-staging-candidate` combines [publisher and buyer evidence](https://github.com/fractalsynapse/platfolio/pull/492), [private copy verification before deployment](https://github.com/fractalsynapse/platfolio/pull/493), and [OCI blob reuse](https://github.com/fractalsynapse/platfolio/pull/494) for one staging rollout. The existing hub remains on `fc234816` until the combined candidate passes and is integrated. [Scoped intake](#scoped-oci-upload-progress) |
+| Next task | Verify the Phase 7 rollout and update the existing Fractal Synapse spoke in place. Then verify retained and mixed publication, offline buyer recovery, and R2 cleanup. Implement the approved source publication and listing and coverage workflows. P4.2 external-registry acceptance was carried forward. P5 and P6 still need the hosted sign-in recheck, stateful backup, replacement, and enrollment evidence. [P6 staging checkpoint](#p63-staging-checkpoint) · [P7](#p7-marketplace-publishing-and-delivery) |
+| Active branch or PR | [PR #495](https://github.com/fractalsynapse/platfolio/pull/495) merged staging commit `14e751db` with [publisher and buyer evidence](https://github.com/fractalsynapse/platfolio/pull/492), [private copy verification before deployment](https://github.com/fractalsynapse/platfolio/pull/493), and [OCI blob reuse](https://github.com/fractalsynapse/platfolio/pull/494) for one staging rollout. The domain sign-in recheck is a separate change with local acceptance. [Scoped intake](#scoped-oci-upload-progress) |
 | Latest verified local candidate | `44fb3dc1` passed the repository gate with 855 tests and 31 fixture-dependent skips, two live Distribution and PostgreSQL rehearsals, the local S3-backed intake cleanup, the browser publication and buyer journey with the PR #492 test overlay, and an offline Docker pull. The Development and Image checks passed. [OCI verification](#reuse-verified-oci-blobs-during-hub-publication) · [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48979353538) · [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48979353505) |
 | Latest verified browser coverage | `67d29b8c` passed local Compose Playwright. The buyer receipt showed the source repository and the retained image while the fixture hub and registry were offline. A cold Docker pull verified the exact private copy. [Buyer receipt source](#verify-the-buyers-saved-image-source) · [Publisher delivery record](#verify-the-publishers-delivery-record) |
 | Latest verified staging candidate | The existing hub site and API serve `fc234816`. The API, Keycloak and registry passed public read-back, and commerce reports sandbox mode. The spoke still serves `89f7d46b`. TreeDX is healthy on the approved `0.3.0-rc.18` recipe and image pin. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48967993939) |
@@ -1425,6 +1425,29 @@ With the approved settings, the original company Compose has three remaining pla
   all six public readiness checks. Keep those three projects. Record and
   remove any temporary test project and its storage after verification.
 
+### Workspace sign-in recheck
+
+- The maintainer approved Sitemap `0.1.6` at `064cf01f`. In the isolated local
+  Playwright rehearsal, a signed-in browser with the previous build's proof
+  returned to setup on an ordinary sign-in link. The Domains recheck completed
+  a local Keycloak callback and verified the current build using the browser's
+  existing identity session. An already verified recheck redirected directly,
+  and another hostname and attachment ID returned no proof. The rehearsal
+  passed and removed its local containers and volumes. Hosted acceptance remains
+  open. [Design review](design-index.md#workspace-domain-sign-in-recheck) ·
+  [Browser acceptance](../apps/web/test/browser/workspace-domain-sign-in.ts)
+
+### Combined staging rollout
+
+- Candidate `f3d60fb8` passed the repository gate with 855 tests and 31
+  fixture-dependent skips. Both Development runs passed Compose acceptance,
+  PostgreSQL conformance, and project checks. Image smoke checks passed.
+  PR #495 merged the same tree to staging as `14e751db`.
+  [Branch Development](https://github.com/fractalsynapse/platfolio/actions/runs/48993605623) ·
+  [PR Development](https://github.com/fractalsynapse/platfolio/actions/runs/48993611143) ·
+  [Image smoke checks](https://github.com/fractalsynapse/platfolio/actions/runs/48993610935) ·
+  [Staging deployment](https://github.com/fractalsynapse/platfolio/actions/runs/48995304144)
+
 ### TreeDX staging publication and delivery
 
 - Local acceptance required the owner's exact release approval before the hub accepted the production shared-service recipe. Concurrent finalization recorded one release. A changed recipe or approval was refused, and the spoke retried a lost response using the same operation. [Compose-to-release workflow](design-index.md#82-create-a-listing-and-publish-a-release) · [Hub submission tests](../apps/api/test/marketplace-publication-bridge.test.ts) · [Spoke HTTP and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
@@ -1804,7 +1827,11 @@ With the approved settings, the original company Compose has three remaining pla
   parser accepted their recorded image pin. The repository has no Git tags. The approved OCI
   recovery path can reuse the previously recorded artifact without adopting an untagged
   source build. Reverify the archived OCI graph before any staging catalog restoration.
-  The hosted project and catalog restoration remain pending. The original Actions run has no downloadable artifacts. The image is absent from the local Docker cache. The Cloudflare dashboard needs a fresh sign-in before the R2 graph can be checked.
+  The hosted project and catalog restoration remain pending. The original Actions run has no downloadable artifacts. The image is absent from the local Docker cache. Cloudflare shows the original `sha256:26085697491a577d584ade1165569748add252782b1afe93188d7c15e2da3870`
+  revision link. The intake repository prefix had no entries. The only R2 lifecycle rule aborts
+  incomplete multipart uploads after seven days. The next staging rollout has catalog recovery
+  enabled for the existing Fractal Synapse spoke. That recovery verifies the complete graph before
+  restoring the entry. The revision link alone does not establish layer availability.
   [Original staged release evidence](#p42-retained-registry-evidence) ·
   [Recovery configuration](../apps/control-plane/src/catalog-recovery.ts)
 
