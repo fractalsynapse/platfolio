@@ -1,5 +1,6 @@
+import { marketplaceListingAvailability, changeMarketplaceListingAvailability, lockMarketplaceListingVisibility } from './postgres-listing-availability.ts';
 import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
-import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection } from './marketplace-publication.ts';
+import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
@@ -1014,6 +1015,16 @@ export class PostgresStore implements Store {
     });
   }
 
+  async readMarketplaceListingAvailability(scope: MarketplaceListingScope) {
+    return marketplaceListingAvailability(this.pool, this.q.bind(this), scope);
+  }
+
+  async changeMarketplaceListingAvailability(input: MarketplaceListingAvailabilityChange) {
+    return changeMarketplaceListingAvailability(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit listing availability');
+    });
+  }
+
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
     const rows = await this.marketplaceCatalogRows();
     return rows.map(({ publication }) => publication);
@@ -1214,13 +1225,18 @@ export class PostgresStore implements Store {
           return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
         }
         const receipt = receiptRow ? { id: String(receiptRow.id), teamId, acquiredAt: iso(receiptRow.acquired_at) } : undefined;
+        const listing = offer.kind === 'release'
+          ? (await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [project])).rows[0] : undefined;
         const through = (await client.query(`SELECT max(cover.through) AS through FROM (
           SELECT through FROM ${this.q('marketplace_purchased_benefits')} WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3
           UNION ALL SELECT eligible_through FROM ${this.q('marketplace_maintenance')}
           WHERE buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
-        ) AS cover WHERE cover.through > now()`, [teamId, offer.kind, project])).rows[0]?.through;
+        ) AS cover WHERE cover.through > statement_timestamp()`, [teamId, offer.kind, project])).rows[0]?.through;
         const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through ? iso(through) : undefined);
         if (!access.ok) return access;
+        if (listing?.visibility === 'retired' && access.value?.state !== 'acquired') {
+          return err({ code: 'not-found', what: 'offer', id: quote.id });
+        }
         if (access.value) return ok(access.value);
         const fee = marketplaceConnectFee(quote);
         if (fee !== undefined) {
@@ -1352,14 +1368,17 @@ export class PostgresStore implements Store {
   }
 
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
-    const result = await this.pool.query(
-      `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through)
-       SELECT platform.id, buyer.id, $4::timestamptz FROM ${this.q('marketplace_platforms')} AS platform
-       JOIN ${this.q('teams')} AS buyer ON buyer.id = $3
-       WHERE platform.publisher_team_id = $1 AND platform.id = $2
-       ON CONFLICT (platform_id, buyer_team_id) DO UPDATE SET eligible_through = EXCLUDED.eligible_through`,
-      [publisherTeamId, platformId, buyerTeamId, through]);
-    return result.rowCount === 1;
+    const result = await this.withMarketplaceBuyer(buyerTeamId, async client => {
+      const saved = await client.query(
+        `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through)
+         SELECT platform.id, $3, $4::timestamptz FROM ${this.q('marketplace_platforms')} AS platform
+         WHERE platform.publisher_team_id = $1 AND platform.id = $2
+         ON CONFLICT (platform_id, buyer_team_id) DO UPDATE SET eligible_through = EXCLUDED.eligible_through`,
+        [publisherTeamId, platformId, buyerTeamId, through],
+      );
+      return ok(saved.rowCount === 1);
+    });
+    return result.ok && result.value;
   }
 
   async hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput) {
@@ -1473,28 +1492,40 @@ export class PostgresStore implements Store {
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
-    const result = await this.pool.query(
-      `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
-       SELECT $3, link.team_id, $4, $5, $6 FROM ${this.q('marketplace_links')} AS link
-       WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
-         AND (NOT $7::boolean OR EXISTS (
-           SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
-           WHERE term.platform_id = $4 AND term.buyer_team_id = link.team_id AND term.eligible_through > now()
-         ) OR EXISTS (
-           SELECT 1 FROM ${this.q('marketplace_purchased_benefits')} AS benefit
-           WHERE benefit.project_id = $4 AND benefit.buyer_team_id = link.team_id AND benefit.kind = 'release' AND benefit.through > now()
-         ) OR EXISTS (
-           SELECT 1 FROM ${this.q('marketplace_platform_acquisitions')} AS prior
-           WHERE prior.platform_id = $4 AND prior.team_id = link.team_id AND prior.version = $5 AND prior.descriptor_digest = $6
-         ))
-       FOR SHARE OF link
-       ON CONFLICT (team_id, platform_id, version) DO UPDATE SET descriptor_digest = receipt.descriptor_digest
-       WHERE receipt.descriptor_digest = EXCLUDED.descriptor_digest
-       RETURNING id, team_id AS "teamId", acquired_at AS "acquiredAt"`,
-      [installationId, registryDigest, newId('acquisition'), release.platformId, release.version, release.descriptorDigest, requiresMaintenance],
+    const { rows: [buyer] } = await this.pool.query<{ teamId: string }>(
+      `SELECT team_id AS "teamId" FROM ${this.q('marketplace_links')}
+       WHERE installation_id = $1 AND registry_digest = $2 AND NOT disconnected`, [installationId, registryDigest],
     );
-    const saved = result.rows[0];
-    return saved ? { id: String(saved.id), teamId: String(saved.teamId), acquiredAt: iso(saved.acquiredAt) } : undefined;
+    if (!buyer) return;
+    // Checkout, settlement and publisher grants take the same buyer lock. Read coverage in a
+    // new statement after acquiring it so a completed refund or grant change governs admission.
+    const result = await this.withMarketplaceBuyer(buyer.teamId, async client => {
+      const { rows: [listing] } = await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [release.platformId]);
+      const { rows: [saved] } = await client.query(
+        `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
+         SELECT $4, link.team_id, $5, $6, $7 FROM ${this.q('marketplace_links')} AS link
+         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND link.team_id = $3 AND NOT link.disconnected
+           AND (EXISTS (
+             SELECT 1 FROM ${this.q('marketplace_platform_acquisitions')} AS prior
+             WHERE prior.platform_id = $5 AND prior.team_id = $3 AND prior.version = $6 AND prior.descriptor_digest = $7
+           ) OR (NOT $8::boolean AND (NOT $9::boolean OR EXISTS (
+             SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
+             WHERE term.platform_id = $5 AND term.buyer_team_id = $3 AND term.eligible_through > statement_timestamp()
+           ) OR EXISTS (
+             SELECT 1 FROM ${this.q('marketplace_purchased_benefits')} AS benefit
+             WHERE benefit.project_id = $5 AND benefit.buyer_team_id = $3 AND benefit.kind = 'release'
+               AND benefit.through > statement_timestamp()
+           ))))
+         FOR SHARE OF link
+         ON CONFLICT (team_id, platform_id, version) DO UPDATE SET descriptor_digest = receipt.descriptor_digest
+         WHERE receipt.descriptor_digest = EXCLUDED.descriptor_digest
+         RETURNING id, team_id AS "teamId", acquired_at AS "acquiredAt"`,
+        [installationId, registryDigest, buyer.teamId, newId('acquisition'), release.platformId, release.version,
+          release.descriptorDigest, listing?.visibility === 'retired', requiresMaintenance],
+      );
+      return ok(saved ? { id: String(saved.id), teamId: String(saved.teamId), acquiredAt: iso(saved.acquiredAt) } : undefined);
+    });
+    return result.ok ? result.value : undefined;
   }
 
   async listMarketplaceReleases() {

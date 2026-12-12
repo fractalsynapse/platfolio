@@ -1,4 +1,5 @@
-import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection } from './marketplace-publication.ts';
+import { initialMarketplaceListingRevision, marketplaceListingDecisionRevision, type ApprovedMarketplacePublication, type ApprovedMarketplaceResult,
+  type ApprovedMarketplaceSelection, type MarketplaceListingScope, type MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { memoryNotificationInbox } from './memory-notification-inbox.ts';
 import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
@@ -1148,6 +1149,39 @@ export class MemoryStore implements Store {
     return this.approvedCatalogDigests.get(key) === selection.publicationDigest ? copy(record) : 'conflict';
   }
 
+  private marketplaceListingRetired(platformId: string) {
+    return [...this.recoveredCatalog.values()].some(({ platform, visibility }) => platform.id === platformId && visibility === 'retired');
+  }
+
+  private readonly marketplaceListingRevisions = new Map<string, string>();
+
+  private marketplaceListingAvailability({ platformId, publisherTeamId, spokeId, registryDigest }: MarketplaceListingScope) {
+    const link = this.marketplaceLinks.get(spokeId);
+    if (this.closed || !link || link.teamId !== publisherTeamId || link.disconnected || link.registryDigest !== registryDigest) return;
+    const listing = [...this.recoveredCatalog.values()].find(({ platform }) => platform.id === platformId && platform.publisherTeamId === publisherTeamId);
+    return listing && { state: listing.visibility, revision: this.marketplaceListingRevisions.get(platformId) ?? initialMarketplaceListingRevision };
+  }
+
+  async readMarketplaceListingAvailability(scope: MarketplaceListingScope) {
+    return this.marketplaceListingAvailability(scope);
+  }
+
+  async changeMarketplaceListingAvailability(input: MarketplaceListingAvailabilityChange) {
+    const current = this.marketplaceListingAvailability(input);
+    if (!current) return;
+    const revision = marketplaceListingDecisionRevision(input);
+    if (current.revision === revision && current.state === input.state) return current;
+    if (current.revision !== input.expectedRevision) return 'conflict' as const;
+    const audit = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.listing.visibility',
+      target: input.platformId, detail: { previous: current.state, state: input.state, operationId: input.operationId } });
+    if (!audit.ok) return 'conflict' as const;
+    for (const listing of this.recoveredCatalog.values()) {
+      if (listing.platform.id === input.platformId) listing.visibility = input.state;
+    }
+    this.marketplaceListingRevisions.set(input.platformId, revision);
+    return { revision, state: input.state };
+  }
+
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
     return this.closed ? [] : [...this.recoveredCatalog.values()].map(copy);
   }
@@ -1247,6 +1281,9 @@ export class MemoryStore implements Store {
       const through = this.marketplaceBenefitThrough(teamId, offer.kind, project, now);
       const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through);
       if (!access.ok) return access;
+      if (offer.kind === 'release' && access.value?.state !== 'acquired' && this.marketplaceListingRetired(project)) {
+        return err({ code: 'not-found', what: 'offer', id: quote.id });
+      }
       if (access.value) return ok(copy(access.value));
       const fee = marketplaceConnectFee(quote);
       const binding = this.marketplaceSellers.get(quote.sellerTeamId);
@@ -1482,6 +1519,7 @@ export class MemoryStore implements Store {
     const key = JSON.stringify([link.teamId, release.platformId, release.version]);
     const saved = this.marketplaceAcquisitions.get(key);
     if (saved && saved.descriptorDigest !== release.descriptorDigest) return;
+    if (!saved && this.marketplaceListingRetired(release.platformId)) return;
     if (!saved && requiresMaintenance && !this.marketplaceBenefitThrough(link.teamId, 'release', release.platformId, this.clock())) return;
     const record = saved ?? { id: newId('acquisition'), teamId: link.teamId, acquiredAt: this.clock(), descriptorDigest: release.descriptorDigest };
     this.marketplaceAcquisitions.set(key, record);

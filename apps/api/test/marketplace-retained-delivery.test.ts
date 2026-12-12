@@ -15,12 +15,13 @@ import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarke
 import { approvedArtifactNamespace, marketplacePublicationDigest as digest } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { registryBuildNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { installRecipeDigest } from '../../../packages/manifest/src/install-recipe.ts';
-import { createArtifactGateway } from '../../control-plane/src/artifact-gateway.ts';
+import { createArtifactGateway, createRegistryGateway } from '../../control-plane/src/artifact-gateway.ts';
 import { verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
 import { registryAuthorization } from '../../control-plane/src/marketplace-artifacts.ts';
 import { buildCapabilities } from '../../control-plane/src/capabilities.ts';
 import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
-import { checkPublicSourceImage } from '../../../scripts/customer-source-images.ts';
+import { customerRegistryUpstream } from '../../../scripts/customer-registry-upstream.ts';
+import { checkPublicSourceImage, retainSourceImage } from '../../../scripts/customer-source-images.ts';
 import { customerPublicationImages } from '../../../scripts/customer-publication-images.ts';
 import { customerMarketplaceRetention } from '../../../scripts/customer-marketplace-retention.ts';
 import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
@@ -30,6 +31,7 @@ type Model = components['schemas'];
 const source = process.env.OCI_TEST_SOURCE;
 const artifactBackend = process.env.OCI_TEST_HUB;
 const buyerBackend = process.env.OCI_TEST_BUYER;
+const privateBackend = process.env.OCI_TEST_UPSTREAM_BACKEND;
 const image = process.env.OCI_TEST_IMAGE;
 const external = process.env.OCI_TEST_PUBLIC;
 const [publicRepo, publicImage] = external?.split('@') ?? [];
@@ -42,6 +44,57 @@ async function origin(t: TestContext, server: Server) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => { server.closeAllConnections(); server.close(); });
   return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+}
+
+async function collectPrivateSource(t: TestContext, backend: string, publisherRegistry: string, pin: string) {
+  const repository = registryBuildNamespace('upstream-fixture', slug) + '/web';
+  const namespace = registryBuildNamespace('upstream-fixture', slug);
+  const username = 'platfolio';
+  const password = randomBytes(32).toString('base64url');
+  const originName = 'https://private-registry.example.test';
+  const credentials = { origin: originName, repository, digest: pin, username, password };
+  const authorization = registryAuthorization({ username, password });
+  const privateGateway = { origin: '', backend };
+  const gateway = createRegistryGateway(privateGateway, (provided) => provided === authorization
+    ? { operation: 'pull', namespace, images: [{ repo: repository, tag: 'release', digest: pin }] } : undefined);
+  privateGateway.origin = await origin(t, gateway);
+
+  let value: object | undefined;
+  let version = 0;
+  const upstream = customerRegistryUpstream({
+    open(envelope) {
+      assert.equal(envelope, 'fixture-encrypted-credential');
+      return JSON.stringify(credentials);
+    },
+    async read<T>() { return { version, grant: value as T | undefined }; },
+    async write(document, expectedVersion) {
+      assert.equal(expectedVersion, version);
+      value = document;
+      version += 1;
+    },
+  }, () => async (input, init) => {
+    // Map the logical HTTPS origin to a disposable localhost registry in this test.
+    const url = new URL(String(input));
+    assert.equal(url.origin, originName);
+    assert.equal(new Headers(init?.headers).get('authorization'), authorization);
+    return fetch(new URL(url.pathname + url.search, privateGateway.origin), init);
+  });
+
+  const path = '/v2/' + repository + '/manifests/' + pin;
+  assert.equal((await fetch(privateGateway.origin + path, { method: 'HEAD' })).status, 401);
+  const attached = await upstream.attach({ origin: originName, repository, digest: pin, encryptedHandoff: 'fixture-encrypted-credential' });
+  assert.equal('password' in attached || 'username' in attached, false);
+  const reference = new URL(originName).host + '/' + repository + '@' + pin;
+  assert.equal(await checkPublicSourceImage(reference), false);
+  assert.equal(await upstream.pullImage({ origin: originName, repo: repository, digest: 'sha256:' + '1'.repeat(64) }), undefined);
+  const retained = await retainSourceImage(publisherTeam, slug, 'web', reference, { origin: publisherRegistry },
+    new URL(publisherRegistry), upstream.pullImage);
+  assert.equal(retained?.artifact.digest, pin);
+  assert.equal(retained?.upstream, reference);
+  // The publication and buyer copy below must succeed with the upstream gateway offline.
+  gateway.closeAllConnections();
+  await new Promise<void>((resolve, reject) => gateway.close((error) => error ? reject(error) : resolve()));
+  return { originName, password };
 }
 
 async function enrolled(store: Pick<Store, 'resolvePerson' | 'seedInstallationTeam' | 'issueMarketplaceEnrollment' | 'redeemMarketplaceEnrollment'>, hub: string, secret: string, team: string) {
@@ -125,6 +178,7 @@ ${external ? `  helper:
     assert.equal((await submit('finalize', ticket.id)).status, 503);
     assert.deepEqual(await kernel.store.readMarketplaceCatalogPublications(), []);
     assert.equal((await submit('begin', undefined, { ...p, images: [{ ...p.images![0]!, repository: 'docker.io/platfolio-fixtures/web' }] })).status, 422);
+    const privateSource = privateBackend ? await collectPrivateSource(t, privateBackend, source!, image!) : undefined;
     const upload = customerPublicationImages(publisherTeam, { origin: source! }, config.origin);
     await assert.rejects(upload({ ...ticket, transfer: { ...ticket.transfer!, registry: buyerBackend! } }, p), /configured hub registry/);
     let uploads = 0;
@@ -132,7 +186,13 @@ ${external ? `  helper:
       const request = new Request(input, options);
       const url = new URL(request.url);
       assert.equal(url.origin, hub);
-      if (url.pathname === bridge.path) return bridge.request(request);
+      if (url.pathname === bridge.path) {
+        if (privateSource) {
+          const document = await request.clone().text();
+          assert.equal(document.includes(privateSource.originName) || document.includes(privateSource.password), false);
+        }
+        return bridge.request(request);
+      }
       const [record] = await store.readMarketplaceCatalogPublications();
       assert.ok(record);
       const saved = projectRelease(record);
