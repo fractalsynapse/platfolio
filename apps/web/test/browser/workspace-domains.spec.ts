@@ -52,7 +52,7 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
     await page.getByRole('button', { name: 'Approve domain change' }).click();
     await complete();
     await expect(checks).toContainText('Waiting for sign-in');
-    await expect(page.getByRole('link', { name: 'Sign in on custom address' })).toHaveAttribute('href', 'https://workspace.example.com/sign-in');
+    await expect(page.getByRole('link', { name: 'Sign in on custom address' })).toHaveAttribute('href', 'https://workspace.example.com/sign-in?purpose=verify-workspace-domain');
     await expect(checks.getByRole('listitem').filter({ hasText: 'Sign-in' })).toContainText('Verified', { timeout: 20_000 });
     await expect(page.getByText(/Railway authorization is needed/)).toHaveCount(0);
     await complete();

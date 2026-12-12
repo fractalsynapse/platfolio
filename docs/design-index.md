@@ -3563,6 +3563,32 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ## Contract review
 
+### Workspace domain sign-in recheck
+
+**Review status.** The maintainer approved exact revision `064cf01f6c6c665ce61b518ef8a55acb08119fb2` for Sitemap `0.1.6`. OpenAPI and MCP are unchanged.
+
+After an in-place spoke update, all four active addresses can still be ready
+while the Site sign-in evidence for the new build is pending. The existing
+**Sign in on custom address** action currently sends a signed-in operator to
+the dashboard without exercising Keycloak.
+
+Use the existing sign-in link with `purpose=verify-workspace-domain`. On the
+exact configured custom Site, finish a local Keycloak round trip if proof for
+the current attachment, origin, and build is pending. Let Keycloak reuse the
+session when available. Use the ordinary sign-in redirect for known verified
+proof, other origins, and ordinary dashboard access. The signed-in hub Domains
+page picks up the result on its existing ten-second refresh. The canonical
+address remains active during recheck.
+
+Acceptance keeps a signed-in browser session while invalidating the old build's
+proof. The domain action completes the callback and verifies the current
+build. An unrelated origin, a different attachment, or an ordinary sign-in
+navigation cannot substitute for the verified round trip. No API or MCP
+action, provider permission, DNS write, migration, or new page is needed.
+The existing workspace Domains and Keycloak screens still apply.
+[Workspace Domains](#spoke-domains) · [Sign in](#sign-in) · [Session evidence](../packages/web-session/specs/session.yaml)
+
+
 ### Open app destination and private Railway access
 
 The maintainer approved exact contract revision `a190e182528998ede8e2175f794e84adff814a5f`. The existing Configuration, environment, deployment result, and Railway connection routes are reused. The Configure secrets and domains and integration reuse workflows gain the behaviors below. [Configuration](#configuration) · [Connection](#connection) · [Workflow guide](workflows.md)

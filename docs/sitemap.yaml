@@ -1,6 +1,6 @@
-# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
+# Workspace domain sign-in verification design candidate. The approved staging revision remains authoritative pending review.
 contract: platfolio.sitemap
-version: 0.1.5
+version: 0.1.6
 governance:
   state: locked
   approval:
@@ -220,9 +220,13 @@ routes:
     role: both
     access: authentication_entry
     identityView: keycloak-sign-in
+    query: [ next, purpose ]
     flow: Resolve session before paint. Redirect authenticated visitors to the intended page. Otherwise open the
       installation’s Keycloak sign-in directly. The hub offers registration and Forgot password. A spoke
       offers Forgot password and any explicitly enabled registration and linked hub sign-in options.
+    workspaceDomainVerification: For purpose verify-workspace-domain, on the exact configured private Site address,
+      complete a local identity round trip when sign-in evidence for the current attachment, origin, and build is pending.
+      Reuse the identity session when possible, then return to the intended local page. Ignore this purpose on any other address.
   auth-callback:
     label: Complete sign-in
     path: /callback
