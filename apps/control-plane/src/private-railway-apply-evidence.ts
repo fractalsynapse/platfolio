@@ -4,7 +4,7 @@ type Transport = NonNullable<RailwayProviderOptions['transport']>;
 
 // Only operation names chosen by the adapter belong in the worker log.
 const operations = new Set([
-  'projects', 'projectUpdate', 'project.environments', 'environmentCreate',
+  'projects', 'projectCreate', 'projectUpdate', 'project.environments', 'environmentCreate',
   'environment.serviceInstances', 'project.services', 'serviceCreate', 'serviceUpdate',
   'variableUpsert', 'environment.config', 'serviceInstanceLimitsUpdate', 'templateDeployV2',
   'environment.volumeInstances', 'volumeCreate', 'volumeInstanceUpdate',

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Deploy apps whose names exceed Railway's project limit (#288)
+
+Platfolio keeps the app's name and uses a shortened, stable provider project
+name when Railway requires one. Retrying the same deployment finds the same
+owned project.
+
 ### Added — Review listing visibility and buyer coverage (#288)
 
 Publishers can review changes to discovery and acquisition and grant or revoke

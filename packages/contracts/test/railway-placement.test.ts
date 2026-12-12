@@ -829,6 +829,24 @@ test('a bound staging launch uses the platform name and can add production witho
   assert.equal(mock.projects.size, 1);
 });
 
+test('a long app name fits the Railway project limit and reconciles only its own project', async () => {
+  const mock = new RailwayMock();
+  const name = 'starter-web-oci-delivery-rehearsal';
+  const plan = planWith();
+  const bind = (instanceId: string) => new RailwayInfraProvider({
+    credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1,
+    project: { instanceId, name },
+  });
+
+  assert.equal((await bind(plan.instanceId).applyPlan(plan)).verified, true);
+  const project = [...mock.projects.values()][0]!;
+  assert.match(project.name, /^starter-web-oci-delivery-[a-f0-9]{6}$/);
+  assert.equal((await bind(plan.instanceId).readState(plan.instanceId)).projectExternalId, project.id);
+  assert.equal((await bind(plan.instanceId).applyPlan(plan)).verified, true);
+  await assert.rejects(() => bind('another-instance').readState('another-instance'), /belongs to another instance/);
+  assert.equal(mock.operations.filter((operation) => operation === 'projectCreate:workspace').length, 1);
+});
+
 test('identity delivery and revocation only change the approved web service and keep its release pin', async () => {
   const service = 'frontend';
   const plan = planWith((input) => {

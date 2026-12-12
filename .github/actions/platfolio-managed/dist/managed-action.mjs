@@ -27192,6 +27192,12 @@ async function railwayCheckpointBackup(connection, volume, checkpoint) {
 }
 
 // packages/contracts/src/railway-provider.ts
+var railwayProjectNameLimit = 32;
+function compactRailwayProjectName(name2) {
+  if (name2.length <= railwayProjectNameLimit) return name2;
+  const suffix = createHash2("sha256").update(name2).digest("hex").slice(0, 6);
+  return name2.slice(0, railwayProjectNameLimit - suffix.length - 1).replace(/-+$/, "") + "-" + suffix;
+}
 function physicalServiceName(logical, environment3) {
   return `${logical}-${environment3.toLowerCase()}`;
 }
@@ -28648,7 +28654,8 @@ var RailwayInfraProvider = class {
     return [railwayProjectDescription(this.project?.instanceId), ...siblings.sort()].join(" ");
   }
   async findProject(name2) {
-    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2);
+    const compact = compactRailwayProjectName(name2);
+    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2 || project2.name === compact);
     if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
     const project = this.toProject(projects[0]);
     if (this.project?.existingId && project?.id !== this.project.existingId) {
@@ -28677,7 +28684,7 @@ var RailwayInfraProvider = class {
   }
   async createProject(name2, defaultEnvironmentName) {
     return createRailwayProject({ transport: this.transport, credential: await this.credentials.workspace() }, {
-      name: name2,
+      name: compactRailwayProjectName(name2),
       workspaceId: this.workspaceId,
       defaultEnvironmentName,
       prDeploys: false,

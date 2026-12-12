@@ -30,6 +30,14 @@ import { AppBackupInventorySchema, AppBackupPlacementSchema, AppCheckpointResult
 import { reconcileRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpointBackup, railwayScheduledBackups,
   railwayVolumeBackups } from './railway-backups.ts';
 
+const railwayProjectNameLimit = 32;
+
+function compactRailwayProjectName(name: string): string {
+  if (name.length <= railwayProjectNameLimit) return name;
+  const suffix = createHash('sha256').update(name).digest('hex').slice(0, 6);
+  return name.slice(0, railwayProjectNameLimit - suffix.length - 1).replace(/-+$/, '') + '-' + suffix;
+}
+
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
  * never restated in prose -- an earlier version of this line said `contract 1.0.0` and outlived the literal.
@@ -1820,7 +1828,9 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async findProject(name: string): Promise<ProjectNode | null> {
-    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project) => project.name === name);
+    const compact = compactRailwayProjectName(name);
+    const projects = (await this.workspaceProjects(await this.credentials.workspace()))
+      .filter((project) => project.name === name || project.name === compact);
     if (projects.length > 1) throw new Error('More than one Railway project matches this instance');
     const project = this.toProject(projects[0]);
     if (this.project?.existingId && project?.id !== this.project.existingId) {
@@ -1852,7 +1862,8 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async createProject(name: string, defaultEnvironmentName: string): Promise<string> {
     return createRailwayProject({ transport: this.transport, credential: await this.credentials.workspace() }, {
-      name, workspaceId: this.workspaceId, defaultEnvironmentName, prDeploys: false, description: this.projectDescription('none'),
+      name: compactRailwayProjectName(name), workspaceId: this.workspaceId, defaultEnvironmentName, prDeploys: false,
+      description: this.projectDescription('none'),
     });
   }
 
