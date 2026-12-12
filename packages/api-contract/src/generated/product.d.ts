@@ -1200,6 +1200,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/connections/railway/workspace-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Verify and save a Railway workspace token in the spoke Vault
+         * @description Only the private workspace owner can submit a browser-sealed token for the selected Railway workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing credential. A failed verification preserves the previous connection. No token is returned.
+         */
+        put: operations["setRailwayWorkspaceToken"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/callbacks/integrations/{integrationId}": {
         parameters: {
             query?: never;
@@ -1443,9 +1463,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read desired and applied versions with observed readiness */
+        /** Read desired and applied versions with observed readiness and the Open app destination */
         get: operations["getEnvironment"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/open-app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the Open app destination for an applied public service
+         * @description Save a navigation preference for this environment. Resolve the named service in the current applied deployment. A null body field clears the preference. Reject stale, private, or unaddressable targets. Saving does not probe the path, change readiness or DNS, or deploy.
+         */
+        put: operations["setOpenAppDestination"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4246,8 +4286,21 @@ export interface components {
             label?: string;
             allowedResources?: string[];
             approvedBy?: components["schemas"]["Id"];
+            /** @description Safe access method and rotation evidence for the private Railway connection only. */
+            railwayAccess?: {
+                /** @enum {string} */
+                method: "oauth" | "workspace_token";
+                /** @enum {string} */
+                rotation?: "scheduled" | "action_needed";
+                rotationDueAt?: components["schemas"]["Timestamp"];
+            };
             evidence?: components["schemas"]["Observation"];
             usedBy?: components["schemas"]["Scope"][];
+        };
+        RailwayWorkspaceTokenWrite: {
+            workspaceId: components["schemas"]["Id"];
+            /** @description Workspace token encrypted to the spoke installation worker public key from VaultStatus. */
+            encryptedHandoff: string;
         };
         ConnectionCreate: {
             integrationId: components["schemas"]["Id"];
@@ -4526,6 +4579,14 @@ export interface components {
             latestOperationId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"];
         };
+        OpenAppDestination: {
+            service: components["schemas"]["ComposeServiceName"];
+            /** @description A same-origin URL path. Reject dot segments, query strings, fragments, credentials, escape sequences and alternate origins. Resolve against the active verified address of this exact service. */
+            path: string;
+        };
+        OpenAppDestinationWrite: {
+            destination: components["schemas"]["OpenAppDestination"] | null;
+        };
         Environment: {
             name: components["schemas"]["Slug"];
             /** @enum {string} */
@@ -4535,6 +4596,9 @@ export interface components {
             hostingConnectionId?: components["schemas"]["Id"];
             evidence: components["schemas"]["Observation"][];
             webUrl?: components["schemas"]["WebUrl"];
+            openAppDestination?: components["schemas"]["OpenAppDestination"];
+            /** @description Resolved browser destination for a running environment. Without a saved preference, use the normal app link. If the selected service no longer has an eligible active address, omit this field and report that the owner must update the destination. */
+            openAppUrl?: components["schemas"]["WebUrl"];
             workerProcessing?: components["schemas"]["WorkerProcessingObservation"][];
         };
         /** @enum {string} */
@@ -8766,6 +8830,43 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    setRailwayWorkspaceToken: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RailwayWorkspaceTokenWrite"];
+            };
+        };
+        responses: {
+            /** @description Verified connection summary. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     completeIntegration: {
         parameters: {
             query: {
@@ -9331,6 +9432,44 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setOpenAppDestination: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenAppDestinationWrite"];
+            };
+        };
+        responses: {
+            /** @description Environment with its saved destination and resolved Open app URL when available. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

@@ -1,8 +1,8 @@
-# Compose-to-release design candidate. The locked staging revision remains authoritative pending approval.
+# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.24
+  version: 0.1.25
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2762,6 +2762,44 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/railway/workspace-token:
+    put:
+      operationId: setRailwayWorkspaceToken
+      summary: Verify and save a Railway workspace token in the spoke Vault
+      description: Only the private workspace owner can submit a browser-sealed token for the selected Railway
+        workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies
+        that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing
+        credential. A failed verification preserves the previous connection. No token is returned.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: connect:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenWrite" }
+      responses:
+        "200":
+          description: Verified connection summary.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Connection" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /callbacks/integrations/{integrationId}:
     get:
       operationId: completeIntegration
@@ -3309,7 +3347,7 @@ paths:
   /teams/{teamId}/apps/{appId}/environments/{environment}:
     get:
       operationId: getEnvironment
-      summary: Read desired and applied versions with observed readiness
+      summary: Read desired and applied versions with observed readiness and the Open app destination
       tags: [ Apps ]
       x-installation: spoke
       security:
@@ -3338,6 +3376,42 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/open-app:
+    put:
+      operationId: setOpenAppDestination
+      summary: Set the Open app destination for an applied public service
+      description: Save a navigation preference for this environment. Resolve the named service in the
+        current applied deployment. A null body field clears the preference. Reject stale, private,
+        or unaddressable targets. Saving does not probe the path, change readiness or DNS, or deploy.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: environment, capability: apps:write, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: environment, in: path, required: true, schema: { $ref: "#/components/schemas/Slug" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenAppDestinationWrite" }
+      responses:
+        "200":
+          description: Environment with its saved destination and resolved Open app URL when available.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Environment" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/apps/{appId}/environments/{environment}/checks:
@@ -10074,11 +10148,32 @@ components:
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 256 }
         approvedBy: { $ref: "#/components/schemas/Id" }
+        railwayAccess:
+          type: object
+          additionalProperties: false
+          required: [ method ]
+          description: Safe access method and rotation evidence for the private Railway connection only.
+          properties:
+            method: { type: string, enum: [ oauth, workspace_token ] }
+            rotation: { type: string, enum: [ scheduled, action_needed ] }
+            rotationDueAt: { $ref: "#/components/schemas/Timestamp" }
         evidence: { $ref: "#/components/schemas/Observation" }
         usedBy:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/Scope" }
+    RailwayWorkspaceTokenWrite:
+      type: object
+      additionalProperties: false
+      required: [ workspaceId, encryptedHandoff ]
+      properties:
+        workspaceId: { $ref: "#/components/schemas/Id" }
+        encryptedHandoff:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Workspace token encrypted to the spoke installation worker public key from VaultStatus.
     ConnectionCreate:
       type: object
       additionalProperties: false
@@ -10611,6 +10706,28 @@ components:
         source: { $ref: "#/components/schemas/Pin" }
         latestOperationId: { $ref: "#/components/schemas/Id" }
         evidence: { $ref: "#/components/schemas/Observation" }
+    OpenAppDestination:
+      type: object
+      additionalProperties: false
+      required: [ service, path ]
+      properties:
+        service: { $ref: "#/components/schemas/ComposeServiceName" }
+        path:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: '^/(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]*$'
+          description: A same-origin URL path. Reject dot segments, query strings, fragments, credentials,
+            escape sequences and alternate origins. Resolve against the active verified address of this exact service.
+    OpenAppDestinationWrite:
+      type: object
+      additionalProperties: false
+      required: [ destination ]
+      properties:
+        destination:
+          oneOf:
+            - $ref: "#/components/schemas/OpenAppDestination"
+            - type: "null"
     Environment:
       type: object
       additionalProperties: false
@@ -10628,6 +10745,12 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/Observation" }
         webUrl: { $ref: "#/components/schemas/WebUrl" }
+        openAppDestination: { $ref: "#/components/schemas/OpenAppDestination" }
+        openAppUrl:
+          $ref: "#/components/schemas/WebUrl"
+          description: Resolved browser destination for a running environment. Without a saved preference,
+            use the normal app link. If the selected service no longer has an eligible active address,
+            omit this field and report that the owner must update the destination.
         workerProcessing:
           type: array
           maxItems: 100
