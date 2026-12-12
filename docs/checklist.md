@@ -8,11 +8,11 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.5`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
 | Next task | Continue P5 and P6 staging acceptance on the existing hub and Fractal Synapse spoke. The read-only address and backup checks found a Site sign-in recheck blocker and no verified backup. [Rebuilt workspace read-back](#rebuilt-staging-workspace-read-back) The maintainer carried forward P4.2 external-registry acceptance. [P6 staging checkpoint](#p63-staging-checkpoint) · [P4.2 registry evidence](#p42-retained-registry-evidence) |
-| Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. Scoped intake work continues on `feat/288-marketplace-retained-intake` at `b557d60e`. Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
-| Latest verified local candidate | `6a4a8c0f` passed 853 repository tests with 29 environment-dependent skips. Focused publication and recovery checks passed on PostgreSQL 17.11 and memory. The exact candidate's whole-spoke Compose and Playwright restore passed with its hub and source offline. The scoped intake branch also passed nine focused tests and the local Distribution round trip. [Publication replay](#oci-publication-replay-and-hub-intake-evidence) · [Scoped intake](#scoped-oci-upload-progress) |
+| Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. Retained and mixed delivery candidate `317fc108` is on `feat/288-marketplace-retained-intake`. Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
+| Latest verified local candidate | `6a4a8c0f` passed 853 repository tests with 29 environment-dependent skips. Focused publication and recovery checks passed on PostgreSQL 17.11 and memory. The exact candidate's whole-spoke Compose and Playwright restore passed with its hub and source offline. Candidate `317fc108` passed the local Distribution 3 and PostgreSQL retained and mixed delivery rehearsals, live HTTP/MCP acceptance, and installer placement tests. The repository gate passed 855 tests with 30 environment-dependent skips. [Publication replay](#oci-publication-replay-and-hub-intake-evidence) · [Scoped intake](#scoped-oci-upload-progress) |
 | Latest verified staging candidate | The staging hub site and API serve `a053aa04`. The API is ready, Keycloak returns the exact issuer, and TreeDX remains healthy with its approved catalog pin. The staging spoke still serves `89f7d46b`. Staging Integration passed Project, PostgreSQL, and Mailpit checks. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48951878967) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48951879033) |
 | Blocked tasks or required approvals | P4.2 still needs a suitable third-party staging registry, scoped credential, and Railway pull. The custom Site sign-in recheck needs approval of `064cf01f`. Hosted recovery needs a stateful Starter Web pin and approval for one temporary project. Phase 6 still needs hosted replacement and enrollment on suitable approved workloads. [P6 staging checkpoint](#p63-staging-checkpoint) · [Hosted verification costs](MAINTAINING.md#hosted-verification-costs) |
-| Current evidence or last failed check | P7 has one verified hosted public-upstream OCI publication and buyer pull. Source-starter publication and the other delivery and coverage cases remain open. The first hosted pull exposed key issuance and gateway routing defects. Both fixes are on staging and the repeated pull passed. A duplicate CI acceptance run timed out at the DNS status assertion and passed on rerun. [TreeDX evidence](#treedx-staging-publication-and-delivery) · [CI rerun](https://github.com/fractalsynapse/platfolio/actions/runs/48937411383) |
+| Current evidence or last failed check | P7 has one verified hosted public-upstream OCI publication and buyer pull. Hub-retained and mixed delivery passed locally, with hosted R2 cleanup and acceptance open. Source-starter publication and the other delivery and coverage cases remain open. The first hosted pull exposed key issuance and gateway routing defects. Both fixes are on staging and the repeated pull passed. A duplicate CI acceptance run timed out at the DNS status assertion and passed on rerun. [TreeDX evidence](#treedx-staging-publication-and-delivery) · [CI rerun](https://github.com/fractalsynapse/platfolio/actions/runs/48937411383) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -1405,7 +1405,7 @@ With the approved settings, the original company Compose has three remaining pla
 - Local acceptance required the owner's exact release approval before the hub accepted the production shared-service recipe. Concurrent finalization recorded one release. A changed recipe or approval was refused, and the spoke retried a lost response using the same operation. [Compose-to-release workflow](design-index.md#82-create-a-listing-and-publish-a-release) · [Hub submission tests](../apps/api/test/marketplace-publication-bridge.test.ts) · [Spoke HTTP and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
 - The maintainer approved TreeDX `0.3.0-rc.18` for staging publication from the production app environment of the Fractal Synapse staging spoke. The hub published it as a shared service with public upstream delivery. Its public release API still reports recipe digest `sha256:739d31798692ff5f6ff5a96cf528f34d6073711a5c72ef912627d830de8a41b0` and the reviewed Docker Hub image digest `sha256:2433a45c0aef1b1f015cd344c1137cf1e8c1347ae67a12d86454ed091c00c5f8`. The buyer receipt retained the same recipe and image. [Published release API](https://staging-api.platfolio.dev/api/v2/platforms/platform-e52ee4305cbde7458615581800596af24/releases/release-1d90e4af40c4fe8029)
 - The hosted pull first exposed separate key issuance and registry routing defects. After PR #483 and PR #484, the spoke on `89f7d46b` issued the pull-only key from the receipt. An isolated Docker Engine `29.1.3` started with zero images, containers, volumes, and build cache, downloaded ten layers for `linux/amd64`, and matched the published digest. The UI showed the key revoked, and a new manifest request using that key returned HTTP `401`. The temporary local Docker environment was removed. TreeDX stayed on its original deployment and its readiness endpoint passed all six checks. [Key issuance](https://github.com/fractalsynapse/platfolio/pull/483) · [Gateway routing](https://github.com/fractalsynapse/platfolio/pull/484) · [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48938890950)
-- P7.1 still needs reviewed source-starter publication and evidence that unapproved builds and repository access stay private. The current draft checks the public tag against the spoke’s selected commit, but the bridge only accepts public OCI. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs approved private-upstream and hub-retained delivery, listing visibility and withdrawal, and coverage changes with prior receipts and pins preserved.
+- P7.1 still needs reviewed source-starter publication and evidence that unapproved builds and repository access stay private. The current draft checks the public tag against the spoke’s selected commit, but the bridge only accepts public OCI. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs approved private-upstream delivery, hosted acceptance for retained and mixed delivery, listing visibility and withdrawal, and coverage changes with prior receipts and pins preserved.
 
 ### Retained image copy and offline resync
 
@@ -1433,8 +1433,8 @@ With the approved settings, the original company Compose has three remaining pla
   delivery. A raw manifest read was available before its configuration existed, and full
   verification rejected it. After the configuration arrived, registry-to-registry copy preserved
   the image digest and the existing pull gateway refused a release credential access to intake.
-  The scoped upload grant and full mixed delivery still need implementation and staging
-  acceptance. [Hub-retained OCI design](design-index.md#hub-retained-oci-implementation-notes)
+  The scoped upload grant, finalization, and mixed acquisition have since passed local verification.
+  Hosted R2 acceptance remains open. [Hub-retained OCI design](design-index.md#hub-retained-oci-implementation-notes)
 
 - PR #487 merged and deployed the exact replay fix to the existing staging hub. Both
   Development runs passed browser, HTTP, MCP, and PostgreSQL acceptance. The local
@@ -1454,11 +1454,31 @@ With the approved settings, the original company Compose has three remaining pla
   uploaded one OCI index and its full graph with the signed intake credential, verified the
   retained digest, and repeated the transfer. A sibling repository, mutable tag, and changed
   image proof were refused. The existing marketplace Docker rehearsal also passed two cold
-  pulls and launches with the fixture hub offline. The production publication bridge does not issue these credentials
-  yet. Continue by passing the configured hub registry address to the spoke review, wiring
-  begin and finalize to the intake, and verifying mixed acquisition and the cleanup policy.
+  pulls and launches with the fixture hub offline. The bridge now issues these credentials
+  for a locally reviewed retained or mixed release. The exact Compose recipe and publisher
+  image passed upload, finalization, receipt lookup, scoped pulls, and private registry
+  verification on Distribution 3 and disposable PostgreSQL 17.11. The mixed case used a
+  separately pinned public upstream image. Both cases retained verified copies for offline
+  resync. Nine focused checks passed in the mixed rehearsal, including live HTTP and MCP
+  publication and configuration acceptance. The in-place installer and publication boundary
+  tests passed another 14 checks. The exercise also exposed a
+  portable compiler gap for a Git tag prefixed with `v`. The local passing candidates use
+  semver-form tags. Keep exact tag handling open for broader publication acceptance.
+  On the disposable registry, removing just the intake repository links left the exact
+  published digest readable. Distribution's garbage-collection dry run marked all 14 blobs
+  reachable and found none eligible for deletion. The local registries and database were
+  removed after the checks. Continue with the corresponding hosted R2 verification before
+  the hosted retained release rehearsal.
+  To rerun the registry rehearsal, point `OCI_TEST_SOURCE`, `OCI_TEST_HUB`, and
+  `OCI_TEST_BUYER` to three disposable Distribution 3 origins. Push the Starter Web image
+  to the source repository returned by `registryBuildNamespace('publisher-fixture', 'starter-web')`
+  with the `/web` service suffix, and pass its manifest digest in `OCI_TEST_IMAGE`.
+  Run `pnpm exec tsx --test apps/api/test/marketplace-retained-delivery.test.ts`.
+  Set `OCI_TEST_PUBLIC` to a public `repository@digest` for the mixed case and
+  `PLATFOLIO_DB_URL` to a disposable PostgreSQL server to check storage and migrations.
   [Upload tests](../apps/control-plane/test/marketplace-artifacts.test.ts) ·
-  [Hub-retained design](design-index.md#hub-retained-oci-implementation-notes)
+  [Hub-retained design](design-index.md#hub-retained-oci-implementation-notes) ·
+  [Retained delivery acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
 
 ### Stateful hosted recovery candidate
 
