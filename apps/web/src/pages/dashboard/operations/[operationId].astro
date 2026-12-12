@@ -293,7 +293,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, workspaceRecord] = await Promise.all([
-  (disconnect || restore || removingSpoke || update || launch || publication || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || update || launch || publication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -321,6 +321,7 @@ const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'rai
 const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth || binding ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
+if (sellerDecision && (!team || !reviewed || !reviewed.data || !sellerBack)) return sessionUnavailable();
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
 if (retirement && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) return Astro.rewrite('/404');
 if (appAccessChange && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) {
