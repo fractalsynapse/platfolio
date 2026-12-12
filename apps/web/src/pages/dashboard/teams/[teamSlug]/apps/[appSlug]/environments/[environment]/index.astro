@@ -46,7 +46,7 @@ const applied = environment.applied;
 const desired = sameAppliedPin(environment.desired, applied) ? undefined : environment.desired;
 const canCheck = team.role === 'owner' && applied && !removed && environment.state !== 'stopped';
 const canCheckWorkers = canCheck && environment.workerProcessing !== undefined;
-const openUrl = openAppUrl(environment);
+const openUrl = environment.openAppDestination || environment.state === 'healthy' ? openAppUrl(environment) : undefined;
 const canCheckEndpoint = canCheck && (!canCheckWorkers || Boolean(environment.webUrl || endpointCheck));
 let checkError: string | undefined;
 let requestKey = randomUUID().toString();
@@ -101,7 +101,7 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
   <WorkspaceHeading {title} description={appKinds[app.kind]}>
     <StatusChip slot="status" tone={status.tone}>{status.label}</StatusChip>
     <EnvironmentPicker environment={environment.name} environments={app.environments} destination={routes.environment}>
-      {environment.state === 'healthy' && openUrl &&
+      {openUrl &&
         <a class="button primary" href={openUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
       {environment.openAppDestination && !openUrl && environment.state !== 'stopped' &&
         <a class="button secondary" href={path + '/configuration#open-app-destination'}>Check Open app destination</a>}
