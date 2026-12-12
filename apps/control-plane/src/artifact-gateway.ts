@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { artifactBlobRedirect, artifactConfigFromEnv, readArtifactGraph, verifyArtifactGrant,
   type ArtifactConfig, type ArtifactImage } from './marketplace-artifacts.ts';
 
+import { allowsArtifactIntake } from './artifact-intake.ts';
+import { artifactIntakeRepository, verifyArtifactIntakeGrant } from './artifact-intake-grant.ts';
+
 function registryError(response: ServerResponse, status: number, code: string) {
   response.writeHead(status, {
     'content-type': 'application/json',
@@ -17,12 +20,16 @@ function registryError(response: ServerResponse, status: number, code: string) {
 }
 
 export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
-  return createRegistryGateway(config, (authorization) => verifyArtifactGrant(config, authorization, now()));
+  return createRegistryGateway(config, (authorization) => {
+    const time = now();
+    return verifyArtifactIntakeGrant(config, authorization, time) ?? verifyArtifactGrant(config, authorization, time);
+  });
 }
 
 type RegistryAccess = { operation: 'push'; namespace: string } |
   { operation: 'pull'; namespace: string; images: readonly ArtifactImage[] } |
-  { operation: 'ci'; repository: string; readOnly?: boolean };
+  { operation: 'ci'; repository: string; readOnly?: boolean } |
+  { operation: 'intake'; image: ArtifactImage };
 
 const writableRepository = /^(?:(?:platfolio\/[a-f0-9]{64}\/)?releases\/[a-z0-9-]+\/[0-9.]+\/[a-z0-9_-]+|platfolio\/[a-f0-9]{64}\/projects\/[a-z0-9_-]+(?:[/.][a-z0-9_-]+)*)$/;
 const retainedUpstreamRepository = /^platfolio\/[a-f0-9]{64}\/upstream\/[a-f0-9]{24}\/[a-f0-9]{24}$/;
@@ -58,11 +65,18 @@ export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'b
     const match = /^\/v2\/([a-z0-9._/-]+)\/(manifests|blobs)\/([A-Za-z0-9:_.-]+(?:\/[A-Za-z0-9-]*)?)$/.exec(url.pathname);
     if (!match) return registryError(response, 404, 'NAME_UNKNOWN');
     const repo = match[1]!;
+    const kind = match[2] === 'manifests' ? 'manifests' : 'blobs';
+    const reference = match[3]!;
+    if (access.operation === 'intake') {
+      if (!artifactIntakeRepository.test(repo) || access.image.repo !== repo ||
+          !await allowsArtifactIntake({ backend: config.backend, image: access.image, headers: backendHeaders,
+            method: request.method, reference, kind, url, contentLength: request.headers['content-length'],
+            transferEncoding: request.headers['transfer-encoding'] })) return registryError(response, 404, 'NAME_UNKNOWN');
+      return proxy(request, response, backendRequest(url), kind === 'blobs' ? reference : undefined);
+    }
     if (!writableRepository.test(repo) && !(access.operation === 'pull' && retainedUpstreamRepository.test(repo))) {
       return registryError(response, 404, 'NAME_UNKNOWN');
     }
-    const kind = match[2] === 'manifests' ? 'manifests' : 'blobs';
-    const reference = match[3]!;
     if (access.operation === 'ci' ? repo !== access.repository : !repo.startsWith(access.namespace + '/')) {
       return registryError(response, 404, 'NAME_UNKNOWN');
     }
@@ -92,12 +106,16 @@ export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'b
     if (!read && !write) return registryError(response, 404, 'NAME_UNKNOWN');
     // A client may hint at a cross-repository mount. Falling back to an upload keeps the publisher
     // credential confined to the one authorized release namespace.
+    return proxy(request, response, backendRequest(url), read && kind === 'blobs' ? reference : undefined);
+  }
+
+  function backendRequest(url: URL) {
     const target = new URL(url.pathname, config.backend);
     for (const parameter of ['_state', 'digest']) {
       const value = url.searchParams.get(parameter);
       if (value) target.searchParams.set(parameter, value);
     }
-    return proxy(request, response, target, read && kind === 'blobs' ? reference : undefined);
+    return target;
   }
 
   function proxy(request: IncomingMessage, response: ServerResponse, target: URL, blobDigest?: string) {

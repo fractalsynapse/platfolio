@@ -42,12 +42,50 @@ export async function verifyCustomerCopy(registry: Registry, image: ArtifactImag
   return graph.manifests.get(image.digest)!.type;
 }
 
-export async function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
+async function openBlobUpload(destination: Registry, path: string) {
+  const upload = await registryRequest(destination, `${path}/blobs/uploads/`, { method: 'POST' });
+  const location = upload.headers.get('location');
+  await upload.body?.cancel();
+  if (upload.status !== 202 || !location) throw new Error('The destination registry did not start a blob upload');
+  const target = new URL(location, destination.origin);
+  if (target.origin !== destination.origin || !target.pathname.startsWith(`${path}/blobs/uploads/`)) {
+    throw new Error('The customer registry returned an unexpected upload location');
+  }
+  return target;
+}
+
+async function commitBlobUpload(destination: Registry, target: URL, digest: string, size: number, body: NonNullable<RequestInit['body']> | null) {
+  target.searchParams.set('digest', digest);
+  const committed = await registryRequest(destination, target.pathname + target.search, {
+    method: 'PUT', body, duplex: 'half',
+    headers: { 'content-type': 'application/octet-stream', 'content-length': String(size) },
+  });
+  await committed.body?.cancel();
+  if (committed.status !== 201) throw new Error('The destination registry did not accept the pinned blob');
+}
+
+export function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
+  return copyPinnedImage(source, destination, from, to, request, false);
+}
+
+export function copyIntakeImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
+  return copyPinnedImage(source, destination, from, { ...to, tag: to.digest }, request, true);
+}
+
+async function copyPinnedImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage,
+  request: typeof fetch, intake: boolean) {
   if (from.digest !== to.digest) throw new Error('The destination image digest must match the source image digest');
   const destinationPath = `/v2/${to.repo}`;
   const headers = source.authorization ? new Headers({ authorization: source.authorization }) : undefined;
   const destinationHeaders = destination.authorization ? new Headers({ authorization: destination.authorization }) : undefined;
   const graph = await loadArtifactGraph(source.origin, from, request, headers);
+  if (intake) {
+    // The graph reader inserts each parent before the descendants it discovers.
+    for (const [digest, manifest] of graph.manifests) {
+      const upload = await openBlobUpload(destination, destinationPath);
+      await commitBlobUpload(destination, upload, digest, manifest.bytes.length, new Uint8Array(manifest.bytes));
+    }
+  }
   for (const [digest, size] of graph.blobs) {
     const existing = await requestArtifactBlob(destination.origin, to, digest, {
       method: 'HEAD', ...(destinationHeaders ? { headers: destinationHeaders } : {}), signal: AbortSignal.timeout(120_000),
@@ -55,15 +93,7 @@ export async function copyImage(source: Registry, destination: Registry, from: A
     await existing.body?.cancel();
     if (existing.ok && existing.headers.get('content-length') === String(size)) continue;
     if (existing.status !== 404) throw new Error('The destination registry did not confirm blob availability');
-    const upload = await registryRequest(destination, `${destinationPath}/blobs/uploads/`, { method: 'POST' });
-    const location = upload.headers.get('location');
-    await upload.body?.cancel();
-    if (upload.status !== 202 || !location) throw new Error('The destination registry did not start a blob upload');
-    const target = new URL(location, destination.origin);
-    if (target.origin !== destination.origin || !target.pathname.startsWith(`${destinationPath}/blobs/uploads/`)) {
-      throw new Error('The customer registry returned an unexpected upload location');
-    }
-    target.searchParams.set('digest', digest);
+    const target = await openBlobUpload(destination, destinationPath);
     const blob = await requestArtifactBlob(source.origin, from, digest, {
       ...(headers ? { headers } : {}), signal: AbortSignal.timeout(120_000),
     }, request);
@@ -71,13 +101,8 @@ export async function copyImage(source: Registry, destination: Registry, from: A
       await blob.body?.cancel();
       throw new Error('A required blob is missing from the source registry');
     }
-    const committed = await registryRequest(destination, target.pathname + target.search, {
-      method: 'PUT', body: size ? blob.body : null, duplex: 'half',
-      headers: { 'content-type': 'application/octet-stream', 'content-length': String(size) },
-    });
     if (!size) await blob.body.cancel();
-    await committed.body?.cancel();
-    if (committed.status !== 201) throw new Error('The destination registry did not accept the pinned blob');
+    await commitBlobUpload(destination, target, digest, size, size ? blob.body : null);
   }
 
   const copied = new Set<string>();

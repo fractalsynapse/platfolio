@@ -1436,6 +1436,22 @@ With the approved settings, the original company Compose has three remaining pla
   The scoped upload grant and full mixed delivery still need implementation and staging
   acceptance. [Hub-retained OCI design](design-index.md#hub-retained-oci-implementation-notes)
 
+### Scoped OCI upload progress
+
+- In the separate intake worktree, the gateway checks one approved repository and root at a
+  time. Its signed credential commits to the reviewed images, and each upload carries proof
+  of that image's membership. The worker copies verified manifest witnesses before layers and
+  uploads by digest. The gateway checks ancestry, expected lengths, expiry, and the intake
+  namespace. The existing Distribution server verifies object digests on upload.
+- Nine focused tests and the backend type check passed. A local Distribution 3 round trip
+  uploaded one OCI index and its full graph with the signed intake credential, verified the
+  retained digest, and repeated the transfer. A sibling repository, mutable tag, and changed
+  image proof were refused. The production publication bridge does not issue these credentials
+  yet. Continue by passing the configured hub registry address to the spoke review, wiring
+  begin and finalize to the intake, and verifying mixed acquisition and the cleanup policy.
+  [Upload tests](../apps/control-plane/test/marketplace-artifacts.test.ts) ·
+  [Hub-retained design](design-index.md#hub-retained-oci-implementation-notes)
+
 ### Stateful hosted recovery candidate
 
 - The rebuilt staging hub returns HTTP 404 for the prior Starter Web OCI 0.1.1 catalog entry.
