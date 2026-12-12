@@ -152,9 +152,12 @@ export class MemoryStore implements Store {
   }
 
   async findVerifiedAppBuild(scope: Parameters<Store['findVerifiedAppBuild']>[0]) {
-    const { teamId, appId, environment, pinDigest } = scope;
+    const { teamId, appId, environment, pinDigest, prepared } = scope;
     const found = [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.appId === appId &&
-      entry.environment === environment && entry.pinDigest === pinDigest && entry.state === 'succeeded')
+      entry.environment === environment && entry.pinDigest === pinDigest && entry.state === 'succeeded' &&
+      (!prepared || entry.source.tag === prepared.tag && entry.source.commit === entry.definitionCommit &&
+        entry.verifiedArtifacts && entry.preparation && prepared.entries.every(({ service, source }) =>
+          entry.preparation?.entries.some((image) => image.service === service && image.source === source))))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))[0];
     return found && copy(found);
   }

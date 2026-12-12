@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Use the saved tag’s prepared images for deployment (#288)
+
+A build of another tag at the same commit can no longer hide the prepared images
+for the saved tag. The deployment review matches the environment and selected
+image sources.
+
+
 ### Added — Connect apps to bundled PostgreSQL (#288)
 
 An app with one supported private PostgreSQL dependency can use its reviewed

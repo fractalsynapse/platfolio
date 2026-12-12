@@ -376,7 +376,7 @@ Use the [Configuration](#configuration) and [deployment review](#review-plan) sc
 
 **Product MCP** [`platfolio_get_deployment`](mcp.yaml#L937) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_prepare_app_draft`](mcp.yaml#L2302) · [`platfolio_prepare_app_images`](mcp.yaml#L2339)
 
-**Accept when** Each service image is linked to its selected source and verified in the private registry. A later tag resumes on the same app without changing its running pin. [Proposed Compose-to-release contract](#proposed-compose-to-release-contract)
+**Accept when** Each service image is linked to its selected source and verified in the private registry. A later tag resumes on the same app without changing its running pin. The deployment review finds the saved tag’s verified preparation even after a newer build of another tag at the same commit. [Proposed Compose-to-release contract](#proposed-compose-to-release-contract)
 
 #### 6.2 Use the included registry or connect an existing one
 
