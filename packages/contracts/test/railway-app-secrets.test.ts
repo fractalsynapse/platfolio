@@ -46,9 +46,14 @@ test('app secret placement checks the approved Railway destination and reads onl
   assert.deepEqual((await adapter.applyPlan(plan)).failures, []);
   assert.ok(railway.deploys > 0);
   assert.deepEqual(requests, [], 'an existing secret does not need to be entered or read again');
-  for (const instance of railway.instances.values()) instance.variables.delete('SESSION_KEY');
+  // Recreate a removed service in the same project and environment on the applied pin.
+  railway.instances.clear();
+  railway.services.clear();
+  railway.variableValues.clear();
   available = true;
-  assert.deepEqual((await adapter.applyPlan(plan)).failures, []);
+  const recreated = await adapter.applyPlan(plan);
+  assert.deepEqual(recreated.failures, []);
+  assert.equal(recreated.verified, true);
   assert.deepEqual(requests.sort(), request.secrets[0]!.services.slice().sort());
   assert.deepEqual(await adapter.appSecretConfiguration(request), [{ name: 'SESSION_KEY', status: 'set' }]);
   assert.ok(railway.writtenVariables.some(({ name, value }) => name === 'SESSION_KEY' && value === 'fixture-from-vault'));
