@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Reuse OCI layers during hub publication (#288)
+
+The hub mounts approved intake blobs into the final repository when its
+registry supports it. The hub verifies the complete image before publishing
+and reuses the upload session for any blob the registry cannot mount.
+
 ### Fixed — Verify the private image before deploying an acquired release (#288)
 
 The spoke checks the retained image again before first deployment. If the

@@ -161,6 +161,25 @@ ${external ? `  helper:
     };
     const bridge = bindMarketplacePublicationBridge(contract, kernel.store, secret, hub,
       checkPublicSourceImage, Date.now, config);
+    const backendFetch = globalThis.fetch;
+    const mounts: number[] = [];
+    let finalBlobUploads = 0;
+    t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.origin !== artifactBackend || !url.pathname.startsWith('/v2/' + namespace + '/web/blobs/uploads/')) {
+        return backendFetch(input, init);
+      }
+      if (init?.method === 'PUT') finalBlobUploads += 1;
+      const mount = init?.method === 'POST' && url.searchParams.has('mount');
+      if (mount && !mounts.length) {
+        // Exercise a registry that opens an upload session for this blob instead.
+        url.search = '';
+        input = url;
+      }
+      const response = await backendFetch(input, init);
+      if (mount) mounts.push(response.status);
+      return response;
+    });
     const draftReleaseId = randomUUID();
     const planId = randomUUID();
     function submit(phase: 'begin' | 'finalize', intakeId?: string, projection = p) {
@@ -215,6 +234,9 @@ ${external ? `  helper:
     assert.ok(release);
     assert.deepEqual(await client.submitRelease(intent), result);
     assert.equal(uploads, 1, 'saved publication can be read with no second upload');
+    assert.equal(mounts[0], 202);
+    assert.ok(mounts.slice(1).length && mounts.slice(1).every((status) => status === 201));
+    assert.equal(finalBlobUploads, 1, 'only the blob that could not be mounted uploads to the final repository');
     assert.equal(release.delivery, delivery);
     assert.equal(release.version, version);
     assert.equal(release.pin.kind, 'release');
