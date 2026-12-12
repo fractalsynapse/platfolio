@@ -2,6 +2,7 @@
 import Workspace from '../../../../../layouts/Workspace.astro';
 import FollowControl from '../../../../../features/notifications/FollowControl.astro';
 import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
+import ListingRetiredNotice from '../../../../../features/public/ListingRetiredNotice.astro';
 import ReleaseEntry from '../../../../../features/public/ReleaseEntry.astro';
 import '../../../../../features/public/catalog.css';
 import { installationRole } from '../../../../../server/installation.ts';
@@ -37,7 +38,10 @@ const [list, listing, releases, detail] = await Promise.all([
 if (listing?.response.status === 404 || detail?.response.status === 404 || detail?.data &&
     (detail.data.listingId !== selected || detail.data.id !== releaseId || detail.data.status !== 'published')) return Astro.rewrite('/404');
 let followError: string | undefined;
-const canFollow = listing?.data?.status === 'published';
+const status = listing?.data?.status;
+const retired = status === 'retired';
+const canFollow = status === 'published';
+const canAcquire = owner && (status === 'published' || status === 'unlisted');
 if (Astro.request.method === 'POST' && canFollow && listing?.data) {
   const result = await applyPlatformFollow(client, Astro.request, listing.data.id).catch(() => undefined);
   if (result?.response.ok) return redirect(base + '?listing=' + encodeURIComponent(listing.data.id));
@@ -59,14 +63,15 @@ if (nextCursor) next.set('cursor', nextCursor);
     <span aria-current="page">{listing?.data?.title ?? 'Platform'}</span></nav>}
   <header class="workspace-heading">
     <h1 class="workspace-title">{listing?.data?.title ?? 'Marketplace'}</h1>
-    <a class="button secondary" href={base + '/acquisitions'}>Acquisitions</a>
+    <a class:list={['button', retired ? 'primary' : 'secondary']} href={base + '/acquisitions'}>Acquisitions</a>
   </header>
+  {retired && <ListingRetiredNotice />}
   {unavailable ? <p class="workspace-error" role="status">The hub catalog is unavailable. You can still open your team’s acquisitions.</p>
     : listing?.data && detail?.data ? <section class="workspace-block workspace-full" aria-label="Selected release">
       <ReleaseEntry listing={listing.data} release={detail.data} detail />
       <div class="workspace-actions">
         <a href={base + '?listing=' + encodeURIComponent(listing.data.id)}>All releases</a>
-        {owner && listing.data.status !== 'retired' && <a class="button primary" href={teamPath + '/apps/new?release=' + encodeURIComponent(detail.data.id)}>Select release {detail.data.version}</a>}
+        {canAcquire && <a class="button primary" href={teamPath + '/apps/new?release=' + encodeURIComponent(detail.data.id)}>Select release {detail.data.version}</a>}
       </div>
     </section>
     : listing?.data && releases?.data ? <>
@@ -78,7 +83,7 @@ if (nextCursor) next.set('cursor', nextCursor);
         <ul class="panel workspace-list">
           {releases.data.items.map((release) => <li><div><a href={base + '?' + new URLSearchParams({ listing: listing.data.id, release: release.id })}>{release.version}</a>
             {release.publishedAt && <time datetime={release.publishedAt}>{new Date(release.publishedAt).toISOString().slice(0, 10)}</time>}
-          </div>{owner && <a class="button secondary" href={teamPath + '/apps/new?release=' + encodeURIComponent(release.id)}>Select release {release.version}</a>}</li>)}
+          </div>{canAcquire && release.status === 'published' && <a class="button secondary" href={teamPath + '/apps/new?release=' + encodeURIComponent(release.id)}>Select release {release.version}</a>}</li>)}
         </ul>
       </section>
     </> : <>

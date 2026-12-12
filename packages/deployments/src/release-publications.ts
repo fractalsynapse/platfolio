@@ -30,6 +30,18 @@ const revision = () => '"' + randomUUID() + '"';
 const draftData = (record: PublicationDraftRecord) => record.document as DraftData;
 const listingData = (record: PublicationDraftRecord) => record.document as ListingData;
 
+function publisherRelease({ release, projection, submission }: DraftData): Model['Release'] {
+  const accepted = submission?.release;
+  if (!accepted) return release;
+  const repositories = new Map(projection.images?.map(({ service, digest, repository }) => [service + '@' + digest, repository]));
+  const images = accepted.pin.images?.map(({ service, digest }) => {
+    const repository = repositories.get(service + '@' + digest);
+    return { service, digest, ...(repository ? { repository } : {}) };
+  });
+  return { ...release, pin: { ...accepted.pin, ...(images ? { images } : {}) },
+    ...(accepted.publishedAt ? { publishedAt: accepted.publishedAt } : {}) };
+}
+
 function withoutStatus({ status: _status, ...listing }: Model['ListingWrite']) {
   return listing;
 }
@@ -307,8 +319,8 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
       const denied = await hasRole(scope);
       if (denied) return { status: denied };
       if (!await listingRecord(scope, listingId)) return { status: 404 as const };
-      const items = (await store.listPublicationDrafts(scope.teamId, 'release')).map((item) => draftData(item).release)
-        .filter((release) => release.listingId === listingId);
+      const items = (await store.listPublicationDrafts(scope.teamId, 'release')).map(draftData)
+        .filter(({ release }) => release.listingId === listingId).map(publisherRelease);
       return { status: 200 as const, body: paginateById(items, limit, cursor, [scope.teamId, scope.personId, listingId]) };
     },
   };

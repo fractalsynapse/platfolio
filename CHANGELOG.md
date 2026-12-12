@@ -5,6 +5,21 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show the exact source on acquisition receipts (#288)
+
+The spoke displays the approved upstream image repositories from the saved
+receipt separately from its verified private registry copy.
+
+### Fixed — Publisher release delivery history (#288)
+
+Publishing records now show the confirmed release pin, publication time,
+approved image repositories, and release notes after the hub verifies them.
+
+### Fixed — Retired listings in private workspaces (#288)
+
+Retired listings explain that new acquisitions have closed and link buyers to
+their existing receipts and retained releases.
+
 ### Fixed — Connect an existing Docker Hub registry (#288)
 
 A private workspace can verify a pinned Docker Hub image with a scoped pull

@@ -41,6 +41,7 @@ const availability = retained ? {
 const retentionAction = retained && {
   upstream_only: 'Sync to spoke registry', failed: 'Retry registry copy', verified_offline: 'Verify retained copy', copying: undefined,
 }[retained.status];
+const upstreamImages = receipt.pin.images?.filter(({ repository }) => repository) ?? [];
 const retainedImages = retained?.pin?.images?.filter(({ repository }) => repository);
 const ready = retained?.status === 'verified_offline';
 ---
@@ -73,7 +74,14 @@ const ready = retained?.status === 'verified_offline';
       {imageRelease && <section class="workspace-block workspace-full" aria-labelledby="delivery-heading">
         <h2 id="delivery-heading">Delivery and recovery</h2>
         <WorkspaceFacts>
-          <div><dt>Upstream source</dt><dd>Access is resolved through this receipt.</dd></div>
+          <div><dt>Upstream source</dt><dd>
+            {upstreamImages.length ? <ul class="receipt-source-list" aria-label="Upstream image repositories">
+              {upstreamImages.map(({ service, repository }) => <li>
+                {upstreamImages.length > 1 && <><strong>{service}</strong><br /></>}
+                <code class="workspace-wrap-code">{repository}</code>
+              </li>)}
+            </ul> : 'Access is resolved through this receipt.'}
+          </dd></div>
           <div><dt>Local copy</dt><dd>{availability}</dd></div>
         </WorkspaceFacts>
         {!!retainedImages?.length && <details class="receipt-image-references">
@@ -130,6 +138,8 @@ const ready = retained?.status === 'verified_offline';
   .receipt-readiness[data-ready='true'] { background: var(--success-bg); color: var(--success); }
   .receipt-readiness p { margin: .14rem 0 0; }
   .receipt-image-references { margin-top: .7rem; }
+  .receipt-source-list { margin: 0; padding: 0; list-style: none; }
+  .receipt-source-list li + li { margin-block-start: .4rem; }
   .receipt-delivery-actions { margin-top: .7rem; }
   @container (width < 36rem) { .receipt-layout { grid-template-columns: minmax(0, 1fr); } }
 </style>

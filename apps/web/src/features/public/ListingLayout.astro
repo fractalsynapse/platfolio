@@ -1,6 +1,7 @@
 ---
 import Public from '../../layouts/Public.astro';
 import CatalogCover from './CatalogCover.astro';
+import ListingRetiredNotice from './ListingRetiredNotice.astro';
 import { kindLabel, listingHref, releaseHref, type Listing } from './catalog.ts';
 import './catalog.css';
 
@@ -41,7 +42,7 @@ const deployRelease = selectedReleaseId ? releaseHref(listing.id, selectedReleas
     </div>
   </div>
   <div class="wrap listing-content">
-    {listing.status === 'retired' && <div class="panel panel-body listing-notice"><strong>This platform has been retired</strong><p>Your private workspace can still use releases it acquired and retained.</p></div>}
+    {listing.status === 'retired' && <ListingRetiredNotice />}
     {listing.status === 'unlisted' && <div class="panel panel-body listing-notice"><strong>Unlisted platform</strong><p>This listing is available by direct link.</p></div>}
     <slot />
   </div>
