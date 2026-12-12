@@ -50,12 +50,14 @@ function sign(key: string, payload: string) {
 }
 
 export function issueArtifactIntakeGrant(config: Pick<ArtifactConfig, 'origin' | 'key'>, namespace: string,
-  images: readonly ImageLeaf[], approvedUntil: number, now = Date.now()) {
+  images: readonly ImageLeaf[], { now = Date.now(), approvedUntil = now + maxLifetime }: { now?: number; approvedUntil?: number } = {}) {
   const { root } = imageTree(namespace, images);
   const expires = Math.min(approvedUntil, now + maxLifetime);
   if (!Number.isSafeInteger(expires) || expires <= now) throw new Error('The intake approval has expired');
   const payload = Buffer.from(JSON.stringify({ namespace, root, expires } satisfies IntakeGrant)).toString('base64url');
-  return { registry: config.origin, username: 'platfolio', token: payload + '.' + sign(config.key, payload) };
+  return { expiresAt: new Date(expires).toISOString(), transfer: {
+    registry: config.origin, username: 'platfolio', token: payload + '.' + sign(config.key, payload),
+  } };
 }
 
 export function artifactIntakeAuthorization(transfer: { username: string; token: string }, namespace: string,

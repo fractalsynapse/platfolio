@@ -7,7 +7,7 @@ import { validateRequestBody } from '@platfolio/api-contract';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { MemoryStore, PostgresStore } from '@platfolio/contracts';
-import { marketplacePublicationDigest as digest } from '../../../packages/contracts/src/marketplace-publication.ts';
+import { approvedArtifactNamespace, marketplacePublicationDigest as digest } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { applyMigrations, dropSchema } from '../../../packages/contracts/src/migrations.ts';
 import { buildPlan, marketplaceBundleManifest } from '../../../packages/manifest/src/index.ts';
 import { installRecipeDigest } from '../../../packages/manifest/src/install-recipe.ts';
@@ -16,6 +16,7 @@ import {
 } from '@platfolio/workspaces/marketplace-enrollment';
 import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
 import { bindMarketplacePublicationBridge } from '../src/marketplace-publication-bridge.ts';
+import { artifactIntakeAuthorization, verifyArtifactIntakeGrant } from '../../control-plane/src/artifact-intake-grant.ts';
 
 const origin = 'https://marketplace.example.test';
 const secret = randomBytes(32).toString('base64url');
@@ -49,6 +50,57 @@ const projection: components['schemas']['ReleasePublicationProjection'] = {
   recipe: { compose, inputs: [...inputs], digest: installRecipeDigest(compose, inputs) },
 };
 const database = process.env.PLATFOLIO_DB_URL;
+
+test('a retained upload survives its begin proof and expires at the exact intake deadline', async (t) => {
+  const store = new MemoryStore();
+  t.after(() => store.close());
+  const actor = await store.resolvePerson({ issuer: origin, subject: 'slow-upload-owner' });
+  assert.ok(actor.ok);
+  const teamId = 'retained-upload-team';
+  assert.ok((await store.seedInstallationTeam({ id: teamId, name: teamId, personId: actor.value.person.id })).ok);
+  const spokeId = randomUUID();
+  const publisher = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, {
+    spokeId, intentId: randomUUID(), hubTeamId: teamId, hub: origin, actorId: actor.value.person.id,
+  }), origin);
+  const start = 1_800_000_000_000;
+  let now = start;
+  assert.ok(await store.issueMarketplaceEnrollment(teamId, spokeId, 'fixture-code', new Date(start + 60_000).toISOString()));
+  assert.ok(await store.redeemMarketplaceEnrollment(spokeId, 'fixture-code', marketplaceCredentialDigest(publisher.credential), new Date(start).toISOString()));
+
+  const config = { origin: 'https://registry.fixture.test', backend: 'http://127.0.0.1:1', key: randomBytes(32).toString('base64url') };
+  const approved = { service: 'web', digest: image };
+  const namespace = approvedArtifactNamespace(projection.listing.slug, version, [approved]);
+  const retainedRepository = new URL(config.origin).host + '/' + namespace + '/web';
+  const retainedCompose = compose.replace(repository + '@', retainedRepository + '@');
+  const retained: typeof projection = { ...projection, delivery: 'hub_registry',
+    images: [{ ...approved, repository: retainedRepository, delivery: 'hub_registry' }],
+    recipe: { compose: retainedCompose, inputs: [...inputs], digest: installRecipeDigest(retainedCompose, inputs) },
+  };
+  const draftReleaseId = randomUUID();
+  const planId = randomUUID();
+  const body = { phase: 'begin' as const, draftReleaseId, planId, projection: retained, digest: digest([spokeId, draftReleaseId, retained]) };
+  const key = planId + '-begin';
+  const proof = publisher.releaseSubmissionProof(body, key, undefined, start);
+  const bridge = bindMarketplacePublicationBridge(contract, store, secret, origin, undefined, () => now, config);
+  const send = () => bridge.request(new Request(origin + bridge.path, { method: 'POST', headers: {
+    'Content-Type': 'application/json', 'Idempotency-Key': key, authorization: 'Bearer ' + proof.grant,
+  }, body: JSON.stringify({ ...body, approvalProof: proof.approval }) }));
+  const response = await send();
+  assert.equal(response.status, 200, response.ok ? undefined : await response.text());
+  const intake = await response.json() as components['schemas']['PublicationIntake'];
+  assert.ok(intake.transfer);
+  const scope = 'intake/' + intake.id.slice(7);
+  const exact = { repo: scope + '/web', digest: image };
+  const auth = artifactIntakeAuthorization(intake.transfer, scope, [exact], exact);
+
+  now = start + 61_000;
+  assert.equal((await send()).status, 401, 'the original signed bridge request has expired');
+  assert.deepEqual(verifyArtifactIntakeGrant(config, auth, now)?.image, { ...exact, tag: image });
+  assert.equal(Date.parse(intake.expiresAt), start + 15 * 60_000);
+  assert.ok(verifyArtifactIntakeGrant(config, auth, Date.parse(intake.expiresAt) - 1));
+  assert.equal(verifyArtifactIntakeGrant(config, auth, Date.parse(intake.expiresAt)), undefined);
+  assert.deepEqual(await store.readMarketplaceCatalogPublications(), [], 'upload authority does not publish a release');
+});
 
 for (const backend of ['memory', 'postgres'] as const) {
   test('approved public OCI submission is exact and atomic (' + backend + ')', { skip: backend === 'postgres' && !database }, async (t) => {

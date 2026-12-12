@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { artifactBlobRedirect, artifactConfigFromEnv, readArtifactGraph, verifyArtifactGrant,
   type ArtifactConfig, type ArtifactImage } from './marketplace-artifacts.ts';
 
-import { allowsArtifactIntake } from './artifact-intake.ts';
+import { bindArtifactIntake } from './artifact-intake.ts';
 import { artifactIntakeRepository, verifyArtifactIntakeGrant } from './artifact-intake-grant.ts';
 
 function registryError(response: ServerResponse, status: number, code: string) {
@@ -39,6 +39,7 @@ export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'b
   authorize: (authorization: string | undefined) => RegistryAccess | undefined | Promise<RegistryAccess | undefined>) {
   const backendHeaders = new Headers(config.backendAuthorization ? { authorization: config.backendAuthorization } : {});
   const graphs = new Map<string, ReturnType<typeof readArtifactGraph>>();
+  const allowsArtifactIntake = bindArtifactIntake(config.backend, backendHeaders);
   return createServer((request, response) => {
     void handle(request, response).catch(() => {
       if (!response.headersSent) registryError(response, 502, 'UNKNOWN');
@@ -70,7 +71,7 @@ export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'b
     const reference = match[3]!;
     if (access.operation === 'intake') {
       if (!artifactIntakeRepository.test(repo) || access.image.repo !== repo ||
-          !await allowsArtifactIntake({ backend: config.backend, image: access.image, headers: backendHeaders,
+          !await allowsArtifactIntake({ image: access.image,
             method: request.method, reference, kind, url, contentLength: request.headers['content-length'],
             transferEncoding: request.headers['transfer-encoding'] })) return registryError(response, 404, 'NAME_UNKNOWN');
       return proxy(request, response, backendRequest(url), kind === 'blobs' ? reference : undefined);

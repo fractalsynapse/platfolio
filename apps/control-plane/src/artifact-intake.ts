@@ -2,7 +2,42 @@ import { artifactDigestPattern, inspectArtifactManifest, maxArtifactGraphBytes, 
   readArtifactManifestBytes, type ArtifactDescriptor, type ArtifactManifestPin } from './artifact-manifest.ts';
 import { requestArtifactBlob, type ArtifactImage } from './marketplace-artifacts.ts';
 
-async function inspectIntakeObject(backend: string, image: ArtifactImage, digest: string, headers: Headers) {
+type IntakeWitness = ReturnType<typeof inspectArtifactManifest> & { size: number };
+
+function intakeWitnesses(backend: string, headers: Headers) {
+  const entries = new Map<string, IntakeWitness>();
+  let bytesUsed = 0;
+  return async (image: ArtifactImage, expected: ArtifactManifestPin, limit: number, signal: AbortSignal) => {
+    const key = image.repo + '@' + expected.digest;
+    const cached = entries.get(key);
+    if (cached) {
+      if (cached.size > limit || (expected.size !== undefined && cached.size !== expected.size) ||
+          (expected.mediaType && cached.type !== expected.mediaType)) throw new Error('OCI manifest descriptors disagree');
+      return cached;
+    }
+    const response = await requestArtifactBlob(backend, image, expected.digest, { headers, signal });
+    if (response.status === 404) {
+      await response.body?.cancel();
+      return undefined;
+    }
+    const bytes = await readArtifactManifestBytes(response, limit);
+    const witness = { ...inspectArtifactManifest(bytes, expected), size: bytes.length };
+    // OCI witnesses are immutable within their intake repository. Admission can reuse
+    // a verified witness, while finalization still reads the complete stored graph.
+    if (!entries.has(key)) {
+      while (bytesUsed + witness.size > maxArtifactGraphBytes || entries.size >= 512) {
+        const oldest = entries.keys().next().value!;
+        bytesUsed -= entries.get(oldest)!.size;
+        entries.delete(oldest);
+      }
+      entries.set(key, witness);
+      bytesUsed += witness.size;
+    }
+    return witness;
+  };
+}
+
+async function inspectIntakeObject(readWitness: ReturnType<typeof intakeWitnesses>, image: ArtifactImage, digest: string) {
   const signal = AbortSignal.timeout(12_000);
   const pending: ArtifactManifestPin[] = [{ digest: image.digest }];
   const visited = new Map<string, { size: number; type: string }>();
@@ -19,15 +54,10 @@ async function inspectIntakeObject(backend: string, image: ArtifactImage, digest
       continue;
     }
     if (visited.size >= 160 || pending.length > 320) throw new Error('The intake image exceeds OCI graph limits');
-    const witness = await requestArtifactBlob(backend, image, expected.digest, { headers, signal });
-    if (witness.status === 404) {
-      await witness.body?.cancel();
-      continue;
-    }
-    const bytes = await readArtifactManifestBytes(witness, maxArtifactGraphBytes - total);
-    total += bytes.length;
-    const manifest = inspectArtifactManifest(bytes, expected);
-    visited.set(expected.digest, { size: bytes.length, type: manifest.type });
+    const manifest = await readWitness(image, expected, maxArtifactGraphBytes - total, signal);
+    if (!manifest) continue;
+    total += manifest.size;
+    visited.set(expected.digest, { size: manifest.size, type: manifest.type });
     pending.push(...manifest.manifests);
     for (const blob of manifest.blobs) {
       const previous = blobs.get(blob.digest);
@@ -40,11 +70,18 @@ async function inspectIntakeObject(backend: string, image: ArtifactImage, digest
   if (blob) return { manifest: false, size: blob.size };
 }
 
-export async function allowsArtifactIntake(input: {
-  backend: string; image: ArtifactImage; headers: Headers; method: string | undefined; reference: string;
-  kind: 'manifests' | 'blobs'; url: URL; contentLength: string | undefined; transferEncoding: string | undefined;
-}) {
-  const { backend, image, headers, method, reference, kind, url, contentLength, transferEncoding } = input;
+type IntakeRequest = {
+  image: ArtifactImage; method: string | undefined; reference: string; kind: 'manifests' | 'blobs';
+  url: URL; contentLength: string | undefined; transferEncoding: string | undefined;
+};
+
+export function bindArtifactIntake(backend: string, headers: Headers) {
+  const readWitness = intakeWitnesses(backend, headers);
+  return (input: IntakeRequest) => allowsArtifactIntake(readWitness, input);
+}
+
+async function allowsArtifactIntake(readWitness: ReturnType<typeof intakeWitnesses>, input: IntakeRequest) {
+  const { image, method, reference, kind, url, contentLength, transferEncoding } = input;
   const upload = kind === 'blobs' && /^uploads\/[A-Za-z0-9-]*$/.test(reference);
   const digestParams = url.searchParams.getAll('digest');
   if (method === 'POST') {
@@ -58,7 +95,7 @@ export async function allowsArtifactIntake(input: {
   if (putBlob ? digestParams.length !== 1 : url.search !== '') return false;
   const digest = upload ? digestParams[0]! : reference;
   if (!artifactDigestPattern.test(digest)) return false;
-  const approved = await inspectIntakeObject(backend, image, digest, headers);
+  const approved = await inspectIntakeObject(readWitness, image, digest);
   if (!approved || kind === 'manifests' && !approved.manifest) return false;
   if (read) return true;
   // Intake uses monolithic OCI uploads. The registry independently checks the

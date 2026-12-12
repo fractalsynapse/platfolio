@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Give retained OCI uploads time to finish (#288)
+
+The approved intake has a separate bounded upload lifetime. The registry reuses
+verified manifest evidence while admitting only objects in that release’s graph.
+
+
 ### Fixed — Use the saved tag’s prepared images for deployment (#288)
 
 A build of another tag at the same commit can no longer hide the prepared images
