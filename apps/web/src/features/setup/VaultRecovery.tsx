@@ -4,7 +4,7 @@ import { decryptVaultRecovery, encryptVaultHandoff, makeVaultOwnerKey } from '@p
 type Credentials = Awaited<ReturnType<typeof makeVaultOwnerKey>>;
 interface OwnerKey extends Credentials { installationId: string }
 type Action = 'initialize' | 'unlock' | 'migrate_seal';
-type Props = { installationId: string; workerPublicKey: string; download?: string; requestKey: string; migration?: boolean };
+type Props = { installationId: string; workerPublicKey: string; download?: string; requestKey: string; migration?: boolean; repair?: boolean };
 
 class VaultInputError extends Error {}
 
@@ -41,14 +41,15 @@ async function readRecovery(file: File | undefined, ownerKey: OwnerKey) {
   catch { throw new VaultInputError('This owner key could not unlock the recovery file. Choose the two files saved together for this vault.'); }
 }
 
-export function VaultRecovery({ installationId, workerPublicKey, download, requestKey, migration = false }: Props) {
+export function VaultRecovery({ installationId, workerPublicKey, download, requestKey, migration = false, repair = false }: Props) {
   const [ownerKey, setOwnerKey] = useState<OwnerKey>();
   const [ownerFile, setOwnerFile] = useState<File>();
   const [recoveryFile, setRecoveryFile] = useState<File>();
   const [saved, setSaved] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
-  const action: Action = download ? migration ? 'migrate_seal' : 'unlock' : 'initialize';
+  const recovering = Boolean(download) || repair;
+  const action: Action = recovering ? migration ? 'migrate_seal' : 'unlock' : 'initialize';
 
   async function createKey() {
     setWorking(true);
@@ -70,7 +71,7 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
     try {
       const key = ownerFile ? await importOwnerKey(ownerFile, installationId) : ownerKey;
       if (!key) throw new VaultInputError('Choose the owner key for this workspace.');
-      const value = download ? await readRecovery(recoveryFile, key) : key.publicKey;
+      const value = recovering ? await readRecovery(recoveryFile, key) : key.publicKey;
       const envelope = await encryptVaultHandoff(workerPublicKey, action, value);
       const input = form.elements.namedItem('encryptedHandoff') as HTMLInputElement;
       input.value = envelope;
@@ -88,24 +89,25 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
     {error && <p className="workspace-error" role="alert">{error}</p>}
     <p className="workspace-notice">You need both files to verify and recover this vault. Save the owner key and the encrypted recovery file separately.</p>
     <p>Fields marked with an asterisk (*) are required.</p>
-    {download ? <>
+    {download && <>
       <div><a className="button secondary" href={download} download="platfolio-vault-recovery.json">Download recovery file</a></div>
-    </> : <>
+    </>}
+    {!recovering && <>
       <p>Download the owner key first or select the one you already saved. Initializing the vault creates the encrypted recovery file.</p>
       <div><button className="button secondary" type="button" onClick={() => void createKey()} disabled={working}>
         {ownerKey ? 'Download owner key again' : 'Download owner key'}
       </button></div>
     </>}
-    <label><span>{download ? 'Saved owner key' : 'Use an existing owner key'} {download && <span className="required-mark" aria-hidden="true">*</span>}</span>
-      <input type="file" accept="application/json,.json" required={Boolean(download)} onChange={(event) => setOwnerFile(event.currentTarget.files?.[0])} />
+    <label><span>{recovering ? 'Saved owner key' : 'Use an existing owner key'} {recovering && <span className="required-mark" aria-hidden="true">*</span>}</span>
+      <input type="file" accept="application/json,.json" required={recovering} onChange={(event) => setOwnerFile(event.currentTarget.files?.[0])} />
     </label>
-    {download && <label><span>Recovery file <span className="required-mark" aria-hidden="true">*</span></span><input type="file" accept="application/json,.json" required
+    {recovering && <label><span>Recovery file <span className="required-mark" aria-hidden="true">*</span></span><input type="file" accept="application/json,.json" required
       onChange={(event) => setRecoveryFile(event.currentTarget.files?.[0])} /></label>}
     <label className="workspace-checkbox"><input type="checkbox" required checked={saved} onChange={(event) => setSaved(event.currentTarget.checked)} />
-      <span>{download ? 'I saved both the owner key and recovery file' : 'I saved the owner key'} <span className="required-mark" aria-hidden="true">*</span></span>
+      <span>{recovering ? 'I saved both the owner key and recovery file' : 'I saved the owner key'} <span className="required-mark" aria-hidden="true">*</span></span>
     </label>
-    <div><button className="button primary" type="submit" disabled={working || !saved || (!ownerKey && !ownerFile) || (Boolean(download) && !recoveryFile)}>
-      {working ? 'Encrypting…' : action === 'initialize' ? 'Initialize vault' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
+    <div><button className="button primary" type="submit" disabled={working || !saved || (!ownerKey && !ownerFile) || (recovering && !recoveryFile)}>
+      {working ? 'Encrypting…' : repair ? 'Verify Vault access' : action === 'initialize' ? 'Initialize vault' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
     </button></div>
   </form>;
 }

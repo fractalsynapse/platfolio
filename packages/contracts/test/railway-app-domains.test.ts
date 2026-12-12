@@ -38,12 +38,13 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
   let probes = 0;
   let passing = true;
   const check = async (command: Parameters<typeof observeRailwayAppDomains>[1]) =>
-    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, async (address, host) => {
+    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, async (address, host, path) => {
       assert.equal(address, ingress);
       assert.equal(host, domain);
+      assert.equal(path, '/api/v1/ready');
       probes++;
       return passing;
-    });
+    }, 'issued', '/api/v1/ready');
   matches = false;
   assert.equal((await check({ action: 'attach', hostname: domain })).outcome, 'changed');
   matches = true;

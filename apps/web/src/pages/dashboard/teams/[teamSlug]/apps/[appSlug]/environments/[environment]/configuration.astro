@@ -76,6 +76,7 @@ const conflictName = owner ? Astro.url.searchParams.get('variableConflict') : nu
 let submittedName = conflictName ?? undefined;
 let secretEdit = owner ? Astro.url.searchParams.get('secret') : null;
 let secretError: string | undefined;
+let checkVault = false;
 let secretSaved = owner ? Astro.url.searchParams.get('secretSaved') : null;
 let applyError: string | undefined;
 
@@ -112,7 +113,8 @@ if (Astro.request.method === 'POST' && !showAppAccess) {
         body: { value: String(form.get('encryptedSecret') ?? '') },
       }).catch(() => null);
     if (result?.response.status === 204) return redirect(Astro.url.pathname + '?secretSaved=' + encodeURIComponent(secretEdit) + '#environment-secrets');
-    secretError = result?.error?.detail ?? result?.error?.title ?? 'The workspace worker could not verify presence. Check Railway access and try again.';
+    checkVault = result?.response.status === 503;
+    secretError = result?.error?.detail ?? result?.error?.title ?? 'The workspace worker could not verify the secret. Check Vault and Railway access.';
   } else if (intent === 'review-secret' && form) {
     const pin = loadedEnvironment?.data?.applied;
     const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
@@ -249,7 +251,7 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
     saved={Astro.url.searchParams.get('saved') === 'variable'} savedName={Astro.url.searchParams.get('savedName')} deployed={Boolean(applied)}
     reviewVariable={Astro.url.searchParams.get('reviewVariable')}
     applyTarget={appliedTarget} applyError={applyError}
-    secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, ...path,
+    secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, checkVault, ...path,
       connection: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway' }} />
     : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
   {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}

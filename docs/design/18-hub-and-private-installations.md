@@ -73,6 +73,14 @@ in the responsible workspace. Use the role-scoped local setup and recovery
 operations. The [OpenBao worker](../../scripts/customer-openbao.ts) contains the
 implemented placement, recovery, and migration paths.
 
+App secrets and connection credentials belong in the private workspace's Vault.
+Platform records hold nonsecret variables and secret placement metadata. The
+worker can deliver a saved secret to its declared app, environment, and
+services on deployment. The hub receives no values.
+An existing Vault may need its worker policy refreshed. From the secret editor,
+use **Verify Vault access** with the existing owner key and recovery file. This
+updates the policy without reinitializing Vault or rotating the app's secrets.
+
 ### Railway static auto-unseal
 
 The spoke can keep a static seal key on its own Railway OpenBao service.

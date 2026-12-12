@@ -19,7 +19,7 @@ import { appRoutes, deployedWebUrl, environmentName } from '../../../features/de
 import Workspace from '../../../layouts/Workspace.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
-import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { redirect, safeDestination, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
@@ -87,10 +87,14 @@ const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
 if (!team && !setup && !workspaceBackup && !federation) return Astro.rewrite('/404');
 const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
+const vaultRepair = fromSetup && operation.action === 'unlock_vault' && Astro.url.searchParams.get('repairVault') === '1';
+const vaultReturn = vaultRepair ? safeDestination(Astro.url.searchParams.get('returnTo'), '/dashboard/setup') : undefined;
 const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
 if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
-const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
+const setupLink = vaultReturn && operation.state === 'succeeded' ? vaultReturn :
+  '/dashboard/setup' + (vaultReturn ? '?' + new URLSearchParams({ repairVault: '1', returnTo: vaultReturn })
+    : authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
 const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : '/dashboard/administration';
 const backupsPage = workspaceBackup ? base + '/recovery' : base + '/backups';
 const spokeId = operation.scope.spokeId;

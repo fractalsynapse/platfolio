@@ -133,7 +133,7 @@ export function appSecrets(store: SecretStore, worker?: AppSecretWorker) {
             if (saved.status === 'saved') return { status: 204 } as const;
           }
         }
-        return { status: 503, reason: 'Secret presence could not be verified. Check Railway access and retry before applying.' } as const;
+        return { status: 503, reason: 'The worker could not verify the secret. Check Vault and Railway access before retrying.' } as const;
       });
       return result ?? { status: 409, reason: 'Wait for the current app operation to finish, then try again.' } satisfies Outcome;
     },
