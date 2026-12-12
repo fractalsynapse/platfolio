@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Explain when a storage checkpoint needs a recovery check (#288)
+
+Lifecycle now explains why a verified storage backup may lack an in-app
+restore action. The staging rehearsal can recover the original Starter Web
+0.1.4 and 0.1.5 recipes with their declared data probes and exact images.
+
 ### Fixed — Recheck sign-in at a workspace’s custom address (#288)
 
 After an update, the hub’s Domains action opens the private workspace’s local

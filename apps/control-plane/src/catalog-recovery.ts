@@ -22,21 +22,38 @@ export const starterWebStagingRecovery = {
   },
 } as const;
 
-async function readRecipeFile(path: keyof typeof starterWebStagingRecovery.files, request: typeof fetch) {
-  const { repository, sourceCommit, files } = starterWebStagingRecovery;
-  return readCatalogRecipe(repository, sourceCommit, path, files[path], request);
-}
+/** Exact 3D rehearsal builds and the data declarations added by their publishing workflow. */
+export const starterWebStagingRecoveryProbes = [
+  {
+    ...starterWebStagingRecovery,
+    sourceCommit: 'd627037c2c09cfa3893c5a2bfd632a80678bfb66',
+    version: '0.1.4',
+    imageDigest: 'sha256:4c02cd36fa9eb81fce6a25ac415bcad846f2f02446bdfe73c069f24fb9c6f80f',
+    dataRecovery: 'schema: starter-web-1, service: web, path: /api/recovery-probe',
+  },
+  {
+    ...starterWebStagingRecovery,
+    sourceCommit: 'd627037c2c09cfa3893c5a2bfd632a80678bfb66',
+    version: '0.1.5',
+    imageDigest: 'sha256:b40cfe5cffef81c8e694ed2978a3520096549c3d0f8861b84717db6e2ccc403e',
+    dataRecovery: 'schema: starter-web-2, previousSchema: starter-web-1, service: web, path: /api/recovery-probe',
+  },
+] as const;
 
-export async function restoreStarterWebCatalog(store: Pick<Store, 'recoverMarketplaceCatalogRelease'>,
-  publisherTeamId: string, artifacts: ArtifactConfig, request: typeof fetch = fetch) {
-  const { sourceCommit, platformId, version, service, imageDigest } = starterWebStagingRecovery;
+type RecoveryFixture = typeof starterWebStagingRecovery | typeof starterWebStagingRecoveryProbes[number];
+
+async function prepareStarterWebCatalog(publisherTeamId: string, artifacts: ArtifactConfig, request: typeof fetch, fixture: RecoveryFixture) {
+  const { repository, sourceCommit, platformId, version, service, imageDigest, files } = fixture;
   const namespace = artifactNamespace(platformId, version);
   const reference = `${new URL(artifacts.origin).host}/${namespace}/${service}:release@${imageDigest}`;
-  const [compose, inventory, configuration] = await Promise.all([
-    readRecipeFile('compose.yaml', request),
-    readRecipeFile('environment.yaml', request),
-    readRecipeFile('platfolio.marketplace.yaml', request),
+  const read = (path: keyof typeof files) => readCatalogRecipe(repository, sourceCommit, path, files[path], request);
+  const [compose, inventory, originalConfiguration] = await Promise.all([
+    read('compose.yaml'), read('environment.yaml'), read('platfolio.marketplace.yaml'),
   ]);
+  const configuration = 'dataRecovery' in fixture
+    ? originalConfiguration.replace(/^platform:$/m, 'platform:\n  dataRecovery: { ' + fixture.dataRecovery + ' }')
+    : originalConfiguration;
+  if ('dataRecovery' in fixture && originalConfiguration === configuration) throw new Error('The archived recipe has no platform declaration');
   const platform: RetainedCatalogRelease['platform'] = {
     id: platformId, publisherTeamId, slug: 'starter-web-oidc', title: 'Starter Web with OIDC', variant: 'hosted-application',
   };
@@ -47,10 +64,16 @@ export async function restoreStarterWebCatalog(store: Pick<Store, 'recoverMarket
   const input = RetainedCatalogReleaseSchema.parse({
     platform, descriptor, sourceCommit, summary: 'An independently hosted web app with optional Shared Identity.',
   });
-  marketplaceBundleManifest(input.descriptor.bundle!, input.descriptor.images, 'hosted-application', version);
+  const { manifest } = marketplaceBundleManifest(input.descriptor.bundle!, input.descriptor.images, 'hosted-application', version);
+  if ('dataRecovery' in fixture && !manifest.spec.dataRecovery) throw new Error('The archived recipe is missing its data verification probe');
   const [image] = artifactImages(artifacts, namespace, descriptor.images);
   await readArtifactGraph(artifacts.backend, image!, request);
-  return store.recoverMarketplaceCatalogRelease(input);
+  return input;
+}
+
+export async function restoreStarterWebCatalog(store: Pick<Store, 'recoverMarketplaceCatalogRelease'>,
+  publisherTeamId: string, artifacts: ArtifactConfig, request: typeof fetch = fetch) {
+  return store.recoverMarketplaceCatalogRelease(await prepareStarterWebCatalog(publisherTeamId, artifacts, request, starterWebStagingRecovery));
 }
 
 /** Opt-in staging reconciliation. Storage can become ready after the hub process starts. */
@@ -86,6 +109,13 @@ export function stagingCatalogRecovery(role: string | undefined, artifacts: Arti
           const result = await restoreStarterWebCatalog(store, team.id, target.artifacts, request);
           if (result === 'created' || result === 'existing') {
             console.info('Starter Web OCI 0.1.1 catalog recovery verified');
+            const probes = await Promise.all(starterWebStagingRecoveryProbes.map((fixture) =>
+              prepareStarterWebCatalog(team.id, target.artifacts, request, fixture)));
+            for (const input of probes) {
+              const result = await store.recoverMarketplaceCatalogRelease(input);
+              if (result !== 'created' && result !== 'existing') throw new Error('The recovery probe package could not be staged');
+            }
+            console.info('Starter Web OCI recovery probe releases verified');
             if (sharedIdentity) {
               const identity = await stageSharedIdentityCatalog(store, team.id, target.artifacts, request);
               if (identity !== 'created' && identity !== 'existing') throw new Error('The unlisted Shared Identity package could not be staged');

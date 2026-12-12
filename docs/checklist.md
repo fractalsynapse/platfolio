@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.6`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
-| Next task | Verify the approved sign-in recheck after the staging rollout of `700b9046`. Finish the source publication and listing and coverage workflows. Complete the hosted retained and mixed publication, stateful recovery, and R2 cleanup checks. P4.2 external-registry acceptance and missing Phase 6 hosted checks are carried forward. [P6 staging checkpoint](#p63-staging-checkpoint) · [Phase 7](#p7-marketplace-publishing-and-delivery) |
-| Active branch or PR | [PR #495](https://github.com/fractalsynapse/platfolio/pull/495) integrated publisher and buyer evidence, image verification before deployment, and OCI blob reuse. [PR #496](https://github.com/fractalsynapse/platfolio/pull/496) merged approved Sitemap `0.1.6` and the workspace sign-in recheck as `700b9046`. [Staging rollout](https://github.com/fractalsynapse/platfolio/actions/runs/48997669064) |
+| Next task | Finish the source publication and listing and coverage workflows. Rehearse stateful restore with the archived Starter Web OCI 0.1.4 and 0.1.5 releases, then verify hosted retained and mixed publication and R2 cleanup. P4.2 external-registry acceptance and remaining Phase 6 checks are carried forward. [P6 staging checkpoint](#p63-staging-checkpoint) · [Phase 7](#p7-marketplace-publishing-and-delivery) |
+| Active branch or PR | [PR #495](https://github.com/fractalsynapse/platfolio/pull/495) integrated publisher and buyer evidence, image verification before deployment, and OCI blob reuse. [PR #496](https://github.com/fractalsynapse/platfolio/pull/496) merged approved Sitemap `0.1.6` and the workspace sign-in recheck as `700b9046`. Both the hub and spoke now serve that revision. [Staging rollout](https://github.com/fractalsynapse/platfolio/actions/runs/48997669064) |
 | Latest verified local candidate | `44fb3dc1` passed the repository gate with 855 tests and 31 fixture-dependent skips, two live Distribution and PostgreSQL rehearsals, the local S3-backed intake cleanup, the browser publication and buyer journey with the PR #492 test overlay, and an offline Docker pull. The Development and Image checks passed. [OCI verification](#reuse-verified-oci-blobs-during-hub-publication) · [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48979353538) · [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48979353505) |
 | Latest verified browser coverage | `67d29b8c` passed local Compose Playwright. The buyer receipt showed the source repository and the retained image while the fixture hub and registry were offline. A cold Docker pull verified the exact private copy. [Buyer receipt source](#verify-the-buyers-saved-image-source) · [Publisher delivery record](#verify-the-publishers-delivery-record) |
-| Latest verified staging candidate | The existing hub and Fractal Synapse spoke serve `14e751db`. Staging Image and Integration passed, including PostgreSQL conformance and Mailpit. The hub site, API, Keycloak, and registry responded. Stripe remains sandboxed. The spoke owner session opened and retained the archived Starter Web OCI `0.1.1` image at its original digest. The running TreeDX `0.3.0-rc.18` deployment passed all six readiness checks. [Hosted verification](#staging-hub-and-spoke-14e751db) |
-| Blocked tasks or required approvals | The maintainer authorized staging deployments and temporary Railway cleanup, and approved all three exact contract revisions. Provider access may require fresh sign-in or consent. P4.2 needs a suitable third-party registry and scoped credential. The archived Starter Web image is verified. Its stateful hosted recovery still needs one temporary project and verified teardown, including PostgreSQL storage. Production approval will apply to the exact release candidate once staging acceptance is complete. [Contract decisions](#phase-7-staging-authorization) · [P6 staging checkpoint](#p63-staging-checkpoint) |
+| Latest verified staging candidate | The existing hub and Fractal Synapse spoke serve `700b9046`. The live Domains action completed the local Keycloak recheck and the hub refreshed automatically. Stripe reports sandbox mode. The Starter Web OCI `0.1.1` receipt, private registry copy, deployment, checkpoint, and stop and resume work on the existing staging spoke. [Domain sign-in recheck](#workspace-sign-in-recheck) · [Staging recovery evidence](#staging-hub-and-spoke-14e751db) |
+| Blocked tasks or required approvals | The maintainer authorized staging deployments and temporary Railway cleanup, and approved all three exact contract revisions. Provider access may require fresh sign-in or consent. P4.2 needs a suitable third-party registry and scoped credential. The 0.1.1 rehearsal project is deleted. Its receipt has no application data probe. Stateful restore requires the archived 0.1.4 and 0.1.5 rehearsal recipes and the exact images that match them. Production approval will apply to the exact release candidate once staging acceptance is complete. [Contract decisions](#phase-7-staging-authorization) · [P6 staging checkpoint](#p63-staging-checkpoint) |
 | Current evidence or last failed check | P7 has one verified hosted public-upstream OCI publication and buyer pull. Hub-retained and mixed delivery passed locally, including verified retention after an authenticated private source went offline. Hosted R2 cleanup and acceptance remain open. Source-starter publication and the other delivery and coverage cases remain open. The first hosted pull exposed key issuance and gateway routing defects. Both fixes are on staging and the repeated pull passed. A duplicate CI acceptance run timed out at the DNS status assertion and passed on rerun. [TreeDX evidence](#treedx-staging-publication-and-delivery) · [CI rerun](https://github.com/fractalsynapse/platfolio/actions/runs/48937411383) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
@@ -1434,9 +1434,16 @@ With the approved settings, the original company Compose has three remaining pla
   a local Keycloak callback and verified the current build using the browser's
   existing identity session. An already verified recheck redirected directly,
   and another hostname and attachment ID returned no proof. The rehearsal
-  passed and removed its local containers and volumes. Hosted acceptance remains
-  open. [Design review](design-index.md#workspace-domain-sign-in-recheck) ·
+  passed and removed its local containers and volumes. [Design review](design-index.md#workspace-domain-sign-in-recheck) ·
   [Browser acceptance](../apps/web/test/browser/workspace-domain-sign-in.ts)
+
+- The staging hub and spoke reported `700b9046`. Before clicking the hub Domains
+  action, the Site proof for this build returned `pending`. The action returned
+  to the private dashboard using the existing Keycloak session. An automatic hub
+  refresh showed Sign-in as Verified, and the Site probe then returned `verified`.
+  [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48997669064) ·
+  [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48997669066) ·
+  [Workspace update](https://preview.platfolio.dev/dashboard/operations/e077e2a8-5f8a-4511-9edf-0739deda9458)
 
 ### Combined staging rollout
 
@@ -1471,12 +1478,23 @@ With the approved settings, the original company Compose has three remaining pla
   the receipt showed the original hub registry alongside the private copy.
   [Catalog release](https://staging-api.platfolio.dev/api/v2/platforms/platform-ea78d94a71dbe44e2e/releases/release-1f03f75e307bb96226) ·
   [Existing spoke receipt](https://manage-staging.fractalsynapse.com/dashboard/teams/workspace/marketplace/acquisitions/acquisition-400441d76c7f18cb2f)
-- The stateful recovery draft verified the exact retained image and prepared a
-  review with the app-db storage on the existing Railway connection. The review
-  was left unapplied. The actual hosted restore with the hub unavailable still
-  needs a running target and teardown evidence. Starter Web's separate original
-  `0.1.0` source pin was not changed.
-  [Stateful recovery review](https://manage-staging.fractalsynapse.com/dashboard/changes/35e0590e-2f6a-42cd-9ba1-7c3a5f9a9e0c)
+- The 0.1.1 rehearsal deployed the exact saved image and one disposable
+  `app-db` volume. Platfolio verified the native Railway checkpoint and
+  reported the scoped daily policy waiting for a current scheduled backup.
+  The original disabled policy was restored. Railway verified stop with
+  data retained and resume using the same storage and release pin.
+  [Checkpoint evidence](https://manage-staging.fractalsynapse.com/dashboard/operations/ba625f13-5aff-4cc4-9efe-693504be026f) ·
+  [Resume evidence](https://manage-staging.fractalsynapse.com/dashboard/operations/ae344162-9cc0-4a62-be50-6223f1bcd25f)
+- The original 0.1.1 recipe contains no application data recovery check, so the
+  verified native backup cannot be restored through Platfolio. The earlier
+  recovery rehearsal workflow binds 0.1.4 and 0.1.5 to two explicit data schemas.
+  Both retained tags are present in R2. Verify their full image graphs and use
+  their reconstructed recipes for the hosted stateful restore.
+  [Original recovery publisher](https://github.com/fractalsynapse/platfolio-starter-web/blob/d627037c2c09cfa3893c5a2bfd632a80678bfb66/.github/workflows/marketplace-release.yml)
+- Railway accepted deletion of `starter-web-recovery` and its only app-db volume
+  was attached at teardown. Railway now reports the test project deleted with
+  a scheduled purge, and lists three active projects. The original Starter Web
+  0.1.0 pin and the running TreeDX deployment stayed in place.
 
 ### TreeDX staging publication and delivery
 
