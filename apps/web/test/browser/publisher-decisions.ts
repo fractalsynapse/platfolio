@@ -13,9 +13,12 @@ export async function verifyPublisherDecisions(page: Page, info: TestInfo, publi
   });
   await page.goto(published.publisher);
   await page.getByRole('link', { name: 'Buyer coverage', exact: true }).click();
-  await page.getByLabel('Buyer team ID').fill(process.env.PLAYWRIGHT_MARKETPLACE_BUYER_TEAM!);
-  await page.getByLabel('Coverage ends').fill(date);
-  await captureLayout(page, info, 'publisher-buyer-coverage');
+  const fillGrant = async () => {
+    await page.getByLabel('Buyer team ID').fill(process.env.PLAYWRIGHT_MARKETPLACE_BUYER_TEAM!);
+    await page.getByLabel('Coverage ends').fill(date);
+  };
+  await captureLayout(page, info, 'publisher-buyer-coverage', { prepare: fillGrant });
+  await fillGrant();
   await page.getByRole('button', { name: 'Review coverage grant', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review buyer coverage', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve coverage change', exact: true }).click();
