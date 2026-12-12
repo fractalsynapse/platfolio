@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Connect an existing Docker Hub registry (#288)
+
+A private workspace can verify a pinned Docker Hub image with a scoped pull
+credential. The worker uses Docker Hub's token service and verifies blob
+downloads before recording the grant in Vault.
+
 ### Fixed — Pull keys for retained upstream images (#288)
 
 Workspace owners can create and revoke short-lived pull-only keys for a

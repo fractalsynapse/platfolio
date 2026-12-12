@@ -7,7 +7,7 @@ import { publicHttpsRequest } from './public-https.ts';
 
 const mediaTypes = ['application/vnd.oci.image.index.v1+json', 'application/vnd.oci.image.manifest.v1+json',
   'application/vnd.docker.distribution.manifest.list.v2+json', 'application/vnd.docker.distribution.manifest.v2+json'].join(', ');
-const docker = 'https://registry-1.docker.io';
+export const dockerHubRegistryOrigin = 'https://registry-1.docker.io';
 const github = 'https://ghcr.io';
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const tagPattern = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
@@ -28,25 +28,28 @@ export function parseSourceImage(reference: string) {
   if (dockerHub && parts.length === 1) parts.unshift('library');
   const repo = parts.join('/');
   if (!RegistryRepositorySchema.safeParse(repo).success) return;
-  const origin = dockerHub ? docker : 'https://' + host;
+  const origin = dockerHub ? dockerHubRegistryOrigin : 'https://' + host;
   return { origin, repo, tag, digest, repository: (dockerHub ? 'docker.io' : host) + '/' + repo };
 }
 type Image = NonNullable<ReturnType<typeof parseSourceImage>>;
 
 function allowedBlob(host: string, origin: string) {
-  return origin === docker && (host === 'production.cloudflare.docker.com' || host === 'production.cloudfront.docker.com' ||
+  return origin === dockerHubRegistryOrigin && (host === 'production.cloudflare.docker.com' || host === 'production.cloudfront.docker.com' ||
     /^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(host)) ||
     origin === github && ['pkg-containers.githubusercontent.com', 'ghcr.blob.core.windows.net'].includes(host);
 }
 
-/** Public registry credentials are scoped to this repository. Redirected blob requests carry no bearer. */
-export async function publicImagePull(image: Image, request = publicHttpsRequest(['GET', 'HEAD'])): Promise<Pull | undefined> {
-  if (image.origin !== docker && image.origin !== github) return;
-  const auth = image.origin === docker ? new URL('https://auth.docker.io/token') : new URL(github + '/token');
-  auth.searchParams.set('service', image.origin === docker ? 'registry.docker.io' : 'ghcr.io');
+/** The provider token covers one repository. Redirected blob requests carry no credentials. */
+export async function imageRegistryPull(image: Pick<Image, 'origin' | 'repo'>, request = publicHttpsRequest(['GET', 'HEAD']),
+  credentials?: { username: string; password: string }): Promise<Pull | undefined> {
+  const docker = image.origin === dockerHubRegistryOrigin;
+  if (!docker && image.origin !== github) return;
+  const auth = new URL(docker ? 'https://auth.docker.io/token' : github + '/token');
+  auth.searchParams.set('service', docker ? 'registry.docker.io' : 'ghcr.io');
   auth.searchParams.set('scope', 'repository:' + image.repo + ':pull');
-  const tokenResponse = await request(auth.href, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-  if (!tokenResponse.ok) return;
+  const headers = credentials ? { authorization: 'Basic ' + Buffer.from(credentials.username + ':' + credentials.password).toString('base64') } : undefined;
+  const tokenResponse = await request(auth.href, { ...(headers ? { headers } : {}), redirect: 'error', signal: AbortSignal.timeout(8000) });
+  if (!tokenResponse.ok) { await tokenResponse.body?.cancel(); return; }
   const { token } = await tokenResponse.json() as { token?: unknown };
   if (typeof token !== 'string' || !/^[A-Za-z0-9._~+/=-]{1,16384}$/.test(token)) return;
   return { source: { origin: image.origin }, async request(input, init) {
@@ -90,7 +93,7 @@ export async function retainSourceImage(team: string, app: string, service: stri
   backend: Registry, gateway: URL, scopedPull?: (image: Image) => Promise<Pull | undefined>) {
   const image = parseSourceImage(reference);
   if (!image?.digest) return;
-  const pull = await scopedPull?.(image) ?? await publicImagePull(image);
+  const pull = await scopedPull?.(image) ?? await imageRegistryPull(image);
   if (!pull) return;
   const { digest } = image;
   const repository = registryBuildNamespace(team, app) + '/' + service;
@@ -106,7 +109,7 @@ export async function retainSourceImage(team: string, app: string, service: stri
 export async function resolveSourceImage(reference: string, scopedPull?: (image: Image) => Promise<Pull | undefined>) {
   const image = parseSourceImage(reference);
   if (!image) return;
-  const pull = await scopedPull?.(image) ?? await publicImagePull(image);
+  const pull = await scopedPull?.(image) ?? await imageRegistryPull(image);
   if (!pull) return;
   const digest = await resolveImage(image, pull.request);
   if (digest) return image.repository + '@' + digest;
@@ -116,7 +119,7 @@ export async function resolveSourceImage(reference: string, scopedPull?: (image:
 export async function checkPublicSourceImage(reference: string) {
   const image = parseSourceImage(reference);
   if (!image?.digest || reference !== image.repository + '@' + image.digest) return false;
-  const pull = await publicImagePull(image);
+  const pull = await imageRegistryPull(image);
   if (!pull) return false;
   await loadArtifactGraph(pull.source.origin, { repo: image.repo, tag: image.tag, digest: image.digest }, pull.request);
   return true;

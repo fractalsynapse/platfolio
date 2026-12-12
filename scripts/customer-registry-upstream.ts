@@ -1,6 +1,7 @@
 import { RegistryUpstreamCredentialSchema, type RegistryUpstream, type RegistryUpstreamAttach } from '../packages/contracts/src/spoke-registry-key.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { verifyCustomerCopy } from './customer-marketplace-retention.ts';
+import { dockerHubRegistryOrigin, imageRegistryPull } from './customer-source-images.ts';
 
 import { publicHttpsRequest } from './public-https.ts';
 
@@ -20,7 +21,12 @@ export function upstreamRegistryRequest(): typeof fetch {
   return publicHttpsRequest(['GET', 'HEAD'], undefined, 'Unexpected read-only HTTPS registry request');
 }
 
-function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: typeof fetch): typeof fetch {
+async function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: typeof fetch): Promise<typeof fetch> {
+  if (target.origin === dockerHubRegistryOrigin) {
+    const pull = await imageRegistryPull({ origin: target.origin, repo: target.repository }, request, target);
+    if (!pull) throw new Error('Docker Hub did not issue a scoped pull token');
+    return pull.request;
+  }
   let bearer: string | undefined;
   return async (input, init) => {
     const url = new URL(String(input));
@@ -63,14 +69,14 @@ function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: typeof
 export function customerRegistryUpstream(vault: ReturnType<typeof customerOpenBao>['registry'], request = upstreamRegistryRequest) {
   async function verify(target: Omit<RegistryGrant, 'verifiedAt'>) {
     const { origin, repository, digest } = target;
-    await verifyCustomerCopy({ origin }, { repo: repository, digest, tag: '' }, AbortSignal.timeout(120_000), registryPull(target, request()));
+    await verifyCustomerCopy({ origin }, { repo: repository, digest, tag: '' }, AbortSignal.timeout(120_000), await registryPull(target, request()));
   }
   return {
     async pullImage({ origin, repo, digest }: { origin: string; repo: string; digest?: string | undefined }) {
       if (!digest) return;
       const { grant } = await vault.read<Stored>();
       const selected = grant?.images.find((entry) => entry.origin === origin && entry.repository === repo && entry.digest === digest);
-      if (selected) return { source: { origin }, request: registryPull(selected, request()) };
+      if (selected) return { source: { origin }, request: await registryPull(selected, request()) };
     },
     async status() {
       const { grant } = await vault.read<Stored>();
