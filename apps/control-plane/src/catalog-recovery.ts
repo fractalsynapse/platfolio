@@ -2,6 +2,8 @@ import {
   RetainedCatalogReleaseSchema, type RetainedCatalogRelease, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
+import { parseComposeDeploymentConfiguration } from '@platfolio/manifest';
+import { stringify } from 'yaml';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
 import { artifactImages, artifactNamespace, readArtifactGraph, type ArtifactConfig } from './marketplace-artifacts.ts';
 import { readCatalogRecipe } from './catalog-recipe-source.ts';
@@ -42,7 +44,21 @@ export const starterWebStagingRecoveryProbes = [
 
 type RecoveryFixture = typeof starterWebStagingRecovery | typeof starterWebStagingRecoveryProbes[number];
 
-async function prepareStarterWebCatalog(publisherTeamId: string, artifacts: ArtifactConfig, request: typeof fetch, fixture: RecoveryFixture) {
+export function starterWebRecoveryConfiguration(original: string, fixture: RecoveryFixture) {
+  if (!('dataRecovery' in fixture)) return original;
+  // Reproduce the archived workflow's probe declaration and the publisher's version overlay.
+  const augmented = original.replace(/^platform:$/m, 'platform:\n  dataRecovery: { ' + fixture.dataRecovery + ' }');
+  if (augmented === original) throw new Error('The archived recipe has no platform declaration');
+  const configured = parseComposeDeploymentConfiguration(augmented);
+  const metadata = configured.platform.metadata;
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    throw new Error('The archived recipe has no platform metadata');
+  }
+  return stringify({ ...configured, platform: { ...configured.platform, metadata: { ...metadata, version: fixture.version } } });
+}
+
+export async function readStarterWebRecoveryRecipe(publisherTeamId: string, artifacts: Pick<ArtifactConfig, 'origin'>, request: typeof fetch,
+  fixture: RecoveryFixture) {
   const { repository, sourceCommit, platformId, version, service, imageDigest, files } = fixture;
   const namespace = artifactNamespace(platformId, version);
   const reference = `${new URL(artifacts.origin).host}/${namespace}/${service}:release@${imageDigest}`;
@@ -50,10 +66,7 @@ async function prepareStarterWebCatalog(publisherTeamId: string, artifacts: Arti
   const [compose, inventory, originalConfiguration] = await Promise.all([
     read('compose.yaml'), read('environment.yaml'), read('platfolio.marketplace.yaml'),
   ]);
-  const configuration = 'dataRecovery' in fixture
-    ? originalConfiguration.replace(/^platform:$/m, 'platform:\n  dataRecovery: { ' + fixture.dataRecovery + ' }')
-    : originalConfiguration;
-  if ('dataRecovery' in fixture && originalConfiguration === configuration) throw new Error('The archived recipe has no platform declaration');
+  const configuration = starterWebRecoveryConfiguration(originalConfiguration, fixture);
   const platform: RetainedCatalogRelease['platform'] = {
     id: platformId, publisherTeamId, slug: 'starter-web-oidc', title: 'Starter Web with OIDC', variant: 'hosted-application',
   };
@@ -66,7 +79,12 @@ async function prepareStarterWebCatalog(publisherTeamId: string, artifacts: Arti
   });
   const { manifest } = marketplaceBundleManifest(input.descriptor.bundle!, input.descriptor.images, 'hosted-application', version);
   if ('dataRecovery' in fixture && !manifest.spec.dataRecovery) throw new Error('The archived recipe is missing its data verification probe');
-  const [image] = artifactImages(artifacts, namespace, descriptor.images);
+  return input;
+}
+
+async function prepareStarterWebCatalog(publisherTeamId: string, artifacts: ArtifactConfig, request: typeof fetch, fixture: RecoveryFixture) {
+  const input = await readStarterWebRecoveryRecipe(publisherTeamId, artifacts, request, fixture);
+  const [image] = artifactImages(artifacts, artifactNamespace(fixture.platformId, fixture.version), input.descriptor.images);
   await readArtifactGraph(artifacts.backend, image!, request);
   return input;
 }

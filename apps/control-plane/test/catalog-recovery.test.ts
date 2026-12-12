@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stagingCatalogRecovery, starterWebStagingRecovery, restoreStarterWebCatalog } from '../src/catalog-recovery.ts';
+import { parseComposeDeploymentConfiguration } from '@platfolio/manifest';
+import {
+  stagingCatalogRecovery, starterWebRecoveryConfiguration, starterWebStagingRecovery, starterWebStagingRecoveryProbes, restoreStarterWebCatalog,
+} from '../src/catalog-recovery.ts';
 import type { ArtifactConfig } from '../src/marketplace-artifacts.ts';
 
 const artifacts: ArtifactConfig = {
@@ -36,4 +39,17 @@ test('a changed recipe cannot make a catalog entry available', async () => {
   await assert.rejects(restoreStarterWebCatalog({ recoverMarketplaceCatalogRelease: async () => assert.fail('must stay unpublished') },
     'team-fixture', artifacts, request), /recipe has changed/);
   assert.deepEqual(probes.sort(), Object.keys(starterWebStagingRecovery.files).sort());
+});
+
+test('recovery replays the publisher version overlay and preserves the original recipe', () => {
+  const original = 'platform:\n  metadata:\n    name: starter-web\n    version: 0.1.1\nservices: {}\n';
+  assert.equal(starterWebRecoveryConfiguration(original, starterWebStagingRecovery), original);
+  for (const [fixture, expected] of [
+    [starterWebStagingRecoveryProbes[0], { schema: 'starter-web-1', service: 'web', path: '/api/recovery-probe' }],
+    [starterWebStagingRecoveryProbes[1], { schema: 'starter-web-2', previousSchema: 'starter-web-1', service: 'web', path: '/api/recovery-probe' }],
+  ] as const) {
+    const { platform } = parseComposeDeploymentConfiguration(starterWebRecoveryConfiguration(original, fixture));
+    assert.deepEqual(platform.metadata, { name: 'starter-web', version: fixture.version });
+    assert.deepEqual(platform.dataRecovery, expected);
+  }
 });
