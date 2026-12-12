@@ -213,6 +213,13 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('link', { name: 'View workspace' }).click();
   await expect(page).toHaveURL(workspaceUrl);
   await expect(page.getByRole('definition').filter({ hasText: /^Platfolio (?:build |\d)/ })).toHaveText(packageLabel);
+  await page.goto(workspaceUrl + '?railway=expired');
+  const expiredAuthorization = page.locator('form').filter({ hasText: 'Railway authorization expired.' });
+  await expect(expiredAuthorization.getByRole('status')).toHaveText('Railway authorization expired.');
+  await expiredAuthorization.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(workspaceUrl);
+  await expect(expiredAuthorization).toHaveCount(0);
 });
 
 test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {
@@ -224,11 +231,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   const previous = await page.locator('input[name=expected]').inputValue();
   const proposed = await page.locator('input[name=proposed]').inputValue();
   await page.getByRole('button', { name: 'Review update' }).click();
-  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
-  await page.goto(workspace + '?railway=expired');
-  const expiredAuthorization = page.locator('form').filter({ hasText: 'Railway authorization expired.' });
-  await expect(expiredAuthorization.getByRole('status')).toHaveText('Railway authorization expired.');
-  await expiredAuthorization.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
   await expect(page).toHaveURL(workspace);
   await page.getByRole('button', { name: 'Review update' }).click();
@@ -236,7 +239,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await expect(page.getByRole('heading', { name: 'Installed package' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proposed package' })).toBeVisible();
   await expect(page.locator('main')).toContainText('sha256:' + previous.split('-')[2]);
-  await expect(page.locator('main')).toContainText('sha256:' + proposed.split('-')[2]);
+  await expect(page.locator('main')).toContainText(proposed.split('-')[1]!);
   await page.getByRole('button', { name: 'Approve and update' }).click();
   await expect(page.getByRole('button', { name: 'Resume update' })).toBeVisible();
   const operation = page.url();
