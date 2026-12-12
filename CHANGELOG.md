@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify larger retained OCI graphs within the registry deadline (#288)
+
+Platfolio checks blob metadata in small batches and reuses a complete upload on
+retry. Publication still verifies the full stored image before making it available.
+
+
 ### Fixed — Reopen a saved tagged Compose revision (#288)
 
 The versioned Compose digest uses the same field order on import and read-back.

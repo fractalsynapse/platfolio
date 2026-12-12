@@ -182,13 +182,17 @@ export async function loadArtifactGraph(origin: string, image: ArtifactImage, re
   const graph = await loadArtifactManifestGraph(origin, image, request, headers, signal);
   const wire = new Headers(headers);
   wire.set('accept', accept);
-  for (const [digest, size] of graph.blobs) {
-    const response = await requestArtifactBlob(origin, image, digest, {
-      headers: wire, method: 'HEAD', signal,
-    }, request);
-    const complete = response.ok && response.headers.get('content-length') === String(size);
-    await response.body?.cancel();
-    if (!complete) throw new Error('An OCI image blob is missing or incomplete');
+  const blobs = [...graph.blobs];
+  const parallel = 8;
+  for (let start = 0; start < blobs.length; start += parallel) {
+    await Promise.all(blobs.slice(start, start + parallel).map(async ([digest, size]) => {
+      const response = await requestArtifactBlob(origin, image, digest, {
+        headers: wire, method: 'HEAD', signal,
+      }, request);
+      const complete = response.ok && response.headers.get('content-length') === String(size);
+      await response.body?.cancel();
+      if (!complete) throw new Error('An OCI image blob is missing or incomplete');
+    }));
   }
   return graph;
 }
