@@ -1402,7 +1402,8 @@ With the approved settings, the original company Compose has three remaining pla
   - [x] Publish the reviewed TreeDX OCI release on staging and read back its exact recipe and image digest. [Hosted release evidence](#treedx-staging-publication-and-delivery)
   - [x] Verify exact approval, retained and mixed delivery, and retry after the hub response is lost in the local rehearsal. [Publication review](#publisher-review-for-retained-and-mixed-delivery) · [OCI intake](#scoped-oci-upload-progress)
   - [x] Prove in local Compose that a newer promoted OCI build stays private while the previously approved release remains available. [Private build acceptance](#verify-unpublished-updates-stay-on-the-spoke)
-  - [ ] Implement the approved source-starter contract and verify exact source and CI evidence on staging.
+  - [x] Implement the approved source-starter contract for exact source selection, owner approval, GitHub run verification, and pinned acquisition. [Source starter contract](design-index.md#proposed-exact-source-starter-publication)
+  - [ ] Verify publishing a reviewed source starter and acquiring its pinned materials through the staging UI.
 - [ ] **P7.2** Verify listing visibility, coverage grants, public and private upstreams, free acquisition and retained delivery. Preserve prior receipts and pins under the specified withdrawal and expiry cases.
   - [x] Acquire TreeDX on the staging spoke and cold-pull its exact image with a temporary key. Verify revocation. [Hosted buyer evidence](#treedx-staging-publication-and-delivery)
   - [x] Recover the archived Starter Web OCI `0.1.1` listing and verify its private registry copy and exact deployment preparation through the staging UI. [Hosted verification](#staging-hub-and-spoke-14e751db)
@@ -1501,7 +1502,7 @@ With the approved settings, the original company Compose has three remaining pla
 - Local acceptance required the owner's exact release approval before the hub accepted the production shared-service recipe. Concurrent finalization recorded one release. A changed recipe or approval was refused, and the spoke retried a lost response using the same operation. [Compose-to-release workflow](design-index.md#82-create-a-listing-and-publish-a-release) · [Hub submission tests](../apps/api/test/marketplace-publication-bridge.test.ts) · [Spoke HTTP and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
 - The maintainer approved TreeDX `0.3.0-rc.18` for staging publication from the production app environment of the Fractal Synapse staging spoke. The hub published it as a shared service with public upstream delivery. Its public release API still reports recipe digest `sha256:739d31798692ff5f6ff5a96cf528f34d6073711a5c72ef912627d830de8a41b0` and the reviewed Docker Hub image digest `sha256:2433a45c0aef1b1f015cd344c1137cf1e8c1347ae67a12d86454ed091c00c5f8`. The buyer receipt retained the same recipe and image. [Published release API](https://staging-api.platfolio.dev/api/v2/platforms/platform-e52ee4305cbde7458615581800596af24/releases/release-1d90e4af40c4fe8029)
 - The hosted pull first exposed separate key issuance and registry routing defects. After PR #483 and PR #484, the spoke on `89f7d46b` issued the pull-only key from the receipt. An isolated Docker Engine `29.1.3` started with zero images, containers, volumes, and build cache, downloaded ten layers for `linux/amd64`, and matched the published digest. The UI showed the key revoked, and a new manifest request using that key returned HTTP `401`. The temporary local Docker environment was removed. TreeDX stayed on its original deployment and its readiness endpoint passed all six checks. [Key issuance](https://github.com/fractalsynapse/platfolio/pull/483) · [Gateway routing](https://github.com/fractalsynapse/platfolio/pull/484) · [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48938890950)
-- P7.1 still needs reviewed source-starter publication and hosted confirmation that unapproved builds and repository access stay private. The local browser journey verifies unpublished build isolation. The source draft checks the public tag against the spoke’s selected commit. The publication bridge accepts OCI modes and still needs the approved source evidence. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Local build privacy](#verify-unpublished-updates-stay-on-the-spoke) · [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs hosted acceptance for retained and mixed delivery, third-party registry access, and the listing and coverage workflows after bridge approval.
+- A later candidate implements the separately approved source-starter flow. Its hosted publication and buyer checks remain open. P7.2 still needs hosted acceptance for retained and mixed delivery, third-party registry access, and listing visibility and coverage. [Local build privacy](#verify-unpublished-updates-stay-on-the-spoke) · [Source publication review](design-index.md#proposed-exact-source-starter-publication)
 
 ### Listing visibility and buyer access
 
@@ -1525,9 +1526,9 @@ With the approved settings, the original company Compose has three remaining pla
   [PostgreSQL read committed locking](https://www.postgresql.org/docs/17/transaction-iso.html)
 - The publisher review and buyer coverage views need worker-to-hub calls that the locked
   HTTP contract does not yet describe. Candidate `b1d79d421e16673e11c1f110734f5bcb6de57191`
-  in the `marketplace-listing-decisions` worktree proposes those four scoped operations
-  and passed the product contract validator. Its exact revision requires human review.
-  The running contract and browser/MCP surface remain on the approved revisions.
+  defines those four scoped operations and passed the product contract validator.
+  The maintainer approved the exact revision on December 12. Implementation and
+  hosted acceptance of the bridge and publisher and buyer workflows remain open.
 
 ### Coverage expiry and refunds
 
@@ -1541,7 +1542,7 @@ With the approved settings, the original company Compose has three remaining pla
   left a separate paid maintenance term valid. A subsequent refund blocked another new claim,
   and all already-issued receipts still resolved to their original digests. Payment events in
   these tests were simulated in local state. The publisher and buyer page wiring remains pending
-  approval of the worker bridge.
+  implementation of the approved worker bridge.
 - PR #489 passed both Development runs and the image smoke test before merging. The existing
   staging hub deployed `06aeac76` from release candidate 16610996708. Staging Integration
   passed PostgreSQL conformance and Mailpit. HTTPS read-back matched the merge on the site

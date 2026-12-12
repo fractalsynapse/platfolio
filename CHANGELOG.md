@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Publish source starters from a GitHub tag (#288)
+
+Workspace owners can review the exact public repository, Compose inputs, and
+build workflow for a source starter. Platfolio verifies the successful build
+before the approved listing reaches the hub. Buyers receive the reviewed source
+at its pinned commit, including the inputs needed to set up their own repository.
+
 ### Fixed — Explain when a storage checkpoint needs a recovery check (#288)
 
 Lifecycle now explains why a verified storage backup may lack an in-app

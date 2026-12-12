@@ -342,7 +342,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
 ---
 {federation ? <FederationProgress {operation} {working} {revision} />
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
-  <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed?.data?.publication} canRetry={canRetry && team.role === 'owner'} />
+  <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
 </Workspace>
 : launch && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}
