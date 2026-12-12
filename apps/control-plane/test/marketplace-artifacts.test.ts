@@ -16,12 +16,23 @@ import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { customerMarketplaceCopy } from '../../../scripts/customer-marketplace-copy.ts';
 import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
 import { createArtifactGateway } from '../src/artifact-gateway.ts';
+import { copyImage } from '../src/artifact-transfer.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
 import { artifactBlobRedirect, registryAuthorization, requestArtifactBlob } from '../src/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';
 const configType = 'application/vnd.oci.image.config.v1+json';
+
+test('an OCI copy rejects a destination pin that differs from the source pin before accessing a registry', async () => {
+  const source = { repo: 'releases/platform-1/1.0.0/web', tag: 'release', digest: 'sha256:' + hex('approved manifest') };
+  const destination = { repo: 'releases/platform-2/1.0.0/web', tag: 'release', digest: 'sha256:' + hex('different manifest') };
+  const request = async () => {
+    assert.fail('A mismatched copy must not contact a registry');
+  };
+  await assert.rejects(copyImage({ origin: 'http://127.0.0.1:1' }, { origin: 'http://127.0.0.1:2' },
+    source, destination, request), /The destination image digest must match the source image digest/);
+});
 
 async function listen(server: Server) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
