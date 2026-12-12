@@ -354,6 +354,7 @@ async function rehearse() {
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
+      PLAYWRIGHT_RETAINED_STATE_DIRECTORY: stateDirectory,
       ...(upstream ? { PLAYWRIGHT_UPSTREAM_REGISTRY: JSON.stringify(upstream) } : {}),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile, PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,

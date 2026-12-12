@@ -1470,6 +1470,15 @@ With the approved settings, the original company Compose has three remaining pla
   read-back. [Regression](../apps/control-plane/test/marketplace-artifacts.test.ts) ·
   [Docker rehearsal](../scripts/smoke-marketplace-releases.ts)
 
+- The retained and mixed delivery rehearsal reproduced a request for a hub pull grant
+  when the buyer's exact images were already local but its verification record was absent.
+  An explicit sync now checks the manifest and blob graph of each expected image in the
+  private registry. It recreates the verification record only after every image passes.
+  With a mixed release and only its public image missing, the sync finished without hub
+  access. Both Distribution 3 and PostgreSQL runs passed nine checks. The Docker rehearsal
+  also pulled and ran both exact Starter Web pins with the hub offline and rejected altered
+  content. [Registry acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
+
 ### OCI publication replay and hub intake evidence
 
 - A simulated upstream outage reproduced a false HTTP 503 after the hub had already committed

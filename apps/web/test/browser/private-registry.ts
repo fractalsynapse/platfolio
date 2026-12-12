@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 const digest = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
-export async function verifyRetainedCopy(page: Page) {
+export async function verifyRetainedCopy(page: Page, action = 'Verify retained copy') {
   const receipt = page.url();
-  await page.getByRole('button', { name: 'Verify retained copy' }).click();
+  await page.getByRole('button', { name: action, exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
   await expect.poll(async () => {
     await page.reload();
@@ -32,6 +33,30 @@ export async function repairRetainedCopy(page: Page, request: APIRequestContext)
   expect(repaired.headers()['docker-content-digest']).toBe(pinnedDigest);
   await page.getByText('Show retained image references', { exact: true }).click();
   await expect(reference).toHaveText(original);
+
+  const directory = join(process.env.PLAYWRIGHT_RETAINED_STATE_DIRECTORY!, 'retained-marketplace-releases');
+  const receiptId = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1)!);
+  const entries = await Promise.all((await readdir(directory)).filter((name) => /^[a-f0-9]{64}\.json$/.test(name))
+    .map(async (name) => {
+      const file = join(directory, name);
+      const record = JSON.parse(await readFile(file, 'utf8')) as { receipt: { id: string } };
+      return { file, id: record.receipt.id };
+    }));
+  const journal = entries.find(({ id }) => id === receiptId);
+  expect(journal).toBeDefined();
+  // Remove only this receipt's verification record from the disposable worker state.
+  const hub = process.env.PLAYWRIGHT_MARKETPLACE_HUB;
+  expect((await request.post(hub + '/fixture/recovery-offline')).status()).toBe(204);
+  try {
+    await unlink(journal!.file);
+    await page.reload();
+    await verifyRetainedCopy(page, 'Sync to spoke registry');
+    await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+    await page.getByText('Show retained image references', { exact: true }).click();
+    await expect(reference).toHaveText(original);
+  } finally {
+    expect((await request.post(hub + '/fixture/recovery-online')).status()).toBe(204);
+  }
 }
 
 async function readCredential(page: Page) {
