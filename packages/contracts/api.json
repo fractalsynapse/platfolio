@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "50.1.0",
   "bump": "MINOR 50.0.0 -> 50.1.0 (surface diff: 0 removed, 0 widened, 21 added, 0 reordered)",
-  "digest": "abff354a5d43a836",
+  "digest": "2782231edeaa7605",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -15156,7 +15156,7 @@
     "postgres-catalog-recovery.d.ts: export {};",
     "postgres-hub-link.d.ts: export declare function postgresHubLinkRecords(pool: Pool, table: string): HubLinkRecords;",
     "postgres-listing-availability.d.ts: export declare function changeMarketplaceListingAvailability(pool: Pool, table: Table, input: MarketplaceListingAvailabilityChange, audit: (client: PoolClient, entry: Omit<AuditEntry, 'id' | 'at'>) => Promise<void>): Promise<\"conflict\" | MarketplaceListingAvailability | undefined>;",
-    "postgres-listing-availability.d.ts: export declare function lockMarketplaceListingVisibility(table: Table, placeholder: '$1' | '$4'): string;",
+    "postgres-listing-availability.d.ts: export declare function lockMarketplaceListingVisibility(table: Table): string;",
     "postgres-listing-availability.d.ts: export declare function marketplaceListingAvailability(db: Pool | PoolClient, table: Table, { publisherTeamId, platformId, spokeId, registryDigest }: MarketplaceListingScope, lock?: boolean): Promise<MarketplaceListingAvailability>;",
     "postgres-listing-availability.d.ts: export {};",
     "postgres-notification-delivery.d.ts: export declare function postgresNotificationDelivery(pool: Pool, items: string, people: string): NotificationDelivery;",

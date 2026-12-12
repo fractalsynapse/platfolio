@@ -1405,7 +1405,7 @@ With the approved settings, the original company Compose has three remaining pla
 - Local acceptance required the owner's exact release approval before the hub accepted the production shared-service recipe. Concurrent finalization recorded one release. A changed recipe or approval was refused, and the spoke retried a lost response using the same operation. [Compose-to-release workflow](design-index.md#82-create-a-listing-and-publish-a-release) · [Hub submission tests](../apps/api/test/marketplace-publication-bridge.test.ts) · [Spoke HTTP and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
 - The maintainer approved TreeDX `0.3.0-rc.18` for staging publication from the production app environment of the Fractal Synapse staging spoke. The hub published it as a shared service with public upstream delivery. Its public release API still reports recipe digest `sha256:739d31798692ff5f6ff5a96cf528f34d6073711a5c72ef912627d830de8a41b0` and the reviewed Docker Hub image digest `sha256:2433a45c0aef1b1f015cd344c1137cf1e8c1347ae67a12d86454ed091c00c5f8`. The buyer receipt retained the same recipe and image. [Published release API](https://staging-api.platfolio.dev/api/v2/platforms/platform-e52ee4305cbde7458615581800596af24/releases/release-1d90e4af40c4fe8029)
 - The hosted pull first exposed separate key issuance and registry routing defects. After PR #483 and PR #484, the spoke on `89f7d46b` issued the pull-only key from the receipt. An isolated Docker Engine `29.1.3` started with zero images, containers, volumes, and build cache, downloaded ten layers for `linux/amd64`, and matched the published digest. The UI showed the key revoked, and a new manifest request using that key returned HTTP `401`. The temporary local Docker environment was removed. TreeDX stayed on its original deployment and its readiness endpoint passed all six checks. [Key issuance](https://github.com/fractalsynapse/platfolio/pull/483) · [Gateway routing](https://github.com/fractalsynapse/platfolio/pull/484) · [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48938890950)
-- P7.1 still needs reviewed source-starter publication and evidence that unapproved builds and repository access stay private. The current draft checks the public tag against the spoke’s selected commit, but the bridge only accepts public OCI. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs approved private-upstream delivery, hosted acceptance for retained and mixed delivery, listing visibility and withdrawal, and coverage changes with prior receipts and pins preserved.
+- P7.1 still needs reviewed source-starter publication and evidence that unapproved builds and repository access stay private. The source draft checks the public tag against the spoke’s selected commit. The publication bridge accepts OCI modes and still needs the approved source evidence. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs approved private-upstream delivery, hosted acceptance for retained and mixed delivery, listing visibility and withdrawal, and coverage changes with prior receipts and pins preserved.
 
 ### Listing visibility and buyer access
 
@@ -1432,6 +1432,20 @@ With the approved settings, the original company Compose has three remaining pla
   in the `marketplace-listing-decisions` worktree proposes those four scoped operations
   and passed the product contract validator. Its exact revision requires human review.
   The running contract and browser/MCP surface remain on the approved revisions.
+
+### Coverage expiry and refunds
+
+- A disposable PostgreSQL rehearsal reproduced a race in which a claim could create a receipt
+  while a transaction was ending the buyer's coverage. Acquisition, publisher maintenance updates
+  and payment processing now use the same buyer lock. Acquisition reads the enrollment and exact
+  pin again before writing the receipt. It evaluates time after taking the locks, so a waiting
+  caller uses the current coverage. [Coverage concurrency test](../packages/contracts/test/marketplace-coverage.test.ts) ·
+  [PostgreSQL read committed isolation](https://www.postgresql.org/docs/17/transaction-iso.html)
+- A publisher grant revocation blocked new claims when it was the only coverage. The same action
+  left a separate paid maintenance term valid. A subsequent refund blocked another new claim,
+  and all already-issued receipts still resolved to their original digests. Payment events in
+  these tests were simulated in local state. The publisher and buyer page wiring remains pending
+  approval of the worker bridge.
 
 ### Retained image copy and offline resync
 
@@ -1518,6 +1532,17 @@ With the approved settings, the original company Compose has three remaining pla
   [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48956710106) ·
   [Release candidate and rollout](https://github.com/fractalsynapse/platfolio/actions/runs/48956710110) ·
   [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48955220712)
+
+- The retained delivery rehearsal also used a separately authenticated upstream registry.
+  The worker verified and collected the exact private image into the publishing registry.
+  An anonymous pull returned 401. The approval submission contained no upstream address or
+  credential. With the upstream gateway stopped, publication and a buyer's private copy still
+  verified the reviewed image. This is evidence for retained delivery from a private source.
+  Hosted third-party registry access and any direct private proxy path require their own evidence.
+  To rerun locally, also set `OCI_TEST_UPSTREAM_BACKEND` to a fourth disposable Distribution 3
+  origin and push the initial image there at
+  `registryBuildNamespace('upstream-fixture', 'starter-web') + '/web'`.
+  [Private source rehearsal](../apps/api/test/marketplace-retained-delivery.test.ts)
 
 ### Stateful hosted recovery candidate
 

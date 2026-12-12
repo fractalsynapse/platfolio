@@ -6,8 +6,8 @@ import type { AuditEntry } from './persistence.ts';
 type Table = (name: string) => string;
 
 // Filter the locked row by its identity so a concurrent retirement cannot yield stale visibility.
-export function lockMarketplaceListingVisibility(table: Table, placeholder: '$1' | '$4') {
-  return `SELECT visibility FROM ${table('marketplace_listing_metadata')} WHERE platform_id = ${placeholder} FOR SHARE`;
+export function lockMarketplaceListingVisibility(table: Table) {
+  return `SELECT visibility FROM ${table('marketplace_listing_metadata')} WHERE platform_id = $1 FOR SHARE`;
 }
 
 export async function marketplaceListingAvailability(db: Pool | PoolClient, table: Table,
