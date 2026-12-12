@@ -9,7 +9,7 @@ import { approvedInstallBundle, marketplaceBundleManifest } from '../../../packa
 import { verifyReleaseSubmission } from '@platfolio/workspaces/marketplace-enrollment';
 import { approvedArtifactNamespace, publicArtifactRepository, publicPublicationInstaller, retainedPublicationInstaller,
   marketplacePublicationDigest as digest, marketplacePublicationPath, type ApprovedMarketplaceResult } from '../../../packages/contracts/src/marketplace-publication.ts';
-import { copyImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
+import { promoteIntakeImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
 import { issueArtifactIntakeGrant } from '../../control-plane/src/artifact-intake-grant.ts';
 import type { ArtifactConfig } from '../../control-plane/src/marketplace-artifacts.ts';
 import { checkPublicSourceImage } from '../../../scripts/customer-source-images.ts';
@@ -116,7 +116,7 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
             for (const [index, upload] of uploads.entries()) {
               const image = { ...upload, repo: namespace + '/' + retained[index]!.service, tag: 'release' };
               await verifyCustomerCopy(backend, upload);
-              await copyImage(backend, backend, upload, image);
+              await promoteIntakeImage(backend, upload, image);
               await verifyCustomerCopy(backend, image);
             }
           }

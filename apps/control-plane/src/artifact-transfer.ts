@@ -42,10 +42,20 @@ export async function verifyCustomerCopy(registry: Registry, image: ArtifactImag
   return graph.manifests.get(image.digest)!.type;
 }
 
-async function openBlobUpload(destination: Registry, path: string) {
-  const upload = await registryRequest(destination, `${path}/blobs/uploads/`, { method: 'POST' });
+type BlobMount = { from: string; digest: string };
+
+function openBlobUpload(destination: Registry, path: string): Promise<URL>;
+function openBlobUpload(destination: Registry, path: string, mount: BlobMount | undefined): Promise<URL | undefined>;
+async function openBlobUpload(destination: Registry, path: string, mount?: BlobMount) {
+  const query = mount ? '?' + new URLSearchParams({ mount: mount.digest, from: mount.from }) : '';
+  const upload = await registryRequest(destination, `${path}/blobs/uploads/${query}`, { method: 'POST' });
   const location = upload.headers.get('location');
   await upload.body?.cancel();
+  if (mount && upload.status === 201) {
+    const accepted = upload.headers.get('docker-content-digest');
+    if (accepted && accepted !== mount.digest) throw new Error('The destination registry changed a mounted blob digest');
+    return;
+  }
   if (upload.status !== 202 || !location) throw new Error('The destination registry did not start a blob upload');
   const target = new URL(location, destination.origin);
   if (target.origin !== destination.origin || !target.pathname.startsWith(`${path}/blobs/uploads/`)) {
@@ -65,21 +75,25 @@ async function commitBlobUpload(destination: Registry, target: URL, digest: stri
 }
 
 export function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
-  return copyPinnedImage(source, destination, from, to, request, false);
+  return copyPinnedImage(source, destination, from, to, request, 'copy');
 }
 
 export function copyIntakeImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
-  return copyPinnedImage(source, destination, from, { ...to, tag: to.digest }, request, true);
+  return copyPinnedImage(source, destination, from, { ...to, tag: to.digest }, request, 'upload-intake');
+}
+
+export function promoteIntakeImage(backend: Registry, from: ArtifactImage, to: ArtifactImage) {
+  return copyPinnedImage(backend, backend, from, to, fetch, 'promote-intake');
 }
 
 async function copyPinnedImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage,
-  request: typeof fetch, intake: boolean) {
+  request: typeof fetch, mode: 'copy' | 'upload-intake' | 'promote-intake') {
   if (from.digest !== to.digest) throw new Error('The destination image digest must match the source image digest');
   const destinationPath = `/v2/${to.repo}`;
   const headers = source.authorization ? new Headers({ authorization: source.authorization }) : undefined;
   const destinationHeaders = destination.authorization ? new Headers({ authorization: destination.authorization }) : undefined;
   const graph = await loadArtifactGraph(source.origin, from, request, headers);
-  if (intake) {
+  if (mode === 'upload-intake') {
     // The graph reader inserts each parent before the descendants it discovers.
     for (const [digest, manifest] of graph.manifests) {
       const upload = await openBlobUpload(destination, destinationPath);
@@ -93,7 +107,9 @@ async function copyPinnedImage(source: Registry, destination: Registry, from: Ar
     await existing.body?.cancel();
     if (existing.ok && existing.headers.get('content-length') === String(size)) continue;
     if (existing.status !== 404) throw new Error('The destination registry did not confirm blob availability');
-    const target = await openBlobUpload(destination, destinationPath);
+    const mount = mode === 'promote-intake' ? { from: from.repo, digest } : undefined;
+    const target = await openBlobUpload(destination, destinationPath, mount);
+    if (!target) continue;
     const blob = await requestArtifactBlob(source.origin, from, digest, {
       ...(headers ? { headers } : {}), signal: AbortSignal.timeout(120_000),
     }, request);

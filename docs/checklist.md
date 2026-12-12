@@ -1562,6 +1562,24 @@ With the approved settings, the original company Compose has three remaining pla
   `registryBuildNamespace('upstream-fixture', 'starter-web') + '/web'`.
   [Private source rehearsal](../apps/api/test/marketplace-retained-delivery.test.ts)
 
+#### Reuse verified OCI blobs during hub publication
+
+- The registry rehearsal reproduced full blob uploads from intake to the final
+  repository. Finalization now mounts verified blobs on the same internal registry
+  and reuses the upload session if a mount is unavailable. Both transfer paths
+  recheck the final manifest and every referenced blob before committing the catalog
+  release. The retained and mixed PostgreSQL 17.11 rehearsals passed nine checks
+  each. The test verified successful mounts for all remaining blobs after one
+  simulated mount fallback, with exactly one blob upload to the final repository.
+  [Distribution and PostgreSQL acceptance](../apps/api/test/marketplace-retained-delivery.test.ts) ·
+  [OCI transfer design](design-index.md#hub-retained-oci-implementation-notes)
+- The exact Distribution image pinned in `compose.yaml` passed the mixed rehearsal
+  on a disposable SeaweedFS 4.57 bucket using the Distribution S3 driver. The
+  rehearsal removed the 17 links under the intake repository prefix, observed an
+  empty prefix, and reverified the full published Starter Web image by digest.
+  Its containers, network, and bucket were disposable. The hosted R2 rules and
+  cleanup remain to be checked.
+
 #### Publisher review for retained and mixed delivery
 
 - The live spoke review originally returned an unsupported-capability blocker for retained

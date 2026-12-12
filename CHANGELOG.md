@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Reuse OCI layers during hub publication (#288)
+
+The hub mounts approved intake blobs into the final repository when its
+registry supports it. The hub verifies the complete image before publishing
+and reuses the upload session for any blob the registry cannot mount.
+
 ### Fixed — Connect an existing Docker Hub registry (#288)
 
 A private workspace can verify a pinned Docker Hub image with a scoped pull

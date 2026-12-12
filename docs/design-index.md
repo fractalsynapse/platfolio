@@ -585,6 +585,10 @@ Sitemap, OpenAPI, and MCP shapes. [Dark review](design/mockups/dashboard/changes
   required object. Buyer credentials are issued from the committed release and grant no intake
   access. A concurrent or repeated finalize reconciles the exact saved result without repeating
   delivery. Retire expired intake links without deleting blobs referenced by an active release.
+  When intake and final repositories use the same internal registry, mount the exact
+  verified blobs in the final repository. If the registry opens an upload session instead,
+  stream the same bytes into that session. Verify every final object before making the
+  release available. [OCI blob mounts](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#mounting-a-blob-from-another-repository)
 - The final repository namespace is derived from the listing slug, tag, and complete sorted
   set of retained service digests. Altering a retained digest yields a different namespace.
   Buyers obtain a pull grant for the retained subset named by their exact receipt. Each public
