@@ -44,6 +44,7 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   expect(privateImage.headers()['docker-content-digest']).toBe(stage);
   await expectOnlyReviewedRelease(page, published, production);
   await verifySavedDisk(page);
+  await verifyRetiredRelease(page, info, published, production);
 }
 
 async function registryRepositories(page: Page, backend: string) {
@@ -65,6 +66,35 @@ async function expectOnlyReviewedRelease(page: Page, published: { listingId: str
   const hubImage = await page.request.head(published.image, { headers: imageHeaders });
   expect(hubImage.status()).toBe(200);
   expect(hubImage.headers()['docker-content-digest']).toBe(digest);
+}
+
+async function verifyRetiredRelease(page: Page, info: TestInfo, published: { listingId: string; marketplace: string; receipt: string },
+  digest: string) {
+  const deployment = page.url();
+  const retirement = await page.request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB +
+    '/fixture/marketplace-listings/' + encodeURIComponent(published.listingId) + '/retire');
+  expect(retirement.status()).toBe(204);
+  await page.goto(published.marketplace);
+  await expect(page.getByRole('link', { name: 'Compose from GitHub', exact: true })).toHaveCount(0);
+
+  const listing = new URL(published.marketplace);
+  listing.searchParams.set('listing', published.listingId);
+  await page.goto(listing.href);
+  await expect(page.getByRole('link', { name: 'Select release ' + githubFixtureTag })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'This platform has been retired' })).toBeVisible();
+  await captureLayout(page, info, 'spoke-retired-listing');
+  await page.getByRole('link', { name: githubFixtureTag, exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'This platform has been retired' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Select release ' + githubFixtureTag })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Acquisitions', exact: true }).click();
+  const receipt = new URL(published.receipt);
+  await page.getByRole('link').and(page.locator(`a[href=${JSON.stringify(receipt.pathname)}]`)).click();
+  await expect(page).toHaveURL(receipt.href);
+  await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Configure deployment', exact: true })).toBeVisible();
+  await page.getByText('Show retained image references', { exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Retained image references' })).toContainText(digest);
+  await page.goto(deployment);
 }
 
 async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, digest: string) {
@@ -130,8 +160,9 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
     { headers: imageHeaders });
   expect(local.status()).toBe(200);
   expect(local.headers()['docker-content-digest']).toBe(digest);
+  const receipt = page.url();
   await page.goto(deployment);
-  return { listingId: items[0]!.id, repositories, image: hubImage };
+  return { listingId: items[0]!.id, repositories, image: hubImage, marketplace: catalog.href, receipt };
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {

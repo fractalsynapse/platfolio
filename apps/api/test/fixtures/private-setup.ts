@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parse } from 'yaml';
-import { createIdentityFixture, signToken } from '@platfolio/contracts';
+import { createIdentityFixture } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceEnrollmentPath, sharedServiceDiscoveryPath } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
@@ -17,7 +17,7 @@ import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
 import { productGateway } from '../../src/product.ts';
 import { fixtureMarketplaceOci } from './oci-marketplace.ts';
-import { seedMarketplaceLaunch } from './marketplace-launch.ts';
+import { marketplaceFixtureControls, seedMarketplaceLaunch } from './marketplace-launch.ts';
 import { serviceRequestBrowserPeer } from './service-request-browser-peer.ts';
 import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
@@ -207,18 +207,13 @@ async function rehearse() {
     source: origin(hubRegistryBackendPort), registry: origin(registryPort) });
   const starter = await starterRepositoryFixture(directory, hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
+  const controls = marketplaceFixtureControls({ store: hub.ctx.store.inner, identity: hubIdentity, hubOrigin,
+    internalOrigin: origin(hubPortInternal), workerConfig, online: marketplaceOci.online,
+    publishNotificationRelease: published.publishNotificationRelease });
   let interruptEnrollment = true;
   let interruptPublication = true;
-  let hubReachable = true;
   const server = createHttpServer((incoming, outgoing) => {
-    if (incoming.method === 'POST' && (incoming.url === '/fixture/recovery-offline' || incoming.url === '/fixture/recovery-online')) {
-      hubReachable = incoming.url.endsWith('-online');
-      incoming.resume();
-      void marketplaceOci!.online(hubReachable).then(() => outgoing.writeHead(204).end())
-        .catch(() => outgoing.writeHead(503).end());
-      return;
-    }
-    if (!hubReachable) { incoming.resume(); outgoing.writeHead(503).end(); return; }
+    if (controls(incoming, outgoing)) return;
     if (incoming.method === 'POST' && (incoming.url === '/fixture/service-request/approve' || incoming.url === '/fixture/service-request/send')) {
       incoming.resume();
       const result = incoming.url.endsWith('/approve') ? servicePeer.approve() : servicePeer.request();
@@ -232,29 +227,11 @@ async function rehearse() {
       outgoing.writeHead(503).end();
       return;
     }
-    if (incoming.method === 'POST' && incoming.url === '/fixture/publish-release-notification') {
-      incoming.resume();
-      void published.publishNotificationRelease().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ version }))).catch(() => outgoing.writeHead(503).end());
-      return;
-    }
     const [, buildId, buildRun] = /^\/fixture\/build-report\/([a-f0-9-]{36})\/(production|staging|update)$/.exec(incoming.url ?? '') ?? [];
     if (incoming.method === 'POST' && buildId && (buildRun === 'production' || buildRun === 'staging' || buildRun === 'update')) {
       incoming.resume();
       void buildReport.publish(buildId, buildRun).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
         .end(JSON.stringify({ digest }))).catch(() => outgoing.writeHead(503).end());
-      return;
-    }
-    if (incoming.method === 'POST' && incoming.url === '/fixture/marketplace-reauthorization') {
-      incoming.resume();
-      const token = signToken(hubIdentity, { subject: 'launch-owner', scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
-      void fetch(origin(hubPortInternal) + '/api/v2/teams/' + placement.hubTeamId + '/connections', {
-        method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
-          'Idempotency-Key': 'fixture-reauthorize-marketplace' },
-        body: JSON.stringify({ integrationId: 'marketplace', label: 'Platfolio marketplace', continuation: 'marketplace-setup', resource: placement.intentId }),
-      }).then(async (result) => {
-        outgoing.writeHead(result.status, { 'content-type': 'application/json' }).end(await result.text());
-      }).catch(() => outgoing.writeHead(503).end());
       return;
     }
     if (interruptEnrollment && incoming.url === marketplaceEnrollmentPath) {

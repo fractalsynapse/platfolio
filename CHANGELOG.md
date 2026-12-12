@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Retired listings in private workspaces (#288)
+
+Retired listings explain that new acquisitions have closed and link buyers to
+their existing receipts and retained releases.
+
 ### Fixed — Connect an existing Docker Hub registry (#288)
 
 A private workspace can verify a pinned Docker Hub image with a scoped pull

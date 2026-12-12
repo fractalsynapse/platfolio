@@ -1623,6 +1623,12 @@ With the approved settings, the original company Compose has three remaining pla
   production environment without becoming a marketplace release. It checks the new
   digest in the private build repository, the single reviewed release in the public
   catalog, and the original image and unchanged repository set on the hub.
+- The buyer retirement regression withdraws that listing through the disposable hub
+  fixture's scoped store operation. The browser checks that the listing disappears
+  from discovery, old links explain the retirement without offering a new acquisition,
+  and Acquisitions opens the original receipt with its offline image and deploy action.
+  It captures the signed-in release list in light and dark at both widths.
+  [Reviewed retirement](design/mockups/marketplace/field-notes/retired/compact-dark.webp)
 - The browser uses the same disposable spoke for publication and acquisition. Separate
   buyer credentials and repository isolation are exercised by the live distribution test.
   The hosted R2 and spoke update still require their existing approvals and access.
