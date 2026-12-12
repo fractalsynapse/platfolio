@@ -236,7 +236,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await expect(page.getByRole('heading', { name: 'Installed package' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proposed package' })).toBeVisible();
   await expect(page.locator('main')).toContainText('sha256:' + previous.split('-')[2]);
-  await expect(page.locator('main')).toContainText(proposed.split('-')[1]!);
+  await expect(page.locator('main')).toContainText('sha256:' + proposed.split('-')[2]);
   await page.getByRole('button', { name: 'Approve and update' }).click();
   await expect(page.getByRole('button', { name: 'Resume update' })).toBeVisible();
   const operation = page.url();
