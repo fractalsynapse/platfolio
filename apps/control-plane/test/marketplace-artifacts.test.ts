@@ -16,10 +16,10 @@ import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { customerMarketplaceCopy } from '../../../scripts/customer-marketplace-copy.ts';
 import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
 import { createArtifactGateway } from '../src/artifact-gateway.ts';
-import { copyImage } from '../src/artifact-transfer.ts';
+import { copyImage, copyIntakeImage } from '../src/artifact-transfer.ts';
 import { artifactIntakeAuthorization, issueArtifactIntakeGrant } from '../src/artifact-intake-grant.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
-import { artifactBlobRedirect, issueArtifactGrant, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, issueArtifactGrant, loadArtifactGraph, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../src/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';
@@ -33,6 +33,46 @@ test('an OCI copy rejects a destination pin that differs from the source pin bef
   };
   await assert.rejects(copyImage({ origin: 'http://127.0.0.1:1' }, { origin: 'http://127.0.0.1:2' },
     source, destination, request), /The destination image digest must match the source image digest/);
+});
+
+test('retained intake retries check every blob with bounded concurrency and reuse a complete graph', async () => {
+  const layers = Array.from({ length: 24 }, (_, index) => ({
+    mediaType: 'application/vnd.oci.image.layer.v1.tar+gzip', size: 7, digest: 'sha256:' + hex('layer-' + index),
+  }));
+  const config = { mediaType: configType, digest: 'sha256:' + hex('{}'), size: 2 };
+  const manifest = JSON.stringify({ schemaVersion: 2, mediaType, config, layers });
+  const digest = 'sha256:' + hex(manifest);
+  const from = { repo: 'source-fixture/web', digest, tag: digest };
+  const to = { ...from, repo: 'intake/' + 'd'.repeat(64) + '/web' };
+  const origin = 'https://registry.fixture.test';
+  const descriptors = new Map([config, ...layers].map(({ digest, size }) => [digest, size]));
+  let inFlight = 0;
+  let peak = 0;
+  const checked = new Set<string>();
+  let missing: string | undefined;
+  const request: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, origin, 'a complete intake must be reused without reading the publisher registry');
+    assert.ok(url.pathname.startsWith('/v2/' + to.repo + '/'));
+    if (url.pathname.endsWith('/manifests/' + digest)) {
+      return new Response(manifest, { headers: { 'content-type': mediaType } });
+    }
+    const blob = url.pathname.split('/').at(-1)!;
+    assert.equal(init?.method, 'HEAD');
+    assert.ok(descriptors.has(blob));
+    checked.add(blob);
+    peak = Math.max(peak, ++inFlight);
+    await setTimeout(0);
+    inFlight -= 1;
+    return blob === missing ? new Response(null, { status: 404 })
+      : new Response(null, { headers: { 'content-length': String(descriptors.get(blob)) } });
+  };
+  await copyIntakeImage({ origin: 'https://publisher.fixture.test' }, { origin }, from, to, request);
+  assert.deepEqual(checked, new Set(descriptors.keys()));
+  assert.ok(peak > 1 && peak <= 8);
+
+  missing = layers.at(-1)!.digest;
+  await assert.rejects(loadArtifactGraph(origin, to, request), /An OCI image blob is missing or incomplete/);
 });
 
 test('a buyer grant for 64 services fits the OCI Basic authentication header', () => {
