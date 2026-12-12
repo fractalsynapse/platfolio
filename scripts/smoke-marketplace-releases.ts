@@ -254,10 +254,17 @@ try {
   for (let tries = 0; (await retention.status(firstReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
   const imported = await retention.status(firstReceipt);
   assert.equal(imported.state, 'ready');
-  assert.deepEqual(await retention.start(firstReceipt, noHub), imported);
+  // An explicit sync checks the retained registry again, even when the receipt already has a copy.
+  assert.equal((await retention.start(firstReceipt, noHub)).state, 'syncing');
+  for (let tries = 0; (await retention.status(firstReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
+  const verifiedAgain = await retention.status(firstReceipt);
+  assert.equal(verifiedAgain.state, 'ready');
+  assert.deepEqual(verifiedAgain.images, imported.images);
+  assert.equal(verifiedAgain.registry, imported.registry);
+  assert.ok(Date.parse(verifiedAgain.verifiedAt) >= Date.parse(imported.verifiedAt));
   assert.equal(pullAttempts, 0);
   const restarted = customerMarketplaceRetention(temporary, target.teamId, retainRegistry, saved.savedLayout);
-  assert.deepEqual(await restarted.status(firstReceipt), imported);
+  assert.deepEqual(await restarted.status(firstReceipt), verifiedAgain);
   const records = join(temporary, 'retained-marketplace-releases');
   const entries = await Promise.all((await readdir(records)).map(async (file) => JSON.parse(await readFile(join(records, file), 'utf8')) as {
     receipt: unknown; registry: string; images: Array<{ published: string; retained: string }>;

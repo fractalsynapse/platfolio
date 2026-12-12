@@ -43,6 +43,7 @@ export async function verifyCustomerCopy(registry: Registry, image: ArtifactImag
 }
 
 export async function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
+  if (from.digest !== to.digest) throw new Error('The destination image digest must match the source image digest');
   const destinationPath = `/v2/${to.repo}`;
   const headers = source.authorization ? new Headers({ authorization: source.authorization }) : undefined;
   const destinationHeaders = destination.authorization ? new Headers({ authorization: destination.authorization }) : undefined;
