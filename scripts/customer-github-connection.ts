@@ -1,4 +1,4 @@
-import { readPublicSourceRelease } from './github-source-release.ts';
+import { readPublicSourceRelease } from '../packages/deployments/src/github-source-release.ts';
 import { customerGithubStarters } from './customer-github-starters.ts';
 import { customerGithubBuilds } from '../apps/control-plane/src/customer-github-builds.ts';
 import { createHash } from 'node:crypto';

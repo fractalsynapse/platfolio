@@ -1,9 +1,9 @@
 import { parse } from 'yaml';
-import type { components } from '../packages/api-contract/src/generated/product.d.ts';
-import { GithubBuildRequestSchema, GithubBuildWorkflowSchema } from '../packages/contracts/src/github-build.ts';
-import { GithubComposeSourceSchema } from '../packages/contracts/src/github-connection.ts';
-import { githubTagCommit } from '../packages/contracts/src/github-tags.ts';
-import { createStarterGit } from '../packages/deployments/src/starter-git.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+import { GithubBuildRequestSchema, GithubBuildWorkflowSchema } from '../../contracts/src/github-build.ts';
+import { GithubComposeSourceSchema } from '../../contracts/src/github-connection.ts';
+import { githubTagCommit } from '../../contracts/src/github-tags.ts';
+import { createStarterGit } from './starter-git.ts';
 
 type SourceMaterials = components['schemas']['SourceReleaseMaterials'];
 export type SourceReleaseSelection = {

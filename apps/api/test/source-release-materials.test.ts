@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readPublicSourceRelease, type SourceReleaseSelection } from '../../../scripts/github-source-release.ts';
+import { readPublicSourceRelease, type SourceReleaseSelection } from '../../../packages/deployments/src/github-source-release.ts';
 
 const selection: SourceReleaseSelection = {
   repository: 'platfolio-fixtures/starter', repositoryId: 42, commit: '3'.repeat(40), tag: '0.1.0',

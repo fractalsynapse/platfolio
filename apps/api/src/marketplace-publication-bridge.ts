@@ -12,7 +12,7 @@ import { approvedArtifactNamespace, publicArtifactRepository, publicPublicationI
 import { promoteIntakeImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
 import { issueArtifactIntakeGrant } from '../../control-plane/src/artifact-intake-grant.ts';
 import type { ArtifactConfig } from '../../control-plane/src/marketplace-artifacts.ts';
-import { readPublicSourceRelease } from '../../../scripts/github-source-release.ts';
+import { readPublicSourceRelease } from '../../../packages/deployments/src/github-source-release.ts';
 import { checkPublicSourceImage } from '../../../scripts/customer-source-images.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath } from './public-operations.ts';

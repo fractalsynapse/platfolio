@@ -40,7 +40,9 @@ export function projectRelease(record: MarketplaceCatalogPublication): Release {
     throw new Error('published release metadata does not match the retained artifact descriptor');
   }
   return { id: releaseId, listingId: platform.id, version: descriptor.version, kind: kindByVariant[platform.variant],
-    status: 'published', publishedAt, delivery, pin, ...(changes ? { changes } : {}),
+    status: 'published', publishedAt, pin, ...(changes ? { changes } : {}),
+    // Published source pins predate the reviewed source-materials delivery record.
+    ...(delivery !== 'source' || sourceMaterials ? { delivery } : {}),
     ...(sourceMaterials ? { sourceMaterials: marketplaceSourceMaterialsView(sourceMaterials) } : {}) };
 }
 

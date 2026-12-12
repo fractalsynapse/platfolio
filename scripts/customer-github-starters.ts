@@ -1,7 +1,7 @@
 import type { GithubStarterDestination, GithubStarterPreview, GithubStarterPublish, GithubStarterSource }
   from '../packages/contracts/src/github-connection.ts';
 import { revokeInstallationAccessToken, type InstallationTokenRequest } from '../packages/contracts/src/scm-github.ts';
-import { verifyPublicSourceRepository } from './github-source-release.ts';
+import { verifyPublicSourceRepository } from '../packages/deployments/src/github-source-release.ts';
 import { createStarterGit } from '../packages/deployments/src/starter-git.ts';
 
 type Selected = { id: number; fullName: string; app: Pick<InstallationTokenRequest, 'appId' | 'installationId' | 'privateKeyPem'> };
