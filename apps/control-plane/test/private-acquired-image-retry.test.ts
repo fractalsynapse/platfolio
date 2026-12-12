@@ -4,7 +4,7 @@ import { samplePlan, type HostingTarget, type RailwayProviderOptions } from '@pl
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 
-test('a retained OCI release reuses the service prepared for a missing secret', async () => {
+test('a retained OCI release applies only after verification and reuses the service prepared for a missing secret', async () => {
   const railway = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
   const plan = samplePlan({ provider: 'railway' });
   const environment = plan.environments.find(({ name }) => name === 'production')!;
@@ -19,6 +19,7 @@ test('a retained OCI release reuses the service prepared for a missing secret', 
     artifact: { selection: { platformId: 'web-fixture', version: '1.0.0', descriptorDigest: 'sha256:' + '0'.repeat(64) },
       images: [published], receiptId: 'fixture-receipt' },
   } satisfies HostingTarget;
+  let retention: 'missing-image' | 'missing-record' | 'ready' = 'missing-image';
   let hasRepository = false;
   const transport: NonNullable<RailwayProviderOptions['transport']> = {
     async graphql<T>(call: Parameters<typeof railway.graphql>[0]) {
@@ -33,11 +34,25 @@ test('a retained OCI release reuses the service prepared for a missing secret', 
     },
   };
   const execution = privateRailwayExecution(target.teamId, async () => ({ token: 'fixture-grant', workspaceId: 'ws-1' }), {
-    retained: async () => ({ images: new Map([[published, retained]]),
-      credential: async () => ({ username: 'fixture-user', password: 'fixture-token' }) }),
+    retained: async (_artifact, verify) => {
+      if (verify && retention === 'missing-image') throw new Error('Missing retained OCI blob');
+      if (retention === 'missing-record') return;
+      return { images: new Map([[published, retained]]),
+        credential: async () => ({ username: 'fixture-user', password: 'fixture-token' }) };
+    },
     published: async () => assert.fail('The reviewed release must use the retained image'),
   }, transport);
   const provider = execution.bindInstance!(target)!;
+  for (const state of ['missing-image', 'missing-record'] as const) {
+    retention = state;
+    const unavailable = await provider.applyPlan(plan);
+    assert.equal(unavailable.verified, false);
+    assert.equal(unavailable.failures[0]?.code, 'retained-image-unavailable');
+    assert.equal(railway.instances.size, 0);
+    assert.equal(railway.deploys, 0);
+  }
+
+  retention = 'ready';
   const prepared = await provider.applyPlan(plan);
   assert.ok(prepared.failures.some(({ code }) => code === 'secret-unavailable'));
   assert.equal(railway.deploys, 0);

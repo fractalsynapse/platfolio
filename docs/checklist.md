@@ -7,11 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.5`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
-| Next task | Inspect staging R2 lifecycle, then verify retained and mixed publishing plus offline buyer recovery on the existing Fractal Synapse spoke after the approved update to the verified `fc234816` candidate. Integrate listing and coverage workflow wiring after exact contract approval. P4.2 external-registry acceptance was carried forward. P5 and P6 still need the hosted sign-in recheck, stateful backup, replacement, and enrollment evidence. [P6 staging checkpoint](#p63-staging-checkpoint) · [P7](#p7-marketplace-publishing-and-delivery) |
-| Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. [PR #488](https://github.com/fractalsynapse/platfolio/pull/488) merged retained and mixed delivery to staging at `f4582404`. [PR #489](https://github.com/fractalsynapse/platfolio/pull/489) merged the listing retirement and acquisition coverage fixes at `06aeac76`. [PR #490](https://github.com/fractalsynapse/platfolio/pull/490) merged retained and mixed release approval at `d563f9d5`. [PR #491](https://github.com/fractalsynapse/platfolio/pull/491) merged offline registry resume at `fc234816`. The listing decisions contract draft at `b1d79d42` is awaiting review. Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
-| Latest verified local candidate | `11247433` passed the repository gate with 855 tests and 31 environment-dependent skips. Both PostgreSQL and Distribution rehearsals, the two Starter Web Docker cold pulls, and a clean rerun of the full Compose browser journey passed. Both Development runs passed browser, live HTTP, MCP and PostgreSQL checks. [Registry copy evidence](#retained-image-copy-and-offline-resync) · [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48966519614) |
-| Latest verified staging candidate | The hub site and API serve `fc234816`. API readiness, Keycloak discovery and keys, registry authentication, and sandbox commerce passed public read-back. The spoke still serves `89f7d46b`. TreeDX is healthy on the approved `0.3.0-rc.18` recipe and image pin. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48967993939) |
-| Blocked tasks or required approvals | P4.2 still needs a suitable third-party staging registry, scoped credential, and Railway pull. The custom Site sign-in recheck needs approval of `064cf01f`. Hosted recovery needs a stateful Starter Web pin and approval for one temporary project. Phase 6 still needs hosted replacement and enrollment on suitable approved workloads. [P6 staging checkpoint](#p63-staging-checkpoint) · [Hosted verification costs](MAINTAINING.md#hosted-verification-costs) |
+| Next task | Assemble and verify one staging candidate for the Phase 7 fixes, update the existing Fractal Synapse spoke in place, then verify retained and mixed publication, offline buyer recovery, and R2 lifecycle. Integrate listing and coverage workflow wiring after exact contract approval. P4.2 external-registry acceptance was carried forward. P5 and P6 still need the hosted sign-in recheck, stateful backup, replacement, and enrollment evidence. [P6 staging checkpoint](#p63-staging-checkpoint) · [P7](#p7-marketplace-publishing-and-delivery) |
+| Active branch or PR | [PR #491](https://github.com/fractalsynapse/platfolio/pull/491) merged offline registry resume at `fc234816`. [Draft PR #492](https://github.com/fractalsynapse/platfolio/pull/492) covers verified publisher delivery records, offline buyer receipt evidence, browser publication, private build isolation and retired listings. [Draft PR #493](https://github.com/fractalsynapse/platfolio/pull/493) verifies the private copy before first deployment. [Draft PR #494](https://github.com/fractalsynapse/platfolio/pull/494) reuses verified OCI blobs during finalization. These drafts preserve the current staging installer while the spoke update awaits approval. Listing decisions contract `b1d79d42`, Sitemap candidate `064cf01f`, and source publication contract `0fe509e9` still await exact revision approval. [Scoped intake](#scoped-oci-upload-progress) |
+| Latest verified local candidate | `44fb3dc1` passed the repository gate with 855 tests and 31 fixture-dependent skips, two live Distribution and PostgreSQL rehearsals, the local S3-backed intake cleanup, the browser publication and buyer journey with the PR #492 test overlay, and an offline Docker pull. The Development and Image checks passed. [OCI verification](#reuse-verified-oci-blobs-during-hub-publication) · [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48979353538) · [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48979353505) |
+| Latest verified browser coverage | `67d29b8c` passed local Compose Playwright. The buyer receipt showed the source repository and the retained image while the fixture hub and registry were offline. A cold Docker pull verified the exact private copy. [Buyer receipt source](#verify-the-buyers-saved-image-source) · [Publisher delivery record](#verify-the-publishers-delivery-record) |
+| Latest verified staging candidate | The existing hub site and API serve `fc234816`. The API, Keycloak and registry passed public read-back, and commerce reports sandbox mode. The spoke still serves `89f7d46b`. TreeDX is healthy on the approved `0.3.0-rc.18` recipe and image pin. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48967993939) |
+| Blocked tasks or required approvals | The maintainer authorized the necessary staging actions and cleanup. Exact human contract approvals remain open for source publication `0fe509e9`, listing and coverage `b1d79d42`, and the spoke sign-in recheck `064cf01f`. Provider access may require fresh sign-in or consent. P4.2 needs a suitable third-party registry and scoped credential. Stateful Starter Web recovery still needs its archived image verified before using one temporary project. [P6 staging checkpoint](#p63-staging-checkpoint) · [Hosted verification costs](MAINTAINING.md#hosted-verification-costs) |
 | Current evidence or last failed check | P7 has one verified hosted public-upstream OCI publication and buyer pull. Hub-retained and mixed delivery passed locally, including verified retention after an authenticated private source went offline. Hosted R2 cleanup and acceptance remain open. Source-starter publication and the other delivery and coverage cases remain open. The first hosted pull exposed key issuance and gateway routing defects. Both fixes are on staging and the repeated pull passed. A duplicate CI acceptance run timed out at the DNS status assertion and passed on rerun. [TreeDX evidence](#treedx-staging-publication-and-delivery) · [CI rerun](https://github.com/fractalsynapse/platfolio/actions/runs/48937411383) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
@@ -1398,14 +1399,23 @@ With the approved settings, the original company Compose has three remaining pla
 [Phase plan](plan.md#p7-marketplace-publishing-and-delivery)
 
 - [ ] **P7.1** Publish a reviewed source starter and OCI releases from the spoke. Verify exact artifacts and public projection, with source permissions and unpublished builds staying private.
+  - [x] Publish the reviewed TreeDX OCI release on staging and read back its exact recipe and image digest. [Hosted release evidence](#treedx-staging-publication-and-delivery)
+  - [x] Verify exact approval, retained and mixed delivery, and retry after the hub response is lost in the local rehearsal. [Publication review](#publisher-review-for-retained-and-mixed-delivery) · [OCI intake](#scoped-oci-upload-progress)
+  - [x] Prove in local Compose that a newer promoted OCI build stays private while the previously approved release remains available. [Private build acceptance](#verify-unpublished-updates-stay-on-the-spoke)
+  - [ ] Publish a reviewed source starter and verify its exact source and CI evidence on staging after contract approval.
 - [ ] **P7.2** Verify listing visibility, coverage grants, public and private upstreams, free acquisition and retained delivery. Preserve prior receipts and pins under the specified withdrawal and expiry cases.
+  - [x] Acquire TreeDX on the staging spoke and cold-pull its exact image with a temporary key. Verify revocation. [Hosted buyer evidence](#treedx-staging-publication-and-delivery)
+  - [x] Verify the publisher delivery record and the original receipt's source and private copy in local Playwright, HTTP, and MCP. [Publisher record](#verify-the-publishers-delivery-record) · [Buyer receipt](#verify-the-buyers-saved-image-source)
+  - [x] Verify locally that withdrawing a listing or ending coverage blocks new access and preserves existing receipts. [Retirement](#listing-visibility-and-buyer-access) · [Coverage](#coverage-expiry-and-refunds)
+  - [ ] Complete seller and buyer coverage UI and MCP acceptance after contract approval.
+  - [ ] Complete staging R2, retained and mixed delivery, and offline recovery acceptance. Verify cleanup of any temporary Railway projects and their storage.
 
 ### TreeDX staging publication and delivery
 
 - Local acceptance required the owner's exact release approval before the hub accepted the production shared-service recipe. Concurrent finalization recorded one release. A changed recipe or approval was refused, and the spoke retried a lost response using the same operation. [Compose-to-release workflow](design-index.md#82-create-a-listing-and-publish-a-release) · [Hub submission tests](../apps/api/test/marketplace-publication-bridge.test.ts) · [Spoke HTTP and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
 - The maintainer approved TreeDX `0.3.0-rc.18` for staging publication from the production app environment of the Fractal Synapse staging spoke. The hub published it as a shared service with public upstream delivery. Its public release API still reports recipe digest `sha256:739d31798692ff5f6ff5a96cf528f34d6073711a5c72ef912627d830de8a41b0` and the reviewed Docker Hub image digest `sha256:2433a45c0aef1b1f015cd344c1137cf1e8c1347ae67a12d86454ed091c00c5f8`. The buyer receipt retained the same recipe and image. [Published release API](https://staging-api.platfolio.dev/api/v2/platforms/platform-e52ee4305cbde7458615581800596af24/releases/release-1d90e4af40c4fe8029)
 - The hosted pull first exposed separate key issuance and registry routing defects. After PR #483 and PR #484, the spoke on `89f7d46b` issued the pull-only key from the receipt. An isolated Docker Engine `29.1.3` started with zero images, containers, volumes, and build cache, downloaded ten layers for `linux/amd64`, and matched the published digest. The UI showed the key revoked, and a new manifest request using that key returned HTTP `401`. The temporary local Docker environment was removed. TreeDX stayed on its original deployment and its readiness endpoint passed all six checks. [Key issuance](https://github.com/fractalsynapse/platfolio/pull/483) · [Gateway routing](https://github.com/fractalsynapse/platfolio/pull/484) · [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48938890950)
-- P7.1 still needs reviewed source-starter publication and evidence that unapproved builds and repository access stay private. The source draft checks the public tag against the spoke’s selected commit. The publication bridge accepts OCI modes and still needs the approved source evidence. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs hosted acceptance for retained and mixed delivery, third-party registry access, and the listing and coverage workflows after bridge approval.
+- P7.1 still needs reviewed source-starter publication and hosted confirmation that unapproved builds and repository access stay private. The local browser journey verifies unpublished build isolation. The source draft checks the public tag against the spoke’s selected commit. The publication bridge accepts OCI modes and still needs the approved source evidence. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Local build privacy](#verify-unpublished-updates-stay-on-the-spoke) · [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs hosted acceptance for retained and mixed delivery, third-party registry access, and the listing and coverage workflows after bridge approval.
 
 ### Listing visibility and buyer access
 
@@ -1478,27 +1488,51 @@ With the approved settings, the original company Compose has three remaining pla
   access. Both Distribution 3 and PostgreSQL runs passed nine checks. The Docker rehearsal
   also pulled and ran both exact Starter Web pins with the hub offline and rejected altered
   content. [Registry acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
-- The Playwright test removed the verification record for one disposable receipt and
-  isolated the fixture hub. The receipt’s Sync to spoke registry action recovered the
-  existing digest and restored the Ready to deploy state. The first local run passed this
-  step and timed out later during secret rotation. The clean rerun passed the full
-  journey, including Docker cold pull, and both Development runs passed.
+- Playwright removed one disposable receipt's verification record and isolated the
+  fixture hub. Sync to spoke registry recovered the existing digest and restored the
+  Ready to deploy state. The initial browser run timed out later during secret rotation.
+  The rerun completed the full journey and cold Docker pull. Both Development runs passed.
   [Browser acceptance](../apps/web/test/browser/private-registry.ts) ·
   [Development](https://github.com/fractalsynapse/platfolio/actions/runs/48966519614)
-- The published installer candidate for `fc234816` is artifact 16614756134. Its downloaded
-  ZIP matched the GitHub SHA-256 and the rendered template contains seven pinned services
-  and four retained mounts. API and worker share the control-plane image digest
-  `sha256:b8c115eb2354a6e2da397cd11f867f9d5be45b3f1bbf91bb2ce2494b02c26344`.
-  The worker uses the staging artifact registry. This verifies the package for the existing
-  spoke update. [Installer candidate](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064/artifacts/16614756134)
-- The staging site and API served the exact merge `fc234816`. CI verified its existing
-  Railway hub and selected environment, with no projects created. Public checks passed
-  for API readiness, Keycloak discovery and signing keys, the registry challenge, and
-  sandbox commerce. The existing spoke still reports `89f7d46b` and TreeDX passed all six
-  readiness checks on the approved pin. Staging PostgreSQL conformance and Mailpit passed.
-  Approval to apply this candidate to the existing spoke is pending.
+- The installer for the pending `fc234816` spoke update is artifact 16614756134.
+  Its ZIP matched the GitHub SHA-256. The rendered template contains seven pinned
+  services and four retained mounts. API and worker share image digest
+  `sha256:b8c115eb2354a6e2da397cd11f867f9d5be45b3f1bbf91bb2ce2494b02c26344`,
+  and the worker uses the staging artifact registry. The staging deployment reused
+  the existing Railway hub. Staging PostgreSQL conformance and Mailpit passed.
+  [Installer candidate](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064/artifacts/16614756134) ·
   [Staging deployment](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064) ·
   [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48967993939)
+
+### Verify the retained image before first deployment
+
+- The deployment regression reproduced an apply that prepared a Railway service
+  after a retained image became unreadable. The worker now verifies the acquired
+  image graph again before asking Railway to apply the plan. A missing local
+  verification record also blocks a deployment to a reviewed workspace. The
+  operation reports the registry blocker and can retry the same approved plan
+  after the copy is restored. The test exercises both failures at the provider
+  boundary, then verifies that retry uses the private image and prepares only one
+  service. [Deployment regression](../apps/control-plane/test/private-acquired-image-retry.test.ts)
+- Both Development PostgreSQL jobs reproduced a fixture that supplied a hub credential
+  without a private copy. The fixture now checks that HTTP and MCP show the same
+  registry blocker, records zero provider projects, and retries the original operation
+  after restoring the private copy. It also exercises the unchanged cancellation and
+  lost-response paths. The corrected test passed against local PostgreSQL 17.11.
+  Image and the PR's full Compose product acceptance passed at `5a06c2a1`.
+  The duplicate branch browser job failed later at the secret editor. An interrupted
+  local run's temporary volumes were removed, and a fresh run passed including the
+  offline Docker pull. [Live HTTP and MCP fixture](../apps/api/test/fixtures/shared-service-deployment.ts) ·
+  [First Development run](https://github.com/fractalsynapse/platfolio/actions/runs/48973698801) ·
+  [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48973698751)
+- The complete local test suite on `2cf93b6b` against PostgreSQL 17.11 passed
+  884 tests. The mixed OCI rehearsal ran separately with Distribution; the live
+  forge driver test was skipped. Both Development runs passed their repository,
+  store and Compose product checks, and Image CI passed. PR #493 stays a draft
+  while the exact existing spoke update to `fc234816` awaits approval.
+  [PR Development](https://github.com/fractalsynapse/platfolio/actions/runs/48977130550) ·
+  [Branch Development](https://github.com/fractalsynapse/platfolio/actions/runs/48977126738) ·
+  [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48977130597)
 
 ### OCI publication replay and hub intake evidence
 
@@ -1583,6 +1617,41 @@ With the approved settings, the original company Compose has three remaining pla
   `registryBuildNamespace('upstream-fixture', 'starter-web') + '/web'`.
   [Private source rehearsal](../apps/api/test/marketplace-retained-delivery.test.ts)
 
+#### Reuse verified OCI blobs during hub publication
+
+- The registry rehearsal reproduced full blob uploads from intake to the final
+  repository. Finalization now mounts verified blobs on the same internal registry
+  and reuses the upload session if a mount is unavailable. Both transfer paths
+  recheck the final manifest and every referenced blob before committing the catalog
+  release. The retained and mixed PostgreSQL 17.11 rehearsals passed nine checks
+  each. The test verified successful mounts for all remaining blobs after one
+  simulated mount fallback, with exactly one blob upload to the final repository.
+  [Distribution and PostgreSQL acceptance](../apps/api/test/marketplace-retained-delivery.test.ts) ·
+  [OCI transfer design](design-index.md#hub-retained-oci-implementation-notes)
+- The exact Distribution image pinned in `compose.yaml` passed the mixed rehearsal
+  on a disposable SeaweedFS 4.57 bucket using the Distribution S3 driver. The
+  rehearsal removed the 17 links under the intake repository prefix, observed an
+  empty prefix, and reverified the full published Starter Web image by digest.
+  Its containers, network, and bucket were disposable. The hosted R2 rules and
+  cleanup remain to be checked.
+- Candidate `44fb3dc1` with the browser and fixture changes from `4b779c39`
+  passed the full local Compose owner journey. Chromium approved the reviewed release,
+  verified the hub's exact digest, and synced the buyer's receipt into the private
+  registry. The separate cold Docker pull passed while the fixture hub and registry
+  were offline. This used one disposable spoke for publishing and buying, with scoped
+  isolation between its build and acquired images. The worktree and Compose resources
+  were removed after the test. [Browser coverage](https://github.com/fractalsynapse/platfolio/pull/492) ·
+  [Runtime candidate](https://github.com/fractalsynapse/platfolio/pull/494)
+- Both Development suites passed Project checks, PostgreSQL conformance and Compose
+  acceptance, including browser, live HTTP and MCP gates. Image CI passed. The
+  staging hub still reports `fc234816` and sandbox commerce. Its configured R2
+  preflight on that revision verified isolated signed delivery. TreeDX still passes
+  all six readiness checks on its existing pin. The registry promotion candidate
+  remains a draft while the existing Fractal Synapse spoke update awaits approval.
+  [PR CI](https://github.com/fractalsynapse/platfolio/actions/runs/48979353538) ·
+  [Branch CI](https://github.com/fractalsynapse/platfolio/actions/runs/48979314530) ·
+  [Staging preflight](https://github.com/fractalsynapse/platfolio/actions/runs/48967994064)
+
 #### Publisher review for retained and mixed delivery
 
 - The live spoke review originally returned an unsupported-capability blocker for retained
@@ -1610,30 +1679,107 @@ With the approved settings, the original company Compose has three remaining pla
   [Staging deployment](https://github.com/fractalsynapse/platfolio/actions/runs/48964470813) ·
   [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48964470848)
 
-#### Browser publication and buyer delivery
+#### Verify unpublished updates stay on the spoke
 
-- The local Compose browser rehearsal gives the hub and spoke separate Distribution
-  registries. Playwright starts at a verified Starter Web deployment, opens the exact
-  publication review, and checks that both the published image and the catalog entry
-  are absent before approval. After approval it opens the public catalog entry from the
-  spoke, acquires the release, compares the receipt's recipe digest to the review, and
-  syncs the image into the receipt's private repository. The registry reports the same
-  image digest at the hub and the retained spoke location.
-- The same journey checks that a newer tagged build can be promoted to the app's
-  production environment without becoming a marketplace release. It checks the new
-  digest in the private build repository, the single reviewed release in the public
-  catalog, and the original image and unchanged repository set on the hub.
-- The buyer retirement regression withdraws that listing through the disposable hub
-  fixture's scoped store operation. The browser checks that the listing disappears
-  from discovery, old links explain the retirement without offering a new acquisition,
-  and Acquisitions opens the original receipt with its offline image and deploy action.
-  It captures the signed-in release list in light and dark at both widths.
+- The local Compose browser run at test candidate `c5fb2617` confirmed that the
+  image and catalog entry were absent before it approved the original Starter Web
+  OCI release. It acquired the approved release, confirmed the same recipe and
+  retained digest, and then built and promoted a newer tagged image without
+  submitting that build for marketplace publication. The newer digest was
+  readable from the private build repository. The hub's raw registry listed
+  the same repositories as before the update, the original image still served
+  its reviewed digest, and the public release API returned exactly the single
+  approved version. The disposable test used one spoke and separate hub and
+  spoke registries. The original hosted TreeDX deployment was unchanged.
+  [Playwright coverage](../apps/web/test/browser/source-deployment.ts) ·
+  [Draft PR #492](https://github.com/fractalsynapse/platfolio/pull/492)
+- Both Development runs and Image CI passed on `c5fb2617`. The draft
+  preserves the staging build while the spoke update awaits approval.
+  [PR Development](https://github.com/fractalsynapse/platfolio/actions/runs/48981287909) ·
+  [Branch Development](https://github.com/fractalsynapse/platfolio/actions/runs/48981283224) ·
+  [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48981288047)
+
+#### Verify buyer access after retirement
+
+- Before the fix, Playwright confirmed that retirement removed the listing from
+  search and found one remaining **Select release** link on its direct release
+  list. The fix uses the shared retirement notice and makes **Acquisitions** the
+  primary action on both spoke views.
+- On `5acaf99d`, the full local Compose browser rehearsal passed in 7.7 minutes.
+  It reopened both retired release views, followed Acquisitions to the original
+  receipt, verified its saved image digest and available-offline status, and
+  found **Configure deployment**. The test captured both themes at 1440 and
+  360 pixels with no horizontal overflow. Docker cold-pulled a receipt pin with
+  the fixture hub and its registry offline. Docker removed the fixture containers
+  and volumes afterward. [Browser walkthrough](../apps/web/test/browser/source-deployment.ts) ·
   [Reviewed retirement](design/mockups/marketplace/field-notes/retired/compact-dark.webp)
-- The browser uses the same disposable spoke for publication and acquisition. Separate
-  buyer credentials and repository isolation are exercised by the live distribution test.
-  The hosted R2 and spoke update still require their existing approvals and access.
-  [Browser walkthrough](../apps/web/test/browser/source-deployment.ts) ·
-  [Registry and buyer acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
+- The local repository gate passed with 855 tests and 31 fixture-dependent skips.
+  An initial run was interrupted during the test suite. The fresh run completed
+  all checks, including the locked product contract checks. Both Development
+  runs passed browser, live HTTP and MCP, and PostgreSQL acceptance. Image CI passed.
+  [PR Development](https://github.com/fractalsynapse/platfolio/actions/runs/48986572816) ·
+  [Branch Development](https://github.com/fractalsynapse/platfolio/actions/runs/48986568485) ·
+  [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48986572819)
+- A scoped store call retired the listing in the disposable hub fixture. This
+  exercises the buyer's normal routes and receipt without changing the locked
+  HTTP or MCP contracts. The seller-side submission and buyer coverage workflows
+  still depend on approval of `b1d79d42`. Hosted acceptance remains open.
+  [Draft PR #492](https://github.com/fractalsynapse/platfolio/pull/492)
+
+#### Verify the publisher's delivery record
+
+- A PostgreSQL-backed live test reproduced the publisher history returning a
+  source pin after the hub confirmed the release. The spoke now projects the
+  confirmed release pin and timestamp from the saved publication response.
+  It shows the approved delivery repositories alongside the exact digests and
+  preserves the listing and release identifiers used by the spoke.
+- On `7c1676f6`, the live HTTP and MCP responses matched for a reviewed mixed
+  release. The test confirmed the recipe, recorded time, release notes,
+  public upstream and retained hub image, and absence of the publisher's
+  private repositories. It exercised the existing `publisher:read` grant.
+  [PostgreSQL gateway acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
+- The local repository gate passed with 855 tests and 31 fixture-dependent skips.
+  The PostgreSQL gateway and package tests passed separately. Both Development
+  runs passed PostgreSQL conformance and browser, live HTTP and MCP acceptance.
+  Image CI passed. Hosted R2 acceptance still uses the separate staging candidate.
+  [PR Development](https://github.com/fractalsynapse/platfolio/actions/runs/48989574530) ·
+  [Branch Development](https://github.com/fractalsynapse/platfolio/actions/runs/48989571013) ·
+  [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48989574551)
+- The local Compose Playwright journey passed in 7.7 minutes. The publisher's
+  delivery record matched the retained release from the hub. The browser
+  returned to the listing, completed the buyer's acquisition, and captured both
+  themes at 1440 and 360 pixels. The offline Docker pull also passed. An earlier
+  run was interrupted after the publisher check. Its disposable resources were
+  removed before the rerun, which exited successfully and removed its own stack.
+  [Delivery record mockup](design/mockups/dashboard/teams/product-engineering/publishing/field-notes/release-delivery-record/light.webp) ·
+  [Publishing workflow](design-index.md#83-manage-a-listing-release-coverage-and-delivery-source) ·
+  [Draft PR #492](https://github.com/fractalsynapse/platfolio/pull/492)
+
+#### Verify the buyer's saved image source
+
+- The live PostgreSQL gateway test reproduced an acquisition receipt with a
+  digest and no upstream repository. The spoke now projects the source from
+  the saved release descriptor only when the service and digest match one of
+  the approved images. The separate retained-copy record still identifies the
+  private registry.
+- On `67d29b8c`, HTTP and MCP agreed on the source repository. Another team
+  received HTTP 404. The staged acquisition, deployment review and retention
+  assertions passed against the same original release pins. A two-service
+  local receipt check verified that the public upstream and the hub repository
+  each remained associated with the corresponding service and digest.
+  [Live gateway test](../apps/api/test/fixtures/retention-acceptance.ts)
+- Playwright acquired an approved retained release, verified its source before
+  retention, and reopened the receipt with the local hub and hub registry
+  offline. It checked the same upstream repository beside the exact private
+  image reference and captured both themes at 1440 and 360 pixels. The full
+  rehearsal passed in 7.6 minutes, including the cold Docker pull with the
+  fixture hub and registry offline. Local containers and volumes were removed.
+  [Browser journey](../apps/web/test/browser/source-deployment.ts) ·
+  [Retained release mockup](design/mockups/dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/retained/compact-dark.webp) ·
+  [Registry workflow](design-index.md#63-sync-or-retain-an-acquired-release)
+- The repository gate passed with 855 tests and 31 fixture-dependent skips.
+  The live PostgreSQL HTTP and MCP check ran separately. Image CI passed.
+  [Image](https://github.com/fractalsynapse/platfolio/actions/runs/48991980243)
 
 ### Stateful hosted recovery candidate
 

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify the private image before deploying an acquired release (#288)
+
+The spoke checks the retained image again before first deployment. If the
+private registry cannot supply the pinned content, the operation reports the
+registry problem before creating or changing Railway resources.
+
 ### Fixed — Show the exact source on acquisition receipts (#288)
 
 The spoke displays the approved upstream image repositories from the saved
