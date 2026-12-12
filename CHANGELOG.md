@@ -9,7 +9,8 @@ change; entries describe merged intent, not aspirations.
 
 Workspace owners can create and revoke short-lived pull-only keys for a
 retained image from a public upstream registry. The spoke verifies the
-acquisition and scopes the key to the requested image repository.
+acquisition and scopes the key to the requested image repository. The registry
+serves the retained image manifests and layers through that same pull grant.
 
 ### Fixed — Reconnect Railway after consent expires (#288)
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +12,7 @@ import { createProductClient } from '@platfolio/ui/sdk';
 import { registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { customerRegistryKeys } from '../../../scripts/customer-registry-keys.ts';
 import { productGateway } from '../src/product.ts';
+import { createRegistryGateway } from '../../control-plane/src/artifact-gateway.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 
 test('a spoke owner can issue and revoke a pull key for an exact retained public upstream image', async (t) => {
@@ -22,7 +25,17 @@ test('a spoke owner can issue and revoke a pull key for an exact retained public
   const teamId = 'fixture-retained-upstream-team';
   const subject = 'fixture-owner';
   const registry = 'https://registry.fixture.test';
-  const digest = 'sha256:' + 'ab21'.repeat(16);
+  const contentDigest = (body: Buffer) => 'sha256:' + createHash('sha256').update(body).digest('hex');
+  const configBlob = Buffer.from(JSON.stringify({ architecture: 'amd64', os: 'linux' }));
+  const configType = 'application/vnd.oci.image.config.v1+json';
+  const manifestType = 'application/vnd.oci.image.manifest.v1+json';
+  const indexType = 'application/vnd.oci.image.index.v1+json';
+  const manifest = Buffer.from(JSON.stringify({ schemaVersion: 2, mediaType: manifestType,
+    config: { digest: contentDigest(configBlob), size: configBlob.length, mediaType: configType }, layers: [] }));
+  const index = Buffer.from(JSON.stringify({ schemaVersion: 2, mediaType: indexType,
+    manifests: [{ digest: contentDigest(manifest), size: manifest.length, mediaType: manifestType,
+      platform: { os: 'linux', architecture: 'amd64' } }] }));
+  const digest = contentDigest(index);
   const image = 'docker.io/platfolio-fixtures/web@' + digest;
   const platformId = 'fixture-upstream-web';
   const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -94,6 +107,38 @@ test('a spoke owner can issue and revoke a pull key for an exact retained public
   assert.equal(key.repository, repository);
   assert.equal(key.access, 'pull');
   assert.deepEqual(await worker.authorize(authorization), { operation: 'pull', namespace, images: [{ repo: repository, tag, digest }] });
+  async function listen(server: Server) {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  }
+  const objects = new Map([[digest, { bytes: index, type: indexType }],
+    [contentDigest(manifest), { bytes: manifest, type: manifestType }],
+    [contentDigest(configBlob), { bytes: configBlob, type: configType }]]);
+  const backend = await listen(createServer((request, response) => {
+    const path = request.url ?? '';
+    const objectDigest = path.split('/').at(-1)!;
+    const object = objects.get(objectDigest);
+    if (!object || !path.startsWith('/v2/' + repository + '/')) { response.writeHead(404).end(); return; }
+    response.writeHead(200, { 'content-type': object.type, 'content-length': object.bytes.length,
+      'docker-content-digest': objectDigest });
+    response.end(request.method === 'HEAD' ? undefined : object.bytes);
+  }));
+  const registryConfig = { origin: 'http://127.0.0.1:1', backend };
+  const gateway = createRegistryGateway(registryConfig, worker.authorize);
+  registryConfig.origin = await listen(gateway);
+  const manifestPath = '/v2/' + repository + '/manifests/' + digest;
+  const read = (path: string, method = 'GET') => fetch(registryConfig.origin + path, { method, headers: { authorization } });
+  assert.equal((await read('/v2/')).status, 200);
+  const head = await read(manifestPath, 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('docker-content-digest'), digest);
+  assert.deepEqual(Buffer.from(await (await read(manifestPath)).arrayBuffer()), index);
+  assert.deepEqual(Buffer.from(await (await read('/v2/' + repository + '/manifests/' + contentDigest(manifest))).arrayBuffer()), manifest);
+  assert.deepEqual(Buffer.from(await (await read('/v2/' + repository + '/blobs/' + contentDigest(configBlob))).arrayBuffer()), configBlob);
+  assert.equal((await read(manifestPath, 'PUT')).status, 404);
+  assert.equal((await read('/v2/' + repository + '/manifests/sha256:' + '0'.repeat(64))).status, 404);
+  assert.equal((await read('/v2/' + namespace + '/' + '0'.repeat(24) + '/manifests/' + digest)).status, 404);
   assert.equal((await issue(repository, 'push_pull')).response.status, 422);
   assert.equal((await issue(namespace + '/unacquired-image', 'pull')).response.status, 404);
   const revoked = await rest.DELETE('/teams/{teamId}/registry/keys/{registryKeyId}', {
@@ -101,4 +146,5 @@ test('a spoke owner can issue and revoke a pull key for an exact retained public
   });
   assert.equal(revoked.response.status, 204);
   assert.equal(await worker.authorize(authorization), undefined);
+  assert.equal((await read(manifestPath, 'HEAD')).status, 401);
 });
