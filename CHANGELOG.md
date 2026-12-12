@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Reconnect Railway after consent expires (#288)
+
+The hub workspace record now shows **Reconnect Railway** next to the expired
+authorization notice. Fresh consent returns the owner to the same workspace.
+
 ### Added — App destinations and private Railway workspace tokens (#288)
 
 Owners can set the destination for Open app in environment Configuration.

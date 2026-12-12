@@ -213,6 +213,13 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('link', { name: 'View workspace' }).click();
   await expect(page).toHaveURL(workspaceUrl);
   await expect(page.getByRole('definition').filter({ hasText: /^Platfolio (?:build |\d)/ })).toHaveText(packageLabel);
+  await page.goto(workspaceUrl + '?railway=expired');
+  const expiredAuthorization = page.locator('form').filter({ hasText: 'Railway authorization expired.' });
+  await expect(expiredAuthorization.getByRole('status')).toHaveText('Railway authorization expired.');
+  await expiredAuthorization.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(workspaceUrl);
+  await expect(expiredAuthorization).toHaveCount(0);
 });
 
 test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {
