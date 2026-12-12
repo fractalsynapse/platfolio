@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "49.3.0";
+var CONTRACT_VERSION = "49.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25648,6 +25648,11 @@ var FIXTURE_FILE = { path: FILE_PATH, content: CONTENT, repo: REPO, ref: "main",
 
 // packages/contracts/src/railway-transport.ts
 var RAILWAY_ENDPOINT = "https://backboard.railway.com/graphql/v2";
+var RailwayAuthorizationDenied = class extends Error {
+  constructor(operation) {
+    super(`railway ${operation}: Not Authorized`);
+  }
+};
 var HttpRailwayTransport = class {
   endpoint;
   fetchImpl;
@@ -25666,6 +25671,7 @@ var HttpRailwayTransport = class {
       const timeout = AbortSignal.timeout(this.requestTimeoutMs);
       response = await this.fetchImpl(this.endpoint, {
         method: "POST",
+        redirect: "error",
         headers: headers2,
         body: JSON.stringify({ query: args.query, ...args.variables ? { variables: args.variables } : {} }),
         signal: args.signal ? AbortSignal.any([timeout, args.signal]) : timeout
@@ -25673,9 +25679,13 @@ var HttpRailwayTransport = class {
     } catch (error62) {
       throw new Error(`railway transport: ${args.operation} failed to reach the API (${error62.name}: ${error62.message.slice(0, 120)})`);
     }
+    if (response.status === 401 || response.status === 403) throw new RailwayAuthorizationDenied(args.operation);
     const body = await response.json().catch(() => null);
     if (!body) throw new Error(`railway transport: ${args.operation} returned a non-JSON body (HTTP ${response.status})`);
     if (body.errors?.length) {
+      if (body.errors.every(({ message: message2, extensions }) => /^(?:not authorized|unauthorized|invalid token)[.!]?$/i.test(message2.trim()) || ["UNAUTHENTICATED", "UNAUTHORIZED", "FORBIDDEN"].includes(extensions?.code ?? ""))) {
+        throw new RailwayAuthorizationDenied(args.operation);
+      }
       const code = body.errors[0]?.extensions?.code ?? "unknown";
       throw new Error(`railway ${args.operation}: ${body.errors.map((e) => e.message).join("; ")} [${code}]`);
     }
@@ -30006,12 +30016,14 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     ])).max(100)
   })).max(100)
 });
+var OpenAppDestinationSchema = external_exports.strictObject({ service: serviceName2, path: readinessPathSchema });
 var AppEnvironmentDraftSchema = external_exports.strictObject({
   teamId: id6,
   appId: external_exports.uuid(),
   name: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: external_exports.string().min(1).max(180),
   mappings: AppHostingMappingsSchema,
+  openAppDestination: OpenAppDestinationSchema.optional(),
   nonsecretValues: external_exports.array(nonsecretValue).max(100).optional(),
   secretPlacements: external_exports.array(external_exports.strictObject({
     name: namedInput,
@@ -31270,6 +31282,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("github-register", GithubRegistrationSchema),
   command("github-disconnect-target", empty),
   command("github-disconnect", GithubDisconnectSchema),
+  command("railway-workspace-token", external_exports.strictObject({
+    workspaceId: external_exports.string().min(1).max(160).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]*$/),
+    requestKey: external_exports.string().min(16).max(160),
+    encryptedHandoff: external_exports.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
+  })),
   command("railway-disconnect-target", empty),
   command("railway-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), resource: external_exports.string().min(1).max(256), planId: external_exports.uuid() }).strict()),
   command("marketplace-connect-managed", external_exports.object({

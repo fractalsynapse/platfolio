@@ -335,7 +335,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
-        }, checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined, domains?.activeWebAddress);
+        }, checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined, domains);
       const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
@@ -345,6 +345,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
         deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
+        setOpenAppDestination: appEnvironments?.openAppTool,
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
           requestBuild(personId, args, args.input as BuildDispatchInput, String(args.requestKey))) : undefined,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
@@ -455,7 +456,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, notificationInbox.mark,
-        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
+        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor || appAccess ? [applications.retry] : []),
         ...(deploymentExecutor ? [applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),

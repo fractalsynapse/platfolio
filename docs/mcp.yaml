@@ -1,6 +1,6 @@
-# Compose-to-release design candidate. The locked staging revision remains authoritative pending approval.
+# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
 contract: platfolio.mcp
-version: 0.1.13
+version: 0.1.14
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -453,7 +453,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: connections
   platfolio_get_connection:
-    description: Read one connection, the operations that use it, and freshness
+    description: Read connection scope, dependent operations, freshness and safe Railway rotation status
     audience: product
     operationId: getConnection
     installation: both
@@ -862,7 +862,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: app
   platfolio_get_environment:
-    description: Read desired and applied versions with observed readiness
+    description: Read desired and applied versions, observed readiness and the Open app destination
     audience: product
     operationId: getEnvironment
     installation: spoke
@@ -1072,6 +1072,49 @@ tools:
           properties:
             ok: { const: true }
             result: { $ref: openapi.yaml#/components/schemas/EnvironmentHostingMappings }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: configuration
+  platfolio_set_open_app_destination:
+    description: Set or clear the browser destination for an applied public service without changing deployment or readiness
+    audience: product
+    operationId: setOpenAppDestination
+    installation: spoke
+    policy:
+      scope: environment
+      actor: owner
+      capability: apps:write
+      effect: record
+      confirmation: Requires an explicit delegated write grant.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/OpenAppDestinationWrite }
+    argumentBindings:
+      teamId: path:teamId
+      appId: path:appId
+      environment: path:environment
+      requestKey: header:Idempotency-Key
+      input: body
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Environment }
         - type: object
           additionalProperties: false
           required: [ ok, problem ]

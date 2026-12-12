@@ -3,7 +3,7 @@ import { memoryNotificationInbox } from './memory-notification-inbox.ts';
 import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
-import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import { appDeploymentInProgress, appRemovalFencesBindings, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
@@ -1984,7 +1984,7 @@ export class MemoryStore implements Store {
   }
 
   private saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): AppEnvironmentWriteResult {
-    const draft = AppEnvironmentDraftSchema.parse(input.draft);
+    let draft = AppEnvironmentDraftSchema.parse(input.draft);
     const app = this.appDrafts.get(draft.appId);
     const member = this.members.get(draft.teamId + '\u0000' + input.actorId);
     if (!member || app?.teamId !== draft.teamId) return { status: 'missing' };
@@ -1996,7 +1996,7 @@ export class MemoryStore implements Store {
     const existing = this.appEnvironments.get(name);
 
     if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
-    if (appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if ((!updating || !input.change) && appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
     if (this.appRemovalFence(draft.appId, draft.name)) return { status: 'conflict' };
     if (updating && !existing) return { status: 'missing' };
     if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
@@ -2004,6 +2004,7 @@ export class MemoryStore implements Store {
       if (existing) return { status: 'conflict' };
       if ([...this.appEnvironments.values()].filter((row) => row.appId === draft.appId).length >= 100) return { status: 'limit' };
     }
+    if (updating && existing) draft = mergeAppEnvironmentWrite(draft, existing, input.change);
     this.appEnvironments.set(name, draft);
     this.appEnvironmentEdits.set(request, { ...input, draft });
     return { status: 'saved', draft: copy(draft) };

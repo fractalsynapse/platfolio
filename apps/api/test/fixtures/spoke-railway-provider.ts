@@ -116,10 +116,22 @@ globalThis.fetch = async (input, init) => {
     return Response.json({ access_token: code, refresh_token: 'fixture-refresh', expires_in: 3600, scope: 'openid workspace:admin' });
   }
   assert.equal(target.pathname, '/graphql/v2');
-  const approved = new Headers(init?.headers).get('authorization') === 'Bearer fixture-approved-workspace';
+  const authorization = new Headers(init?.headers).get('authorization');
+  const token = authorization?.slice('Bearer '.length);
+  const workspaceToken = token === 'fixture-spoke-workspace-token-one' || token === 'fixture-spoke-workspace-token-two';
+  const revocation = process.env.PLAYWRIGHT_RAILWAY_REVOKED_TOKEN;
+  const revoked = revocation && await readFile(revocation, 'utf8');
+  if (workspaceToken && token === revoked) return Response.json({ errors: [{ message: 'Not Authorized' }] });
+  const denied = () => Response.json({ errors: [{ message: 'Not Authorized' }] });
+  const approved = workspaceToken || authorization === 'Bearer fixture-approved-workspace';
   const { query, variables } = JSON.parse(String(init?.body));
   const operation = operationName(query);
+  if (operation === 'apiToken') {
+    const id = workspaceToken ? 'local-fixture' : 'unapproved-workspace';
+    return Response.json({ data: { apiToken: { workspaces: [{ id }] }, workspace: { id } } });
+  }
   if (operation === 'me') {
+    if (workspaceToken) return denied();
     return Response.json({ data: { me: { workspaces: [{ id: approved ? 'local-fixture' : 'different-fixture', name: 'Local Railway fixture' }] } } });
   }
   assert.ok(approved, 'Provider mutation requires the approved fixture workspace');

@@ -5,8 +5,9 @@ import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { railwayIssuer } from '../../../packages/contracts/src/railway-oauth.ts';
 import { integrationCallback } from './integration-callback.ts';
-import type { OperatorInput } from './protected-operation.ts';
+import { bindProtectedOperation, type OperatorInput } from './protected-operation.ts';
 
+type Connection = components['schemas']['Connection'];
 type Flow = components['schemas']['BrowserFlow'];
 type Attempt = { state: string; actorId: string; requestKey: string; path: string; flow: Flow; until: number; claimed: boolean };
 const statePattern = /^[A-Za-z0-9_-]{43}$/;
@@ -23,16 +24,19 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
   let attempt: Attempt | undefined;
   let changing = false;
 
-  async function status(): Promise<components['schemas']['Connection']> {
+  async function status(): Promise<Connection> {
     const response = await worker.call('setup');
     const setup = response.ok ? response.body as {
       openBao?: unknown; railway?: unknown; railwayTarget?: unknown; railwayDisconnected?: unknown;
+      railwayAccess?: Connection['railwayAccess']; railwayTokenAccess?: 'connected' | 'expired' | 'unavailable';
     } | null : undefined;
     const verified = setup?.railway === 'connected';
     const disconnected = setup?.railwayDisconnected === true;
     const resource = typeof setup?.railwayTarget === 'string' ? setup.railwayTarget : undefined;
     return { id: 'railway', integrationId: 'railway', teamId, label: 'Railway',
-      status: disconnected ? 'revoked' : verified ? 'verified' : setup?.openBao === 'ready' ? 'pending' : 'failed',
+      status: disconnected ? 'revoked' : verified ? 'verified' : setup?.railwayTokenAccess === 'expired' ? 'expired'
+        : setup?.railwayTokenAccess === 'unavailable' || setup?.openBao !== 'ready' ? 'failed' : 'pending',
+      ...(setup?.railwayAccess ? { railwayAccess: setup.railwayAccess } : {}),
       ...(resource ? { allowedResources: [resource] } : {}),
       evidence: { source: 'worker', freshness: 'current', observedAt: new Date().toISOString(),
         result: disconnected || verified ? 'verified' : setup?.openBao === 'ready' ? 'pending' : 'unknown' } };
@@ -51,6 +55,9 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
     const team = await store.getTeam(teamId);
     if (!team.ok) return { status: 404 } as const;
     const destination = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/connections/railway';
+    if ((await status()).railwayAccess?.method === 'workspace_token') {
+      return { status: 422, reason: 'Replace the Railway workspace token from the connection page.' } as const;
+    }
     const requestKey = headers.get('Idempotency-Key')!;
     if (changing) return { status: 409, reason: 'A Railway authorization is already being processed. Try again shortly.' } as const;
     if (attempt && attempt.until > Date.now() && !attempt.claimed) {
@@ -104,13 +111,28 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
         attempt = undefined;
         return 'revoked';
       }
-      return result.body === 'stale' ? 'stale' : 'unavailable';
+      return result.body === 'stale' || result.body === 'revoke_in_railway' ? result.body : 'unavailable';
     } finally {
       changing = false;
     }
   }
 
-  return { status, disconnect, disconnectTarget: () => worker.call('railway-disconnect-target'), teamId, ...callback, callbackAlias: worker.callbackPath,
+  const setToken = bindProtectedOperation(contract, context, 'setRailwayWorkspaceToken', async ({ operator, path, body, headers }) => {
+    if (path.teamId !== teamId) return { status: 404 };
+    const member = await store.getTeamMember(teamId, operator.person.id);
+    if (!member.ok) return { status: 404 };
+    if (member.value.role !== 'owner' || operator.claims.issuer !== config.issuer) return { status: 403 };
+    const input = body as components['schemas']['RailwayWorkspaceTokenWrite'];
+    if (!/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/.test(input.encryptedHandoff)) {
+      return { status: 422, reason: 'Encrypt the workspace token in the Railway connection form.' };
+    }
+    const result = await worker.call('railway-workspace-token', { ...input, requestKey: headers.get('Idempotency-Key')! });
+    if (result.ok && result.body === 'verified') return { status: 200, body: await status() };
+    if (result.body === 'refused') return { status: 422, reason: 'Use a new Railway token scoped only to the displayed workspace.' };
+    if (result.body === 'conflict') return { status: 409, reason: 'Check the current connection. Revoke any superseded token before replacing it again.' };
+    return { status: 503, reason: 'The workspace token could not be verified. Check Vault and Railway and try again.' };
+  });
+  return { status, setToken, disconnect, disconnectTarget: () => worker.call('railway-disconnect-target'), teamId, ...callback, callbackAlias: worker.callbackPath,
     authorize,
     close() { attempt = undefined; },
   };

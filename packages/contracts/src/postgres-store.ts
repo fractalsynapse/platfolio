@@ -2,7 +2,7 @@ import { recordApprovedMarketplacePublication } from './postgres-approved-public
 import type { ApprovedMarketplacePublication } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
-import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
@@ -2286,8 +2286,8 @@ export class PostgresStore implements Store {
   }
 
   private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {
-    const draft = AppEnvironmentDraftSchema.parse(input.draft);
-    const { teamId, appId, name, revision, mappings } = draft;
+    let draft = AppEnvironmentDraftSchema.parse(input.draft);
+    const { teamId, appId, name, mappings } = draft;
     const updating = 'previousRevision' in input;
     const edit = updating ? 'map' : 'create';
     const client = await this.pool.connect();
@@ -2308,16 +2308,17 @@ export class PostgresStore implements Store {
            WHERE app_id = $1 AND actor_id = $2 AND edit = $3 AND request_key = $4`, [appId, input.actorId, edit, input.key]);
       if (previous) return appEnvironmentReplay({ requestHash: previous.request_hash,
         draft: AppEnvironmentDraftSchema.parse(previous.document) }, input.requestHash);
-      if (scope.digest !== mappings.definitionDigest) return { status: 'stale' };
+      if ((!updating || !input.change) && scope.digest !== mappings.definitionDigest) return { status: 'stale' };
       if (await this.appDeployments.hasAppRemovalFence(appId, name, client)) return { status: 'conflict' };
 
       if (updating) {
-        const { rows: [current] } = await client.query<{ revision: string }>(
-          `SELECT revision FROM ${this.q('app_environments')} WHERE app_id = $1 AND name = $2`, [appId, name]);
+        const { rows: [current] } = await client.query<{ revision: string; document: unknown }>(
+          `SELECT revision, document FROM ${this.q('app_environments')} WHERE app_id = $1 AND name = $2`, [appId, name]);
         if (!current) return { status: 'missing' };
         if (current.revision !== input.previousRevision) return { status: 'stale' };
+        draft = mergeAppEnvironmentWrite(draft, AppEnvironmentDraftSchema.parse(current.document), input.change);
         await client.query(`UPDATE ${this.q('app_environments')}
-           SET revision = $3, document = $4 WHERE app_id = $1 AND name = $2`, [appId, name, revision, draft]);
+           SET revision = $3, document = $4 WHERE app_id = $1 AND name = $2`, [appId, name, draft.revision, draft]);
       } else {
         const { rows: [capacity] } = await client.query<{ count: number; existing: boolean }>(
           `SELECT COUNT(*)::int AS count, COALESCE(BOOL_OR(name = $2), false) AS existing
@@ -2325,7 +2326,7 @@ export class PostgresStore implements Store {
         if (capacity!.existing) return { status: 'conflict' };
         if (capacity!.count >= 100) return { status: 'limit' };
         const inserted = await client.query(`INSERT INTO ${this.q('app_environments')} (app_id, name, revision, document)
-           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [appId, name, revision, draft]);
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [appId, name, draft.revision, draft]);
         if (!inserted.rowCount) return { status: 'conflict' };
       }
       await client.query(

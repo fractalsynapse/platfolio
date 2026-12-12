@@ -2,13 +2,14 @@ import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPa
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { RailwayWorkspaceGrant } from './customer-railway-workspace-token.ts';
 import type { GithubGrantRecord } from './customer-github-connection.ts';
 import type { ServiceRelayKeyPair } from '../packages/contracts/src/service-relay-crypto.ts';
 import type { createServiceBindingSigningKey } from '../packages/contracts/src/service-binding-peer.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
-export type RailwayGrantRecord = RailwayGrant | { disconnectedBy: string };
+export type RailwayGrantRecord = RailwayGrant | RailwayWorkspaceGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
 export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string;
   serviceRelayKey?: ServiceRelayKeyPair; serviceBindingSigningKey?: ReturnType<typeof createServiceBindingSigningKey> }

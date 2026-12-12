@@ -45,11 +45,14 @@ export const AppHostingMappingsSchema = z.strictObject({
 });
 export type AppHostingMappings = z.infer<typeof AppHostingMappingsSchema>;
 
+export const OpenAppDestinationSchema = z.strictObject({ service: serviceName, path: readinessPathSchema });
+
 export const AppEnvironmentDraftSchema = z.strictObject({
   teamId: id, appId: z.uuid(),
   name: z.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: z.string().min(1).max(180),
   mappings: AppHostingMappingsSchema,
+  openAppDestination: OpenAppDestinationSchema.optional(),
   nonsecretValues: z.array(nonsecretValue).max(100).optional(),
   secretPlacements: z.array(z.strictObject({
     name: namedInput, key: z.string().length(64), requestHash: z.string().length(64),
@@ -64,7 +67,14 @@ export type AppEnvironmentCreate = {
   key: string;
   requestHash: string;
 };
-export type AppEnvironmentWrite = AppEnvironmentCreate & { previousRevision: string };
+export type AppEnvironmentWrite = AppEnvironmentCreate & { previousRevision: string; change?: 'open_app_destination' };
+
+export function mergeAppEnvironmentWrite(candidate: AppEnvironmentDraft, current: AppEnvironmentDraft, change?: AppEnvironmentWrite['change']) {
+  const linkOnly = change === 'open_app_destination';
+  const { openAppDestination: _old, ...base } = linkOnly ? current : candidate;
+  const destination = linkOnly ? candidate.openAppDestination : current.openAppDestination;
+  return { ...base, ...(destination ? { openAppDestination: destination } : {}) };
+}
 export type AppEnvironmentWriteResult =
   | { status: 'saved'; draft: AppEnvironmentDraft }
   | { status: 'missing' | 'forbidden' | 'conflict' | 'stale' | 'limit' };

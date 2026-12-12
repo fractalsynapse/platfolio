@@ -2,12 +2,16 @@ import { RAILWAY_AUTHORIZATION_CALLBACK } from '../packages/contracts/src/custom
 import { exchangeRailwayCode, railwayAuthorization, railwayIssuer as issuer, railwayToken, railwayAuthorizedWorkspaces } from '../packages/contracts/src/railway-oauth.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { customerRailway, type CustomerRailwayGrant } from './customer-railway.ts';
+import { customerRailwayWorkspaceTokens } from './customer-railway-workspace-token.ts';
 import type { customerOpenBao, RailwayGrant, RailwayOAuthClient } from './customer-openbao.ts';
 
 interface Options { clientId?: string; callback: string; workspaceId: string; projectId?: string }
-type Vault = Pick<ReturnType<typeof customerOpenBao>, 'readGrant' | 'writeGrant' | 'readRailwayClient' | 'writeRailwayClient'>;
+type Vault = Pick<ReturnType<typeof customerOpenBao>, 'readGrant' | 'writeGrant' | 'readRailwayClient' | 'writeRailwayClient'> &
+  Partial<Pick<ReturnType<typeof customerOpenBao>, 'decryptHandoff'>>;
 
 export function customerRailwayOAuth({ clientId, callback, workspaceId, projectId }: Options, bao: Vault, request: typeof fetch = fetch) {
+  const workspaceTokens = bao.decryptHandoff && !projectId
+    ? customerRailwayWorkspaceTokens(workspaceId, { ...bao, decryptHandoff: bao.decryptHandoff }, request) : undefined;
   const providerScope = projectId ? 'project:admin' : 'workspace:admin';
   const scope = 'openid email profile ' + providerScope + ' offline_access';
   const forProvider = (access: string): CustomerRailwayGrant => ({ token: access, workspaceId, ...(projectId ? { projectId } : {}) });
@@ -95,7 +99,8 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   }
 
   async function begin() {
-    const { version } = await bao.readGrant();
+    const { version, grant } = await bao.readGrant();
+    if (grant && 'kind' in grant) throw new Error('Replace the workspace token in Connections.');
     const id = await resolveClientId();
     const { state, verifier, url } = railwayAuthorization(id, callback, scope);
     pending = { state, verifier, version, until: Date.now() + 5 * 60_000 };
@@ -124,6 +129,10 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   async function useGrant() {
     const { version, grant } = await bao.readGrant();
     if (!grant || 'disconnectedBy' in grant) throw new Error('Connect Railway before launching');
+    if ('kind' in grant) {
+      if (await workspaceTokens?.readAccess(version, grant) !== 'connected') throw new Error('Check the workspace token in Connections.');
+      return forProvider(grant.token);
+    }
     if (grant.expires > Date.now() + 10 * 60_000) return forProvider(grant.access);
     const renewed = await railwayToken(request, await resolveClientId(), { grant_type: 'refresh_token', refresh_token: grant.refresh }, providerScope);
     const fresh = { ...renewed, refresh: renewed.refresh ?? grant.refresh };
@@ -146,6 +155,7 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
       const { grant } = await bao.readGrant();
       if (!grant) return 'connect';
       if ('disconnectedBy' in grant) return 'revoked';
+      if ('kind' in grant) return await credential().then(() => 'connected' as const, () => 'connect' as const);
       if (retryConnectionAfter > Date.now()) return 'connect';
       await credential();
       return 'connected';
@@ -154,6 +164,22 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
       retryConnectionAfter = Date.now() + 30_000;
       return 'connect';
     }
+  }
+
+  async function connectionDetails() {
+    const { grant, version } = await bao.readGrant();
+    if (grant && 'kind' in grant) return workspaceTokens?.observe(version, grant);
+    if (projectId || grant && 'access' in grant) return { details: { method: 'oauth' as const } };
+  }
+
+  async function setWorkspaceToken(teamId: string, input: { workspaceId: string; requestKey: string; encryptedHandoff: string }) {
+    if (!workspaceTokens) return 'refused';
+    const result = await workspaceTokens.replace(teamId, input);
+    if (result === 'verified') {
+      refreshing = undefined;
+      retryConnectionAfter = 0;
+    }
+    return result;
   }
 
   async function disconnectTarget() {
@@ -168,6 +194,10 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
       if (!grant) return 'stale';
       if ('disconnectedBy' in grant) return grant.disconnectedBy === planId ? 'revoked' : 'stale';
       if (version !== revision) return 'stale';
+      if ('kind' in grant) {
+        if (!workspaceTokens || !await workspaceTokens.rejected(grant.token) ||
+            grant.retiringToken && !await workspaceTokens.rejected(grant.retiringToken)) return 'revoke_in_railway';
+      }
       await bao.writeGrant({ disconnectedBy: planId }, version);
       refreshing = undefined;
       const { grant: saved } = await bao.readGrant();
@@ -180,5 +210,5 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     return Boolean(grant && !('disconnectedBy' in grant));
   }
 
-  return { begin, complete, credential, connection, disconnectTarget, disconnect, hasGrant };
+  return { begin, complete, credential, connection, connectionDetails, setWorkspaceToken, disconnectTarget, disconnect, hasGrant };
 }

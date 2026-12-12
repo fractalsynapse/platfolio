@@ -1,6 +1,8 @@
 ---
 import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
 import { randomUUID } from 'node:crypto';
+import { RailwayWorkspaceTokenForm } from '../../../../../features/account/RailwayWorkspaceTokenForm.tsx';
+import { hostingReadTimeout, productClient } from '../../../../../server/product.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { connectionLabels } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
@@ -9,7 +11,7 @@ import { siteOrigin } from '../../../../../server/oidc.ts';
 import { installationRole } from '../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
-const scope = await readTeamPage(Astro);
+const scope = await readTeamPage(Astro, hostingReadTimeout);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
@@ -43,17 +45,43 @@ if (returnToImport && Astro.request.method === 'GET' && Astro.url.searchParams.g
   Astro.cookies.delete(importCookie, { path: connectionPath });
   return redirect(returnToImport);
 }
-const reauthorize = railway || github;
+const privateRailway = railway && !hub;
+const workspaceToken = privateRailway && item.railwayAccess?.method === 'workspace_token';
+const showTokenForm = privateRailway && (!workspaceToken || item.status !== 'verified' || Astro.url.searchParams.get('replace') === '1');
+const workspaceId = privateRailway ? item.allowedResources?.[0] : undefined;
+const workerKey = showTokenForm && workspaceId
+  ? (await client.GET('/setup/vault').catch(() => null))?.data?.workerPublicKey : undefined;
+const reauthorize = github || railway && (hub || item.railwayAccess?.method === 'oauth');
+
+function railwayReturn(value: string) {
+  const appBase = base + '/apps/';
+  if (!value.startsWith(appBase)) return;
+  const path = value.slice(appBase.length);
+  if (/^[a-z0-9][a-z0-9-]*\/environments\/[a-z0-9][a-z0-9-]*\/configuration(?:\?hosting=edit)?$/.test(path)) return value;
+}
+const returnToRailwayTask = privateRailway ? railwayReturn(Astro.url.searchParams.get('from') ?? '') : undefined;
+const tokenSaved = privateRailway && Astro.url.searchParams.get('railway') === 'token-saved';
 const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
 const start = github ? !githubRegistered : railway && !hub && (item.status === 'pending' || item.status === 'failed');
 const renewal = Astro.url.searchParams.get(item.integrationId);
 let registration: ReturnType<typeof githubBrowserRegistration>;
 let error: string | undefined;
-if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
+if ((reauthorize || marketplace || privateRailway) && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
-  if (form?.get('action') === 'disconnect' && disconnect) {
+  if (form?.get('action') === 'save-workspace-token' && privateRailway && Astro.locals.identity.state === 'authenticated') {
+    const saved = await productClient(Astro.request, Astro.locals.identity.access, 35_000)
+      .PUT('/teams/{teamId}/connections/railway/workspace-token', {
+        params: { path: { teamId: team.id }, header },
+        body: { workspaceId: String(form.get('workspaceId') ?? ''), encryptedHandoff: String(form.get('encryptedHandoff') ?? '') },
+      }).catch(() => null);
+    if (saved?.data?.status === 'verified') {
+      const destination = railwayReturn(String(form.get('returnTo') ?? ''));
+      return redirect(destination ?? Astro.url.pathname + '?railway=token-saved');
+    }
+    error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t verify the workspace token. Check Vault and try again.';
+  } else if (form?.get('action') === 'disconnect' && disconnect) {
     const plan = marketplace ? await client.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
       params: { path: { teamId: team.id }, header },
     }).catch(() => null) : await client.POST('/teams/{teamId}/connection-plans', {
@@ -92,6 +120,26 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
     <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
+  {privateRailway && <section class="workspace-block">
+    <h2>Railway access</h2>
+    {tokenSaved && <p class="workspace-notice" role="status">Railway workspace token verified and saved in Vault.</p>}
+    {workspaceToken && <p>Workspace token saved in this spoke’s Vault.</p>}
+    {item.railwayAccess?.rotationDueAt && <p>Replace by <time datetime={item.railwayAccess.rotationDueAt}>
+      {item.railwayAccess.rotationDueAt.slice(0, 10)}</time>.</p>}
+    {workspaceToken && item.railwayAccess?.rotation === 'action_needed' && <p class="workspace-notice" role="status">
+      Railway access needs attention. If you just saved a replacement, revoke the previous token in Railway after active work finishes.
+      Otherwise, verify and save a fresh token.
+    </p>}
+    {showTokenForm && workspaceId && workerKey ? <>
+      <p>Create a token in <a href="https://railway.com/account/tokens" target="_blank" rel="noreferrer">Railway token settings</a>
+        and select this installation’s Railway workspace. The token grants access to that workspace’s projects.</p>
+      <RailwayWorkspaceTokenForm client:load workerKey={workerKey} workspaceId={workspaceId} teamId={team.id}
+        requestKey={randomUUID()} replace={workspaceToken} returnTo={returnToRailwayTask} />
+    </> : showTokenForm
+      ? <p>Finish <a href="/dashboard/setup">Vault setup</a> to save a Railway workspace token.</p>
+      : <a class="button secondary" href={Astro.url.pathname + '?replace=1'}>Replace workspace token</a>}
+    {returnToRailwayTask && <p><a href={returnToRailwayTask}>Back to app configuration</a></p>}
+  </section>}
   {railway && !hub && renewal === 'retry' && <p class="workspace-error" role="status">
     Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
   </p>}

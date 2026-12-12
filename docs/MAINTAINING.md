@@ -231,10 +231,12 @@ The browser verifies the password change, failed and successful mail
 configuration, account email delivery, and resuming vault recovery after
 reload. It skips marketplace enrollment, resumes it from the workspace and
 retries after an interrupted hub request. From the private team's Connections,
-it returns from Railway consent with a wrong workspace, then verifies the
-expected workspace on retry. It reviews disconnection, confirms the removal
-receipt, and reconnects the same workspace. The fresh vault keeps one Railway
-grant version, and the rehearsal checks that the prior version cannot be read.
+the browser rejects a token for the wrong Railway workspace and encrypts the
+approved token to the worker. The rehearsal reviews disconnection, simulates
+revocation in Railway, confirms the removal receipt, and reconnects the same
+workspace. The vault retains one Railway grant version, and the rehearsal
+checks that the previous version cannot be read. The PostgreSQL gateway and
+worker tests separately exercise the existing OAuth flow.
 It also registers a private GitHub App, returns to the same team, selects a
 repository, and reviews disconnection. The worker verifies removal from GitHub
 and retires the App key. The rehearsal checks that OpenBao cannot return the

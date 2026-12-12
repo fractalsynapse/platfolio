@@ -1,6 +1,6 @@
-# Compose-to-release design candidate. The locked staging revision remains authoritative pending approval.
+# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
 contract: platfolio.sitemap
-version: 0.1.4
+version: 0.1.5
 governance:
   state: locked
   approval:
@@ -431,6 +431,10 @@ routes:
     role: both
     access: team_owner
     operations: [ getConnection, reauthorizeConnection, planConnectionChange ]
+    roleOperations:
+      spoke: [ getVault, setRailwayWorkspaceToken ]
+    description: On a private Railway connection, show the authorized workspace, connection health,
+      and rotation status. Owners can save or replace a workspace token and resume the originating task.
   registry:
     label: Container registry
     path: /dashboard/teams/{teamSlug}/connections/registry
@@ -627,6 +631,8 @@ routes:
     role: spoke
     access: team_member
     operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange ]
+    description: Open app uses the resolved browser destination for this environment. Readiness comes
+      from the applied service checks.
     mutationAccess: team_owner
   deployments:
     label: Deployments
@@ -655,12 +661,14 @@ routes:
     operations:
       [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource,
         listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
-        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange ]
+        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
+        getEnvironment, setOpenAppDestination ]
     mutationAccess: team_owner
     description: Deployment definition shows the selected source and hosting settings side by side. Change
       source saves a candidate on the same app. Prepare images uses the saved definition and returns to the
       same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
+      Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer
       serves end-user sign-in, invitation acceptance, and registration outside Platfolio operator routes.
   app-domains:

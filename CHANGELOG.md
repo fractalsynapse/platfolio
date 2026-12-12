@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — App destinations and private Railway workspace tokens (#288)
+
+Owners can set the destination for Open app in environment Configuration.
+The link follows the public service's verified address. The setting preserves
+the active image, readiness path, and deployment reviews. Private spokes can
+use one Railway workspace token stored in Vault across eligible deployments.
+The connection reports when the token is due for replacement.
+
 ### Fixed — Keep app environment pages available during domain checks (#288)
 
 Domain reads reuse the current Railway placement and DNS evidence. Environment

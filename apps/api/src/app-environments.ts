@@ -34,8 +34,9 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
   inspect: ReturnType<typeof appDrafts>['inspect'],
   hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3],
   listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker,
-  activeWebAddress?: ReturnType<typeof appDomains>['activeWebAddress']) {
-  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes);
+  domains?: Pick<ReturnType<typeof appDomains>, 'activeWebAddress' | 'activeServiceAddress'>) {
+  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes,
+    domains?.activeWebAddress, domains?.activeServiceAddress);
   const configuration = appConfiguration(context.store, secretWorker);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
@@ -51,11 +52,8 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
         return body ? { status: 200, body } : { status: 404 };
       }),
       bindOperatorReader(contract, context, 'getEnvironment', async (personId, { path }) => {
-        const address = target(personId, path);
-        const body = await environments.read(address);
-        if (!body) return { status: 404 };
-        const custom = body.webUrl && await activeWebAddress?.(address).catch(() => undefined);
-        return { status: 200, body: custom ? { ...body, webUrl: custom } : body };
+        const body = await environments.read(target(personId, path));
+        return body ? { status: 200, body } : { status: 404 };
       }),
       bindOperatorReader(contract, context, 'getHostingMappings', (personId, { path }) =>
         environments.readMappings(target(personId, path))),
@@ -63,6 +61,9 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
         configuration.read(target(personId, path))),
     ],
     routes: [
+      bindProtectedOperation(contract, context, 'setOpenAppDestination', ({ operator, path, body, headers }) =>
+        environments.setOpenAppDestination(target(operator.person.id, path),
+          body as components['schemas']['OpenAppDestinationWrite'], headers.get('Idempotency-Key')!)),
       bindProtectedOperation(contract, context, 'createEnvironment', ({ operator, path, body, headers }) =>
         environments.create(app(operator.person.id, path), body as components['schemas']['EnvironmentCreate'], headers.get('Idempotency-Key')!)),
       bindProtectedOperation(contract, context, 'setHostingMappings', ({ operator, path, body, headers }) =>
@@ -78,6 +79,9 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
           headers.get('Idempotency-Key')!);
       }),
     ],
+    openAppTool: bindRecordTool(contract, 'setOpenAppDestination', (args, personId) =>
+      environments.setOpenAppDestination(target(personId, args), args.input as components['schemas']['OpenAppDestinationWrite'],
+        String(args.requestKey))),
     saveTool: bindRecordTool(contract, 'setHostingMappings', (args, personId) =>
       environments.saveMappings(target(personId, args), args.input as components['schemas']['HostingMappings'],
         String(args.requestKey), String(args.revision))),

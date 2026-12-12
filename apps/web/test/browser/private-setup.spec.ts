@@ -9,7 +9,7 @@ import { verifyServiceDraftInBrowser } from './service-drafts.ts';
 import { verifyWorkerProcessingCheck } from './worker-processing.ts';
 import { verifyIdentityProviderSetup } from './identity-provider-setup.ts';
 import { expectServiceImageDigest } from './deployment-evidence.ts';
-import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environment-configuration.ts';
+import { openAcquiredConfiguration, verifyHeaderLabelReview, verifyOpenAppDestination } from './environment-configuration.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { verifyComposeFileReview } from './compose-file-review.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
@@ -174,49 +174,36 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: /Railway access/ }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
-  await page.goto(connection + '?railway=expired');
-  await expect(page.getByRole('status')).toContainText('Railway authorization expired. Connect Railway again to continue.');
-  let code = 'fixture-other-workspace';
-  await page.route((url) => url.origin + url.pathname === connection, async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST' || new URLSearchParams(request.postData() ?? '').get('action') !== 'reconnect') {
-      return route.continue();
-    }
-    // Run the real browser action and emulate the provider's consent screen locally.
-    const prepared = await route.fetch({ maxRedirects: 0 });
-    expect(prepared.status()).toBe(303);
-    const consent = new URL(prepared.headers().location!);
-    expect(consent.origin + consent.pathname).toBe('https://backboard.railway.com/oauth/auth');
-    const target = new URL(consent.searchParams.get('redirect_uri')!);
-    expect(target.hostname).toBe('127.0.0.1');
-    expect(consent.searchParams.get('code_challenge_method')).toBe('S256');
-    target.search = new URLSearchParams({ code, state: consent.searchParams.get('state')!, iss: consent.origin }).toString();
-    await route.fulfill({ contentType: 'text/html',
-      body: '<a href="' + target.href.replaceAll('&', '&amp;') + '">Authorize fixture workspace</a>' });
-  });
-  await page.getByRole('button', { name: 'Connect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=retry');
-  await expect(page.getByRole('status')).toContainText('Railway did not confirm access to this workspace.');
-  code = 'fixture-approved-workspace';
-  await page.getByRole('button', { name: 'Connect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=connected');
+  const firstToken = 'fixture-spoke-workspace-token-one';
+  const secondToken = 'fixture-spoke-workspace-token-two';
+  const workspaceToken = page.getByRole('form', { name: 'Railway workspace token' }).getByLabel('Workspace token');
+  await workspaceToken.fill('fixture-wrong-workspace-token');
+  await page.getByRole('button', { name: 'Verify and connect' }).click();
+  await expect(page.getByRole('alert')).toContainText('scoped only to the displayed workspace');
+  await workspaceToken.fill(firstToken);
+  const submitted = page.waitForRequest((request) => request.method() === 'POST' && request.url() === connection);
+  await page.getByRole('button', { name: 'Verify and connect' }).click();
+  const fields = new URLSearchParams((await submitted).postData() ?? '');
+  expect(fields.has('encryptedHandoff')).toBe(true);
+  expect(fields.toString().includes(firstToken)).toBe(false);
+  await expect(page).toHaveURL(connection + '?railway=token-saved');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Review disconnection' }).click();
   await expect(page.getByRole('heading', { name: 'Review Railway disconnection' })).toBeVisible();
   await expect(page.getByText(/Running deployments and their storage stay in Railway/)).toBeVisible();
+  await expect(page.getByText(/Revoke this spoke’s token in Railway/)).toBeVisible();
+  await writeFile(process.env.PLAYWRIGHT_RAILWAY_REVOKED_TOKEN!, firstToken, { mode: 0o600 });
   await page.getByRole('button', { name: 'Disconnect Railway' }).click();
   await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
   await expect(page.getByText('Spoke connection removed', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to connection' }).click();
   await expect(page).toHaveURL(connection);
   await expect(page.getByText(/Revoked connection for/)).toBeVisible();
-  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=connected');
+  await workspaceToken.fill(secondToken);
+  await page.getByRole('button', { name: 'Verify and connect' }).click();
+  await expect(page).toHaveURL(connection + '?railway=token-saved');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
   const connections = connection.slice(0, -'/railway'.length);
@@ -399,6 +386,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
   await verifyAppSecretPlacement(page, info);
   await verifyAppDomains(page, info);
+  await verifyOpenAppDestination(page);
   await verifyNotificationInbox(page, info);
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await expectServiceImageDigest(page, /web · sha256:[a-f0-9]{64}/);
