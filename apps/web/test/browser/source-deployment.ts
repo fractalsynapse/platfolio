@@ -7,10 +7,11 @@ import { verifyAppCheckpoint } from './app-checkpoint.ts';
 import { captureLayout } from './capture-layout.ts';
 import { openSection } from './section-link.ts';
 import { expectServiceImageDigest, openDeploymentOptions } from './deployment-evidence.ts';
+import { verifyRetainedCopy } from './private-registry.ts';
 
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
   const production = await buildAndDeploy(page, draft, 'production', info);
-  await verifyRetainedPublicationReview(page, info, production);
+  await verifyRetainedPublicationDelivery(page, info, production);
   await page.getByText('Show exact pins').click();
   await verifyColdRedeployFromEvidence(page);
   const oldEvidence = page.url();
@@ -33,7 +34,7 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await verifySavedDisk(page);
 }
 
-async function verifyRetainedPublicationReview(page: Page, info: TestInfo, digest: string) {
+async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, digest: string) {
   const deployment = page.url();
   await openDeploymentOptions(page);
   await page.getByRole('link', { name: 'Create release', exact: true }).click();
@@ -42,15 +43,54 @@ async function verifyRetainedPublicationReview(page: Page, info: TestInfo, diges
   const delivery = page.getByLabel('Image delivery');
   await delivery.selectOption('mixed');
   await delivery.selectOption('hub_registry');
-  await page.getByLabel('Marketplace visibility').selectOption('unlisted');
   await page.getByRole('button', { name: 'Review exact release' }).click();
   await expect(page.getByRole('heading', { name: 'Review publication', exact: true })).toBeVisible();
   const bundle = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Release package', exact: true }) });
   await expect(bundle.getByText('Verified image · Platfolio registry')).toBeVisible();
   await expect(bundle.locator('pre')).toContainText(new RegExp('/approved/[a-f0-9]{64}/web@' + digest));
-  await expect(page.getByText('Unlisted after hub verification')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeEnabled();
+  await expect(page.getByText('Public after hub verification')).toBeVisible();
   await captureLayout(page, info, 'publisher-retained-release-review');
+  const reference = await bundle.locator('.review-image code').textContent();
+  const [repository, reviewedDigest] = new URL('http://' + reference).pathname.split('@');
+  expect(reviewedDigest).toBe(digest);
+  const reviewedRecipe = await bundle.locator('p').filter({ hasText: /^Recipe sha256:/ }).locator('code').textContent();
+  expect(reviewedRecipe).toMatch(/^sha256:[a-f0-9]{64}$/);
+  const manifest = (backend: string, repo: string) => new URL(`/v2${repo}/manifests/${digest}`, backend).href;
+  const headers = { Accept: 'application/vnd.oci.image.manifest.v1+json' };
+  const hubImage = manifest(process.env.PLAYWRIGHT_HUB_REGISTRY_BACKEND!, repository!);
+  expect((await page.request.head(hubImage, { headers })).status()).toBe(404);
+  const hubCatalog = await page.request.get(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/api/v2/platforms', {
+    params: { q: 'Compose from GitHub' },
+  });
+  expect(hubCatalog.ok()).toBe(true);
+  expect((await hubCatalog.json()).items).toEqual([]);
+  const teamPath = new URL(deployment).pathname.split('/apps/')[0]!;
+  const catalog = new URL(teamPath + '/marketplace', deployment);
+
+  await page.getByRole('button', { name: 'Approve and publish' }).click();
+  await expect(page).toHaveURL(/\/publishing\/listing-/, { timeout: 45_000 });
+  await expect(page.getByText('Published', { exact: true })).toBeVisible();
+  const published = await page.request.head(hubImage, { headers });
+  expect(published.status()).toBe(200);
+  expect(published.headers()['docker-content-digest']).toBe(digest);
+
+  await page.goto(catalog.href);
+  await page.getByRole('link', { name: 'Compose from GitHub', exact: true }).click();
+  await page.getByRole('link', { name: 'Select release ' + githubFixtureTag, exact: true }).click();
+  await page.getByRole('button', { name: 'Acquire release', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === catalog.origin && url.pathname.startsWith(teamPath + '/marketplace/acquisitions/'));
+  await page.getByText('Show recipe digest', { exact: true }).click();
+  await expect(page.getByText(reviewedRecipe!, { exact: true })).toBeVisible();
+  await verifyRetainedCopy(page, 'Sync to spoke registry');
+  await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+  await page.getByText('Show retained image references', { exact: true }).click();
+  const retained = (await page.getByRole('list', { name: 'Retained image references' }).locator('code').textContent())!;
+  const [retainedRepository, retainedDigest] = new URL('http://' + retained).pathname.split('@');
+  expect(retainedRepository).toMatch(/\/upstream\//);
+  expect(retainedDigest).toBe(reviewedDigest);
+  const local = await page.request.head(manifest(process.env.PLAYWRIGHT_RETAINED_REGISTRY_BACKEND!, retainedRepository!), { headers });
+  expect(local.status()).toBe(200);
+  expect(local.headers()['docker-content-digest']).toBe(digest);
   await page.goto(deployment);
 }
 

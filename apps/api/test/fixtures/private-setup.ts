@@ -155,11 +155,14 @@ async function rehearse() {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
+    'hub-registry': { image: registry.image, environment: registry.environment,
+      healthcheck: registry.healthcheck, ports: publish(hubRegistryBackendPort, 5000),
+      volumes: ['hub-registry:/var/lib/registry'] },
     ...(federationTls ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ...federationTls.service,
       environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword,
         PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
     ...(appIdentity ? { 'shared-identity': appIdentity.compose } : {}),
-  }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
+  }, volumes: { main: {}, vault: {}, registry: {}, 'hub-registry': {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
@@ -210,9 +213,9 @@ async function rehearse() {
   const server = createHttpServer((incoming, outgoing) => {
     if (incoming.method === 'POST' && (incoming.url === '/fixture/recovery-offline' || incoming.url === '/fixture/recovery-online')) {
       hubReachable = incoming.url.endsWith('-online');
-      marketplaceOci?.online(hubReachable);
       incoming.resume();
-      outgoing.writeHead(204).end();
+      void marketplaceOci!.online(hubReachable).then(() => outgoing.writeHead(204).end())
+        .catch(() => outgoing.writeHead(503).end());
       return;
     }
     if (!hubReachable) { incoming.resume(); outgoing.writeHead(503).end(); return; }
@@ -354,6 +357,7 @@ async function rehearse() {
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
+      PLAYWRIGHT_HUB_REGISTRY_BACKEND: origin(hubRegistryBackendPort),
       PLAYWRIGHT_RETAINED_STATE_DIRECTORY: stateDirectory,
       ...(upstream ? { PLAYWRIGHT_UPSTREAM_REGISTRY: JSON.stringify(upstream) } : {}),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile, PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,

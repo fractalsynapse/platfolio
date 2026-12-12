@@ -1610,6 +1610,21 @@ With the approved settings, the original company Compose has three remaining pla
   [Staging deployment](https://github.com/fractalsynapse/platfolio/actions/runs/48964470813) ·
   [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48964470848)
 
+#### Browser publication and buyer delivery
+
+- The local Compose browser rehearsal gives the hub and spoke separate Distribution
+  registries. Playwright starts at a verified Starter Web deployment, opens the exact
+  publication review, and checks that both the published image and the catalog entry
+  are absent before approval. After approval it opens the public catalog entry from the
+  spoke, acquires the release, compares the receipt's recipe digest to the review, and
+  syncs the image into the receipt's private repository. The registry reports the same
+  image digest at the hub and the retained spoke location.
+- The browser uses the same disposable spoke for publication and acquisition. Separate
+  buyer credentials and repository isolation are exercised by the live distribution test.
+  The hosted R2 and spoke update still require their existing approvals and access.
+  [Browser walkthrough](../apps/web/test/browser/source-deployment.ts) ·
+  [Registry and buyer acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
+
 ### Stateful hosted recovery candidate
 
 - The rebuilt staging hub returns HTTP 404 for the prior Starter Web OCI 0.1.1 catalog entry.
