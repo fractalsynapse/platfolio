@@ -224,7 +224,11 @@ test('a private workspace update reviews both pins and keeps the original worksp
   const previous = await page.locator('input[name=expected]').inputValue();
   const proposed = await page.locator('input[name=proposed]').inputValue();
   await page.getByRole('button', { name: 'Review update' }).click();
-  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
+  await page.goto(workspace + '?railway=expired');
+  const expiredAuthorization = page.locator('form').filter({ hasText: 'Railway authorization expired.' });
+  await expect(expiredAuthorization.getByRole('status')).toHaveText('Railway authorization expired.');
+  await expiredAuthorization.getByRole('button', { name: 'Reconnect Railway' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
   await expect(page).toHaveURL(workspace);
   await page.getByRole('button', { name: 'Review update' }).click();

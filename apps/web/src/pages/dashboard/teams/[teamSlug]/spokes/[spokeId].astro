@@ -55,7 +55,8 @@ const deployment = retired ? 'Removed' : removal ? 'Removal in progress' : deplo
 const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
 let error: string | undefined;
 let firstSignInError: string | undefined;
-let reconnect = false;
+const railwayExpired = owner && !retired && Astro.url.searchParams.get('railway') === 'expired';
+let reconnect = railwayExpired;
 let firstSignIn: components['schemas']['BootstrapCredential'] | undefined;
 let identityAdmin: components['schemas']['IdentityAdminBootstrap'] | undefined;
 let identityAdminError: string | undefined;
@@ -109,6 +110,7 @@ if (owner && Astro.request.method === 'POST') {
     const handoff = openProviderFlow(result?.data?.href);
     if (handoff) return handoff;
     error = result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+    reconnect = !retired;
   } else if (action === 'reauthorize-marketplace') {
     const key = sessionActionKey(Astro.cookies, 'reauthorize-marketplace:' + spoke.id);
     if (!key) return sessionUnavailable();
@@ -137,6 +139,12 @@ if (owner && Astro.request.method === 'POST') {
   <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
+  {reconnect && <form method="post" class="workspace-actions">
+    <input type="hidden" name="key" value={randomUUID()} />
+    {error ? <p class="workspace-error" role="alert">{error}</p>
+      : <p class="workspace-notice" role="status">Railway authorization expired.</p>}
+    <button type="submit" name="action" value="reconnect" class="button primary">Reconnect Railway</button>
+  </form>}
   <p class="muted"><strong class="deployment-status" data-ready={spoke.state === 'succeeded'}>{deployment}</strong> {installer}</p>
   {owner && spoke.site && spoke.state === 'succeeded' && (firstSignInComplete ? <section class="panel workspace-highlight">
     <h2>First sign-in complete</h2>
@@ -163,7 +171,7 @@ if (owner && Astro.request.method === 'POST') {
       <div><dt>Deployment</dt><dd>Production</dd></div>
       <div><dt>Installer</dt><dd>{installer}</dd></div>
     </WorkspaceFacts>
-    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {error && !reconnect && <p class="workspace-error" role="alert">{error}</p>}
     {update && <p>A Platfolio update is available for this workspace.</p>}
     <div class="workspace-actions">
       {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site}>Open private workspace</a>}
@@ -179,10 +187,6 @@ if (owner && Astro.request.method === 'POST') {
       {owner && !removal && spoke.state === 'succeeded' && <form method="post">
         <input type="hidden" name="key" value={randomUUID()} />
         <button type="submit" name="action" value="remove" class="button secondary">Review workspace removal</button>
-      </form>}
-      {reconnect && <form method="post">
-        <input type="hidden" name="key" value={randomUUID()} />
-        <button type="submit" name="action" value="reconnect" class="button secondary">Reconnect Railway</button>
       </form>}
       {spoke.launchOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Launch progress</a>}
       {progress && <a href={progress.href}>Update progress</a>}
