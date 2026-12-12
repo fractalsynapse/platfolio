@@ -1481,6 +1481,23 @@ With the approved settings, the original company Compose has three remaining pla
   and passed the product contract validator. Its exact revision requires human review.
   The running contract and browser/MCP surface remain on the approved revisions.
 
+### Marketplace decisions through the private workspace
+
+- The maintainer approved the exact worker-to-hub revision `b1d79d42`. The
+  local implementation scopes reads and writes to the enrolled installation,
+  listing, buyer, and exact approved decision. Hub read-back supplies the
+  visibility or coverage shown by the spoke.
+- Four focused checks passed with disposable PostgreSQL 17.11. Live HTTP and
+  MCP returned the same review and buyer coverage. A different team was denied.
+  Owner approval advanced the exact review once. The accompanying bridge checks
+  rejected changed decisions, cross-buyer access, and stale revisions, and
+  preserved prior receipts. [Live gateway acceptance](../apps/api/test/fixtures/listing-decision-acceptance.ts) ·
+  [Scoped bridge acceptance](../apps/api/test/fixtures/listing-decisions.ts)
+- Playwright exercises grant, revoke, retirement, and the previous receipt
+  from the rendered product pages. The exact buyer-team field uses the approved
+  team ID because the current contract does not enumerate buyer teams.
+  Hosted acceptance remains open. [Browser acceptance](../apps/web/test/browser/publisher-decisions.ts)
+
 ### Coverage expiry and refunds
 
 - A disposable PostgreSQL rehearsal reproduced a race in which a claim could create a receipt
