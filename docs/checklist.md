@@ -8,11 +8,11 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Design baseline `54d8c13`. The staged product contracts are Sitemap `0.1.6`, OpenAPI `0.1.27`, and MCP `0.1.15`. [Contract approval record](design-index.md#contract-review) |
 | Current phase | **Phase 7 is in staging acceptance.** Phase 6 local identity and enrollment passed. Hosted provider replacement, app enrollment and offline recovery remain open. Phase 8 has not started. [Phase 6](#p6-shared-services-and-application-identity) · [Phase 7](#p7-marketplace-publishing-and-delivery) |
-| Next task | Verify listing visibility and buyer coverage on staging. Then rehearse the Starter Web upgrade and restore, verify retained and mixed delivery, and account for any temporary test resources. |
+| Next task | Verify the stateful Starter Web deployment, write one test record, and create its checkpoint. Verify listing visibility and buyer coverage after the seller rollout. |
 | Active rollouts | [PR #497](https://github.com/fractalsynapse/platfolio/pull/497) merged as `645ae550` with source publication and archived recovery. [PR #498](https://github.com/fractalsynapse/platfolio/pull/498) merged as `0c9f7ba6` after CI passed. Its staging rollout and hosted verification are open. |
 | Latest verified local candidate | The combined source and seller candidate passed 860 repository tests, with 32 environment-dependent skips. Six focused PostgreSQL checks passed separately, including live HTTP and MCP, exact replay, source publication, and buyer coverage. The private Compose Playwright rehearsal passed, including the pinned handoff, grant and revoke, listing retirement, and retained receipt. [Coverage evidence](#marketplace-decisions-through-the-private-workspace) · [Source review](#source-starter-publication-contract-review) |
 | Latest verified staging candidate | Hub and spoke site and API report `645ae550`. The hub serves Starter Web OCI `0.1.4` and `0.1.5` with the original image digests. The spoke published the exact `0.1.1-staging.1` source tag and acquired it on the buyer side. The buyer receipt matches the hub's verified source pin. The temporary GitHub access was removed. [Hub rollout](https://github.com/fractalsynapse/platfolio/actions/runs/49007031863) · [Tagged GitHub build](https://github.com/fractalsynapse/platfolio-starter-web/actions/runs/49008558840) · [Staging publication](#tagged-starter-and-archived-releases-on-staging) |
-| Blockers and approvals | No staging approval is pending. P4.2 still needs a suitable third-party registry and scoped credential. Phase 6 hosted replacement needs the approved provider and consumer workloads again after cleanup. Railway lists three active projects, `platfolio-hub`, `platfolio`, and `treedx`. |
+| Blockers and approvals | No staging approval is pending. P4.2 still needs a suitable third-party registry and scoped credential. Phase 6 hosted replacement needs the approved provider and consumer workloads again after cleanup. Alongside `platfolio-hub`, `platfolio`, and `treedx`, Railway lists one disposable `starter-web-stateful` project for the restore check. Remove it and account for its attached storage after verification. |
 | Next checkpoint | Verify seller visibility and coverage through the updated hub and spoke. Then record the stateful Starter Web app and checkpoint before rehearsing the upgrade and restore. |
 
 Update this table and the affected task boxes as each implementation slice or acceptance check lands. Include the exact commit, target, and evidence links in the same change where possible. Keep local, CI, and staging results separate. Record a failed or unavailable check with its reason and the task it blocks. Refresh the evidence after a change to the candidate, data, permission, or target.
@@ -857,6 +857,7 @@ Profile sharing candidate `65b404d8` passed live HTTP against memory and Postgre
   - [ ] Verify a hosted Shared Identity successor handoff, sign-in with the equivalent app account, and original provider retirement. The former test projects were removed.
   - [ ] Verify hosted app-scoped registration and selective revocation on a stateful Starter Web deployment.
   - [x] Recover both original stateful rehearsal recipes and image graphs on the existing staging hub. [Archived recipes and pins](#tagged-starter-and-archived-releases-on-staging)
+  - [x] Acquire both archived images and verify both private registry copies are available offline. [Archived release copies](#stateful-hosted-recovery-candidate)
   - [ ] Verify that the same app record and exact pinned image survive the hosted upgrade and restore while the staging hub is unavailable. [Recovery fixture](#stateful-hosted-recovery-candidate)
 
 ### P6.3 staging checkpoint
@@ -1903,6 +1904,7 @@ With the approved settings, the original company Compose has three remaining pla
 
 ### Stateful hosted recovery candidate
 
+- The spoke acquired and verified retained copies of both archived images. The temporary `starter-web-stateful` staging deployment began from the exact `0.1.4` image and its reviewed `app-db` storage. Readiness, the test record, and the checkpoint are still pending. [0.1.4 registry copy](https://manage-staging.fractalsynapse.com/dashboard/operations/d7bf9c37-0309-4097-b820-09303c440576) · [0.1.5 registry copy](https://manage-staging.fractalsynapse.com/dashboard/operations/bd62af6c-79b3-480a-9517-1cab41c0ba63) · [Deployment evidence](https://manage-staging.fractalsynapse.com/dashboard/operations/bccfac3b-1cdf-41e5-b205-2fe87258c095)
 - The staging hub recovered the original Starter Web OCI 0.1.1 catalog entry and
   verified its full image graph. Its recipe has no application data probe, so the
   hosted run verified the native storage checkpoint and resume with the same disk and pin.
