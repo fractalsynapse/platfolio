@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
+import type { components } from '@platfolio/api-contract/product-types';
 import { githubFixtureTag, githubFixtureNextTag, githubFixtureRepo, githubFixtureUpdateTag } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyProductionPromotion } from './acquired-staging.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
@@ -9,9 +10,11 @@ import { openSection } from './section-link.ts';
 import { expectServiceImageDigest, openDeploymentOptions } from './deployment-evidence.ts';
 import { verifyRetainedCopy } from './private-registry.ts';
 
+const imageHeaders = { Accept: 'application/vnd.oci.image.manifest.v1+json' };
+
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
   const production = await buildAndDeploy(page, draft, 'production', info);
-  await verifyRetainedPublicationDelivery(page, info, production);
+  const published = await verifyRetainedPublicationDelivery(page, info, production);
   await page.getByText('Show exact pins').click();
   await verifyColdRedeployFromEvidence(page);
   const oldEvidence = page.url();
@@ -31,7 +34,37 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await page.goto(oldEvidence);
   await expectServiceImageDigest(page, production);
   await expect(page.getByRole('link', { name: 'View acquisition', exact: true })).toHaveCount(0);
+  const privateRegistry = process.env.PLAYWRIGHT_RETAINED_REGISTRY_BACKEND!;
+  const buildRepository = (await registryRepositories(page, privateRegistry))
+    .find((repository) => repository.endsWith('/projects/compose-from-github/web'));
+  expect(buildRepository).toBeTruthy();
+  const privateImage = await page.request.head(new URL('/v2/' + buildRepository + '/manifests/' + stage, privateRegistry).href,
+    { headers: imageHeaders });
+  expect(privateImage.status()).toBe(200);
+  expect(privateImage.headers()['docker-content-digest']).toBe(stage);
+  await expectOnlyReviewedRelease(page, published, production);
   await verifySavedDisk(page);
+}
+
+async function registryRepositories(page: Page, backend: string) {
+  const response = await page.request.get(new URL('/v2/_catalog', backend).href);
+  expect(response.ok()).toBe(true);
+  const { repositories } = await response.json() as { repositories: string[] };
+  return repositories.sort();
+}
+
+async function expectOnlyReviewedRelease(page: Page, published: { listingId: string; repositories: string[]; image: string }, digest: string) {
+  const releases = await page.request.get(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/api/v2/platforms/' +
+    encodeURIComponent(published.listingId) + '/releases');
+  expect(releases.ok()).toBe(true);
+  const { items } = await releases.json() as components['schemas']['ReleasePage'];
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ version: githubFixtureTag, status: 'published',
+    pin: { kind: 'release', images: [{ service: 'web', digest }] } });
+  expect(await registryRepositories(page, process.env.PLAYWRIGHT_HUB_REGISTRY_BACKEND!)).toEqual(published.repositories);
+  const hubImage = await page.request.head(published.image, { headers: imageHeaders });
+  expect(hubImage.status()).toBe(200);
+  expect(hubImage.headers()['docker-content-digest']).toBe(digest);
 }
 
 async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, digest: string) {
@@ -56,23 +89,28 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   const reviewedRecipe = await bundle.locator('p').filter({ hasText: /^Recipe sha256:/ }).locator('code').textContent();
   expect(reviewedRecipe).toMatch(/^sha256:[a-f0-9]{64}$/);
   const manifest = (backend: string, repo: string) => new URL(`/v2${repo}/manifests/${digest}`, backend).href;
-  const headers = { Accept: 'application/vnd.oci.image.manifest.v1+json' };
   const hubImage = manifest(process.env.PLAYWRIGHT_HUB_REGISTRY_BACKEND!, repository!);
-  expect((await page.request.head(hubImage, { headers })).status()).toBe(404);
-  const hubCatalog = await page.request.get(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/api/v2/platforms', {
+  expect((await page.request.head(hubImage, { headers: imageHeaders })).status()).toBe(404);
+  const hubCatalog = () => page.request.get(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/api/v2/platforms', {
     params: { q: 'Compose from GitHub' },
   });
-  expect(hubCatalog.ok()).toBe(true);
-  expect((await hubCatalog.json()).items).toEqual([]);
+  const priorCatalog = await hubCatalog();
+  expect(priorCatalog.ok()).toBe(true);
+  expect((await priorCatalog.json()).items).toEqual([]);
   const teamPath = new URL(deployment).pathname.split('/apps/')[0]!;
   const catalog = new URL(teamPath + '/marketplace', deployment);
 
   await page.getByRole('button', { name: 'Approve and publish' }).click();
   await expect(page).toHaveURL(/\/publishing\/listing-/, { timeout: 45_000 });
   await expect(page.getByText('Published', { exact: true })).toBeVisible();
-  const published = await page.request.head(hubImage, { headers });
+  const published = await page.request.head(hubImage, { headers: imageHeaders });
   expect(published.status()).toBe(200);
   expect(published.headers()['docker-content-digest']).toBe(digest);
+  const currentCatalog = await hubCatalog();
+  expect(currentCatalog.ok()).toBe(true);
+  const { items } = await currentCatalog.json() as components['schemas']['ListingPage'];
+  expect(items).toHaveLength(1);
+  const repositories = await registryRepositories(page, process.env.PLAYWRIGHT_HUB_REGISTRY_BACKEND!);
 
   await page.goto(catalog.href);
   await page.getByRole('link', { name: 'Compose from GitHub', exact: true }).click();
@@ -88,10 +126,12 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   const [retainedRepository, retainedDigest] = new URL('http://' + retained).pathname.split('@');
   expect(retainedRepository).toMatch(/\/upstream\//);
   expect(retainedDigest).toBe(reviewedDigest);
-  const local = await page.request.head(manifest(process.env.PLAYWRIGHT_RETAINED_REGISTRY_BACKEND!, retainedRepository!), { headers });
+  const local = await page.request.head(manifest(process.env.PLAYWRIGHT_RETAINED_REGISTRY_BACKEND!, retainedRepository!),
+    { headers: imageHeaders });
   expect(local.status()).toBe(200);
   expect(local.headers()['docker-content-digest']).toBe(digest);
   await page.goto(deployment);
+  return { listingId: items[0]!.id, repositories, image: hubImage };
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {

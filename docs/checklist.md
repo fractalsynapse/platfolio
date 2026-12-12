@@ -1619,6 +1619,10 @@ With the approved settings, the original company Compose has three remaining pla
   spoke, acquires the release, compares the receipt's recipe digest to the review, and
   syncs the image into the receipt's private repository. The registry reports the same
   image digest at the hub and the retained spoke location.
+- The same journey checks that a newer tagged build can be promoted to the app's
+  production environment without becoming a marketplace release. It checks the new
+  digest in the private build repository, the single reviewed release in the public
+  catalog, and the original image and unchanged repository set on the hub.
 - The browser uses the same disposable spoke for publication and acquisition. Separate
   buyer credentials and repository isolation are exercised by the live distribution test.
   The hosted R2 and spoke update still require their existing approvals and access.
