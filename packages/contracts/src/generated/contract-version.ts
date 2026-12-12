@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `78a5ccbcb1cb2cc5`.
- * MINOR 52.0.0 -> 52.1.0 (surface diff: 0 removed, 0 widened, 11 added, 3 reordered)
+ * Derived from the baseline digest `9a646361a92c0a0c`.
+ * MAJOR 52.1.0 -> 53.0.0 (surface diff: 0 removed, 1 widened, 5 added, 0 reordered); acknowledged: Extend the internal AppBuilds lookup with exact prepared-image criteria. Queries that omit them keep their existing behavior.
  */
-export const CONTRACT_VERSION: string = '52.1.0';
+export const CONTRACT_VERSION: string = '53.0.0';
