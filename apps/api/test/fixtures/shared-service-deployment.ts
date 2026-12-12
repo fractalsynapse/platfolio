@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Client } from '@modelcontextprotocol/client';
-import type { CustomerHostingCommand, HostingTarget } from '@platfolio/contracts';
+import { HostingProjectNotFound, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { RailwayMock } from '../../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../../../control-plane/src/private-railway-execution.ts';
@@ -15,18 +15,24 @@ const readinessPath = '/realms/master';
 export function sharedServiceWorker(teamId: string, release: Acquired, workerKey: string) {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
   mock.placementWorkspaces.set('fixture-hosting-target', { id: 'fixture-hosting-target', name: 'Fixture Railway workspace' });
+  const images = new Map(release.acquisition.release.images.map((image) =>
+    [image, 'registry.fixture.test/' + image.slice(image.indexOf('/') + 1)]));
+  let retained = false;
   const execution = privateRailwayExecution(teamId, async () => ({ token: 'fixture', workspaceId: 'fixture-hosting-target' }), {
-    retained: async () => undefined,
-    published: async ({ receiptId }) => {
+    retained: async ({ receiptId }, verify) => {
       assert.equal(receiptId, release.receipt.id);
-      return { username: 'fixture-pull-user', password: 'fixture-pull-password' };
+      assert.equal(verify, true);
+      if (!retained) return;
+      return { images, credential: async () => ({ username: 'fixture-pull-user', password: 'fixture-pull-password' }) };
     },
+    published: async () => assert.fail('The shared-service deployment uses the verified private registry'),
   }, mock, workerKey);
   let target: HostingTarget | undefined;
   let losePreparationResponse = true;
   let loseFirstApplyResponse = true;
   return {
     provider: mock,
+    restorePrivateCopy() { retained = true; },
     async reply(command: CustomerHostingCommand): Promise<Response | undefined> {
       if (command.action === 'hosting-apply' && command.body.target.artifact?.receiptId === release.receipt.id) {
         target = command.body.target;
@@ -37,6 +43,7 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
         assert.ok(queue);
         assert.equal(queue.port, undefined);
         assert.equal(queue.healthPath, undefined);
+        if (!retained) return Response.json(await execution.bindInstance!(target)!.applyPlan(command.body.plan));
         if (losePreparationResponse) {
           losePreparationResponse = false;
           const [environment] = command.body.plan.environments;
@@ -64,8 +71,13 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
         return Response.json(choices ?? null, { status: choices ? 200 : 503 });
       }
       if (command.action === 'hosting-observe' && target?.id === command.body.id) {
-        return Response.json(await (command.body.settledOnly ? execution.observeSettled(target)
-          : execution.bindInstance!(target)!.readState(target.id)));
+        try {
+          return Response.json(await (command.body.settledOnly ? execution.observeSettled(target)
+            : execution.bindInstance!(target)!.readState(target.id)));
+        } catch (error) {
+          if (!(error instanceof HostingProjectNotFound)) throw error;
+          return new Response(null, { status: 204 });
+        }
       }
       if (command.action === 'hosting-redeploy-reviewed' && target?.id === command.body.target.id) {
         return Response.json(await execution.redeployReviewed(command.body));
@@ -74,11 +86,12 @@ export function sharedServiceWorker(teamId: string, release: Acquired, workerKey
   };
 }
 
-export async function verifySharedServiceDeployment({ client, mcp, owner, outside, teamId, release, provider }: {
+export async function verifySharedServiceDeployment({ client, mcp, owner, outside, teamId, release, worker }: {
   client: () => ReturnType<typeof createProductClient>; mcp: Client;
   owner: { Authorization: string }; outside: { Authorization: string }; teamId: string;
-  release: Acquired['receipt']; provider: RailwayMock;
+  release: Acquired['receipt']; worker: ReturnType<typeof sharedServiceWorker>;
 }) {
+  const { provider } = worker;
   const key = () => ({ 'Idempotency-Key': randomUUID() });
   const { id: receiptId, releaseId, pin } = release;
   const receipt = await client().POST('/teams/{teamId}/receipts', {
@@ -130,7 +143,20 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
     return { ...scope, deploymentId: reviewPath.planId };
   }
   const prepared = await begin();
-  const preparation = await waitForPreparedService(client, owner, prepared.deploymentId);
+  const operationPath = { operationId: prepared.deploymentId };
+  const blocked = await waitForOperation(client, owner, prepared.deploymentId, 'failed');
+  assert.equal(blocked.blockers?.[0]?.code, 'artifact_verification_failed');
+  assert.equal(blocked.retryable, true);
+  assert.equal(provider.projects.size, 0);
+  assert.equal(provider.deploys, 0);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: operationPath })).structuredContent,
+    { ok: true, result: blocked });
+  worker.restorePrivateCopy();
+  const retry = await client().POST('/operations/{operationId}/retries', {
+    headers: owner, params: { path: operationPath, header: key() },
+  });
+  assert.equal(retry.data?.id, prepared.deploymentId, JSON.stringify(retry.error));
+  const preparation = await waitForOperation(client, owner, prepared.deploymentId, 'uncertain');
   assert.equal(preparation.cancellable, true);
   const cancelled = await client().POST('/operations/{operationId}/cancellation', {
     headers: owner, params: { path: { operationId: prepared.deploymentId }, header: key() },
@@ -211,14 +237,15 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   assert.fail(JSON.stringify((await read()).data));
 }
 
-async function waitForPreparedService(client: () => ReturnType<typeof createProductClient>, owner: { Authorization: string }, operationId: string) {
+async function waitForOperation(client: () => ReturnType<typeof createProductClient>, owner: { Authorization: string },
+  operationId: string, state: 'failed' | 'uncertain') {
   const deadline = Date.now() + 9000;
   do {
     const { data } = await client().GET('/operations/{operationId}', { headers: owner, params: { path: { operationId } } });
-    if (data?.state === 'uncertain') return data;
+    if (data?.state === state) return data;
     await new Promise((resolve) => setTimeout(resolve, 50));
   } while (Date.now() < deadline);
-  assert.fail('The prepared deployment did not become uncertain');
+  assert.fail('The prepared deployment did not become ' + state);
 }
 
 async function verifyVolumeMapping(client: () => ReturnType<typeof createProductClient>, mcp: Client,
