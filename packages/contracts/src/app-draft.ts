@@ -43,7 +43,12 @@ export function composeRuntimeSource(compose: NonNullable<AppDraft['compose']>) 
 }
 
 export function hashComposeDefinition(compose: Omit<NonNullable<AppDraft['compose']>, 'digest'>) {
-  const input = compose.versioned ? JSON.stringify([compose.filename, compose.text, compose.repositorySource ?? null,
-    compose.overrides ?? [], compose.profiles ?? [], compose.effective ?? null]) : compose.text;
+  const source = compose.repositorySource;
+  // Keep the original writer's field order so validation survives a store round trip.
+  const repositorySource = source ? { repository: source.repository, commit: source.commit,
+    composePath: source.composePath, ...(source.tag ? { tag: source.tag } : {}) } : null;
+  const overrides = compose.overrides?.map(({ filename, text, digest }) => ({ filename, text, digest }));
+  const input = compose.versioned ? JSON.stringify([compose.filename, compose.text, repositorySource,
+    overrides ?? [], compose.profiles ?? [], compose.effective ?? null]) : compose.text;
   return 'sha256:' + createHash('sha256').update(input).digest('hex');
 }

@@ -567,6 +567,8 @@ Use the [Configuration](#configuration) and [deployment review](#review-plan) sc
 
 ##### Hub-retained OCI implementation notes
 
+The bridge request proof expires after one minute. A successful begin issues a separate, 15-minute transfer credential for the exact intake and approved image graph. The worker uses a fresh bridge proof to finalize. The gateway reuses verified immutable manifest evidence within the same intake repository. Finalization reads and verifies the stored image graph before the release goes live.
+
 The existing approved publication bridge already has a begin step with a worker upload grant,
 then a finalize step. Use the [hub registry review](design/mockups/dashboard/changes/publish-field-notes-023-upstream/hub-registry/light.webp)
 and the shared [operation screens](#operation). This implementation design keeps the current

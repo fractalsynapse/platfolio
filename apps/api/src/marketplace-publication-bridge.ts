@@ -137,8 +137,8 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
           const saved = await lookup();
           if (saved === 'conflict') return conflict();
           if (saved) return respond(ticket);
-          return respond({ ...ticket, transfer: issueArtifactIntakeGrant(artifacts, 'intake/' + intake.slice(7),
-            uploads, Date.parse(grant.expiresAt), now()) });
+          // The proof authenticates this request. The isolated upload has its own bounded lifetime.
+          return respond({ id: intake, ...issueArtifactIntakeGrant(artifacts, 'intake/' + intake.slice(7), uploads, { now: now() }) });
         }
         if (intake !== input.intakeId) return productProblem(409);
         const saved = await lookup();

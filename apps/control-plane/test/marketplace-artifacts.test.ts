@@ -72,6 +72,7 @@ test('OCI intake admits only approved digest-addressed objects in one repository
   })).concat(image);
   const uploads = new Map<string, Buffer>();
   const manifestWrites: string[] = [];
+  const witnessReads: string[] = [];
   const backend = createServer(async (req, res) => {
     const url = new URL(req.url!, 'http://local');
     assert.equal(req.headers.authorization, undefined);
@@ -95,8 +96,10 @@ test('OCI intake admits only approved digest-addressed objects in one repository
       }
       return res.writeHead(201, { 'docker-content-digest': digest }).end();
     }
-    const bytes = uploads.get(target.slice('blobs/'.length));
+    const digest = target.slice('blobs/'.length);
+    const bytes = uploads.get(digest);
     if (!bytes) return res.writeHead(404).end();
+    if (req.method === 'GET') witnessReads.push(digest);
     return res.writeHead(200, { 'content-length': bytes.length }).end(req.method === 'HEAD' ? undefined : bytes);
   });
   const backendOrigin = await listen(backend);
@@ -107,7 +110,7 @@ test('OCI intake admits only approved digest-addressed objects in one repository
   const gateway = createArtifactGateway(registry, () => now);
   registry.origin = await listen(gateway);
   t.after(() => { gateway.closeAllConnections(); gateway.close(); });
-  const transfer = issueArtifactIntakeGrant(registry, namespace, reviewed, timestamp + 30_000, now);
+  const { transfer } = issueArtifactIntakeGrant(registry, namespace, reviewed, { approvedUntil: timestamp + 30_000, now });
   assert.ok(transfer.token.length < 4096, 'the single transfer credential fits the approved response even for 100 services');
   const authorization = artifactIntakeAuthorization(transfer, namespace, reviewed, image);
   const call = (path: string, init?: RequestInit, auth = authorization) => fetch(registry.origin + '/v2/' + path, {
@@ -138,6 +141,7 @@ test('OCI intake admits only approved digest-addressed objects in one repository
   assert.equal((await request('manifests/' + sha(root), { method: 'PUT', body: root })).status, 201);
   assert.deepEqual([...uploads.keys()], [sha(root), sha(child), sha(config)]);
   assert.deepEqual(manifestWrites, [sha(child), sha(root)]);
+  assert.deepEqual(witnessReads, [sha(root), sha(child)], 'reuse successfully verified witnesses across the same intake');
   now = timestamp + 30_000;
   assert.equal((await request('blobs/' + sha(config), { method: 'HEAD' })).status, 401);
 });
