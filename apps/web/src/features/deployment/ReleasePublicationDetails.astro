@@ -14,6 +14,9 @@ const provider = (item: NonNullable<typeof publication.images>[number]) => item.
   ? delivery[item.delivery] : item.repository.startsWith('docker.io/') ? 'Docker Hub' :
     item.repository.startsWith('ghcr.io/') ? 'GitHub Container Registry' : delivery.public_upstream;
 const classification = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
+const materials = publication.sourceMaterials;
+const sourceUrl = materials && 'https://github.com/' + materials.repository + '/tree/refs/tags/' +
+  publication.version.split('/').map(encodeURIComponent).join('/');
 const providers = [...new Set(publication.images?.map(provider))].join(', ') || delivery[publication.delivery];
 ---
 <WorkspaceHeading title="Review publication" description={publication.listing.title + ' · ' + publication.version} />
@@ -30,7 +33,10 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
     </section>
     <section class="panel review-panel">
       <h2>Release package</h2>
-      {publication.sourceUrl && <p><a href={publication.sourceUrl}>Open GitHub source at {publication.version}</a></p>}
+      {materials && sourceUrl && <div class="review-image">
+        <a href={sourceUrl}>{materials.repository} · {publication.version}</a>
+        <p>Publication workflow <code class="workspace-wrap-code">{materials.publicationWorkflow}</code></p>
+      </div>}
       {publication.images?.map((item) => <div class="review-image">
         <strong>{item.service}</strong><span>Verified image · {provider(item)}</span>
         <code class="workspace-wrap-code">{item.repository}@{item.digest}</code>
@@ -43,6 +49,8 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
       <details class="review-checksum"><summary>Review digests</summary>
         <p>Approval <code class="workspace-wrap-code">{digest}</code></p>
         {publication.recipe && <p>Recipe <code class="workspace-wrap-code">{publication.recipe.digest}</code></p>}
+        {materials && [materials.compose, ...materials.overrides, ...(materials.inventory ? [materials.inventory] : []), ...materials.workflows]
+          .map(({ path, digest: fileDigest }) => <p>{path} <code class="workspace-wrap-code">{fileDigest}</code></p>)}
       </details>
     </section>
   </div>

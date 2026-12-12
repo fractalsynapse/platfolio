@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand } from '@platfolio/contracts';
@@ -24,17 +24,51 @@ export const publicationRegistry = 'marketplace.fixture.test';
 const retained = [{ service: 'worker', digest: workerDigest }];
 const publishedWorker = publicationRegistry + '/' + approvedArtifactNamespace(slug, sourceTag, retained) + '/worker';
 
+const starterRepository = 'platfolio-fixtures/publisher-starter';
+const starterSlug = 'publisher-starter';
+const starterWorkflow = '.github/workflows/build.yaml';
+const starterText = 'services:\n  web:\n    build: .\n    expose: [4000]\n';
+const starterMaterials = {
+  repository: starterRepository, repositoryId: 977, commit: sourceCommit,
+  compose: { path: composePath, digest: 'sha256:' + createHash('sha256').update(starterText).digest('hex') },
+  overrides: [], profiles: [], workflows: [{ path: starterWorkflow, digest }], publicationWorkflow: starterWorkflow,
+};
+
 export function composePublicationWorker(teamId: string) {
   const provider = sourcePromotionProvider();
   const builds = new Map<string, string>();
   let gathers = 0;
   let checks = 0;
   let submits = 0;
+  let starterDispatches = 0;
+  let starterObservations = 0;
+  let starterSubmissions = 0;
+  let sourceBuildId: string | undefined;
   const source = { repository, tag: sourceTag, commit: sourceCommit, composePath };
   return {
     counts: () => ({ gathers, checks }),
     submissionCalls: () => submits,
+    starterActivity: () => ({ dispatches: starterDispatches, observations: starterObservations, submissions: starterSubmissions }),
     reply(command: CustomerHostingCommand) {
+      if (command.action === 'github-compose-source' && command.body.repository === starterRepository) {
+        return Response.json({ ...source, repository: starterRepository, text: starterText });
+      }
+      if (command.action === 'github-public-tag' && command.body.repository === starterRepository) {
+        assert.equal(command.body.commit, starterMaterials.commit);
+        assert.equal(command.body.tag, sourceTag);
+        return Response.json(starterMaterials);
+      }
+      if (command.action === 'github-build-dispatch' && command.body.repository === starterRepository) {
+        starterDispatches++;
+        sourceBuildId = command.body.buildId;
+        assert.equal(command.body.workflow, 'build.yaml');
+        return Response.json({ state: 'unconfirmed' });
+      }
+      if (command.action === 'github-build-observe' && command.body.repository === starterRepository) {
+        assert.equal(command.body.buildId, sourceBuildId);
+        starterObservations++;
+        return Response.json({ state: 'built', repositoryId: starterMaterials.repositoryId, runId: 875 });
+      }
       if (command.action === 'github-compose-source' && command.body.repository === repository) {
         return Response.json({ ...source, text });
       }
@@ -56,9 +90,19 @@ export function composePublicationWorker(teamId: string) {
           repository: 'registry.fixture.test/' + registryBuildNamespace(teamId, slug) + '/' + service, mediaType: 'application/vnd.oci.image.manifest.v1+json' } });
       }
       if (command.action === 'marketplace-submit-release') {
-        submits++;
         const { projection } = command.body;
         const reviewed = projection as components['schemas']['ReleasePublicationProjection'];
+        if (reviewed.delivery === 'source') {
+          starterSubmissions++;
+          assert.equal(command.body.planId, sourceBuildId);
+          assert.equal(starterObservations, 1);
+          assert.deepEqual(reviewed.sourceMaterials, starterMaterials);
+          assert.equal(reviewed.images, undefined);
+          return Response.json({ id: 'fixture-approved-starter', listingId: 'fixture-starter-listing', version: sourceTag,
+            status: 'published', kind: 'starter_template', delivery: 'source', sourceMaterials: starterMaterials,
+            pin: { kind: 'source', digest, sourceCommit, composeDigest: starterMaterials.compose.digest } });
+        }
+        submits++;
         assert.equal(reviewed.version, sourceTag);
         assert.equal(reviewed.listing.kind, 'shared_service');
         assert.equal(reviewed.delivery, 'mixed');
@@ -221,4 +265,62 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   assert.doesNotMatch(JSON.stringify(entry), /source-registry\.example\.test|registry\.fixture\.test|sourceCommit/);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_publishing_releases',
     arguments: { ...path, listingId: listing.data.id } })).structuredContent, { ok: true, result: published.data });
+
+  await verifySourceStarterPublication(client, mcp, teamId, headers, outside, worker);
+}
+
+async function verifySourceStarterPublication(client: ReturnType<typeof createProductClient>, mcp: Client, teamId: string,
+  headers: { Authorization: string }, outside: { Authorization: string }, worker: ReturnType<typeof composePublicationWorker>) {
+  const scoped = { path: { teamId }, header: { 'Idempotency-Key': randomUUID() } };
+  const app = await client.POST('/teams/{teamId}/apps', {
+    headers, params: scoped, body: { slug: starterSlug, displayName: 'Publisher starter',
+      source: { kind: 'compose', repository: starterRepository, tag: sourceTag, composePath } },
+  });
+  assert.equal(app.response.status, 202, JSON.stringify(app.error));
+  const starter = await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+    headers, params: { path: { teamId, appSlug: starterSlug } },
+  });
+  assert.ok(starter.data?.source);
+  const listing = await client.POST('/teams/{teamId}/listings', { headers, params: scoped,
+    body: { slug: starterSlug, title: 'Publisher starter', summary: 'An exact source example.', kind: 'starter_template' } });
+  assert.ok(listing.data, JSON.stringify(listing.error));
+  const input = { listingId: listing.data.id, version: sourceTag, pin: starter.data.source,
+    delivery: 'source' as const, publicationWorkflow: starterWorkflow };
+  const draft = await client.POST('/teams/{teamId}/release-drafts', { headers, params: scoped, body: input });
+  assert.ok(draft.data, JSON.stringify(draft.error));
+  assert.deepEqual(draft.data.sourceMaterials, starterMaterials);
+  const planInput = { draftReleaseId: draft.data.id, expectedPinDigest: draft.data.pin.digest };
+  const plan = await client.POST('/teams/{teamId}/publication-plans', { headers, params: scoped, body: planInput });
+  assert.ok(plan.data, JSON.stringify(plan.error));
+  assert.deepEqual(plan.data.blockers, []);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_release_publication',
+    arguments: { teamId, requestKey: scoped.header['Idempotency-Key'], input: planInput } })).structuredContent,
+  { ok: true, result: plan.data });
+  assert.deepEqual(plan.data.publication?.sourceMaterials, starterMaterials);
+  assert.deepEqual(worker.starterActivity(), { dispatches: 0, observations: 0, submissions: 0 });
+  const address = { ...scoped, path: { planId: plan.data.id } };
+  assert.equal((await client.GET('/plans/{planId}', { headers: outside, params: { path: address.path } })).response.status, 404);
+  const approval = await client.POST('/plans/{planId}/approvals', {
+    headers, params: address, body: { digest: plan.data.digest },
+  });
+  assert.ok(approval.data, JSON.stringify(approval.error));
+  const applied = await client.POST('/plans/{planId}/applications', { headers, params: address,
+    body: { digest: plan.data.digest, approvalId: approval.data.id } });
+  assert.equal(applied.response.status, 202, JSON.stringify(applied.error));
+  const operation = { ...scoped, path: { operationId: applied.data!.id } };
+  async function wait(state: 'uncertain' | 'succeeded') {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const snapshot = await client.GET('/operations/{operationId}', { headers, params: { path: operation.path } });
+      assert.equal(snapshot.response.status, 202, JSON.stringify(snapshot.error));
+      if (snapshot.data?.state === state) return snapshot.data;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    assert.fail('Expected source publication state ' + state);
+  }
+  await wait('uncertain');
+  assert.deepEqual(worker.starterActivity(), { dispatches: 1, observations: 0, submissions: 0 });
+  assert.equal((await client.POST('/operations/{operationId}/retries', { headers, params: operation })).response.status, 202);
+  const completed = await wait('succeeded');
+  assert.match(completed.evidence[0]?.link?.href ?? '', /actions\/runs\/875$/);
+  assert.deepEqual(worker.starterActivity(), { dispatches: 1, observations: 1, submissions: 1 });
 }

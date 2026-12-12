@@ -2,6 +2,7 @@ export function operationQueue<Entry>(options: {
   pending: () => Promise<Entry[]>;
   run: (entry: Entry) => Promise<unknown>;
   reportFailure: () => void;
+  intervalMs?: number;
 }) {
   let active: Promise<void> | undefined;
   let closed = false;
@@ -19,7 +20,7 @@ export function operationQueue<Entry>(options: {
       }
     })().catch(options.reportFailure).finally(() => { active = undefined; });
   }
-  const timer = setInterval(kick, 1000);
+  const timer = setInterval(kick, options.intervalMs ?? 1000);
   timer.unref();
   return { kick, async close() { closed = true; clearInterval(timer); await active; } };
 }

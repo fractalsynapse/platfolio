@@ -3,7 +3,8 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import type { GithubStarterPreview, GithubStarterPublish, GithubStarterSource } from '../../contracts/src/github-connection.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
-import { inspectComposeSource } from '@platfolio/manifest';
+import { composeDefinition, inspectComposeSource } from '@platfolio/manifest';
+import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppDraftScope } from './app-drafts.ts';
 
 type StarterStore = Pick<Store, 'getTeamMember' | 'listSpokeAcquisitions' | 'reserveAppDraft' | 'findAppDraft' |
@@ -64,7 +65,7 @@ export function starterReviews(store: StarterStore, siteOrigin: string, installa
     const createdAt = new Date().toISOString();
     const source: GithubStarterSource = {
       sourceRepository: reference.repo, commit: pin.sourceCommit, composeDigest: pin.composeDigest,
-      repository: input.repository, reviewedAt: createdAt,
+      repository: input.repository, reviewedAt: createdAt, ...(reference.materials ? { materials: reference.materials } : {}),
     };
     const snapshot = await repository?.inspect(scope, source);
     if (!snapshot) {
@@ -73,8 +74,10 @@ export function starterReviews(store: StarterStore, siteOrigin: string, installa
     if ('sha256:' + createHash('sha256').update(snapshot.compose).digest('hex') !== source.composeDigest) {
       return { status: 422, reason: 'The starter Compose file differs from the acquired digest.' } as const;
     }
-    const compose = inspectComposeSource(snapshot.compose);
-    if (!compose.services.length || compose.issues.length) {
+    const resolved = composeDefinition([snapshot.compose, ...(snapshot.overrides?.map(({ text }) => text) ?? [])],
+      source.materials?.compose.path ?? 'compose.yaml', source.materials?.profiles ?? [], true);
+    const compose = inspectComposeSource(resolved.text);
+    if (!compose.services.length || resolved.issues.length || compose.issues.length) {
       return { status: 422, reason: 'The starter Compose file requires changes before it can be used.' } as const;
     }
     const id = randomUUID();
@@ -86,7 +89,7 @@ export function starterReviews(store: StarterStore, siteOrigin: string, installa
       expiresAt, blockers: [], targetConnection: 'github',
       proposed: { kind: 'source', digest: pin.digest, sourceCommit: snapshot.commit, composeDigest: pin.composeDigest },
       changes: [
-        'Copy the released source from ' + reference.repo + ' at ' + reference.revision + '.',
+        'Copy the released source from ' + reference.repo + ' at ' + acquired.acquisition.release.version + '.',
         'Create the starter commit on ' + target + ' · ' + branch + '. A branch with other commits is refused.',
         ...snapshot.workflows.map((path) => 'Include ' + path + '.'),
       ],
@@ -109,12 +112,22 @@ export function starterReviews(store: StarterStore, siteOrigin: string, installa
     if (saved.completedAt) return operation(review, saved.completedAt);
     if (new Date().toISOString() >= saved.expiresAt) return { status: 412, reason: 'Review the starter and destination again.' } as const;
     const { source, snapshot } = review;
+    const composePath = source.materials?.compose.path ?? 'compose.yaml';
+    const overrides = snapshot.overrides ?? [];
+    const profiles = source.materials?.profiles ?? [];
+    const resolved = composeDefinition([snapshot.compose, ...overrides.map(({ text }) => text)], composePath, profiles, true);
+    if (resolved.issues.length) return { status: 412, reason: 'Review the starter Compose files again.' } as const;
+    const definition: Omit<NonNullable<AppDraft['compose']>, 'digest'> = {
+      filename: composePath, text: snapshot.compose,
+      repositorySource: { repository: snapshot.destination.repository, commit: snapshot.commit, composePath },
+      ...(overrides.length || resolved.availableProfiles.length ? { versioned: true, overrides, profiles,
+        effective: resolved.text, availableProfiles: resolved.availableProfiles } : {}),
+    };
     const draft = await store.reserveAppDraft({ id: saved.id, teamId: saved.teamId, authorId: saved.actorId,
       operationId: saved.id, slug: review.app.slug, displayName: review.app.displayName, kind: 'starter_template',
       requestDigest: 'sha256:' + hash(['starter', saved.id]), inputDigest: review.plan.digest,
       createdAt: review.createdAt, starterReviewId: saved.id,
-      compose: { filename: 'compose.yaml', digest: source.composeDigest, text: snapshot.compose,
-        repositorySource: { repository: snapshot.destination.repository, commit: snapshot.commit, composePath: 'compose.yaml' } },
+      compose: { ...definition, digest: hashComposeDefinition(definition) },
     });
     if (!draft) return { status: 409, reason: 'This app URL name is already in use.' } as const;
     const published = await repository?.publish(scope, { source, expected: {

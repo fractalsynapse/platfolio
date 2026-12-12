@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { validateRequestBody } from '@platfolio/api-contract';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { MemoryStore, PostgresStore } from '@platfolio/contracts';
@@ -235,4 +236,87 @@ for (const backend of ['memory', 'postgres'] as const) {
       platformId: release.listingId, version, publicationDigest: digest(projection),
     }), undefined);
   });
+}
+
+for (const backend of ['memory', 'postgres'] as const) {
+  test('tagged source verification and receipt survive a finalized retry (' + backend + ')',
+    { skip: backend === 'postgres' && !database }, async (t) => {
+      const schema = 'source_publish_' + randomUUID().replaceAll('-', '');
+      if (backend === 'postgres') await applyMigrations({ connectionString: database!, schema });
+      const store = backend === 'postgres' ? new PostgresStore({ connectionString: database!, schema }) : new MemoryStore();
+      t.after(async () => { await store.close(); if (backend === 'postgres') await dropSchema(database!, schema); });
+      const actor = await store.resolvePerson({ issuer: origin, subject: 'source-publisher' });
+      assert.ok(actor.ok);
+      const actorId = actor.value.person.id;
+      const hubTeamId = 'source-publisher';
+      assert.ok((await store.seedInstallationTeam({ id: hubTeamId, name: hubTeamId, personId: actorId })).ok);
+      const spokeId = randomUUID();
+      const placement = marketplaceEnrollmentPlacement(secret, { spokeId, intentId: randomUUID(), hubTeamId, hub: origin, actorId });
+      const publisher = spokeMarketplaceEnrollment(placement, origin);
+      assert.ok(await store.issueMarketplaceEnrollment(hubTeamId, spokeId, 'source-test-code', new Date(Date.now() + 60_000).toISOString()));
+      assert.ok(await store.redeemMarketplaceEnrollment(spokeId, 'source-test-code', marketplaceCredentialDigest(publisher.credential),
+        new Date().toISOString()));
+
+      const sourceMaterials = {
+        repository: 'platfolio-fixtures/source-starter', repositoryId: 42, commit: 'a'.repeat(40),
+        compose: { path: 'compose.yaml', digest: 'sha256:' + '1'.repeat(64) }, overrides: [], profiles: [],
+        workflows: [{ path: '.github/workflows/build.yaml', digest: 'sha256:' + '2'.repeat(64) }],
+        publicationWorkflow: '.github/workflows/build.yaml',
+      };
+      const source: components['schemas']['ReleasePublicationProjection'] = {
+        listing: { slug: 'source-starter', title: 'Source Starter', kind: 'starter_template', summary: 'Reviewed source fixture' },
+        version: '0.1.0', visibility: 'published', delivery: 'source', sourceMaterials,
+      };
+      let current = true;
+      let checked = 0;
+      const bridge = bindMarketplacePublicationBridge(contract, store, secret, origin, async () => {
+        assert.fail('Source releases must not check any OCI image');
+      }, Date.now, undefined, async (selection) => {
+        checked++;
+        assert.equal(selection.tag, source.version);
+        assert.equal(selection.repositoryId, sourceMaterials.repositoryId);
+        return current ? sourceMaterials : undefined;
+      });
+      const draftReleaseId = randomUUID();
+      const initial = { draftReleaseId, planId: randomUUID(), projection: source,
+        phase: 'begin' as const, digest: digest([spokeId, draftReleaseId, source]) };
+      function send(body: Omit<components['schemas']['PublishEvidence'], 'approvalProof'>) {
+        const key = body.planId + '-' + body.phase;
+        const proof = publisher.releaseSubmissionProof(body, key);
+        return bridge.request(new Request(origin + bridge.path, { method: 'POST', headers: {
+          'Content-Type': 'application/json', 'Idempotency-Key': key, authorization: 'Bearer ' + proof.grant,
+        }, body: JSON.stringify({ ...body, approvalProof: proof.approval }) }));
+      }
+      const shape = validateRequestBody(contract.api, 'acceptPublication', { ...initial, approvalProof: 'test-proof' });
+      assert.equal(shape.ok, true, JSON.stringify(shape.errors));
+      const start = await send(initial);
+      assert.equal(start.status, 200, start.ok ? undefined : await start.text());
+      const intake = await start.json() as components['schemas']['PublicationIntake'];
+      assert.equal(intake.transfer, undefined);
+      assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
+      const final = { ...initial, phase: 'finalize' as const, intakeId: intake.id };
+      current = false;
+      assert.equal((await send(final)).status, 422);
+      assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
+      current = true;
+      const publication = await send(final);
+      assert.equal(publication.status, 200, publication.ok ? undefined : await publication.text());
+      const release = await publication.json() as components['schemas']['Release'];
+      assert.equal(release.pin.kind, 'source');
+      assert.deepEqual(release.sourceMaterials, sourceMaterials);
+
+      current = false;
+      assert.equal((await send(initial)).status, 200);
+      assert.deepEqual(await (await send(final)).json(), release);
+      assert.equal(checked, 3, 'replaying the finalized approval does not read a moved tag');
+      const acquisition = bindMarketplaceAcquisitionBridge(contract, { store }, secret, origin);
+      const request = { releaseId: release.id, requestKey: randomUUID() };
+      const redeemed = await acquisition.request(new Request(origin + acquisition.path, { method: 'POST', headers: {
+        'Content-Type': 'application/json', 'Idempotency-Key': request.requestKey, authorization: 'Bearer ' + publisher.acquisitionProof(request),
+      }, body: JSON.stringify({ releaseId: release.id }) }));
+      assert.equal(redeemed.status, 200, redeemed.ok ? undefined : await redeemed.text());
+      const receipt = await redeemed.json() as components['schemas']['Receipt'];
+      assert.deepEqual(receipt.sourceMaterials, sourceMaterials);
+      assert.deepEqual(receipt.pin, release.pin);
+    });
 }

@@ -374,6 +374,9 @@ importers:
       '@platfolio/manifest':
         specifier: workspace:*
         version: link:../manifest
+      yaml:
+        specifier: ^2.7.0
+        version: 2.9.1
 
   packages/kernel:
     dependencies:

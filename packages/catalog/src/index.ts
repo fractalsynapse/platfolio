@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import { marketplacePlatformDescriptorDigest, type MarketplaceCatalogPublication } from '@platfolio/contracts';
+import { marketplaceSourceMaterialsView } from '../../contracts/src/marketplace-source.ts';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 
 export { spokeAcquisitions } from './spoke-acquisitions.ts';
@@ -24,8 +25,10 @@ export function projectRelease(record: MarketplaceCatalogPublication): Release {
   const { descriptor, releaseId, platform, publishedAt, delivery, changes } = record;
   const digest = 'sha256:' + marketplacePlatformDescriptorDigest(descriptor);
   let pin: Release['pin'];
-  if (descriptor.source && record.composeDigest && delivery === 'source') {
-    pin = { kind: 'source', digest, sourceCommit: descriptor.source.revision, composeDigest: record.composeDigest };
+  const sourceMaterials = descriptor.source?.materials;
+  const baseCompose = sourceMaterials?.compose.digest ?? record.composeDigest;
+  if (descriptor.source && baseCompose && delivery === 'source') {
+    pin = { kind: 'source', digest, sourceCommit: descriptor.source.revision, composeDigest: baseCompose };
   } else if (descriptor.bundle && delivery !== 'source') {
     const { compose, inventory, deployment } = descriptor.bundle;
     const services = Object.entries(deployment?.services ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
@@ -37,7 +40,10 @@ export function projectRelease(record: MarketplaceCatalogPublication): Release {
     throw new Error('published release metadata does not match the retained artifact descriptor');
   }
   return { id: releaseId, listingId: platform.id, version: descriptor.version, kind: kindByVariant[platform.variant],
-    status: 'published', publishedAt, delivery, pin, ...(changes ? { changes } : {}) };
+    status: 'published', publishedAt, pin, ...(changes ? { changes } : {}),
+    // Published source pins predate the reviewed source-materials delivery record.
+    ...(delivery !== 'source' || sourceMaterials ? { delivery } : {}),
+    ...(sourceMaterials ? { sourceMaterials: marketplaceSourceMaterialsView(sourceMaterials) } : {}) };
 }
 
 function projectCatalog(records: readonly MarketplaceCatalogPublication[]): Map<string, CatalogEntry> {

@@ -3520,8 +3520,8 @@ var require_helper = __commonJS({
     };
     module.exports.getFileName = function(rawEnv) {
       var env = rawEnv || process.env;
-      var file2 = env.PGPASSFILE || (isWin ? path2.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path2.join(env.HOME || "./", ".pgpass"));
-      return file2;
+      var file3 = env.PGPASSFILE || (isWin ? path2.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path2.join(env.HOME || "./", ".pgpass"));
+      return file3;
     };
     module.exports.usePgPass = function(stats, fname) {
       if (Object.prototype.hasOwnProperty.call(process.env, "PGPASSWORD")) {
@@ -3656,12 +3656,12 @@ var require_lib = __commonJS({
     var fs = __require("fs");
     var helper = require_helper();
     module.exports = function(connInfo, cb) {
-      var file2 = helper.getFileName();
-      fs.stat(file2, function(err, stat) {
-        if (err || !helper.usePgPass(stat, file2)) {
+      var file3 = helper.getFileName();
+      fs.stat(file3, function(err, stat) {
+        if (err || !helper.usePgPass(stat, file3)) {
           return cb(void 0);
         }
-        var st = fs.createReadStream(file2);
+        var st = fs.createReadStream(file3);
         helper.getPassword(connInfo, st, cb);
       });
     };
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "50.1.0";
+var CONTRACT_VERSION = "51.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26381,6 +26381,31 @@ import { isDeepStrictEqual } from "node:util";
 
 // packages/contracts/src/marketplace-release.ts
 import { createHash } from "node:crypto";
+
+// packages/contracts/src/marketplace-source.ts
+var marketplaceSourceFilePath = /^(?![.][.]?(?:\/|$))(?!.*\/[.][.]?(?:\/|$))[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
+var marketplaceSourceWorkflowPath = /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/;
+var file2 = external_exports.strictObject({
+  path: external_exports.string().max(300).regex(marketplaceSourceFilePath),
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/)
+});
+var workflow = file2.extend({ path: external_exports.string().max(300).regex(marketplaceSourceWorkflowPath) });
+var MarketplaceSourceMaterialsSchema = external_exports.strictObject({
+  repository: external_exports.string().max(256).regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/),
+  repositoryId: external_exports.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  commit: external_exports.string().regex(/^[a-f0-9]{40}$/),
+  compose: file2,
+  overrides: file2.array().max(8),
+  profiles: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20),
+  inventory: file2.optional(),
+  workflows: workflow.array().min(1).max(50),
+  publicationWorkflow: workflow.shape.path
+}).refine(({ compose, overrides, inventory, workflows, profiles, publicationWorkflow }) => {
+  const paths = [compose, ...overrides, ...inventory ? [inventory] : [], ...workflows].map(({ path: path2 }) => path2);
+  return new Set(paths).size === paths.length && new Set(profiles).size === profiles.length && workflows.some(({ path: path2 }) => path2 === publicationWorkflow) && workflows.every(({ path: path2 }, index) => index === 0 || workflows[index - 1].path < path2);
+}, "Source files, profiles, and workflows must match the reviewed selection");
+
+// packages/contracts/src/marketplace-release.ts
 var MarketplaceReleaseSelectionSchema = external_exports.object({
   version: external_exports.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/)
@@ -26400,8 +26425,9 @@ var MarketplacePlatformIdSchema = external_exports.string().min(1).max(128);
 var MarketplaceDescriptorDigestSchema = external_exports.string().regex(/^[a-f0-9]{64}$/);
 var MarketplacePlatformSourceSchema = external_exports.object({
   repo: external_exports.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
-  revision: MarketplaceReleaseSelectionSchema.shape.revision
-}).strict();
+  revision: MarketplaceReleaseSelectionSchema.shape.revision,
+  materials: MarketplaceSourceMaterialsSchema.optional()
+}).strict().refine(({ repo, revision: revision3, materials }) => !materials || materials.repository === repo && materials.commit === revision3);
 var MarketplaceImagesSchema = external_exports.array(external_exports.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
 var MarketplaceArtifactVersionSchema = external_exports.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
 var MarketplaceBundleSchema = external_exports.object({
@@ -29862,6 +29888,13 @@ var IdentityConfigSchema = external_exports.object({
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
 
+// packages/contracts/src/marketplace-publication.ts
+import { createHash as createHash3 } from "node:crypto";
+function marketplacePublicationDigest(input2) {
+  const document = JSON.stringify(input2, (_key, value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value);
+  return "sha256:" + createHash3("sha256").update(document).digest("hex");
+}
+
 // packages/contracts/src/spoke-acquisition.ts
 var id5 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var slug = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
@@ -29891,6 +29924,7 @@ var SpokeAcquiredReleaseSchema = external_exports.strictObject({
     pin,
     platformTitle: external_exports.string().trim().min(1).max(140).optional(),
     version: external_exports.string().min(1).max(80).optional(),
+    sourceMaterials: MarketplaceSourceMaterialsSchema.optional(),
     orderId: id5.optional(),
     coverageUntil: external_exports.iso.datetime().optional()
   }),
@@ -29898,7 +29932,12 @@ var SpokeAcquiredReleaseSchema = external_exports.strictObject({
 }).refine(({ receipt, acquisition: acquisition2 }) => {
   const { descriptorDigest, ...descriptor } = acquisition2.release;
   if (receipt.id !== acquisition2.id || receipt.teamId !== acquisition2.teamId || receipt.acquiredAt !== acquisition2.acquiredAt || receipt.version !== void 0 && receipt.version !== descriptor.version || receipt.pin.digest !== "sha256:" + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return false;
-  return receipt.pin.kind === "source" ? descriptor.source?.revision === receipt.pin.sourceCommit : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;
+  if (receipt.pin.kind === "source") {
+    const source2 = descriptor.source;
+    if (source2?.revision !== receipt.pin.sourceCommit) return false;
+    return source2.materials ? Boolean(receipt.sourceMaterials) && source2.materials.compose.digest === receipt.pin.composeDigest && marketplacePublicationDigest(source2.materials) === marketplacePublicationDigest(receipt.sourceMaterials) : !receipt.sourceMaterials;
+  }
+  return !!descriptor.bundle && !receipt.sourceMaterials && receipt.pin.releaseId === receipt.releaseId;
 }, { message: "Receipt and descriptor must identify the same verified release" });
 var SpokeAcquisitionRequestSchema = external_exports.strictObject({
   teamId: id5,
@@ -30060,6 +30099,12 @@ var GithubComposeSourceSchema = external_exports.strictObject({
 });
 var GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
 var GithubComposeReadSchema = external_exports.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
+var GithubPublicSourceReleaseSchema = GithubComposeSourceSchema.required({ tag: true }).extend({
+  overrides: GithubComposePathSchema.array().max(8),
+  profiles: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20),
+  inventory: GithubComposePathSchema.optional(),
+  publicationWorkflow: external_exports.string().max(300).regex(/^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/).optional()
+});
 var GithubTagRequestSchema = external_exports.strictObject({
   repository: repositoryName,
   page: external_exports.number().int().min(1).max(1e3),
@@ -30084,6 +30129,7 @@ var GithubStarterSourceSchema = external_exports.strictObject({
   sourceRepository: repositoryName,
   commit: external_exports.string().regex(/^[a-f0-9]{40}$/),
   composeDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  materials: MarketplaceSourceMaterialsSchema.optional(),
   repository: repositoryName,
   reviewedAt: external_exports.iso.datetime()
 });
@@ -30097,11 +30143,16 @@ var GithubStarterPreviewSchema = external_exports.strictObject({
   commit: external_exports.string().regex(/^[a-f0-9]{40}$/),
   tree: external_exports.string().regex(/^[a-f0-9]{40}$/),
   compose: external_exports.string().min(1).max(1048576),
-  workflows: external_exports.array(external_exports.string().min(1).max(180)).min(1).max(50)
+  overrides: external_exports.strictObject({
+    filename: GithubComposePathSchema,
+    text: external_exports.string().min(1).max(1048576),
+    digest: GithubStarterSourceSchema.shape.composeDigest
+  }).array().max(8).optional(),
+  workflows: external_exports.array(external_exports.string().min(1).max(300)).min(1).max(50)
 });
 var GithubStarterPublishSchema = external_exports.strictObject({
   source: GithubStarterSourceSchema,
-  expected: GithubStarterPreviewSchema.omit({ compose: true, workflows: true })
+  expected: GithubStarterPreviewSchema.omit({ compose: true, overrides: true, workflows: true })
 });
 var GithubDisconnectTargetSchema = external_exports.object({
   resource: external_exports.string().min(1).max(256),
@@ -31266,7 +31317,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("github-compose-source", GithubComposeReadSchema),
   command("github-repository-tags", GithubTagRequestSchema),
   command("github-compose-files", GithubComposeFilesRequestSchema),
-  command("github-public-tag", GithubComposeSourceSchema),
+  command("github-public-tag", GithubPublicSourceReleaseSchema),
   command("github-release-image", external_exports.strictObject({
     source: GithubComposeReadSchema,
     service: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63),
@@ -31886,8 +31937,8 @@ await runManagedAction({
     if (!response.ok) console.error(`attestation post failed (${String(response.status)}); the step output still reports the outcome`);
   },
   setOutput(name2, value) {
-    const file2 = process.env.GITHUB_OUTPUT;
-    if (file2) appendFileSync(file2, `${name2}=${value}
+    const file3 = process.env.GITHUB_OUTPUT;
+    if (file3) appendFileSync(file3, `${name2}=${value}
 `);
     console.log(`::set-output name=${name2}::${value}`);
   },

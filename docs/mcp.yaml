@@ -1,6 +1,6 @@
-# Open app and spoke Railway access design candidate. The locked staging revision remains authoritative pending approval.
+# Source starter publication design candidate. The locked staging revision remains authoritative pending approval.
 contract: platfolio.mcp
-version: 0.1.14
+version: 0.1.15
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -2154,7 +2154,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: listing-editor
   platfolio_plan_release_publication:
-    description: Preview the exact recipe, images and public metadata for an owner's publication review
+    description: Preview the exact tagged source materials or Compose recipe and images for an owner's publication review
     audience: product
     operationId: planPublication
     installation: spoke

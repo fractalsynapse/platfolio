@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
+import { checkRecoveredPublication, hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName } from '../../../scripts/hub-railway-project.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
 import { RailwayInfraProvider } from '../../contracts/src/railway-provider.ts';
@@ -11,6 +11,24 @@ import { RailwayMock } from '../../contracts/test/railway-mock.ts';
 const workspace = 'ws-1';
 const names = ['staging', 'production'] as const;
 type Name = (typeof names)[number];
+
+test('the staging gate verifies an archived release after a successor is published', async () => {
+  const platformId = 'platform-fixture';
+  const imageDigest = `sha256:${'1'.repeat(64)}`;
+  const pin = { images: [{ service: 'web', digest: imageDigest }] };
+  const fixture = { platformId, version: '0.1.4', service: 'web', imageDigest };
+  const request: typeof fetch = async (target) => {
+    const url = new URL(String(target));
+    if (url.pathname === '/api/v2/platforms/' + platformId) {
+      return Response.json({ id: platformId, status: 'published', latestReleaseId: 'release-successor' });
+    }
+    assert.equal(url.pathname, '/api/v2/platforms/' + platformId + '/releases');
+    return Response.json({ items: [{ id: 'release-successor', version: '0.1.5' }, { version: '0.1.4', pin }] });
+  };
+  await checkRecoveredPublication('api.fixture.test', fixture, 'published', 1, request);
+  await assert.rejects(checkRecoveredPublication('api.fixture.test', { ...fixture, imageDigest: `sha256:${'2'.repeat(64)}` },
+    'published', 1, request), /original digest/);
+});
 
 test('CI bootstrap resumes a project created before an interrupted staging environment write', async () => {
   const mock = new RailwayMock();

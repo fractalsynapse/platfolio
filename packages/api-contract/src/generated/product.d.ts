@@ -5052,7 +5052,8 @@ export interface components {
             /** @enum {string} */
             delivery?: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             changes?: string;
-        };
+            sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
+        } & unknown;
         ReleaseDraft: {
             listingId: components["schemas"]["Id"];
             /** @description An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing. */
@@ -5075,6 +5076,8 @@ export interface components {
             delivery: "source";
             changes?: string;
             sourceConnectionId?: components["schemas"]["Id"];
+            /** @description Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow. */
+            publicationWorkflow?: components["schemas"]["SourceWorkflowPath"];
         };
         PublicationPlan: {
             draftReleaseId: components["schemas"]["Id"];
@@ -5093,6 +5096,8 @@ export interface components {
             platformTitle?: string;
             /** @description The version of the exact acquired release. */
             version?: string;
+            /** @description The approved source metadata saved with a source starter receipt for the buyer's repository and CI handoff. Present on source starter acquisitions and absent on OCI acquisitions. */
+            sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
         };
         Acquire: {
             releaseId: components["schemas"]["Id"];
@@ -5380,13 +5385,41 @@ export interface components {
              * @enum {string}
              */
             delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
-            /** @description An explicitly approved public, tagged starter source URL with no private access material. */
-            sourceUrl?: components["schemas"]["WebUrl"];
+            /** @description Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag. */
+            sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
             /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */
             images?: components["schemas"]["ReleaseImage"][];
             recipe?: components["schemas"]["InstallRecipe"];
             changes?: string;
         } & unknown;
+        SourceReleaseFile: {
+            /** @description Case-sensitive, repository-relative regular file. Reject redirects outside the repository, symlinks, submodules, duplicate paths and path traversal. */
+            path: string;
+            /** @description SHA-256 of the exact public Git blob bytes at the pinned commit. */
+            digest: components["schemas"]["Digest"];
+        };
+        SourceWorkflowPath: string;
+        /** @description Public coordinates and digests for one GitHub source tree. Source text and publisher connection details are excluded. The exact tree also pins the application source used by the buyer. */
+        SourceReleaseMaterials: {
+            /** @description Canonical owner and repository name, verified by numeric repository ID on github.com. */
+            repository: string;
+            repositoryId: number;
+            /** @description Full GitHub commit resolved from the exact release tag. Retain for verification and show the tag in the browser. */
+            commit: string;
+            compose: components["schemas"]["SourceReleaseFile"];
+            /** @description Selected public Compose overrides in reviewed merge order. */
+            overrides: components["schemas"]["SourceReleaseFile"][];
+            /** @description Selected Compose profiles, using the same format as the saved app definition. */
+            profiles: string[];
+            /** @description Optional public input inventory file from the source tree. No live settings or Vault values are exported. */
+            inventory?: components["schemas"]["SourceReleaseFile"];
+            /** @description Workflow file descriptors in path order for review and buyer verification. */
+            workflows: (components["schemas"]["SourceReleaseFile"] & {
+                path?: components["schemas"]["SourceWorkflowPath"];
+            })[];
+            /** @description A member of workflows approved for a GitHub Actions run at this tag. The spoke verifies the exact correlated successful run before beginning hub intake. */
+            publicationWorkflow: components["schemas"]["SourceWorkflowPath"];
+        };
         ReleaseImage: {
             service: components["schemas"]["ComposeServiceName"];
             digest: components["schemas"]["Digest"];

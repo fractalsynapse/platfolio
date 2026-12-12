@@ -48,7 +48,7 @@ const edit = canEdit && Astro.url.searchParams.has('edit');
 const sourceApp = listing.data.kind === 'starter_template' ? (await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
   params: { path: { teamId: team.id, appSlug: listing.data.slug } },
 }).catch(() => null))?.data : undefined;
-const starterPin = sourceApp?.kind === 'starter_template' ? sourceApp.source : undefined;
+const starterPin = sourceApp?.source;
 let error: string | undefined;
 
 if (!selectedRelease && Astro.request.method === 'POST') {
@@ -85,9 +85,11 @@ if (!selectedRelease && Astro.request.method === 'POST') {
   }
   if (!error && !release && starterPin?.kind === 'source' && starterPin.sourceTag) {
     const changes = String(form?.get('changes') ?? '').trim();
-    const drafted = await client.POST('/teams/{teamId}/release-drafts', {
+    const publicationWorkflow = String(form?.get('publicationWorkflow') ?? '').trim();
+    const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
+    const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
       params, body: { listingId, version: starterPin.sourceTag, pin: starterPin, delivery: 'source',
-        ...(changes ? { changes } : {}) },
+        ...(changes ? { changes } : {}), ...(publicationWorkflow ? { publicationWorkflow } : {}) },
     }).catch(() => null);
     release = drafted?.data;
     if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t verify this starter’s public source.';
@@ -146,6 +148,10 @@ if (!selectedRelease && Astro.request.method === 'POST') {
     <form class="workspace-form" method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
+      <label>Publication workflow
+        <input name="publicationWorkflow" maxlength="300" placeholder=".github/workflows/build.yaml" aria-describedby="publication-workflow-help" />
+      </label>
+      <p class="muted" id="publication-workflow-help">Leave this blank if the tag has one eligible publication workflow.</p>
       <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
     </form>
   </section>}

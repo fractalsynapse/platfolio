@@ -1,3 +1,4 @@
+import { readPublicSourceRelease } from '../packages/deployments/src/github-source-release.ts';
 import { customerGithubStarters } from './customer-github-starters.ts';
 import { customerGithubBuilds } from '../apps/control-plane/src/customer-github-builds.ts';
 import { createHash } from 'node:crypto';
@@ -5,7 +6,7 @@ import { publishedGithubImage } from './customer-github-release-image.ts';
 import { githubTagCommit } from '../packages/contracts/src/github-tags.ts';
 import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposePathSchema, GithubComposeReadSchema, GithubTagNameSchema, type GithubComposeFilesRequestSchema, type GithubTagRequestSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeRead, type GithubComposeFile,
-  type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration, type GithubStarterPublish, type GithubStarterSource } from '../packages/contracts/src/github-connection.ts';
+  type GithubPublicSourceRelease, type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration, type GithubStarterPublish, type GithubStarterSource } from '../packages/contracts/src/github-connection.ts';
 import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
 
 type GithubAppGrant = GithubConnectionOwner & { appId: number; slug: string; privateKeyPem: string };
@@ -196,19 +197,10 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
       publishedGithubImage({ ...source, repository: selected.fullName }, selected.id, service, singleBuild, api, request));
   }
 
-  async function publicTag(source: { repository: string; commit: string; tag?: string | undefined }) {
-    if (!source.tag) return;
+  async function publicTag(source: GithubPublicSourceRelease) {
     return readScopedRepository(source.repository, async (selected, scoped) => {
-      const path = 'https://api.github.com/repos/' + selected.fullName;
-      const anonymous = (suffix: string) => request(path + suffix, { redirect: 'error',
-        headers: { accept: 'application/vnd.github+json', 'user-agent': 'platfolio' }, signal: AbortSignal.timeout(5000) });
-      const response = await anonymous('');
-      if (!response.ok) return;
-      const repository = await response.json() as { id?: unknown; private?: unknown; visibility?: unknown };
-      if (repository.id !== selected.id || repository.private !== false || repository.visibility !== 'public' ||
-          await githubTagCommit(source.tag!, anonymous) !== source.commit ||
-          await githubTagCommit(source.tag!, scoped) !== source.commit) return;
-      return 'https://github.com/' + selected.fullName + '/tree/refs/tags/' + source.tag!.split('/').map(encodeURIComponent).join('/');
+      if (await githubTagCommit(source.tag, scoped) !== source.commit) return;
+      return readPublicSourceRelease({ ...source, repository: selected.fullName, repositoryId: selected.id }, request);
     });
   }
 

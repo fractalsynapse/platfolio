@@ -14,12 +14,18 @@ const { working, next, revision, watch, quiet } = Astro.props;
   if (notice) {
     let failures = 0;
     let timer = 0;
+    let leaving = false;
+    function stop() {
+      leaving = true;
+      window.clearTimeout(timer);
+    }
     function schedule(delay: number) {
+      if (leaving) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void check(), delay);
     }
     async function check() {
-      if (!notice) return;
+      if (!notice || leaving) return;
       if (notice.dataset.next) {
         location.replace(notice.dataset.next);
         return;
@@ -27,6 +33,7 @@ const { working, next, revision, watch, quiet } = Astro.props;
       if (!document.hidden) {
         try {
           const status = await readOperationStatus(location.pathname + location.search);
+          if (leaving) return;
           if (!status) {
             location.reload();
             return;
@@ -43,6 +50,7 @@ const { working, next, revision, watch, quiet } = Astro.props;
           const summary = status.checks ? status.verified + ' of ' + status.checks + ' reported checks verified.' : 'Checking progress automatically…';
           if (notice.textContent !== summary) notice.textContent = summary;
         } catch {
+          if (leaving) return;
           failures++;
           notice.textContent = 'Progress is temporarily unavailable. Platfolio will check again.';
         }
@@ -50,8 +58,21 @@ const { working, next, revision, watch, quiet } = Astro.props;
       schedule(Math.min(15_000, 2_500 * (failures + 1)));
     }
     schedule(notice.dataset.next ? 600 : 1000);
-    window.addEventListener('pagehide', () => window.clearTimeout(timer));
-    window.addEventListener('pageshow', ({ persisted }) => { if (persisted) schedule(100); });
+    document.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+      if (!link || link.target && link.target !== '_self' || link.hasAttribute('download')) return;
+      if (link.origin === location.origin && (link.pathname !== location.pathname || link.search !== location.search)) stop();
+    });
+    document.addEventListener('submit', (event) => {
+      if (!event.defaultPrevented && event.target instanceof HTMLFormElement && (!event.target.target || event.target.target === '_self')) stop();
+    });
+    window.addEventListener('pagehide', stop);
+    window.addEventListener('pageshow', ({ persisted }) => {
+      if (!persisted) return;
+      leaving = false;
+      schedule(100);
+    });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(100); });
   }
 </script>

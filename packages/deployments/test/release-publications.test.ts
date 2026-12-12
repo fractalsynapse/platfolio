@@ -117,3 +117,93 @@ test('a local publication review freezes the exact image and recipe, and omits t
     { id: listing.body.id, previousRevision: listing.etag });
   assert.equal((await publications.plan(scope, request, 'stale-request-key')).status, 409);
 });
+
+test('source publication observes the approved run after a lost dispatch reply', async () => {
+  const store = new MemoryStore();
+  const owner = await store.resolvePerson({ issuer: origin, subject: 'source-owner' });
+  assert.ok(owner.ok);
+  const personId = owner.value.person.id;
+  const scope = { teamId, personId };
+  assert.ok((await store.seedInstallationTeam({ id: teamId, name: 'publisher', personId })).ok);
+  const definition = 'sha256:' + createHash('sha256').update(source).digest('hex');
+  const git = { repository: 'platfolio-fixtures/source-starter', commit: 'a'.repeat(40), tag: '0.1.0', composePath: 'compose.yaml' };
+  const app: AppDraft = { id: randomUUID(), teamId, authorId: personId, operationId: randomUUID(),
+    slug: 'source-starter', displayName: 'Source starter', requestDigest: definition, inputDigest: definition,
+    createdAt: timestamp, kind: 'starter_template', compose: { digest: definition, text: source, filename: 'compose.yaml', repositorySource: git } };
+  await store.reserveAppDraft(app);
+  const workflow = '.github/workflows/build.yaml';
+  const materials = { repository: git.repository, repositoryId: 967, commit: git.commit,
+    compose: { path: git.composePath, digest: definition }, overrides: [], profiles: [],
+    publicationWorkflow: workflow, workflows: [{ path: workflow, digest }] };
+  let dispatches = 0;
+  let observations = 0;
+  let submissions = 0;
+  let approved: string;
+  const service = releasePublications(store, origin, installationId, {
+    async checkPublicSource(selection) {
+      assert.equal(selection.tag, git.tag);
+      assert.equal(selection.commit, git.commit);
+      return materials;
+    },
+    sourceCi: {
+      async dispatch(command) {
+        dispatches++;
+        assert.equal(command.buildId, approved);
+        assert.equal(command.workflow, 'build.yaml');
+        assert.equal(command.tag, git.tag);
+        return { state: 'unconfirmed' };
+      },
+      async observe(command) {
+        observations++;
+        assert.equal(command.buildId, approved);
+        assert.equal(command.commit, git.commit);
+        return { state: 'built', repositoryId: observations === 1 ? 123 : materials.repositoryId, runId: 182 };
+      },
+    },
+    async submit() {
+      submissions++;
+      assert.equal(observations, 2);
+      return { status: 200, release: { id: 'source-release', listingId: 'public-starter', version: git.tag, kind: 'starter_template',
+        pin: { kind: 'source', digest, sourceCommit: git.commit, composeDigest: definition },
+        status: 'published', delivery: 'source', sourceMaterials: materials } };
+    },
+  });
+  const listing = await service.writeListing(scope, {
+    slug: app.slug, title: app.displayName, kind: app.kind, summary: 'A reviewed starter.',
+  }, randomUUID());
+  assert.ok('body' in listing);
+  const draft = await service.createDraft(scope, { listingId: listing.body.id, pin: appSourcePin(app.compose)!,
+    version: git.tag, delivery: 'source' }, randomUUID());
+  assert.ok('body' in draft);
+  const result = await service.plan(scope, { draftReleaseId: draft.body.id, expectedPinDigest: draft.body.pin.digest }, randomUUID());
+  assert.ok('body' in result);
+  assert.deepEqual(result.body.blockers, []);
+  assert.deepEqual(result.body.publication?.sourceMaterials, materials);
+  assert.equal(dispatches, 0);
+  approved = result.body.id;
+  const approval = randomUUID();
+  const saved = await store.approveWorkspaceReview(approved, personId, result.body.digest, approval, new Date().toISOString());
+  assert.ok(saved);
+  const review = saved.document as Parameters<typeof service.apply>[0];
+  async function status(expected: string) {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const read = await service.readSubmission(review, saved!);
+      if (read?.body.state === expected) return read.body;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    assert.fail('The publication did not reach ' + expected);
+  }
+  await service.apply(review, saved, approval);
+  await status('uncertain');
+  await service.apply(review, saved, approval, true);
+  await status('uncertain');
+  assert.equal(submissions, 0);
+  await service.apply(review, saved, approval, true);
+  const finished = await status('succeeded');
+  assert.equal(finished.evidence[0]?.link?.href, 'https://github.com/' + git.repository + '/actions/runs/182');
+  assert.equal(dispatches, 1);
+  assert.equal(submissions, 1);
+  assert.equal((await service.apply(review, saved, approval, true)).status, 202);
+  assert.equal(submissions, 1);
+  await store.close();
+});
