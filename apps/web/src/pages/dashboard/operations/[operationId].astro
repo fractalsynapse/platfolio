@@ -24,6 +24,7 @@ import { readWorkspaceTeams } from '../../../server/team.ts';
 import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
 import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
 import ReleasePublicationProgress from '../../../features/publishing/ReleasePublicationProgress.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
@@ -63,6 +64,9 @@ const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const sellerDecision = operation.action === 'marketplace_listing_visibility' || operation.action === 'marketplace_buyer_coverage';
+const sellerHeading = operation.action === 'marketplace_listing_visibility' ? 'Listing visibility verified' : 'Buyer coverage verified';
+const sellerBack = operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link?.href;
 const releasePublication = operation.action === 'publish_release';
 const appAccessRevocation = operation.action === 'revoke_app_grant';
 const appEnrollment = operation.action === 'change_enrollment';
@@ -343,6 +347,15 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
 {federation ? <FederationProgress {operation} {working} {revision} />
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
   <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} canRetry={canRetry && team.role === 'owner'} />
+</Workspace>
+: sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /
+    <span aria-current="page">{reviewed.data.changes[0]}</span></nav>
+  <WorkspaceHeading title={sellerHeading} description={reviewed.data.changes[0] + ' · ' + team.displayName}>
+    <StatusChip slot="status" tone="success">Verified</StatusChip>
+  </WorkspaceHeading>
+  <ListingDecisionDetails plan={reviewed.data} publisher={team.displayName} verified />
+  <div class="workspace-actions"><a class="button primary" href={sellerBack}>Back to listing</a></div>
 </Workspace>
 : launch && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}

@@ -1,3 +1,4 @@
+import { verifyListingDecisions } from './fixtures/listing-decisions.ts';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -228,6 +229,15 @@ for (const backend of ['memory', 'postgres'] as const) {
     assert.equal(restored.state, 'published');
     assert.equal((await receiptFor(newcomer, randomUUID())).status, 200);
     assert.equal(await store.changeMarketplaceListingAvailability(retire), 'conflict');
+    const decisions = await verifyListingDecisions(contract, store, secret, origin, release.listingId,
+      managed, prior.consumer, newcomer.consumer);
+    const paid = await decisions.send(pending.consumer, { ...decisions.buyerView, buyerTeamId: pendingTeam });
+    assert.equal(paid.status, 200);
+    assert.equal((await paid.json() as components['schemas']['Coverage']).state, 'active');
+    const paidPublisherView = await decisions.send(managed, { ...decisions.grantView, buyerTeamId: pendingTeam });
+    assert.equal(paidPublisherView.status, 200);
+    assert.equal((await paidPublisherView.json() as components['schemas']['MarketplacePublisherCoverageState']).coverage.state, 'pending');
+    assert.deepEqual(await (await receiptFor(prior, buyerRequest)).json(), receipt);
     assert.ok(await store.revokeMarketplaceCredential(spokeId, marketplaceCredentialDigest(managed.credential)));
     assert.equal((await send(finalize)).status, 404);
     assert.equal(await store.findApprovedMarketplacePublication({

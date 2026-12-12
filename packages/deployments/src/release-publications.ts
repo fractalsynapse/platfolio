@@ -49,6 +49,7 @@ function withoutStatus({ status: _status, ...listing }: Model['ListingWrite']) {
 export function releasePublications(store: PublicationStore, siteOrigin: string, installationId: string, options: {
   hubRegistry?: string;
   checkPublicImage?: (reference: string) => Promise<boolean>;
+  readVisibility?: (teamId: string, listingId: string) => Promise<Model['Listing']['status'] | undefined>;
   submit?: (input: MarketplacePublicationIntent) => Promise<{ status: number; release?: Model['Release'] }>;
   checkPublicSource?: (source: GithubComposeSource) => Promise<string | undefined>;
 } = {}) {
@@ -56,17 +57,30 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const member = await store.getTeamMember(scope.teamId, scope.personId);
     return !member.ok ? 404 as const : owner && member.value.role !== 'owner' ? 403 as const : undefined;
   };
+  async function findPublished(teamId: string, listingId: string) {
+    return (await store.listPublicationDrafts(teamId, 'release')).map(draftData)
+      .find(({ release }) => release.listingId === listingId && release.status === 'published');
+  }
   async function presentListing(scope: AppDraftScope, record: PublicationDraftRecord): Promise<Model['Listing']> {
     const { listing } = listingData(record);
-    const published = (await store.listPublicationDrafts(scope.teamId, 'release')).map(draftData)
-      .find(({ release }) => release.listingId === record.id && release.status === 'published');
+    const published = await findPublished(scope.teamId, record.id);
+    const remote = published?.submission?.release?.listingId;
+    const visibility = remote && await options.readVisibility?.(scope.teamId, remote);
     const team = (await store.readTeamDirectory(scope.personId)).find(({ team }) => team.id === scope.teamId);
     return { id: record.id, slug: listing.slug, title: listing.title, kind: listing.kind, summary: listing.summary,
-      status: published?.projection.visibility ?? listing.status ?? 'draft', publisher: { handle: team?.team.name ?? 'private-team', displayName: team?.profile.displayName ?? 'Private team', public: team?.profile.public ?? false },
+      status: visibility || published?.projection.visibility || listing.status || 'draft', publisher: { handle: team?.team.name ?? 'private-team', displayName: team?.profile.displayName ?? 'Private team', public: team?.profile.public ?? false },
       ...(listing.presentation ? { presentation: listing.presentation } : {}),
       ...(listing.requirements ? { requirements: listing.requirements } : {}),
       ...(listing.support ? { support: listing.support } : {}) };
   }
+  async function publishedTarget(scope: AppDraftScope, id: string) {
+    const record = await listingRecord(scope, id);
+    if (!record) return;
+    const entry = await findPublished(scope.teamId, id);
+    const idOnHub = entry?.submission?.release?.listingId;
+    if (idOnHub) return { title: listingData(record).listing.title, id: idOnHub };
+  }
+
   async function listingRecord(scope: AppDraftScope, id: string) {
     const found = await store.readPublicationDraft(scope.teamId, id);
     return found?.kind === 'listing' ? found : undefined;
@@ -302,18 +316,20 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     }
   }
 
-  return { writeListing, createDraft, plan, apply, readSubmission,
+  return { writeListing, createDraft, plan, apply, readSubmission, publishedTarget,
     async getListing(scope: AppDraftScope, id: string) {
       const denied = await hasRole(scope);
       if (denied) return { status: denied };
       const record = await listingRecord(scope, id);
-      return record ? { status: 200 as const, body: await presentListing(scope, record), etag: record.revision } : { status: 404 as const };
+      if (!record) return { status: 404 as const };
+      return { status: 200 as const, body: await presentListing(scope, record), etag: record.revision };
     },
     async listings(scope: AppDraftScope, limit: number, cursor?: string) {
       const denied = await hasRole(scope);
       if (denied) return { status: denied };
       const items = await store.listPublicationDrafts(scope.teamId, 'listing');
-      return { status: 200 as const, body: paginateById(await Promise.all(items.map((item) => presentListing(scope, item))), limit, cursor, [scope.teamId, scope.personId]) };
+      const page = paginateById(items, limit, cursor, [scope.teamId, scope.personId]);
+      return { status: 200 as const, body: { ...page, items: await Promise.all(page.items.map((item) => presentListing(scope, item))) } };
     },
     async releases(scope: AppDraftScope, listingId: string, limit: number, cursor?: string) {
       const denied = await hasRole(scope);

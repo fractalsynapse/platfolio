@@ -11,7 +11,7 @@ export function lockMarketplaceListingVisibility(table: Table) {
 }
 
 export async function marketplaceListingAvailability(db: Pool | PoolClient, table: Table,
-  { publisherTeamId, platformId, spokeId, registryDigest }: MarketplaceListingScope, lock = false) {
+  { publisherTeamId, platformId, spokeId, registryDigest }: MarketplaceListingScope, lock: 'none' | 'read' | 'write' = 'none') {
   const { rows: [current] } = await db.query<MarketplaceListingAvailability>(
     `SELECT listing.visibility AS state, listing.visibility_revision AS revision
      FROM ${table('marketplace_listing_metadata')} AS listing
@@ -19,7 +19,7 @@ export async function marketplaceListingAvailability(db: Pool | PoolClient, tabl
      JOIN ${table('marketplace_links')} AS link ON link.team_id = platform.publisher_team_id
      WHERE platform.publisher_team_id = $1 AND listing.platform_id = $2 AND link.installation_id = $3
        AND link.registry_digest = $4 AND NOT link.disconnected AND listing.visibility <> 'draft'
-     ${lock ? 'FOR UPDATE OF listing FOR SHARE OF link' : ''}`,
+     ${lock === 'write' ? 'FOR UPDATE OF listing FOR SHARE OF link' : lock === 'read' ? 'FOR SHARE OF listing, link' : ''}`,
     [publisherTeamId, platformId, spokeId, registryDigest],
   );
   return current;
@@ -31,7 +31,7 @@ export async function changeMarketplaceListingAvailability(pool: Pool, table: Ta
   let committed = false;
   try {
     await client.query('BEGIN');
-    const current = await marketplaceListingAvailability(client, table, input, true);
+    const current = await marketplaceListingAvailability(client, table, input, 'write');
     if (!current) return;
     const revision = marketplaceListingDecisionRevision(input);
     if (current.revision === revision && current.state === input.state) return current;

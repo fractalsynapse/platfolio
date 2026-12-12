@@ -622,9 +622,10 @@ Sitemap, OpenAPI, and MCP shapes. [Dark review](design/mockups/dashboard/changes
 
 ##### Proposed listing visibility and coverage bridge
 
-**Review status** Draft for exact human approval. The spoke, browser, and MCP continue to use the
-review and read operations above. The draft OpenAPI change adds four worker-to-hub operations
-for scope resolution and review application. No sitemap or MCP change is proposed.
+**Review status** The maintainer approved exact revision
+`b1d79d421e16673e11c1f110734f5bcb6de57191`. OpenAPI 0.1.27 adds four
+worker-to-hub operations for scope resolution and review application. The existing
+browser and MCP operations continue to serve publishers and buyers.
 
 | Worker call | Scope and result |
 | --- | --- |

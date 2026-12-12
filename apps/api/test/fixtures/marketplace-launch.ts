@@ -1,31 +1,21 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { signToken, type Store } from '@platfolio/contracts';
+import { signToken } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
-import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
+import { marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
 
 export const fixtureSpokeOrigin = 'https://fixture-spoke.up.railway.app';
 
 export function marketplaceFixtureControls(options: {
-  store: Store; hubOrigin: string; internalOrigin: string; workerConfig: string;
+  hubOrigin: string; internalOrigin: string; workerConfig: string;
   identity: Parameters<typeof signToken>[0]; online(value: boolean): Promise<void>;
   publishNotificationRelease(): Promise<{ version: string }>;
 }) {
-  const { store, hubOrigin, internalOrigin, workerConfig, identity, online, publishNotificationRelease } = options;
+  const { hubOrigin, internalOrigin, workerConfig, identity, online, publishNotificationRelease } = options;
   const enrollment = spokeMarketplaceEnrollment(workerConfig, hubOrigin);
   let reachable = true;
-
-  async function retireListing(platformId: string) {
-    const scope = { platformId, publisherTeamId: enrollment.hubTeamId, spokeId: enrollment.spokeId,
-      registryDigest: marketplaceCredentialDigest(enrollment.credential) };
-    const current = await store.readMarketplaceListingAvailability(scope);
-    if (!current) return 404;
-    const result = await store.changeMarketplaceListingAvailability({ ...scope, expectedRevision: current.revision,
-      state: 'retired', operationId: randomUUID() });
-    return result && result !== 'conflict' ? 204 : 409;
-  }
 
   return (incoming: IncomingMessage, outgoing: ServerResponse) => {
     const path = incoming.url;
@@ -53,12 +43,7 @@ export function marketplaceFixtureControls(options: {
       }).then(async (result) => {
         outgoing.writeHead(result.status, { 'content-type': 'application/json' }).end(await result.text());
       }).catch(fail);
-    } else {
-      const listingId = post && /^\/fixture\/marketplace-listings\/([a-z0-9-]+)\/retire$/.exec(path ?? '')?.[1];
-      if (!listingId) return false;
-      incoming.resume();
-      void retireListing(listingId).then((code) => outgoing.writeHead(code).end()).catch(fail);
-    }
+    } else return false;
     return true;
   };
 }

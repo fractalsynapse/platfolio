@@ -13175,51 +13175,51 @@ var error20 = () => {
       }
       case "too_big": {
         const sizing = getSizing(issue2.origin);
-        const subject = withDefinite(issue2.origin ?? "value");
+        const subject2 = withDefinite(issue2.origin ?? "value");
         if (issue2.origin === "string") {
-          return `${sizing?.longLabel ?? "\u05D0\u05E8\u05D5\u05DA"} \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05DB\u05D9\u05DC ${issue2.maximum.toString()} ${sizing?.unit ?? ""} ${issue2.inclusive ? "\u05D0\u05D5 \u05E4\u05D7\u05D5\u05EA" : "\u05DC\u05DB\u05DC \u05D4\u05D9\u05D5\u05EA\u05E8"}`.trim();
+          return `${sizing?.longLabel ?? "\u05D0\u05E8\u05D5\u05DA"} \u05DE\u05D3\u05D9: ${subject2} \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05DB\u05D9\u05DC ${issue2.maximum.toString()} ${sizing?.unit ?? ""} ${issue2.inclusive ? "\u05D0\u05D5 \u05E4\u05D7\u05D5\u05EA" : "\u05DC\u05DB\u05DC \u05D4\u05D9\u05D5\u05EA\u05E8"}`.trim();
         }
         if (issue2.origin === "number") {
           const comparison = issue2.inclusive ? `\u05E7\u05D8\u05DF \u05D0\u05D5 \u05E9\u05D5\u05D5\u05D4 \u05DC-${issue2.maximum}` : `\u05E7\u05D8\u05DF \u05DE-${issue2.maximum}`;
-          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison}`;
+          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject2} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison}`;
         }
         if (issue2.origin === "array" || issue2.origin === "set") {
           const verb = issue2.origin === "set" ? "\u05E6\u05E8\u05D9\u05DB\u05D4" : "\u05E6\u05E8\u05D9\u05DA";
           const comparison = issue2.inclusive ? `${issue2.maximum} ${sizing?.unit ?? ""} \u05D0\u05D5 \u05E4\u05D7\u05D5\u05EA` : `\u05E4\u05D7\u05D5\u05EA \u05DE-${issue2.maximum} ${sizing?.unit ?? ""}`;
-          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison}`.trim();
+          return `\u05D2\u05D3\u05D5\u05DC \u05DE\u05D3\u05D9: ${subject2} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison}`.trim();
         }
         const adj = issue2.inclusive ? "<=" : "<";
         const be = verbFor(issue2.origin ?? "value");
         if (sizing?.unit) {
-          return `${sizing.longLabel} \u05DE\u05D3\u05D9: ${subject} ${be} ${adj}${issue2.maximum.toString()} ${sizing.unit}`;
+          return `${sizing.longLabel} \u05DE\u05D3\u05D9: ${subject2} ${be} ${adj}${issue2.maximum.toString()} ${sizing.unit}`;
         }
-        return `${sizing?.longLabel ?? "\u05D2\u05D3\u05D5\u05DC"} \u05DE\u05D3\u05D9: ${subject} ${be} ${adj}${issue2.maximum.toString()}`;
+        return `${sizing?.longLabel ?? "\u05D2\u05D3\u05D5\u05DC"} \u05DE\u05D3\u05D9: ${subject2} ${be} ${adj}${issue2.maximum.toString()}`;
       }
       case "too_small": {
         const sizing = getSizing(issue2.origin);
-        const subject = withDefinite(issue2.origin ?? "value");
+        const subject2 = withDefinite(issue2.origin ?? "value");
         if (issue2.origin === "string") {
-          return `${sizing?.shortLabel ?? "\u05E7\u05E6\u05E8"} \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05DB\u05D9\u05DC ${issue2.minimum.toString()} ${sizing?.unit ?? ""} ${issue2.inclusive ? "\u05D0\u05D5 \u05D9\u05D5\u05EA\u05E8" : "\u05DC\u05E4\u05D7\u05D5\u05EA"}`.trim();
+          return `${sizing?.shortLabel ?? "\u05E7\u05E6\u05E8"} \u05DE\u05D3\u05D9: ${subject2} \u05E6\u05E8\u05D9\u05DB\u05D4 \u05DC\u05D4\u05DB\u05D9\u05DC ${issue2.minimum.toString()} ${sizing?.unit ?? ""} ${issue2.inclusive ? "\u05D0\u05D5 \u05D9\u05D5\u05EA\u05E8" : "\u05DC\u05E4\u05D7\u05D5\u05EA"}`.trim();
         }
         if (issue2.origin === "number") {
           const comparison = issue2.inclusive ? `\u05D2\u05D3\u05D5\u05DC \u05D0\u05D5 \u05E9\u05D5\u05D5\u05D4 \u05DC-${issue2.minimum}` : `\u05D2\u05D3\u05D5\u05DC \u05DE-${issue2.minimum}`;
-          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison}`;
+          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject2} \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${comparison}`;
         }
         if (issue2.origin === "array" || issue2.origin === "set") {
           const verb = issue2.origin === "set" ? "\u05E6\u05E8\u05D9\u05DB\u05D4" : "\u05E6\u05E8\u05D9\u05DA";
           if (issue2.minimum === 1 && issue2.inclusive) {
             const singularPhrase = issue2.origin === "set" ? "\u05DC\u05E4\u05D7\u05D5\u05EA \u05E4\u05E8\u05D9\u05D8 \u05D0\u05D7\u05D3" : "\u05DC\u05E4\u05D7\u05D5\u05EA \u05E4\u05E8\u05D9\u05D8 \u05D0\u05D7\u05D3";
-            return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${singularPhrase}`;
+            return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject2} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${singularPhrase}`;
           }
           const comparison = issue2.inclusive ? `${issue2.minimum} ${sizing?.unit ?? ""} \u05D0\u05D5 \u05D9\u05D5\u05EA\u05E8` : `\u05D9\u05D5\u05EA\u05E8 \u05DE-${issue2.minimum} ${sizing?.unit ?? ""}`;
-          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison}`.trim();
+          return `\u05E7\u05D8\u05DF \u05DE\u05D3\u05D9: ${subject2} ${verb} \u05DC\u05D4\u05DB\u05D9\u05DC ${comparison}`.trim();
         }
         const adj = issue2.inclusive ? ">=" : ">";
         const be = verbFor(issue2.origin ?? "value");
         if (sizing?.unit) {
-          return `${sizing.shortLabel} \u05DE\u05D3\u05D9: ${subject} ${be} ${adj}${issue2.minimum.toString()} ${sizing.unit}`;
+          return `${sizing.shortLabel} \u05DE\u05D3\u05D9: ${subject2} ${be} ${adj}${issue2.minimum.toString()} ${sizing.unit}`;
         }
-        return `${sizing?.shortLabel ?? "\u05E7\u05D8\u05DF"} \u05DE\u05D3\u05D9: ${subject} ${be} ${adj}${issue2.minimum.toString()}`;
+        return `${sizing?.shortLabel ?? "\u05E7\u05D8\u05DF"} \u05DE\u05D3\u05D9: ${subject2} ${be} ${adj}${issue2.minimum.toString()}`;
       }
       case "invalid_format": {
         const _issue = issue2;
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "50.1.0";
+var CONTRACT_VERSION = "51.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29862,6 +29862,45 @@ var IdentityConfigSchema = external_exports.object({
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
 
+// packages/contracts/src/marketplace-coverage.ts
+var identifier = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
+var subject = { listingId: identifier };
+var write = {
+  requestKey: external_exports.string().min(16).max(160),
+  planId: identifier,
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  expectedRevision: external_exports.string().min(1).max(180)
+};
+var MarketplaceListingWorkerCommandSchema = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({ ...subject, kind: external_exports.literal("visibility-read") }),
+  external_exports.strictObject({
+    ...subject,
+    kind: external_exports.literal("visibility-write"),
+    requestKey: write.requestKey,
+    decision: external_exports.strictObject({
+      planId: write.planId,
+      digest: write.digest,
+      expectedRevision: write.expectedRevision,
+      state: external_exports.enum(["published", "unlisted", "retired"])
+    })
+  }),
+  external_exports.strictObject({ ...subject, kind: external_exports.literal("buyer-coverage-read") }),
+  external_exports.strictObject({ ...subject, kind: external_exports.literal("coverage-read"), buyerTeamId: identifier }),
+  external_exports.strictObject({
+    ...subject,
+    kind: external_exports.literal("coverage-write"),
+    buyerTeamId: identifier,
+    requestKey: write.requestKey,
+    decision: external_exports.strictObject({
+      planId: write.planId,
+      digest: write.digest,
+      expectedRevision: write.expectedRevision,
+      action: external_exports.enum(["grant", "revoke"]),
+      endsAt: external_exports.iso.datetime({ offset: true }).optional()
+    }).refine(({ action, endsAt }) => action === "grant" ? endsAt !== void 0 : endsAt === void 0)
+  })
+]);
+
 // packages/contracts/src/spoke-acquisition.ts
 var id5 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var slug = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
@@ -30137,12 +30176,12 @@ var provider = new GithubAppProvider();
 
 // packages/contracts/src/app-draft.ts
 var digest3 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
-var identifier = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+var identifier2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 var AppDraftSchema = external_exports.object({
   id: external_exports.uuid(),
   operationId: external_exports.uuid(),
-  teamId: identifier,
-  authorId: identifier,
+  teamId: identifier2,
+  authorId: identifier2,
   slug: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   displayName: external_exports.string().min(1).max(120),
   kind: external_exports.enum(["starter_template", "shared_service", "hosted_application"]),
@@ -30162,7 +30201,7 @@ var AppDraftSchema = external_exports.object({
     availableProfiles: external_exports.string().min(1).max(128).array().max(100).optional()
   }).strict().optional(),
   acquisition: external_exports.strictObject({
-    receiptId: identifier,
+    receiptId: identifier2,
     releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     recipeDigest: digest3
   }).optional()
@@ -30929,13 +30968,13 @@ var ServiceDraftInputSchema = external_exports.strictObject({
 });
 
 // packages/contracts/src/service-advertisements.ts
-var identifier2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var identifier3 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescription: true }).extend({
-  serviceId: identifier2,
+  serviceId: identifier3,
   description: external_exports.string().min(1).max(2e3),
   audience: external_exports.enum(["public", "allowed_teams"]),
   availability: external_exports.enum(["connect_running", "deploy_release"]),
-  releaseId: identifier2.optional()
+  releaseId: identifier3.optional()
 }).refine(({ audience, allowedHubTeamIds, availability, releaseId }) => audience === "allowed_teams" === Boolean(allowedHubTeamIds?.length) && availability === "deploy_release" === Boolean(releaseId));
 
 // packages/contracts/src/service-relay-crypto.ts
@@ -31238,6 +31277,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("registry-ci-keys-list", empty),
   command("registry-ci-key-create", SpokeCiRegistryKeyInputSchema),
   command("registry-ci-key-revoke", external_exports.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
+  command("marketplace-listing-decision", MarketplaceListingWorkerCommandSchema),
   command("marketplace-submit-release", external_exports.strictObject({
     planId: external_exports.uuid(),
     draftReleaseId: external_exports.string().regex(/^release-[a-f0-9]{33}$/),

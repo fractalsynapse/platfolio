@@ -25,6 +25,9 @@ type Vault = Pick<ReturnType<typeof customerOpenBao>, 'status' | 'readMarketplac
 type UploadRelease = (ticket: components['schemas']['PublicationIntake'], projection: components['schemas']['ReleasePublicationProjection']) => Promise<void>;
 type ConnectionState = 'unconfigured' | 'openbao-required' | 'disconnected' | 'connected' | 'unavailable';
 
+import type { CustomerHostingCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { marketplaceListingTarget, type MarketplaceListingOperation } from '../packages/workspaces/src/marketplace-enrollment.ts';
+
 export function privateMarketplaceOrigin(raw: string | undefined): string | undefined {
   if (!raw) return;
   const url = new URL(raw);
@@ -300,6 +303,36 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return { status: 200, body: { receipt, acquisition: acquired.data } } as const;
   }
 
+  async function listingDecision(input: Extract<CustomerHostingCommand, { action: 'marketplace-listing-decision' }>['body']) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 503 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 401 };
+    let operation: MarketplaceListingOperation;
+    if (input.kind === 'buyer-coverage-read') {
+      operation = { kind: 'coverage-read', listingId: input.listingId, buyerTeamId: managed.hubTeamId, view: 'buyer' };
+    } else if (input.kind === 'coverage-read') {
+      operation = { ...input, view: 'publisher' };
+    } else if (input.kind === 'coverage-write') {
+      const { endsAt, ...decision } = input.decision;
+      operation = { ...input, decision: { ...decision, ...(endsAt ? { endsAt } : {}) } };
+    } else operation = input;
+    const proof = managed.listingDecisionProof(operation, grant.reauthorizationId);
+    const url = new URL(marketplaceListingTarget(operation).path, hub);
+    if ('view' in operation) url.searchParams.set('view', operation.view);
+    const headers = new Headers({ authorization: 'Bearer ' + proof.grant });
+    let body: string | undefined;
+    if ('decision' in operation) {
+      headers.set('Idempotency-Key', operation.requestKey);
+      headers.set('content-type', 'application/json');
+      body = JSON.stringify({ ...operation.decision, approvalProof: proof.approval });
+    }
+    try {
+      const response = await request(url, { headers, method: body ? 'PUT' : 'GET', ...(body ? { body } : {}),
+        signal: AbortSignal.timeout(8000), credentials: 'omit', redirect: 'error' });
+      return response.ok ? { status: response.status, body: await response.json() as unknown } : { status: response.status };
+    } catch { return { status: 503 }; }
+  }
+
   async function submitRelease(intent: MarketplacePublicationIntent) {
     if (!hub || !managed || await bao.status() !== 'ready') return { status: 503 };
     const { grant } = await bao.readMarketplaceGrant();
@@ -463,6 +496,6 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, submitRelease, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, listingDecision, submitRelease, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
     serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
 }

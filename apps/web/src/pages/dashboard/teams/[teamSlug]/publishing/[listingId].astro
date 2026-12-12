@@ -1,5 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
+import ListingDecisionForm from '../../../../../features/publishing/ListingDecisionForm.astro';
 import ListingFields from '../../../../../features/publishing/ListingFields.astro';
 import PublishedRelease from '../../../../../features/publishing/PublishedRelease.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
@@ -39,6 +40,9 @@ function listingHref(changes: Record<string, string> = {}) {
   return listingPage + (query.size ? '?' + query : '');
 }
 const releaseList = listingHref();
+const decisionView = Astro.url.searchParams.get('view');
+const decision = listing.data.status !== 'draft' && (decisionView === 'coverage' || decisionView === 'visibility') ? decisionView : undefined;
+
 const selectedRelease = releaseId && releases.data.items.find(({ id, status }) => id === releaseId && status === 'published');
 if (releaseId && !selectedRelease) return Astro.rewrite('/404');
 const editUrl = listingHref({ edit: '1' });
@@ -55,6 +59,18 @@ if (!selectedRelease && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const key = String(form?.get('requestKey') ?? '');
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': key } };
+  if (decision && (form?.get('action') === 'review-visibility' || form?.get('action') === 'review-coverage')) {
+    const fields = { params, body: { listingId } };
+    const review = decision === 'visibility' ? await client.POST('/teams/{teamId}/listing-visibility-plans', {
+      ...fields, body: { ...fields.body, state: String(form.get('visibility')) as 'published' | 'unlisted' | 'retired' },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/coverage-plans', {
+      ...fields, body: { ...fields.body, buyerTeamId: String(form.get('buyerTeamId') ?? '').trim(),
+        ...(form.get('decision') === 'revoke' ? { action: 'revoke' } as const
+          : { action: 'grant', endsAt: String(form.get('endsAt') ?? '') } as const) },
+    }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.detail ?? review?.error?.title ?? 'Platfolio couldn’t prepare the marketplace review.';
+  }
   const selected = releases.data.items.find(({ id }) => id === form?.get('draftReleaseId'));
   let release = selected;
   if (form?.get('action') === 'edit-listing' && edit && etag) {
@@ -108,13 +124,20 @@ if (!selectedRelease && Astro.request.method === 'POST') {
     <PublishedRelease listing={listing.data} release={selectedRelease} back={releaseList} />
   </> : <>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Publishing</a> / <span aria-current="page">{listing.data.title}</span></nav>
-  <WorkspaceHeading title={listing.data.title} description={listing.data.summary ?? ''}>
+  <WorkspaceHeading title={decision === 'visibility' ? 'Listing visibility' : decision === 'coverage' ? 'Buyer coverage' : listing.data.title}
+    description={decision ? listing.data.title + ' · ' + listing.data.publisher.displayName : listing.data.summary ?? ''}>
     <StatusChip slot="status" tone={listing.data.status === 'published' ? 'success' : 'neutral'}>
-      {listing.data.status === 'published' ? 'Published' : listing.data.status === 'unlisted' ? 'Unlisted' : 'Draft'}
+      {listing.data.status === 'published' ? 'Published' : listing.data.status === 'unlisted' ? 'Unlisted' : listing.data.status === 'retired' ? 'Retired' : 'Draft'}
     </StatusChip>
     {canEdit && !edit && <a class="button secondary" href={editUrl}>Edit listing</a>}
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
+  {listing.data.status !== 'draft' && <nav class="workspace-actions" aria-label="Publishing sections">
+    <a href={releaseList}>Listing</a>
+    <a href={listingHref({ view: 'visibility' })} aria-current={decision === 'visibility' ? 'page' : undefined}>Listing visibility</a>
+    <a href={listingHref({ view: 'coverage' })} aria-current={decision === 'coverage' ? 'page' : undefined}>Buyer coverage</a>
+  </nav>}
+  {decision ? <ListingDecisionForm view={decision} page={releaseList} /> : <>
   {edit && <section class="workspace-block panel">
     <h2>Edit listing</h2>
     <form class="workspace-form" method="post">
@@ -158,5 +181,6 @@ if (!selectedRelease && Astro.request.method === 'POST') {
     </li>)}
   </ul> : <p>{deploymentId ? 'No release drafts yet.' : 'Open a verified deployment and choose Create release to prepare the first release.'}</p>}
   {releases.data.nextCursor && <a href={listingHref({ cursor: releases.data.nextCursor })}>Next page</a>}
+  </>}
   </>}
 </Workspace>

@@ -1,6 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { marketplacePublicationDigest, marketplacePublicationPath, type MarketplacePublicationIntent } from '../../contracts/src/marketplace-publication.ts';
+import { marketplaceListingTarget, type MarketplaceListingOperation } from './marketplace-listing-proof.ts';
 import { serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
+export { marketplaceListingPaths, marketplaceListingTarget, type MarketplaceListingOperation } from './marketplace-listing-proof.ts';
 export { serviceRelayPaths, serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
 
 const id = /^[A-Za-z0-9_-]{1,128}$/;
@@ -104,6 +106,12 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
     sharedServiceWithdrawalProof(input: Withdrawal, reauthorizationId?: string, now = Date.now()) {
       return sign(servicePublicationPath(input.serviceId), 'withdraw-shared-service', now, reauthorizationId, serviceWithdrawalHash(input));
     },
+    listingDecisionProof(operation: MarketplaceListingOperation, reauthorizationId?: string, now = Date.now()) {
+      const { path, purpose, digest } = marketplaceListingTarget(operation);
+      const grant = sign(path, purpose, now, reauthorizationId, digest);
+      return 'decision' in operation
+        ? { grant, approval: sign(path, 'approved-' + purpose, now, reauthorizationId, digest) } : { grant };
+    },
     serviceRelayProof(operation: ServiceRelayOperation, reauthorizationId?: string, now = Date.now()) {
       const { path, purpose, digest } = serviceRelayTarget(operation);
       return sign(path, purpose, now, reauthorizationId, digest);
@@ -155,6 +163,17 @@ export function verifySharedServicePublication(secret: string, hub: string, toke
 
 export function verifySharedServiceWithdrawal(secret: string, hub: string, token: string, input: Withdrawal, now = Date.now()) {
   return verifyBridge(secret, hub, token, now, servicePublicationPath(input.serviceId), 'withdraw-shared-service', serviceWithdrawalHash(input));
+}
+
+export function verifyMarketplaceListingDecision(secret: string, hub: string, token: string,
+  operation: MarketplaceListingOperation, approval?: string, now = Date.now()) {
+  const { path, purpose, digest } = marketplaceListingTarget(operation);
+  const grant = verifyBridge(secret, hub, token, now, path, purpose, digest);
+  if (!grant || !('decision' in operation)) return approval === undefined ? grant : undefined;
+  const owner = approval && verifyBridge(secret, hub, approval, now, path, 'approved-' + purpose, digest);
+  if (owner && owner.spokeId === grant.spokeId && owner.intentId === grant.intentId &&
+      owner.registryDigest === grant.registryDigest && owner.hubTeamId === grant.hubTeamId &&
+      owner.actorId === grant.actorId) return grant;
 }
 
 export function verifyServiceRelay(secret: string, hub: string, token: string, operation: ServiceRelayOperation, now = Date.now()) {

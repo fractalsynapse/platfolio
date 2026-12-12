@@ -3879,6 +3879,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/marketplace/listings/{listingId}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a publisher's current listing visibility and revision
+         * @description Authenticate a read proof from the connected publisher spoke, scoped to this exact listing and operation. A listing outside the enrolled publisher team is hidden.
+         */
+        get: operations["readMarketplaceListingVisibility"];
+        /**
+         * Apply a publisher's exact approved listing visibility decision
+         * @description Require a fresh installation grant and a separate owner approval proof bound to the plan, listing, current revision, requested state and request key. Compare the revision atomically with the write. An identical retry may return the observed decision while it remains current. A later decision requires a new review. Retired closes new acquisitions and offers while preserving exact receipts, retained copies, previously placed orders and deployed pins.
+         */
+        put: operations["applyMarketplaceListingVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/marketplace/listings/{listingId}/coverage/{buyerTeamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+                buyerTeamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one buyer's listing coverage or the publisher's exact grant
+         * @description The signed read proof includes the listing, buyer and view. For buyer view, require the enrolled team to match the buyer and disclose that team's effective coverage. For publisher view, require listing ownership. Return only its own grant and revision, with pending indicating no grant has been made. Keep orders, payments and independently granted coverage outside the publisher view. A request is exact and cannot enumerate teams or grants.
+         */
+        get: operations["readMarketplaceListingCoverage"];
+        /**
+         * Apply an exact approved grant or revocation for one buyer
+         * @description Resolve the publisher from the active enrollment. Verify a separate owner approval proof covering the review, exact buyer and listing, expected revision, action, end date when granting, and request key. Grant a future end date and use the hub clock. Revocation ends only the publisher's grant for future use. Paid coverage, existing receipts and running releases are preserved. Serialize the change with new acquisition. Accept an identical retry of the current decision and reject a stale revision.
+         */
+        put: operations["applyMarketplaceListingCoverage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6020,6 +6073,37 @@ export interface components {
             realm: string;
             encryptedHandoff: string;
         };
+        /** @description Opaque hub revision for the exact listing or publisher coverage grant. */
+        MarketplaceListingDecisionRevision: string;
+        /** @description Short-lived proof signed by the spoke worker after the owner applies the exact review. Binds the active installation, hub audience, operation, plan, request key and complete decision. Keep out of browser and MCP responses and logs. */
+        MarketplaceListingDecisionProof: string;
+        MarketplaceListingVisibilityState: {
+            listingId: components["schemas"]["Id"];
+            /** @enum {string} */
+            state: "published" | "unlisted" | "retired";
+            revision: components["schemas"]["MarketplaceListingDecisionRevision"];
+        };
+        MarketplaceListingVisibilityDecision: {
+            planId: components["schemas"]["Id"];
+            digest: components["schemas"]["Digest"];
+            expectedRevision: components["schemas"]["MarketplaceListingDecisionRevision"];
+            /** @enum {string} */
+            state: "published" | "unlisted" | "retired";
+            approvalProof: components["schemas"]["MarketplaceListingDecisionProof"];
+        };
+        MarketplacePublisherCoverageState: {
+            coverage: components["schemas"]["Coverage"];
+            revision: components["schemas"]["MarketplaceListingDecisionRevision"];
+        };
+        MarketplaceListingCoverageDecision: {
+            planId: components["schemas"]["Id"];
+            digest: components["schemas"]["Digest"];
+            expectedRevision: components["schemas"]["MarketplaceListingDecisionRevision"];
+            /** @enum {string} */
+            action: "grant" | "revoke";
+            endsAt?: components["schemas"]["Timestamp"];
+            approvalProof: components["schemas"]["MarketplaceListingDecisionProof"];
+        } & unknown;
     };
     responses: {
         /** @description Invalid or unverified input */
@@ -14737,6 +14821,138 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readMarketplaceListingVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authoritative status and revision for the publisher's review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceListingVisibilityState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    applyMarketplaceListingVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                listingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplaceListingVisibilityDecision"];
+            };
+        };
+        responses: {
+            /** @description Verified visibility and its current revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceListingVisibilityState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readMarketplaceListingCoverage: {
+        parameters: {
+            query: {
+                view: "buyer" | "publisher";
+            };
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+                buyerTeamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Coverage for the authorized view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Coverage"] | components["schemas"]["MarketplacePublisherCoverageState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    applyMarketplaceListingCoverage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                listingId: components["schemas"]["Id"];
+                buyerTeamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplaceListingCoverageDecision"];
+            };
+        };
+        responses: {
+            /** @description The publisher grant after verification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePublisherCoverageState"];
+                };
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];

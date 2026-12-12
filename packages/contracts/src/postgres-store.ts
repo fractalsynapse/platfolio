@@ -1,3 +1,5 @@
+import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
+import { readMarketplaceBuyerCoverage, readMarketplaceCoverageGrant, saveMarketplaceCoverageGrant } from './postgres-marketplace-coverage.ts';
 import { marketplaceListingAvailability, changeMarketplaceListingAvailability, lockMarketplaceListingVisibility } from './postgres-listing-availability.ts';
 import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
 import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
@@ -1230,7 +1232,7 @@ export class PostgresStore implements Store {
         const through = (await client.query(`SELECT max(cover.through) AS through FROM (
           SELECT through FROM ${this.q('marketplace_purchased_benefits')} WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3
           UNION ALL SELECT eligible_through FROM ${this.q('marketplace_maintenance')}
-          WHERE buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
+          WHERE NOT revoked AND buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
         ) AS cover WHERE cover.through > statement_timestamp()`, [teamId, offer.kind, project])).rows[0]?.through;
         const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through ? iso(through) : undefined);
         if (!access.ok) return access;
@@ -1367,14 +1369,54 @@ export class PostgresStore implements Store {
     });
   }
 
+  async readMarketplacePublisherCoverage(scope: CoverageScope) {
+    const table = this.q.bind(this);
+    const result = await this.inTransaction(async (client) => {
+      if (!await marketplaceListingAvailability(client, table, scope, 'read')) return ok(undefined);
+      const existing = await client.query(`SELECT 1 FROM ${table('teams')} WHERE id = $1`, [scope.buyerTeamId]);
+      if (!existing.rowCount) return ok(undefined);
+      const grant = await readMarketplaceCoverageGrant(client, table, scope.platformId, scope.buyerTeamId);
+      return ok(publisherCoverage(scope, grant, Date.now()));
+    });
+    return result.ok ? result.value : undefined;
+  }
+
+  async readMarketplaceBuyerCoverage(scope: Pick<CoverageScope, 'buyerTeamId' | 'platformId' | 'spokeId' | 'registryDigest'>) {
+    return readMarketplaceBuyerCoverage(this.pool, this.q.bind(this), scope);
+  }
+
+  async changeMarketplaceCoverage(input: CoverageChange): Promise<CoverageResult> {
+    const table = this.q.bind(this);
+    const result = await this.withMarketplaceBuyer<CoverageResult>(input.buyerTeamId, async (client) => {
+      if (!await marketplaceListingAvailability(client, table, input, 'read')) return ok(undefined);
+      const saved = await readMarketplaceCoverageGrant(client, table, input.platformId, input.buyerTeamId);
+      const { rows: [{ now }] } = await client.query(`SELECT statement_timestamp() AS now`);
+      const timestamp = (now as Date).getTime();
+      const next = nextCoverageGrant(input, saved, timestamp);
+      if (typeof next === 'string') return ok(next);
+      if (next !== saved) {
+        await saveMarketplaceCoverageGrant(client, table, input.platformId, input.buyerTeamId, next);
+        const audit = await this.appendAuditRecord(client, { actorKind: 'controller', actorRef: input.spokeId,
+          action: 'marketplace.listing.coverage', target: input.platformId,
+          detail: { buyerTeamId: input.buyerTeamId, action: input.action, operationId: input.operationId } });
+        if (!audit.ok) return audit;
+      }
+      return ok(publisherCoverage(input, next, timestamp));
+    });
+    if (result.ok) return result.value;
+    if (result.code === 'not-found') return;
+    throw new Error('Could not save the marketplace coverage decision');
+  }
+
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
     const result = await this.withMarketplaceBuyer(buyerTeamId, async client => {
       const saved = await client.query(
-        `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through)
-         SELECT platform.id, $3, $4::timestamptz FROM ${this.q('marketplace_platforms')} AS platform
+        `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through, revision)
+         SELECT platform.id, $3, $4::timestamptz, $5 FROM ${this.q('marketplace_platforms')} AS platform
          WHERE platform.publisher_team_id = $1 AND platform.id = $2
-         ON CONFLICT (platform_id, buyer_team_id) DO UPDATE SET eligible_through = EXCLUDED.eligible_through`,
-        [publisherTeamId, platformId, buyerTeamId, through],
+         ON CONFLICT (platform_id, buyer_team_id) DO UPDATE
+         SET eligible_through = EXCLUDED.eligible_through, revision = EXCLUDED.revision, revoked = false`,
+        [publisherTeamId, platformId, buyerTeamId, through, newId('coverage')],
       );
       return ok(saved.rowCount === 1);
     });
@@ -1510,7 +1552,7 @@ export class PostgresStore implements Store {
              WHERE prior.platform_id = $5 AND prior.team_id = $3 AND prior.version = $6 AND prior.descriptor_digest = $7
            ) OR (NOT $8::boolean AND (NOT $9::boolean OR EXISTS (
              SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
-             WHERE term.platform_id = $5 AND term.buyer_team_id = $3 AND term.eligible_through > statement_timestamp()
+             WHERE term.platform_id = $5 AND term.buyer_team_id = $3 AND NOT term.revoked AND term.eligible_through > statement_timestamp()
            ) OR EXISTS (
              SELECT 1 FROM ${this.q('marketplace_purchased_benefits')} AS benefit
              WHERE benefit.project_id = $5 AND benefit.buyer_team_id = $3 AND benefit.kind = 'release'

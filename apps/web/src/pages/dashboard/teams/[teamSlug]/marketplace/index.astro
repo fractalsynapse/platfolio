@@ -1,4 +1,6 @@
 ---
+import StatusChip from '../../../../../features/account/StatusChip.astro';
+import ObservationTime from '../../../../../features/deployment/ObservationTime.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import FollowControl from '../../../../../features/notifications/FollowControl.astro';
 import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
@@ -23,7 +25,7 @@ const releaseId = Astro.url.searchParams.get('release');
 if (releaseId && !selected) return Astro.rewrite('/404');
 const search = Astro.url.searchParams.get('q')?.trim();
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
-const [list, listing, releases, detail] = await Promise.all([
+const [list, listing, releases, detail, coverage] = await Promise.all([
   selected ? undefined : client.GET('/platforms', { params: { query: {
     limit: 30, ...(cursor ? { cursor } : {}), ...(search ? { q: search } : {}),
   } } }).catch(() => null),
@@ -34,6 +36,7 @@ const [list, listing, releases, detail] = await Promise.all([
   selected && releaseId ? client.GET('/platforms/{listingId}/releases/{releaseId}', {
     params: { path: { listingId: selected, releaseId } },
   }).catch(() => null) : undefined,
+  selected ? client.GET('/teams/{teamId}/coverage/{listingId}', { params: { path: { teamId: team.id, listingId: selected } } }).catch(() => null) : undefined,
 ]);
 if (listing?.response.status === 404 || detail?.response.status === 404 || detail?.data &&
     (detail.data.listingId !== selected || detail.data.id !== releaseId || detail.data.status !== 'published')) return Astro.rewrite('/404');
@@ -66,6 +69,14 @@ if (nextCursor) next.set('cursor', nextCursor);
     <a class:list={['button', retired ? 'primary' : 'secondary']} href={base + '/acquisitions'}>Acquisitions</a>
   </header>
   {retired && <ListingRetiredNotice />}
+  {coverage?.data && coverage.data.state !== 'pending' && <section aria-label="Upgrade coverage" class="workspace-block">
+    <h2>Upgrade coverage</h2>
+    <StatusChip tone={coverage.data.state === 'active' ? 'success' : 'attention'}>
+      {coverage.data.state === 'active' ? 'Active' : coverage.data.state === 'revoked' ? 'Revoked' : 'Expired'}
+    </StatusChip>
+    {coverage.data.endsAt && <> · <ObservationTime value={coverage.data.endsAt} /></>}
+    <p>Your existing acquisitions keep their release pins.</p>
+  </section>}
   {unavailable ? <p class="workspace-error" role="status">The hub catalog is unavailable. You can still open your team’s acquisitions.</p>
     : listing?.data && detail?.data ? <section class="workspace-block workspace-full" aria-label="Selected release">
       <ReleaseEntry listing={listing.data} release={detail.data} detail />

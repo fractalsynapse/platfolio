@@ -17,6 +17,8 @@ import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSche
 import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
 import { AppAccessGrantIntentSchema } from './app-access-authority.ts';
 
+import { MarketplaceListingWorkerCommandSchema } from './marketplace-coverage.ts';
+
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
 const artifact = z.object({
@@ -244,6 +246,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('registry-ci-keys-list', empty),
   command('registry-ci-key-create', SpokeCiRegistryKeyInputSchema),
   command('registry-ci-key-revoke', z.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
+  command('marketplace-listing-decision', MarketplaceListingWorkerCommandSchema),
   command('marketplace-submit-release', z.strictObject({
     planId: z.uuid(), draftReleaseId: z.string().regex(/^release-[a-f0-9]{33}$/),
     digest: z.string().regex(/^sha256:[a-f0-9]{64}$/), projection: z.record(z.string(), z.unknown()),

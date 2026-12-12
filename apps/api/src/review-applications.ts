@@ -1,3 +1,4 @@
+import type { marketplaceListingDecisions } from '../../../packages/deployments/src/marketplace-listing-decisions.ts';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
@@ -23,7 +24,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
   domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
-  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>) {
+  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -44,6 +45,10 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
+      if ('kind' in review && review.kind === 'marketplace-listing-decision') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await listing?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'release-publication') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await releases?.apply(review, saved, input.approvalId) ?? { status: 404 };
@@ -126,6 +131,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'marketplace-listing-decision') return listing?.observe(review, saved);
       if ('kind' in review && review.kind === 'release-publication') return releases?.readSubmission(review, saved);
       if ('kind' in review && isAppAccessReview(review)) return interactive ? appAccess?.operation(review, saved) : undefined;
       if ('kind' in review && review.kind === 'service-binding') return services?.placement?.operation(review, saved);

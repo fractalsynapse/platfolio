@@ -1,3 +1,4 @@
+import { listingDecisionWorker, verifyListingDecisionGateways } from './listing-decision-acceptance.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/client';
@@ -26,6 +27,7 @@ const publishedWorker = publicationRegistry + '/' + approvedArtifactNamespace(sl
 
 export function composePublicationWorker(teamId: string) {
   const provider = sourcePromotionProvider();
+  const decisions = listingDecisionWorker();
   const builds = new Map<string, string>();
   let gathers = 0;
   let checks = 0;
@@ -34,7 +36,10 @@ export function composePublicationWorker(teamId: string) {
   return {
     counts: () => ({ gathers, checks }),
     submissionCalls: () => submits,
+    decisions,
     reply(command: CustomerHostingCommand) {
+      const decision = decisions.reply(command);
+      if (decision) return decision;
       if (command.action === 'github-compose-source' && command.body.repository === repository) {
         return Response.json({ ...source, text });
       }
@@ -221,4 +226,5 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   assert.doesNotMatch(JSON.stringify(entry), /source-registry\.example\.test|registry\.fixture\.test|sourceCommit/);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_publishing_releases',
     arguments: { ...path, listingId: listing.data.id } })).structuredContent, { ok: true, result: published.data });
+  await verifyListingDecisionGateways(client, mcp, { ...path, listingId: listing.data.id }, headers, outside, worker.decisions);
 }

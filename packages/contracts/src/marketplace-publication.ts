@@ -64,12 +64,13 @@ export type MarketplaceListingScope = Pick<ApprovedMarketplaceSelection, 'publis
 export type MarketplaceListingAvailability = { state: MarketplaceCatalogPublication['visibility']; revision: string };
 export type MarketplaceListingAvailabilityChange = MarketplaceListingScope & {
   operationId: string;
+  decisionKey?: string;
   expectedRevision: string;
   state: MarketplaceListingAvailability['state'];
 };
 
 export const initialMarketplaceListingRevision = 'initial';
 
-export function marketplaceListingDecisionRevision({ publisherTeamId, platformId, spokeId, operationId, expectedRevision, state }: MarketplaceListingAvailabilityChange) {
-  return marketplacePublicationDigest([publisherTeamId, platformId, spokeId, operationId, expectedRevision, state]);
+export function marketplaceListingDecisionRevision({ publisherTeamId, platformId, spokeId, operationId, expectedRevision, state, decisionKey }: MarketplaceListingAvailabilityChange) {
+  return marketplacePublicationDigest([publisherTeamId, platformId, spokeId, operationId, expectedRevision, state, ...(decisionKey ? [decisionKey] : [])]);
 }

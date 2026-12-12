@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review listing visibility and buyer coverage (#288)
+
+Publishers can review changes to discovery and acquisition and grant or revoke
+coverage for a specific buyer team. Buyers can see their current coverage, while
+their existing receipts keep the pin they acquired.
+
 ### Fixed — Recheck sign-in at a workspace’s custom address (#288)
 
 After an update, the hub’s Domains action opens the private workspace’s local

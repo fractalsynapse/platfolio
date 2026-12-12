@@ -1,3 +1,4 @@
+import type { CoverageChange, CoverageResult, CoverageScope, CoverageState, PublisherCoverageState } from './marketplace-coverage.ts';
 import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailability, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
 import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
@@ -630,6 +631,9 @@ export interface Store {
   findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult>;
   readMarketplaceListingAvailability(scope: MarketplaceListingScope): Promise<MarketplaceListingAvailability | undefined>;
   changeMarketplaceListingAvailability(change: MarketplaceListingAvailabilityChange): Promise<MarketplaceListingAvailability | 'conflict' | undefined>;
+  readMarketplacePublisherCoverage(scope: CoverageScope): Promise<PublisherCoverageState | undefined>;
+  readMarketplaceBuyerCoverage(scope: Pick<CoverageScope, 'buyerTeamId' | 'platformId' | 'spokeId' | 'registryDigest'>): Promise<CoverageState | undefined>;
+  changeMarketplaceCoverage(change: CoverageChange): Promise<CoverageResult>;
   recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult>;
   readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]>;
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;

@@ -9,6 +9,7 @@ import { captureLayout } from './capture-layout.ts';
 import { openSection } from './section-link.ts';
 import { expectServiceImageDigest, openDeploymentOptions } from './deployment-evidence.ts';
 import { verifyRetainedCopy } from './private-registry.ts';
+import { verifyPublisherDecisions } from './publisher-decisions.ts';
 
 const imageHeaders = { Accept: 'application/vnd.oci.image.manifest.v1+json' };
 
@@ -68,12 +69,10 @@ async function expectOnlyReviewedRelease(page: Page, published: { listingId: str
   expect(hubImage.headers()['docker-content-digest']).toBe(digest);
 }
 
-async function verifyRetiredRelease(page: Page, info: TestInfo, published: { listingId: string; marketplace: string; receipt: string },
+async function verifyRetiredRelease(page: Page, info: TestInfo, published: { listingId: string; marketplace: string; receipt: string; publisher: string },
   digest: string) {
   const deployment = page.url();
-  const retirement = await page.request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB +
-    '/fixture/marketplace-listings/' + encodeURIComponent(published.listingId) + '/retire');
-  expect(retirement.status()).toBe(204);
+  await verifyPublisherDecisions(page, info, published);
   await page.goto(published.marketplace);
   await expect(page.getByRole('link', { name: 'Compose from GitHub', exact: true })).toHaveCount(0);
 
@@ -161,6 +160,7 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   await captureLayout(page, info, 'publisher-delivery-record');
   await page.getByRole('link', { name: 'Back to releases', exact: true }).click();
   await expect(page.getByRole('link', { name: 'View delivery record', exact: true })).toBeVisible();
+  const publisher = page.url();
   const repositories = await registryRepositories(page, process.env.PLAYWRIGHT_HUB_REGISTRY_BACKEND!);
 
   await page.goto(catalog.href);
@@ -198,7 +198,7 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   }
   const receipt = page.url();
   await page.goto(deployment);
-  return { listingId, repositories, image: hubImage, marketplace: catalog.href, receipt };
+  return { listingId, repositories, image: hubImage, marketplace: catalog.href, receipt, publisher };
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {
