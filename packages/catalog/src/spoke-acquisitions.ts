@@ -4,6 +4,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import { SpokeAcquiredReleaseSchema, type SpokeAcquiredRelease, type SpokeAcquisitionReservation }
   from '../../contracts/src/spoke-acquisition.ts';
+import { repositoryAtDigest } from './image-repository.ts';
 
 type Acquire = components['schemas']['Acquire'];
 type Scope = { teamId: string; personId: string };
@@ -12,8 +13,17 @@ type ReceiptStore = Pick<Store, 'getTeamMember' | 'reserveSpokeAcquisition' | 's
 export type AcquireThroughWorker = (teamId: string, input: Acquire, requestKey: string) => Promise<
   { ok: true; body: unknown } | { ok: false; status?: number | undefined }>;
 
-function present(acquired: SpokeAcquiredRelease, teamId: string) {
-  return { ...acquired.receipt, teamId, version: acquired.acquisition.release.version };
+function present({ receipt, acquisition: { release } }: SpokeAcquiredRelease, teamId: string) {
+  const { pin } = receipt;
+  if (pin.kind !== 'release' || !pin.images?.length) return { ...receipt, teamId, version: release.version };
+  const approved = new Set(release.images);
+  const services = release.bundle?.deployment?.services;
+  const images = pin.images.map(({ repository: _repository, ...image }) => {
+    const reference = services?.[image.service];
+    const repository = reference && approved.has(reference) ? repositoryAtDigest(reference, image.digest) : undefined;
+    return { ...image, ...(repository ? { repository } : {}) };
+  });
+  return { ...receipt, teamId, version: release.version, pin: { ...pin, images } };
 }
 
 function receiptPage(items: SpokeAcquiredRelease[], scope: Scope, limit: number, cursor: string | undefined) {

@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show the exact source on acquisition receipts (#288)
+
+The spoke displays the approved upstream image repositories from the saved
+receipt separately from its verified private registry copy.
+
 ### Fixed — Publisher release delivery history (#288)
 
 Publishing records now show the confirmed release pin, publication time,

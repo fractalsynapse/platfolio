@@ -168,6 +168,9 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
   await page.getByRole('link', { name: 'Select release ' + githubFixtureTag, exact: true }).click();
   await page.getByRole('button', { name: 'Acquire release', exact: true }).click();
   await expect(page).toHaveURL((url) => url.origin === catalog.origin && url.pathname.startsWith(teamPath + '/marketplace/acquisitions/'));
+  const sources = page.getByRole('list', { name: 'Upstream image repositories', exact: true });
+  const source = reference!.split('@')[0]!;
+  await expect(sources.getByText(source, { exact: true })).toBeVisible();
   await page.getByText('Show recipe digest', { exact: true }).click();
   await expect(page.getByText(reviewedRecipe!, { exact: true })).toBeVisible();
   await verifyRetainedCopy(page, 'Sync to spoke registry');
@@ -181,6 +184,18 @@ async function verifyRetainedPublicationDelivery(page: Page, info: TestInfo, dig
     { headers: imageHeaders });
   expect(local.status()).toBe(200);
   expect(local.headers()['docker-content-digest']).toBe(digest);
+  const fixtureHub = process.env.PLAYWRIGHT_MARKETPLACE_HUB;
+  expect((await page.request.post(fixtureHub + '/fixture/recovery-offline')).status()).toBe(204);
+  try {
+    await page.reload();
+    await expect(sources.getByText(source, { exact: true })).toBeVisible();
+    await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+    await page.getByText('Show retained image references', { exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Retained image references' }).locator('code')).toHaveText(retained);
+    await captureLayout(page, info, 'buyer-receipt-source-offline');
+  } finally {
+    expect((await page.request.post(fixtureHub + '/fixture/recovery-online')).status()).toBe(204);
+  }
   const receipt = page.url();
   await page.goto(deployment);
   return { listingId, repositories, image: hubImage, marketplace: catalog.href, receipt };
