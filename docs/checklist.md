@@ -8,9 +8,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.5`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
 | Next task | Continue P5 and P6 staging acceptance on the existing hub and Fractal Synapse spoke. The read-only address and backup checks found a Site sign-in recheck blocker and no verified backup. [Rebuilt workspace read-back](#rebuilt-staging-workspace-read-back) The maintainer carried forward P4.2 external-registry acceptance. [P6 staging checkpoint](#p63-staging-checkpoint) · [P4.2 registry evidence](#p42-retained-registry-evidence) |
-| Active branch or PR | PR #486 merged the exact OCI copy check and recovery evidence to staging at `d1961819`. Both Development runs and the Image smoke checks passed. The staging hub rollout passed. [Exact OCI copy](https://github.com/fractalsynapse/platfolio/pull/486) The Fractal Synapse spoke still reports `89f7d46b`. Sitemap candidate `064cf01f` awaits maintainer approval for the custom Site sign-in recheck. P7.1 source publication contract candidate `0fe509e9` also awaits exact revision approval. [Registry fix](https://github.com/fractalsynapse/platfolio/pull/485) · [Hosted cold pull](#treedx-staging-publication-and-delivery) |
-| Latest verified local candidate | `51e7d618` passed the repository gate with 853 tests and 29 environment-dependent skips. Four additional focused checks passed, including live HTTP and MCP against disposable PostgreSQL 17.11. [Offline OCI copy](#retained-image-copy-and-offline-resync) The separate whole-spoke Compose rehearsal passed on `89f7d46b`. [Registry evidence](#p42-retained-registry-evidence) · [Recovery evidence](#p53-whole-spoke-recovery-evidence) |
-| Latest verified staging candidate | The staging hub site and API report `d1961819`. The API was ready, Keycloak returned the exact staging issuer, and the TreeDX release remained published with its original recipe and image. The Fractal Synapse spoke stays on `89f7d46b`, which was verified through the hosted cold pull. Staging Integration passed Project, PostgreSQL, and Mailpit checks. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48948257071) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48948257074) · [Hosted cold pull](#treedx-staging-publication-and-delivery) |
+| Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. Scoped intake work continues on `feat/288-marketplace-retained-intake` at `b557d60e`. Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
+| Latest verified local candidate | `6a4a8c0f` passed 853 repository tests with 29 environment-dependent skips. Focused publication and recovery checks passed on PostgreSQL 17.11 and memory. The exact candidate's whole-spoke Compose and Playwright restore passed with its hub and source offline. The scoped intake branch also passed nine focused tests and the local Distribution round trip. [Publication replay](#oci-publication-replay-and-hub-intake-evidence) · [Scoped intake](#scoped-oci-upload-progress) |
+| Latest verified staging candidate | The staging hub site and API serve `a053aa04`. The API is ready, Keycloak returns the exact issuer, and TreeDX remains healthy with its approved catalog pin. The staging spoke still serves `89f7d46b`. Staging Integration passed Project, PostgreSQL, and Mailpit checks. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48951878967) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48951879033) |
 | Blocked tasks or required approvals | P4.2 still needs a suitable third-party staging registry, scoped credential, and Railway pull. The custom Site sign-in recheck needs approval of `064cf01f`. Hosted recovery needs a stateful Starter Web pin and approval for one temporary project. Phase 6 still needs hosted replacement and enrollment on suitable approved workloads. [P6 staging checkpoint](#p63-staging-checkpoint) · [Hosted verification costs](MAINTAINING.md#hosted-verification-costs) |
 | Current evidence or last failed check | P7 has one verified hosted public-upstream OCI publication and buyer pull. Source-starter publication and the other delivery and coverage cases remain open. The first hosted pull exposed key issuance and gateway routing defects. Both fixes are on staging and the repeated pull passed. A duplicate CI acceptance run timed out at the DNS status assertion and passed on rerun. [TreeDX evidence](#treedx-staging-publication-and-delivery) · [CI rerun](https://github.com/fractalsynapse/platfolio/actions/runs/48937411383) |
 
@@ -1436,6 +1436,13 @@ With the approved settings, the original company Compose has three remaining pla
   The scoped upload grant and full mixed delivery still need implementation and staging
   acceptance. [Hub-retained OCI design](design-index.md#hub-retained-oci-implementation-notes)
 
+- PR #487 merged and deployed the exact replay fix to the existing staging hub. Both
+  Development runs passed browser, HTTP, MCP, and PostgreSQL acceptance. The local
+  whole-spoke rehearsal also restored the exact saved image and owner access after the source
+  spoke and hub stopped. The staging rollout skipped bootstrap and verified the existing hub.
+  The staging spoke and TreeDX still served their prior versions. [Publication replay PR](https://github.com/fractalsynapse/platfolio/pull/487) ·
+  [Staging rollout](https://github.com/fractalsynapse/platfolio/actions/runs/48951878967)
+
 ### Scoped OCI upload progress
 
 - In the separate intake worktree, the gateway checks one approved repository and root at a
@@ -1446,7 +1453,8 @@ With the approved settings, the original company Compose has three remaining pla
 - Nine focused tests and the backend type check passed. A local Distribution 3 round trip
   uploaded one OCI index and its full graph with the signed intake credential, verified the
   retained digest, and repeated the transfer. A sibling repository, mutable tag, and changed
-  image proof were refused. The production publication bridge does not issue these credentials
+  image proof were refused. The existing marketplace Docker rehearsal also passed two cold
+  pulls and launches with the fixture hub offline. The production publication bridge does not issue these credentials
   yet. Continue by passing the configured hub registry address to the spoke review, wiring
   begin and finalize to the intake, and verifying mixed acquisition and the cleanup policy.
   [Upload tests](../apps/control-plane/test/marketplace-artifacts.test.ts) ·
