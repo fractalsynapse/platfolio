@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep app secrets in the spoke Vault and verify app domains (#288)
+
+The private workspace saves app secrets in its Vault and can restore a missing
+runtime value for its declared service. Domain reviews verify the running
+deployment of the pinned image, and custom addresses use the app's configured
+readiness path.
+
 ### Added — Submit reviewed public OCI releases to the marketplace (#288)
 
 The spoke can publish a tagged release after owner approval of its exact

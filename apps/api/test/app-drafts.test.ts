@@ -432,7 +432,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });
   await verifyNotificationInbox(running!.ctx.store, client(), auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
-  await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.domainWrites);
+  await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.health);
   await verifyAppHealth(client(), mcp, inboxScope, auth, delivery.health);
   await verifyManagedDatabaseHealth(running!.ctx.store, client(), mcp, auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyRetainedLifecycle({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),

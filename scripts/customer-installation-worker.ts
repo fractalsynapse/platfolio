@@ -112,6 +112,7 @@ const hosting = privateRailwayExecution(team, async () => {
   return oauth.credential();
 }, {
   ...customerBuildDeployments(team, registryBackend || undefined, gatewayOrigin, registryKeys || undefined),
+  appSecret: (appId, { environment, name, service }) => bao.appSecrets.read({ appId, environment, name }, service),
   upstream: upstreamRegistry,
   async retained(artifact, verify) {
     if (!gatewayOrigin || !registryRetention || !registryKeys) return;
@@ -136,7 +137,7 @@ const hosting = privateRailwayExecution(team, async () => {
 }, undefined, workerKey);
 const identityCommands = customerIdentityCommands(team, bao, marketplace, hosting);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
-const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);
+const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao);
 const expected = Buffer.from('Bearer ' + workerKey);
 const replyError = { error: 'launcher-setup-unavailable', message: 'Check OpenBao and Railway connection, then try again.' };
 let changingDomain = false;

@@ -16,9 +16,11 @@ export function domainWorker() {
   let writes = 0;
   let healthReads = 0;
   let health: 'verified' | 'failed' | 'unconfirmed' = 'verified';
+  let activeDeploymentId = 'fixture-live-deployment-after-restart';
   return {
     writes: () => writes,
     healthReads: () => healthReads,
+    restart: () => { activeDeploymentId = randomUUID(); },
     setHealth: (result: typeof health) => { health = result; },
     reply(input: CustomerHostingCommand, teamId: string) {
       if (input.action !== 'hosting-app-domains') return;
@@ -38,10 +40,13 @@ export function domainWorker() {
       }
       if (command.action !== 'list') {
         assert.equal(command.hostname, hostname);
+        if (service.deploymentId !== activeDeploymentId) return Response.json({
+          outcome: 'changed', observedAt: new Date().toISOString(), domains: [],
+        });
         attached = command.action === 'attach';
         writes++;
       }
-      return Response.json({ outcome: 'observed', observedAt: '2026-12-06T12:00:00.000Z',
+      return Response.json({ outcome: 'observed', observedAt: '2026-12-06T12:00:00.000Z', activeDeploymentId,
         domains: attached ? [domain] : [], address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
     },
   };
@@ -97,7 +102,7 @@ export async function verifyAppHealth(client: ReturnType<typeof createProductCli
 
 export async function verifyAppDomains(client: ReturnType<typeof createProductClient>, tool: Client,
   path: { teamId: string; appId: string; environment: string },
-  auth: (subject: string, clientId?: string) => { Authorization: string }, writes: () => number) {
+  auth: (subject: string, clientId?: string) => { Authorization: string }, { writes, restart }: ReturnType<typeof domainWorker>) {
   const owner = auth('draft-owner');
   const outside = auth('outside-team');
   const read = (headers = owner) =>
@@ -111,7 +116,7 @@ export async function verifyAppDomains(client: ReturnType<typeof createProductCl
     assert.equal(data.ok, true, JSON.stringify(data));
     return data.result;
   };
-  const apply = async (plan: Awaited<ReturnType<typeof review>>) => {
+  const apply = async (plan: Awaited<ReturnType<typeof review>>, expected = 'succeeded') => {
     const params = { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } };
     const approval = await client.POST('/plans/{planId}/approvals', { headers: owner, params, body: { digest: plan.digest } });
     assert.ok(approval.data, JSON.stringify(approval.error));
@@ -119,11 +124,16 @@ export async function verifyAppDomains(client: ReturnType<typeof createProductCl
     const dispatch = (headers: typeof owner) => client.POST('/plans/{planId}/applications', { headers, params, body });
     assert.equal((await dispatch(auth('draft-owner', 'automation-client'))).response.status, 403);
     const first = await dispatch(owner);
-    assert.equal(first.data?.state, 'succeeded', JSON.stringify(first.error));
+    assert.equal(first.data?.state, expected, JSON.stringify(first.error));
     assert.deepEqual((await dispatch(owner)).data, first.data);
     return first.data;
   };
-  const attach = await review({ action: 'attach', hostname, service: 'web' });
+  const input = { action: 'attach', hostname, service: 'web' };
+  const stale = await review(input);
+  restart();
+  const refused = await apply(stale, 'failed');
+  assert.match(refused?.blockers[0]?.message ?? '', /reviewed service or domain changed/i);
+  const attach = await review(input);
   assert.equal(writes(), 0);
   const operation = await apply(attach);
   assert.equal(writes(), 1);

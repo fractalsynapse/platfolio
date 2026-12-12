@@ -9,7 +9,7 @@ import WorkspaceFacts from '../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../features/account/StatusChip.astro';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
-import { redirect, sessionUnavailable } from '../../server/session.ts';
+import { redirect, safeDestination, sessionUnavailable } from '../../server/session.ts';
 import { submitRelay } from '../../server/setup-mail.ts';
 import { marketplaceAuthorization, setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
 import { recalledMarketplaceSelection } from '../../server/marketplace-deployment.ts';
@@ -40,13 +40,14 @@ let error: string | undefined = intent && !authorization ? 'Open a fresh marketp
 let relay: components['schemas']['MailStatus'] | undefined;
 let vault: components['schemas']['VaultStatus'] | undefined;
 const marketplaceTeam = setupMarketplaceTeam(setup);
+const repairVault = setup.currentStep === 'ready' && Astro.url.searchParams.get('repairVault') === '1';
 const [connectionReply, registryReply] = marketplaceTeam ? await Promise.all([
   client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null),
   client.GET('/teams/{teamId}/registry', { params: { path: marketplaceTeam } }).catch(() => null),
 ]) : [];
 const connection = connectionReply?.data;
 const registry = registryReply?.data;
-if (marketplaceTeam && Astro.request.method === 'POST') {
+if (marketplaceTeam && Astro.request.method === 'POST' && !repairVault) {
   const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, { connection, registry }, authorization);
   if (result.response) return result.response;
   error = result.error;
@@ -62,14 +63,22 @@ if (setup.currentStep === 'verify_mail') {
   relay = result?.data;
   if (!relay) Astro.response.status = 503;
 }
-if (setup.currentStep === 'prepare_vault') {
+if (setup.currentStep === 'prepare_vault' || repairVault) {
   if (Astro.request.method === 'POST') {
     const form = await Astro.request.formData().catch(() => null);
     const action = form?.get('setupAction');
-    if (action === 'initialize' || action === 'unlock' || action === 'migrate_seal') {
+    if (action === 'unlock' || (!repairVault && (action === 'initialize' || action === 'migrate_seal'))) {
       const result = await client.POST('/setup/vault/recovery', { params: { header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
         body: { action, encryptedHandoff: String(form?.get('encryptedHandoff') ?? '') } }).catch(() => null);
-      if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?from=setup');
+      if (result?.data) {
+        const progress = new URLSearchParams({ from: 'setup' });
+        if (repairVault) {
+          progress.set('repairVault', '1');
+          const returnTo = safeDestination(Astro.url.searchParams.get('returnTo'), '');
+          if (returnTo) progress.set('returnTo', returnTo);
+        }
+        return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?' + progress);
+      }
       error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t start the vault operation.';
     }
   }
@@ -78,7 +87,7 @@ if (setup.currentStep === 'prepare_vault') {
 }
 const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.split('/').at(-1);
 const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
-const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
+const title = repairVault ? 'Verify Vault access' : download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
 const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
 const connected = connection?.state === 'connected';
 const release = setup.currentStep === 'ready' ? recalledMarketplaceSelection(Astro.cookies) : undefined;
@@ -97,26 +106,28 @@ const checks = [
       <h1 class="workspace-title">{title}</h1>
       {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
       {setup.currentStep === 'prepare_vault' && <p>{download ? 'Keep both recovery files before verifying secret storage.' : 'Set up the private vault for your apps and connections.'}</p>}
-      {setup.currentStep === 'ready' && <p>Owner setup is complete for this private workspace.</p>}
+      {repairVault ? <p>Use your saved recovery files to verify that this workspace can store app secrets.</p>
+        : setup.currentStep === 'ready' && <p>Owner setup is complete for this private workspace.</p>}
     </header>
     <div class="setup-grid">
       <div>
         {setup.currentStep === 'change_password' && <p>Complete the password change in your private sign-in session.</p>}
         {relay && <MailSettings relay={relay} error={error} setup />}
         {setup.currentStep === 'verify_mail' && !relay && <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/setup">Try again</a></p>}
-        {setup.currentStep === 'prepare_vault' && <section class="setup-vault">
+        {(setup.currentStep === 'prepare_vault' || repairVault) && <section class="setup-vault">
           {error && <p class="workspace-error" role="alert">{error}</p>}
-          <h2>{download ? 'Recovery material' : 'Vault'}</h2>
+          <h2>{download || repairVault ? 'Recovery material' : 'Vault'}</h2>
           {vault && !download && <WorkspaceFacts>
             <div><dt>Vault state</dt><dd>{vaultStates[vault.state]}</dd></div>
             <div><dt>Automatic unlock</dt><dd>{vault.autoUnseal ? 'Configured for this workspace' : 'Manual unlock or migration required'}</dd></div>
             <div><dt>Recovery file</dt><dd>Save it after initializing the vault</dd></div>
           </WorkspaceFacts>}
           {vault?.workerPublicKey ? <VaultRecovery client:load installationId={identity.session.installationId} workerPublicKey={vault.workerPublicKey}
-            {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
+            {...(download ? { download } : {})} requestKey={randomUUID()} repair={repairVault}
+            migration={!repairVault && vault.evidence?.reference === 'seal-migration'} />
           : <p class="workspace-error" role="alert">Platfolio couldn’t read the vault worker key. <a href="/dashboard/setup">Try again</a></p>}
         </section>}
-        {setup.currentStep === 'ready' && <section class="setup-vault">
+        {setup.currentStep === 'ready' && !repairVault && <section class="setup-vault">
           <h2>Setup checks</h2>
           <WorkspaceFacts>{checks.map(({ label, status, ready }) => <div>
             <dt>{label}</dt><dd><StatusChip tone={ready ? 'success' : 'attention'}>{status}</StatusChip>
@@ -127,7 +138,7 @@ const checks = [
           </div>)}</WorkspaceFacts>
           {release && connected && <div class="workspace-actions"><a class="button primary" href={'/dashboard?' + new URLSearchParams({ ...release })}>Continue to the selected release</a></div>}
         </section>}
-        {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
+        {marketplaceTeam && !repairVault && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
       </div>
       <aside>
         <h2>Setup progress</h2>

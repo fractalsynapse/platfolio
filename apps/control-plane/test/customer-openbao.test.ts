@@ -43,7 +43,8 @@ test('fresh static initialization saves recovery shares and retires the bootstra
       if (path === '/v1/auth/approle/login') {
         return actorReady ? Response.json({ auth: { client_token: 'fixture-role-token' } }) : new Response(null, { status: 403 });
       }
-      if (path.startsWith('/v1/customer-launch/data/identity/inputs/') || path === '/v1/customer-launch/data/registry-upstream') {
+      if (path.startsWith('/v1/customer-launch/data/identity/inputs/') || path === '/v1/customer-launch/data/registry-upstream' ||
+        path === '/v1/customer-launch/data/app-secrets/_policy_check') {
         assert.equal(new Headers(options?.headers).get('x-vault-token'), 'fixture-role-token');
         return new Response(null, { status: 404 });
       }
@@ -84,7 +85,7 @@ test('a pending migration requires explicit approval and submits both shares in 
     if (path === '/v1/sys/health') return Response.json({ initialized: true, sealed: false, standby: false });
     if (path === '/v1/auth/approle/login') return Response.json({ auth: { client_token: 'fixture-role-token' } });
     if (path === '/v1/auth/token/lookup-self' || path.startsWith('/v1/customer-launch/data/identity/inputs/') ||
-      path === '/v1/customer-launch/data/registry-upstream') {
+      path === '/v1/customer-launch/data/registry-upstream' || path === '/v1/customer-launch/data/app-secrets/_policy_check') {
       return new Response(null, { status: 404 });
     }
     throw new Error('Unexpected migration request ' + path);

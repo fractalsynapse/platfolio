@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRailwayAppDomains } from '../src/railway-app-domains.ts';
+import { appDomainReadinessProbe, observeRailwayAppDomains } from '../src/railway-app-domains.ts';
 import { AppDomainCommandSchema } from '../src/app-domain.ts';
 import { railwayServiceDomains, type RailwayCustomDomain } from '../src/railway-domains.ts';
 
@@ -38,12 +38,13 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
   let probes = 0;
   let passing = true;
   const check = async (command: Parameters<typeof observeRailwayAppDomains>[1]) =>
-    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, async (address, host) => {
+    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, appDomainReadinessProbe('/api/v1/ready', async (address, host, path) => {
       assert.equal(address, ingress);
       assert.equal(host, domain);
+      assert.equal(path, '/api/v1/ready');
       probes++;
       return passing;
-    });
+    }), 'issued');
   matches = false;
   assert.equal((await check({ action: 'attach', hostname: domain })).outcome, 'changed');
   matches = true;

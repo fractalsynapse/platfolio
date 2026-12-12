@@ -25,8 +25,9 @@ const marketplacePath = 'customer-launch/data/marketplace';
 const clientPath = 'customer-launch/data/railway-client';
 const githubPath = 'customer-launch/data/github';
 const registryPath = 'customer-launch/data/registry-upstream';
+const appSecretPath = 'customer-launch/data/app-secrets/';
 const identityPath = 'customer-launch/data/identity/';
-const workerPolicy = [path, marketplacePath, clientPath, githubPath, registryPath].map((entry) =>
+const workerPolicy = [path, marketplacePath, clientPath, githubPath, registryPath, appSecretPath + '*'].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
   `path "${identityPath}consumers/*" { capabilities = ["read"] }`,
@@ -36,6 +37,11 @@ const workerPolicy = [path, marketplacePath, clientPath, githubPath, registryPat
   'path "customer-launch/metadata/identity/clients/*" { capabilities = ["delete"] }',
 ]).join('\n');
 const settings = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
+
+type AppSecretAddress = { appId: string; environment: string; name: string };
+type VaultAppSecret = { services: readonly string[]; value: string };
+const appSecretKey = ({ appId, environment, name }: AppSecretAddress) =>
+  appSecretPath + createHash('sha256').update(JSON.stringify([appId, environment, name])).digest('hex');
 
 function privateOpenBaoRequest(origin: string, fetchImpl: typeof fetch = fetch) {
   const url = new URL(origin);
@@ -120,6 +126,13 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     return registry.status !== 403;
   }
 
+  async function appSecretPolicyReady(token: string) {
+    const reply = await request(appSecretPath + '_policy_check', undefined, token);
+    if (reply.status === 403) return false;
+    if (reply.status !== 404) throw new Error('OpenBao did not verify the app secret policy');
+    return true;
+  }
+
   async function status(): Promise<BaoState> {
     try {
       const state = await health();
@@ -202,9 +215,11 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       if (!await serviceToken()) await configure(data.bootstrap, [data.shares[0]!, data.shares[1]!, data.shares[2]!]);
       const token = await serviceToken();
       if (!token) throw new Error('OpenBao did not authorize the worker');
-      if (!await workerPolicyReady(token)) {
+      if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token)) {
         await restoreOpenBaoLauncherPolicy(origin, [data.shares[0]!, data.shares[1]!]);
-        if (!await workerPolicyReady(token)) throw new Error('OpenBao did not authorize the worker’s provider paths');
+        if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token)) {
+          throw new Error('OpenBao did not authorize the worker’s credential paths');
+        }
       }
       const root = await request('auth/token/lookup-self', undefined, data.bootstrap);
       if (root.ok && !(await request('auth/token/revoke-self', {}, data.bootstrap)).ok) throw new Error('OpenBao did not retire the bootstrap credential');
@@ -247,6 +262,17 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   return {
     publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
     recoveryFile: () => readRecoveryFile()?.recovery,
+    appSecrets: {
+      async save(address: AppSecretAddress, secret: VaultAppSecret) {
+        const key = appSecretKey(address);
+        const { version } = await read<VaultAppSecret>(key);
+        await write(key, secret, version);
+      },
+      async read(address: AppSecretAddress, service: string) {
+        const { grant } = await read<VaultAppSecret>(appSecretKey(address));
+        return grant?.services.includes(service) ? grant.value : undefined;
+      },
+    },
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();
       return token !== undefined && !await workerPolicyReady(token);

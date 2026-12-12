@@ -22,6 +22,7 @@ type Artifact = NonNullable<HostingTarget['artifact']>;
 export type RegistryCredential = { username: string; password: string };
 export type RetainedSource = { images: ReadonlyMap<string, string>; credential(): Promise<RegistryCredential> };
 export type ReleaseSources = {
+  appSecret?(appId: string, input: Parameters<NonNullable<RailwayProviderOptions['appSecret']>>[0]): Promise<string | undefined>;
   built?(target: HostingTarget): Promise<RegistryCredential>;
   verifyBuild?(target: HostingTarget): Promise<void>;
   upstream?: { forImages(images: readonly string[]): Promise<Map<string, RegistryCredential>>;
@@ -97,6 +98,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project: { instanceId: target.id, name: target.name },
       deployAfterResources: Boolean(target.artifact || target.build),
+      ...(sources.appSecret ? { appSecret: (input) => sources.appSecret!(target.id, input) } : {}),
       ...(credentials ? { registryCredentials: (image: string) => credentials.get(image) } : {}),
       ...(delivery && reports ? { workerReportVariables: (environment: string, service: string) =>
         environment === delivery.environment && delivery.services.includes(service)

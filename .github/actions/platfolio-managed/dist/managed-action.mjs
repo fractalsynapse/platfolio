@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "49.2.0";
+var CONTRACT_VERSION = "49.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25901,6 +25901,9 @@ function probeEndpoint(ingress, hostname4, path2 = "/") {
       resolve(Boolean(response.statusCode && response.statusCode >= 200 && response.statusCode < 300));
     }).once("error", () => resolve(false));
   });
+}
+function appDomainReadinessProbe(readinessPath, probe = probeEndpoint) {
+  return (ingress, hostname4, path2) => probe(ingress, hostname4, path2 ?? readinessPath);
 }
 async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint, certificate = "pending") {
   const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: { url: "https://" + ingress, https: certificate === "issued" ? "ready" : certificate } } : {} });
@@ -27195,6 +27198,7 @@ var RailwayInfraProvider = class {
   contract = CONTRACT_VERSION;
   credentials;
   initialSecret;
+  appSecret;
   secretReferences;
   workerReportVariables;
   deployAfterResources;
@@ -27216,6 +27220,7 @@ var RailwayInfraProvider = class {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.appSecret = options.appSecret;
     this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -28385,24 +28390,28 @@ var RailwayInfraProvider = class {
     const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
     const active = await read();
     const ingress = active?.domainHosts.find(railwayIngress);
+    const expectedId = command2.action === "list" ? active?.observedDeployment?.id : service2.deploymentId;
     const verify = async () => {
       const current = await read();
-      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment?.id === service2.deploymentId && current.observedDeployment.digest === service2.digest);
+      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment && current.observedDeployment.id === expectedId && current.observedDeployment.digest === service2.digest);
     };
     const domains = railwayServiceDomains(
       { transport: this.transport, credential },
       { projectId, environmentId: selected.id, serviceId: placed.id },
       "app"
     );
-    return observeRailwayAppDomains(
+    const observed = await observeRailwayAppDomains(
       domains,
       command2,
       service2.port,
       ingress,
       verify,
-      void 0,
+      appDomainReadinessProbe(service2.healthPath),
       ingress ? active?.domainStates[ingress]?.certificateStatus : void 0
     );
+    if (command2.action !== "list" || !expectedId) return observed;
+    if (await verify()) return { ...observed, activeDeploymentId: expectedId };
+    return { ...observed, domains: observed.domains.map((domain4) => ({ ...domain4, endpoint: "pending" })) };
   }
   async appSecretConfiguration(input2) {
     if (!this.project || this.project.instanceId !== input2.instanceId || input2.value !== void 0 && input2.secrets.length !== 1) return;
@@ -28978,12 +28987,26 @@ var RailwayInfraProvider = class {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }
       if (!present.has(secret.name)) {
-        const initial = this.initialSecret?.({ environment: envName, service: service2.name, name: secret.name });
-        if (initial && secret.source === "preserve") {
+        const address2 = { environment: envName, service: service2.name, name: secret.name };
+        let saved;
+        if (secret.source === "preserve" || secret.source === "customer-held") {
+          try {
+            saved = await this.appSecret?.(address2);
+          } catch {
+            failures.push({
+              step: `environments.${envName}.services.${service2.name}.secrets.${secret.name}`,
+              code: "secret-unavailable",
+              message: `The worker could not read "${secret.name}" from the workspace Vault. Verify Vault access, then retry the deployment.`
+            });
+            continue;
+          }
+        }
+        const initial = saved ?? (secret.source === "preserve" ? this.initialSecret?.(address2) : void 0);
+        if (initial) {
           try {
             await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
           } catch {
-            throw new Error(`Railway rejected the initial value for ${envName}/${service2.name}.${secret.name}`);
+            throw new Error(`Railway rejected the secret for ${envName}/${service2.name}.${secret.name}`);
           }
           if ((await this.configVariableNames(projectId, environmentId, serviceId)).includes(secret.name)) continue;
         }
@@ -30751,14 +30774,16 @@ var InstallationJournalSchema = external_exports.object({
 // packages/contracts/src/app-domain.ts
 var hostname3 = external_exports.string().min(1).max(253);
 var resourceId = external_exports.string().min(1).max(160);
+var probePath = external_exports.string().min(1).max(256).regex(/^\/(?!\/)[^\u0000-\u0020\u007f#\\]*$/);
 var AppDomainCommandSchema = external_exports.discriminatedUnion("action", [
   external_exports.strictObject({ action: external_exports.literal("list") }),
-  external_exports.strictObject({ action: external_exports.literal("health"), path: external_exports.string().min(1).max(256).regex(/^\/(?!\/)[^\u0000-\u0020\u007f#\\]*$/) }),
+  external_exports.strictObject({ action: external_exports.literal("health"), path: probePath }),
   external_exports.strictObject({ action: external_exports.literal("attach"), hostname: hostname3 }),
   external_exports.strictObject({ action: external_exports.literal("detach"), hostname: hostname3, domainId: resourceId })
 ]);
 var AppDomainServiceSchema = AppDeploymentServiceSchema.extend({
-  port: external_exports.number().int().min(1).max(65535)
+  port: external_exports.number().int().min(1).max(65535),
+  healthPath: probePath.optional()
 });
 var AppDomainOutcomeSchema = external_exports.enum(["observed", "not-available", "changed", "unconfirmed"]);
 var ObservedAppDomainsSchema = external_exports.strictObject({
@@ -30768,6 +30793,7 @@ var ObservedAppDomainsSchema = external_exports.strictObject({
     endpoint: external_exports.enum(["pending", "verified", "failed"])
   }).array().max(100),
   observedAt: external_exports.iso.datetime(),
+  activeDeploymentId: resourceId.optional(),
   address: external_exports.strictObject({ url: external_exports.url().startsWith("https://"), https: external_exports.enum(["pending", "ready", "failed"]) }).optional(),
   endpoint: external_exports.enum(["verified", "failed"]).optional()
 });

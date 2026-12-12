@@ -41,7 +41,6 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   return {
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
-    domainWrites: domains.writes,
     configurationWrites: () => configurationWrites,
     revealConfiguration() { visibleConfiguration = true; },
     health: domains,

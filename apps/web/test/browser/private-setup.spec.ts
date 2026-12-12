@@ -110,6 +110,13 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Hub team Fixture team')).toBeVisible();
   await page.getByRole('button', { name: 'Finish setup and connect later' }).click();
   await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
+  await page.goto(site + '/dashboard/setup?repairVault=1&returnTo=%2Fdashboard%2Fsetup');
+  await expect(page.getByRole('heading', { name: 'Verify Vault access' })).toBeVisible();
+  await page.getByLabel('Saved owner key').setInputFiles(ownerKey);
+  await page.getByLabel(/^Recovery file/).setInputFiles(recovery);
+  await page.getByLabel('I saved both the owner key and recovery file').check();
+  await page.getByRole('button', { name: 'Verify Vault access' }).click();
+  await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('link', { name: 'Open private workspace' }).click();
   await page.getByRole('link', { name: 'Marketplace setup' }).click();
   await page.getByRole('checkbox', { name: /Connect to the Platfolio marketplace/ }).check();

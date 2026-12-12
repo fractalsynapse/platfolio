@@ -12,7 +12,7 @@ import {
 } from './railway-transport.ts';
 import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomain } from './railway-domains.ts';
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
-import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
+import { appDomainReadinessProbe, observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
@@ -142,6 +142,8 @@ export interface RailwayProviderOptions {
   deployAfterResources?: boolean;
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
   initialSecret?: (input: { environment: string; service: string; name: string }) => string | undefined;
+  /** The private worker can restore a declared runtime value from its own Vault. */
+  appSecret?: (input: { environment: string; service: string; name: string }) => Promise<string | undefined>;
   /** First-party references to preserved variables in the same project and environment. */
   secretReferences?: readonly RailwaySecretReference[];
   /** Worker-local runtime configuration for a reviewed private service. */
@@ -211,6 +213,7 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private readonly credentials: RailwayCredentialSource;
   private readonly initialSecret: RailwayProviderOptions['initialSecret'];
+  private readonly appSecret: RailwayProviderOptions['appSecret'];
   private readonly secretReferences: readonly RailwaySecretReference[];
   private readonly workerReportVariables: RailwayProviderOptions['workerReportVariables'];
   private readonly deployAfterResources: boolean;
@@ -234,6 +237,7 @@ export class RailwayInfraProvider implements InfraProvider {
     this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
+    this.appSecret = options.appSecret;
     this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -1570,15 +1574,22 @@ export class RailwayInfraProvider implements InfraProvider {
     const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
     const active = await read();
     const ingress = active?.domainHosts.find(railwayIngress);
+    // Read evidence may follow a provider restart of the same pinned image. Writes still
+    // require the exact active deployment observed when the owner requested the review.
+    const expectedId = command.action === 'list' ? active?.observedDeployment?.id : service.deploymentId;
     const verify = async () => {
       const current = await read();
       return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === 'live' &&
-        current.observedDeployment?.id === service.deploymentId && current.observedDeployment.digest === service.digest);
+        current.observedDeployment && current.observedDeployment.id === expectedId &&
+        current.observedDeployment.digest === service.digest);
     };
     const domains = railwayServiceDomains({ transport: this.transport, credential },
       { projectId, environmentId: selected.id, serviceId: placed.id }, 'app');
-    return observeRailwayAppDomains(domains, command, service.port, ingress, verify, undefined,
-      ingress ? active?.domainStates[ingress]?.certificateStatus : undefined);
+    const observed = await observeRailwayAppDomains(domains, command, service.port, ingress, verify,
+      appDomainReadinessProbe(service.healthPath), ingress ? active?.domainStates[ingress]?.certificateStatus : undefined);
+    if (command.action !== 'list' || !expectedId) return observed;
+    if (await verify()) return { ...observed, activeDeploymentId: expectedId };
+    return { ...observed, domains: observed.domains.map((domain) => ({ ...domain, endpoint: 'pending' as const })) };
   }
 
   async appSecretConfiguration(input: {
@@ -2265,12 +2276,25 @@ export class RailwayInfraProvider implements InfraProvider {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }
       if (!present.has(secret.name)) {
-        const initial = this.initialSecret?.({ environment: envName, service: service.name, name: secret.name });
-        if (initial && secret.source === 'preserve') {
+        const address = { environment: envName, service: service.name, name: secret.name };
+        let saved: string | undefined;
+        if (secret.source === 'preserve' || secret.source === 'customer-held') {
+          try { saved = await this.appSecret?.(address); }
+          catch {
+            failures.push({
+              step: `environments.${envName}.services.${service.name}.secrets.${secret.name}`,
+              code: 'secret-unavailable',
+              message: `The worker could not read "${secret.name}" from the workspace Vault. Verify Vault access, then retry the deployment.`,
+            });
+            continue;
+          }
+        }
+        const initial = saved ?? (secret.source === 'preserve' ? this.initialSecret?.(address) : undefined);
+        if (initial) {
           try {
             await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
           } catch {
-            throw new Error(`Railway rejected the initial value for ${envName}/${service.name}.${secret.name}`);
+            throw new Error(`Railway rejected the secret for ${envName}/${service.name}.${secret.name}`);
           }
           if ((await this.configVariableNames(projectId, environmentId, serviceId)).includes(secret.name)) continue;
         }
