@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/client';
+import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
+import { approvedArtifactNamespace } from '../../../../packages/contracts/src/marketplace-publication.ts';
 import { registryBuildNamespace } from '../../../../packages/contracts/src/spoke-registry-key.ts';
 import { sourcePromotionProvider } from './source-promotion.ts';
 
@@ -10,11 +12,16 @@ const repository = 'platfolio-fixtures/publisher';
 const sourceTag = '1.2.0-rc.1';
 const composePath = 'infra/compose.yaml';
 const sourceCommit = 'ce'.repeat(20);
-const text = 'services:\n  web:\n    build: .\n    expose: [4000]\n';
 const slug = 'compose-release';
 const digest = 'sha256:' + '9fca'.repeat(16);
+const workerDigest = 'sha256:' + '9fcb'.repeat(16);
 const upstream = 'docker.io/platfolio-fixtures/publisher';
 const image = upstream + '@' + digest;
+const privateImage = 'source-registry.example.test/platform/worker@' + workerDigest;
+const text = 'services:\n  web:\n    build: .\n    expose: [4000]\n  worker:\n    image: ' + privateImage + '\n';
+export const publicationRegistry = 'marketplace.fixture.test';
+const retained = [{ service: 'worker', digest: workerDigest }];
+const publishedWorker = publicationRegistry + '/' + approvedArtifactNamespace(slug, sourceTag, retained) + '/worker';
 
 export function composePublicationWorker(teamId: string) {
   const provider = sourcePromotionProvider();
@@ -35,24 +42,32 @@ export function composePublicationWorker(teamId: string) {
         assert.deepEqual(command.body.source, source);
         return Response.json({ service: 'web', image });
       }
-      if (command.action === 'registry-resolve-source-image' && command.body.image === image) return Response.json({ image });
+      if (command.action === 'registry-resolve-source-image' && [image, privateImage].includes(command.body.image)) {
+        return Response.json({ image: command.body.image });
+      }
       if (command.action === 'registry-collect-source-image' && command.body.app === slug) {
-        assert.equal(command.body.image, image);
+        const service = command.body.service;
+        const expectedImage = service === 'worker' ? privateImage : image;
+        assert.equal(command.body.image, expectedImage);
         gathers++;
-        return Response.json({ upstream: image, verifiedAt: new Date().toISOString(), artifact: { service: 'web', digest,
-          repository: 'registry.fixture.test/' + registryBuildNamespace(teamId, slug) + '/web', mediaType: 'application/vnd.oci.image.manifest.v1+json' } });
+        return Response.json({ upstream: expectedImage, verifiedAt: new Date().toISOString(), artifact: { service,
+          digest: service === 'worker' ? workerDigest : digest,
+          repository: 'registry.fixture.test/' + registryBuildNamespace(teamId, slug) + '/' + service, mediaType: 'application/vnd.oci.image.manifest.v1+json' } });
       }
       if (command.action === 'marketplace-submit-release') {
         submits++;
         const { projection } = command.body;
-        const reviewed = projection as { version: string; recipe: { digest: string }; listing: { kind: string } };
+        const reviewed = projection as components['schemas']['ReleasePublicationProjection'];
         assert.equal(reviewed.version, sourceTag);
         assert.equal(reviewed.listing.kind, 'shared_service');
+        assert.equal(reviewed.delivery, 'mixed');
+        assert.equal(reviewed.images?.find(({ service }) => service === 'worker')?.repository, publishedWorker);
+        assert.doesNotMatch(JSON.stringify(reviewed), /source-registry\.example\.test|registry\.fixture\.test|sourceCommit/);
         if (submits === 1) return Response.json({ error: 'Hub timeout' }, { status: 503 });
         return Response.json({ id: 'fixture-approved-release', listingId: 'fixture-published-listing', version: sourceTag,
-          status: 'published', kind: 'shared_service', delivery: 'public_upstream', publishedAt: new Date().toISOString(),
-          pin: { kind: 'release', digest, releaseId: 'fixture-approved-release', recipeDigest: reviewed.recipe.digest,
-            images: [{ service: 'web', digest }] } });
+          status: 'published', kind: 'shared_service', delivery: 'mixed', publishedAt: new Date().toISOString(),
+          pin: { kind: 'release', digest, releaseId: 'fixture-approved-release', recipeDigest: reviewed.recipe!.digest,
+            images: [{ service: 'web', digest }, ...retained] } });
       }
       if (command.action === 'registry-check-public-image' && command.body.image === image) {
         checks++;
@@ -86,8 +101,10 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   assert.ok(configuration.data);
   const definitionDigest = configuration.data.mappings.definitionDigest;
   const updated = await client.PUT(mappings, { headers, params: { path: target, header: { ...header(), 'If-Match': configuration.data.revision } },
-    body: { definitionDigest, connectionId: 'railway', services: [{ service: 'web', runtime: 'container', exposure: 'https',
-      containerPort: 4000, imageSource: { kind: 'publisher_release' }, inputs: [], volumes: [] }] },
+    body: { definitionDigest, connectionId: 'railway', services: [
+      { service: 'web', runtime: 'container', exposure: 'https', containerPort: 4000, imageSource: { kind: 'publisher_release' }, inputs: [], volumes: [] },
+      { service: 'worker', runtime: 'container', exposure: 'private', imageSource: { kind: 'compose_image' }, inputs: [], volumes: [] },
+    ] },
   });
   assert.ok(updated.data, JSON.stringify(updated.error));
   const buildKey = randomUUID();
@@ -109,7 +126,7 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   const prepared = await verified(builds.data!.id);
   assert.equal(prepared.imagePreparation?.[0]?.state, 'verified');
   assert.equal(prepared.imagePreparation?.[0]?.artifact?.digest, digest);
-  assert.deepEqual(worker.counts(), { gathers: 1, checks: 0 });
+  assert.deepEqual(worker.counts(), { gathers: 2, checks: 0 });
   const deployment = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
     headers, params: { path: target, header: header() }, body: { action: 'deploy' },
   });
@@ -128,8 +145,17 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   const listing = await client.POST('/teams/{teamId}/listings', { headers, params: { path, header: header() },
     body: { slug, title: 'Compose release', kind: 'shared_service', summary: 'An exact private publication review.' } });
   assert.ok(listing.data, JSON.stringify(listing.error));
-  const draftInput = { listingId: listing.data.id, deploymentId: applied.data.id, visibility: 'published', delivery: 'public_upstream' } as const;
-  const draft = await client.POST('/teams/{teamId}/release-drafts', { headers, params: { path, header: header() }, body: draftInput });
+  const draftInput = { listingId: listing.data.id, deploymentId: applied.data.id, visibility: 'published' } as const;
+  const retainedDraft = await client.POST('/teams/{teamId}/release-drafts', {
+    headers, params: { path, header: header() }, body: { ...draftInput, delivery: 'hub_registry' },
+  });
+  assert.ok(retainedDraft.data, JSON.stringify(retainedDraft.error));
+  const retainedReview = await client.POST('/teams/{teamId}/publication-plans', { headers, params: { path, header: header() },
+    body: { draftReleaseId: retainedDraft.data.id, expectedPinDigest: retainedDraft.data.pin.digest } });
+  assert.equal(retainedReview.data?.publication?.delivery, 'hub_registry');
+  assert.deepEqual(retainedReview.data?.blockers, [], JSON.stringify(retainedReview.error ?? retainedReview.data?.blockers));
+  const draft = await client.POST('/teams/{teamId}/release-drafts', { headers, params: { path, header: header() },
+    body: { ...draftInput, delivery: 'mixed' } });
   assert.ok(draft.data, JSON.stringify(draft.error));
   const request = { draftReleaseId: draft.data.id, expectedPinDigest: draft.data.pin.digest };
   const planKey = randomUUID();
@@ -138,9 +164,12 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_release_publication', arguments: { teamId, requestKey: planKey, input: request } }))
     .structuredContent, { ok: true, result: plan.data });
   assert.equal(plan.data.publication?.version, sourceTag);
+  assert.equal(plan.data.publication?.delivery, 'mixed');
+  assert.deepEqual(plan.data.blockers, []);
   assert.match(plan.data.publication!.recipe!.compose, new RegExp(digest));
-  assert.equal(plan.data.publication?.images?.[0]?.repository, upstream);
-  assert.doesNotMatch(JSON.stringify(plan.data.publication), /registry\.fixture\.test|sourceCommit/);
+  assert.equal(plan.data.publication?.images?.find(({ service }) => service === 'web')?.repository, upstream);
+  assert.equal(plan.data.publication?.images?.find(({ service }) => service === 'worker')?.repository, publishedWorker);
+  assert.doesNotMatch(JSON.stringify(plan.data.publication), /source-registry\.example\.test|registry\.fixture\.test|sourceCommit/);
   const params = { path: { planId: plan.data.id } };
   assert.equal((await client.GET('/plans/{planId}', { headers: outside, params })).response.status, 404);
   assert.deepEqual((await client.GET('/plans/{planId}', { headers, params })).data, plan.data);

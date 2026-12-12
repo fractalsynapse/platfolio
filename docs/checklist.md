@@ -1553,6 +1553,24 @@ With the approved settings, the original company Compose has three remaining pla
   `registryBuildNamespace('upstream-fixture', 'starter-web') + '/web'`.
   [Private source rehearsal](../apps/api/test/marketplace-retained-delivery.test.ts)
 
+#### Publisher review for retained and mixed delivery
+
+- The live spoke review originally returned an unsupported-capability blocker for retained
+  images, even when the spoke had a hub registry configured. The publishing form also
+  disabled both retained delivery options. The form now offers both choices and the spoke
+  uses the existing exact human approval for retained and mixed releases. The review names
+  the selected image origins and the materials that stay in the workspace.
+- The PostgreSQL-backed live HTTP and MCP rehearsal prepared a retained review, then
+  reviewed mixed delivery for one public and one retained image. Both interfaces returned
+  the same exact review. An invalid approval caused no submission. A simulated lost hub
+  response left the approved operation retryable, and replay verified the same recipe and
+  images without exposing either private registry address. [Live HTTP and MCP acceptance](../apps/api/test/fixtures/compose-publication-acceptance.ts)
+- The local Playwright owner journey selected retained delivery from verified deployment
+  evidence, saw the exact registry image and generated Compose, and reached the explicit
+  approval button in the wide and compact layouts in both themes. The staged R2 transfer
+  and buyer read-back remain open. [Browser acceptance](../apps/web/test/browser/source-deployment.ts) ·
+  [Reviewed hub-registry delivery](design-index.md#hub-retained-oci-implementation-notes)
+
 ### Stateful hosted recovery candidate
 
 - The rebuilt staging hub returns HTTP 404 for the prior Starter Web OCI 0.1.1 catalog entry.

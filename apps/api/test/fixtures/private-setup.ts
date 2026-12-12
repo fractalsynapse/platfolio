@@ -277,6 +277,7 @@ async function rehearse() {
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
     PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite,
     PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID: 'fixture-workspace-domain', PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
+    PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: marketplaceOci.config.origin,
     PLATFOLIO_API_ORIGIN: origin(apiPort), PLATFOLIO_URL: origin(apiPort), PLATFOLIO_IDENTITY_ISSUER: issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api', PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
     PLATFOLIO_WEB_SESSION_KEY: randomSecret(), PLATFOLIO_WEB_CACHE_DIR: join(directory, 'cache'),

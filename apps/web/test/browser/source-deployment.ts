@@ -10,6 +10,7 @@ import { expectServiceImageDigest, openDeploymentOptions } from './deployment-ev
 
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
   const production = await buildAndDeploy(page, draft, 'production', info);
+  await verifyRetainedPublicationReview(page, info, production);
   await page.getByText('Show exact pins').click();
   await verifyColdRedeployFromEvidence(page);
   const oldEvidence = page.url();
@@ -30,6 +31,27 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await expectServiceImageDigest(page, production);
   await expect(page.getByRole('link', { name: 'View acquisition', exact: true })).toHaveCount(0);
   await verifySavedDisk(page);
+}
+
+async function verifyRetainedPublicationReview(page: Page, info: TestInfo, digest: string) {
+  const deployment = page.url();
+  await openDeploymentOptions(page);
+  await page.getByRole('link', { name: 'Create release', exact: true }).click();
+  await page.getByLabel('Summary').fill('A release from the verified Starter Web build.');
+  await page.getByRole('button', { name: 'Save listing', exact: true }).click();
+  const delivery = page.getByLabel('Image delivery');
+  await delivery.selectOption('mixed');
+  await delivery.selectOption('hub_registry');
+  await page.getByLabel('Marketplace visibility').selectOption('unlisted');
+  await page.getByRole('button', { name: 'Review exact release' }).click();
+  await expect(page.getByRole('heading', { name: 'Review publication', exact: true })).toBeVisible();
+  const bundle = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Release package', exact: true }) });
+  await expect(bundle.getByText('Verified image · Platfolio registry')).toBeVisible();
+  await expect(bundle.locator('pre')).toContainText(new RegExp('/approved/[a-f0-9]{64}/web@' + digest));
+  await expect(page.getByText('Unlisted after hub verification')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeEnabled();
+  await captureLayout(page, info, 'publisher-retained-release-review');
+  await page.goto(deployment);
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {
@@ -114,13 +136,13 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   if (run === 'update') await expect(sharedIdentity).toBeChecked();
   else {
     await expect(sharedIdentity).not.toBeChecked();
-    await sharedIdentity.check();
+    if (staging) await sharedIdentity.check();
   }
   const review = run === 'update' ? 'Save and review staging update' : 'Save and review deployment';
   await page.getByRole('button', { name: review }).click();
   await expect(page.getByRole('heading', { name: 'Review ' + environment + ' deployment' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
-  if (run !== 'update') await expect(page.getByText(/reserves Shared Identity/)).toBeVisible();
+  if (run === 'staging') await expect(page.getByText(/reserves Shared Identity/)).toBeVisible();
   await expect(page.getByText(digest, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve and deploy' }).click();
   await expectHeading('Deployment verified', 45_000);

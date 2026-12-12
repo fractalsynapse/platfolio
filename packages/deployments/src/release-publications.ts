@@ -196,9 +196,12 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     }
     const id = randomUUID();
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const retainedDelivery = projection.delivery === 'hub_registry' || projection.delivery === 'mixed';
+    const canSubmit = options.submit && (projection.delivery === 'public_upstream' || (retainedDelivery && options.hubRegistry));
     const review: Model['Plan'] = { id, digest, scope: { installationId, teamId: scope.teamId, ...(appId ? { appId } : {}),
-      ...(environment ? { environment } : {}) }, action: 'publish_release', approval: 'human', expiresAt, blockers: options.submit && projection.delivery === 'public_upstream' ? [] : [{
-        code: 'unsupported_capability', message: 'This workspace can submit reviewed public upstream images. This release uses a different delivery mode.' }],
+      ...(environment ? { environment } : {}) }, action: 'publish_release', approval: 'human', expiresAt, blockers: canSubmit ? [] : [{
+        code: 'unsupported_capability', message: retainedDelivery ? 'Connect to a marketplace with a hub registry to publish these images.'
+          : 'This workspace cannot submit a release with this delivery mode.' }],
       changes: ['Publish ' + projection.listing.title + ' ' + projection.version + ' with its reviewed images and install recipe.'],
       proposed: release.pin, publication: projection, review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href } };
     const record = await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: scope.personId, requestKey,
