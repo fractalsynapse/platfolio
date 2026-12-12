@@ -64,8 +64,12 @@ export function lastProviderDeployment(environment: Environment) {
     result === 'verified' && reference && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(reference));
 }
 
+export function openAppUrl(environment: Environment) {
+  return environment.openAppUrl ?? (environment.openAppDestination ? undefined : environment.webUrl);
+}
+
 export function deployedWebUrl(environment: Environment | undefined, deploymentId: string) {
-  if (environment && lastProviderDeployment(environment)?.reference === deploymentId) return environment.webUrl;
+  if (environment && lastProviderDeployment(environment)?.reference === deploymentId) return openAppUrl(environment);
 }
 
 export function sameAppliedPin(left: Pin | undefined, right: Pin | undefined) {

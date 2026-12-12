@@ -318,12 +318,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'setup': {
         const openBao = await bao.status();
         const openBaoAutoUnseal = await bao.autoUnseal().catch(() => undefined);
+        const access = !command.body?.vaultOnly && openBao === 'ready' ? await oauth.connectionDetails().catch(() => undefined) : undefined;
         const railway = command.body?.vaultOnly ? undefined : openBao === 'ready' ? await oauth.connection() : 'connect';
         const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
           await bao.identityPolicyNeedsRecovery().catch(() => false);
         reply(200, { openBao, railway: railway === 'revoked' ? 'connect' : railway, workerKey: bao.publicKey, canWipeData: !project,
           ...(railway === 'revoked' ? { railwayDisconnected: true } : {}),
           ...(railway ? { railwayTarget: project ?? workspace } : {}),
+          ...(access ? { railwayAccess: access.details } : {}),
+          ...(access && 'access' in access ? { railwayTokenAccess: access.access } : {}),
           ...(openBaoAutoUnseal ? { openBaoAutoUnseal } : {}),
           ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}) });
         return;
@@ -346,6 +349,12 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'callback':
         reply(200, await oauth.complete(command.body));
         return;
+      case 'railway-workspace-token': {
+        if (await bao.status() !== 'ready') { reply(503, replyError); return; }
+        const result = await oauth.setWorkspaceToken(team, command.body);
+        reply(200, result);
+        return;
+      }
       case 'railway-disconnect-target': {
         const target = await oauth.disconnectTarget();
         reply(target ? 200 : 409, target ?? null);

@@ -179,6 +179,14 @@ export function appDomains(store: DomainStore, team: string, installationId: str
   }
 
   return {
+    async activeServiceAddress(address: DeploymentAddress, serviceName: string) {
+      const scope = await targets(address, false);
+      if ('status' in scope) return scope.status === 503 ? null : undefined;
+      const service = scope.find(({ service }) => service.service === serviceName);
+      if (!service) return;
+      const evidence = await inspect([service]);
+      return evidence ? evidence.activeAddresses[0]?.url : null;
+    },
     async activeWebAddress(address: DeploymentAddress) {
       const scope = await targets(address, false);
       if ('status' in scope || scope.length !== 1) return;

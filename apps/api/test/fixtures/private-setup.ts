@@ -288,6 +288,8 @@ async function rehearse() {
   const githubState = join(directory, 'github-fixture.json');
   const volumesFile = join(directory, 'railway-volumes.json');
   const outageFile = join(directory, 'railway-outage.json');
+  const revokedToken = join(directory, 'railway-revoked-token');
+  await writeFile(revokedToken, '', { mode: 0o600 });
   const recoveryFile = join(directory, 'railway-recovery.json');
   const successorProof = join(directory, 'successor-proof');
   await writeFile(successorProof, 'pending', { mode: 0o600 });
@@ -325,6 +327,7 @@ async function rehearse() {
         PLATFOLIO_TEST_UPSTREAM_REPOSITORY: upstream.repository } : {}),
       PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
       PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1' } : {}) }));
     runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts',
       '--import', './apps/api/test/fixtures/spoke-successor-worker.ts', 'apps/api/src/index.ts'],
@@ -351,7 +354,7 @@ async function rehearse() {
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       ...(upstream ? { PLAYWRIGHT_UPSTREAM_REGISTRY: JSON.stringify(upstream) } : {}),
-      PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile, PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
       ...(hubFederationOnly ? { PLAYWRIGHT_HUB_FEDERATION_ONLY: '1' } : {}),
@@ -401,7 +404,7 @@ async function rehearse() {
   assert.ok(github.grant && 'disconnectedBy' in github.grant);
   const railway = await bao.readGrant();
   assert.equal(railway.version, 3, 'Connect, disconnect, and reconnect must each write once');
-  assert.ok(railway.grant && 'access' in railway.grant, 'The last consent installed a fresh active grant');
+  assert.ok(railway.grant && 'kind' in railway.grant, 'The second workspace token remains in the local Vault');
   const vaultLogin = await fetch(origin(vaultPort) + '/v1/auth/approle/login', { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ role_id: 'platfolio-launcher', secret_id: workerSecret }),

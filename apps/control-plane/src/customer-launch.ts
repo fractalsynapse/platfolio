@@ -70,6 +70,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
             : action === 'registry-check-public-image' ? 40_000
             : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
             : action.startsWith('github-') ? 35_000
+            : action === 'railway-workspace-token' ? 25_000
             : recovery || ['initialize', 'unlock', 'vault-recovery', 'callback', 'hosting-remove', 'marketplace-verify-install', 'marketplace-verify-receipt'].includes(action) ? 120_000 : 15000),
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),

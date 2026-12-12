@@ -3,7 +3,7 @@ import { paginateById } from '@platfolio/api-contract';
 import { databaseObservationReference } from '@platfolio/api-contract/database-observation';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
-import { AppHostingMappingsSchema, type AppEnvironmentDraft, type AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import { AppHostingMappingsSchema, OpenAppDestinationSchema, type AppEnvironmentDraft, type AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
@@ -20,10 +20,11 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox' | 'workerProcessingReports'>;
+  'latestAppDeployment' | 'withAppDeploymentExecution' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox' | 'workerProcessingReports'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
+export type OpenAppAddress = (target: Address, service: string) => Promise<string | null | undefined>;
 type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -44,6 +45,7 @@ function managedDatabaseEvidence(record: AppDeploymentRecord, availability: Avai
 
 function describe(draft: AppEnvironmentDraft): Environment {
   return { name: draft.name, state: 'unconfigured', evidence: [],
+    ...(draft.openAppDestination ? { openAppDestination: draft.openAppDestination } : {}),
     ...(draft.mappings.connectionId ? { hostingConnectionId: draft.mappings.connectionId } : {}) };
 }
 
@@ -111,7 +113,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
 }
 
 export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes, listVolumes?: ListVolumes) {
+  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes, listVolumes?: ListVolumes,
+  activeWebAddress?: (address: Address) => Promise<string | undefined>, activeServiceAddress?: OpenAppAddress) {
   async function readDraft(address: Address) {
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
   }
@@ -258,12 +261,21 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
     const prior = target ? await readDraft({ ...address, environment: name }) : undefined;
-    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings,
-      ...(prior?.secretPlacements ? { secretPlacements: prior.secretPlacements } : {}),
-      ...(prior?.nonsecretValues ? { nonsecretValues: prior.nonsecretValues } : {}) };
+    const draft = { ...prior, teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings };
     const recorded = { draft, actorId: address.personId, key: hash(key), requestHash: hash(canonical) };
     return target ? store.writeAppEnvironment({ ...recorded, previousRevision: target.revision })
       : store.createAppEnvironment(recorded);
+  }
+
+  async function browserView(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
+    const result = await recordedDeployment(address, draft);
+    const custom = result.webUrl && await activeWebAddress?.(address).catch(() => undefined);
+    if (custom) result.webUrl = custom;
+    if (!result.openAppDestination) return result.webUrl ? { ...result, openAppUrl: result.webUrl } : result;
+    if (!result.applied || result.state === 'stopped') return result;
+    const destination = result.openAppDestination;
+    const origin = await activeServiceAddress?.(address, destination.service).catch(() => undefined);
+    return origin ? { ...result, openAppUrl: new URL(destination.path, origin).href } : result;
   }
 
   return {
@@ -276,7 +288,38 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     },
     async read(address: Address) {
       const draft = await read(address);
-      return draft && recordedDeployment(address, draft);
+      return draft && browserView(address, draft);
+    },
+    async setOpenAppDestination(address: Address, input: components['schemas']['OpenAppDestinationWrite'], key: string) {
+      const member = await store.getTeamMember(address.teamId, address.personId);
+      if (!member.ok) return { status: 404 } as const;
+      if (member.value.role !== 'owner') return { status: 403 } as const;
+      const destination = OpenAppDestinationSchema.nullable().safeParse(input.destination);
+      if (!destination.success) return { status: 422, reason: 'Enter a path on the selected public service, such as /docs.' } as const;
+      const saved = await store.withAppDeploymentExecution(address.appId, async () => {
+        const draft = await readDraft(address);
+        if (!draft) return { status: 404 } as const;
+        if (destination.data) {
+          const current = await store.latestAppDeployment(address);
+          if (!current?.observed?.length || current.action === 'stop_keep_data' || current.action === 'remove') {
+            return { status: 422, reason: 'Choose a running public service in this environment.' } as const;
+          }
+          const origin = await activeServiceAddress?.(address, destination.data.service).catch(() => null);
+          if (origin === null) return { status: 503, reason: 'The service address could not be checked. Try again shortly.' } as const;
+          if (!origin) return { status: 422, reason: 'Choose a service with an active HTTPS address.' } as const;
+        }
+        const { openAppDestination: _previous, ...rest } = draft;
+        const result = await store.writeAppEnvironment({
+          draft: { ...rest, ...(destination.data ? { openAppDestination: destination.data } : {}) },
+          change: 'open_app_destination', actorId: address.personId, previousRevision: draft.revision,
+          key: hash(JSON.stringify(['open-app-destination', key])),
+          requestHash: hash(JSON.stringify([address.appId, address.environment, destination.data])),
+        });
+        if (result.status === 'saved') return { status: 200, body: await browserView(address, result.draft) } as const;
+        if (result.status === 'stale') return { status: 409, reason: 'Configuration changed. Reload and try again.' } as const;
+        return failure(result);
+      });
+      return saved ?? { status: 409, reason: 'Wait for the current app operation and try again.' } as const;
     },
     async create(address: AppAddress, input: components['schemas']['EnvironmentCreate'], key: string) {
       const result = await write(address, input, key);

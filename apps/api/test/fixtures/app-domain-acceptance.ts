@@ -13,12 +13,14 @@ const domain = { id: 'fixture-domain', host: hostname, dnsStatus: 'pending', cer
 
 export function domainWorker() {
   let attached = false;
+  let verifiedAddress = false;
   let writes = 0;
   let healthReads = 0;
   let health: 'verified' | 'failed' | 'unconfirmed' = 'verified';
   let activeDeploymentId = 'fixture-live-deployment-after-restart';
   return {
     writes: () => writes,
+    confirmDomain: () => { verifiedAddress = true; },
     healthReads: () => healthReads,
     restart: () => { activeDeploymentId = randomUUID(); },
     setHealth: (result: typeof health) => { health = result; },
@@ -47,7 +49,7 @@ export function domainWorker() {
         writes++;
       }
       return Response.json({ outcome: 'observed', observedAt: '2026-12-06T12:00:00.000Z', activeDeploymentId,
-        domains: attached ? [domain] : [], address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
+        domains: attached ? [verifiedAddress ? { ...domain, dnsStatus: 'verified', certificateStatus: 'issued', endpoint: 'verified' } : domain] : [], address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
     },
   };
 }
@@ -102,7 +104,7 @@ export async function verifyAppHealth(client: ReturnType<typeof createProductCli
 
 export async function verifyAppDomains(client: ReturnType<typeof createProductClient>, tool: Client,
   path: { teamId: string; appId: string; environment: string },
-  auth: (subject: string, clientId?: string) => { Authorization: string }, { writes, restart }: ReturnType<typeof domainWorker>) {
+  auth: (subject: string, clientId?: string) => { Authorization: string }, { writes, restart, healthReads, confirmDomain }: ReturnType<typeof domainWorker>) {
   const owner = auth('draft-owner');
   const outside = auth('outside-team');
   const read = (headers = owner) =>
@@ -156,6 +158,41 @@ export async function verifyAppDomains(client: ReturnType<typeof createProductCl
     headers: owner, params: { path, header: { 'Idempotency-Key': randomUUID() } }, body: { domainId: domain.id },
   });
   assert.equal(probe.data?.state, 'succeeded', JSON.stringify(probe.error));
+  const readEnvironment = () => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path }, headers: owner });
+  const mappings = () => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', { params: { path }, headers: owner });
+  const view = (await readEnvironment()).data!;
+  const revision = (await mappings()).data?.revision;
+  const priorHealthReads = healthReads();
+  const requestKey = randomUUID();
+  const destination = { service: 'web', path: '/docs' };
+  const save = (value: typeof destination | null, headers = owner, key = requestKey) =>
+    client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/open-app', {
+      headers, params: { path, header: { 'Idempotency-Key': key } }, body: { destination: value },
+    });
+  assert.equal((await save(destination, outside)).response.status, 404);
+  assert.equal((await save(destination, auth('deployment-reviewer'))).response.status, 403);
+  assert.equal((await save({ service: 'db', path: '/docs' })).response.status, 422);
+  assert.ok([400, 422].includes((await save({ service: 'web', path: '//external.example.test/' })).response.status));
+  assert.ok([400, 422].includes((await save({ service: 'web', path: '/a/../docs' })).response.status));
+  const changed = await save(destination);
+  assert.equal(changed.response.status, 200, JSON.stringify(changed.error));
+  assert.equal(changed.data?.openAppUrl, 'https://fixture.up.railway.app/docs');
+  assert.equal(changed.data?.webUrl, view.webUrl);
+  assert.deepEqual(changed.data?.applied, view.applied);
+  assert.equal((await mappings()).data?.revision, revision);
+  assert.equal(healthReads(), priorHealthReads);
+  assert.equal((await save({ service: 'web', path: '/different' })).response.status, 409);
+  confirmDomain();
+  const fromCustomDomain = (await readEnvironment()).data;
+  assert.equal(fromCustomDomain?.openAppUrl, 'https://' + hostname + '/docs');
+  assert.deepEqual((await tool.callTool({ name: 'platfolio_get_environment', arguments: path })).structuredContent,
+    { ok: true, result: fromCustomDomain });
+  const cleared = await tool.callTool({ name: 'platfolio_set_open_app_destination', arguments: {
+    ...path, requestKey: randomUUID(), input: { destination: null },
+  } });
+  assert.equal(cleared.isError, false, JSON.stringify(cleared.structuredContent));
+  assert.equal((await readEnvironment()).data?.openAppDestination, undefined);
+  assert.equal((await readEnvironment()).data?.openAppUrl, 'https://' + hostname);
   await apply(await review({ action: 'detach', hostname, service: 'web', currentDomainId: domain.id }));
   assert.equal(writes(), 2);
   assert.deepEqual((await read()).data?.items, []);

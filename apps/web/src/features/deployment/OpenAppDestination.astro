@@ -1,0 +1,60 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+
+type Environment = components['schemas']['Environment'];
+type Address = NonNullable<components['schemas']['DomainPage']['activeAddresses']>[number];
+interface Props {
+  environment: Environment;
+  addresses: Address[];
+  saved: boolean;
+  error?: string | undefined;
+}
+
+const { environment, addresses, saved, error } = Astro.props;
+const destination = environment.openAppDestination;
+const active = addresses.find(({ service }) => service === destination?.service);
+const choices = addresses.length > 0 && environment.state !== 'stopped';
+---
+<section id="open-app-destination" class="workspace-block">
+  <h2>Open app destination</h2>
+  {saved && <p class="workspace-notice" role="status">Open app destination saved.</p>}
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {destination && !environment.openAppUrl &&
+    <p class="workspace-notice" role="status">The saved service address is unavailable. Choose an active service or clear the destination.</p>}
+  <form class="workspace-form" method="post" data-open-app-destination>
+    <p>Choose where Open app takes people in this environment. Readiness uses the service’s configured check.</p>
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    {choices && <>
+      <label>Public service
+        <select name="service" required>
+          {!active && addresses.length > 1 && <option value="">Choose a service</option>}
+          {addresses.map(({ service, url }) =>
+            <option value={service} data-origin={url} selected={service === active?.service}>{service}</option>)}
+        </select>
+      </label>
+      <label>Path <input name="path" value={destination?.path ?? '/'} placeholder="/docs" maxlength="256" required /></label>
+      <p><output data-open-app-preview class="workspace-wrap-code" aria-live="polite">{environment.openAppUrl}</output></p>
+    </>}
+    <div class="workspace-actions">
+      {choices && <button type="submit" class="button primary" name="intent" value="open-app-save">Save destination</button>}
+      {destination && <button type="submit" class="button secondary" name="intent" value="open-app-clear" formnovalidate>Use default address</button>}
+    </div>
+  </form>
+</section>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-open-app-destination]')) {
+    const service = form.querySelector<HTMLSelectElement>('select[name="service"]');
+    const path = form.querySelector<HTMLInputElement>('input[name="path"]');
+    const preview = form.querySelector<HTMLOutputElement>('[data-open-app-preview]');
+    if (!service || !path || !preview) continue;
+    const update = () => {
+      const origin = service.selectedOptions[0]?.dataset.origin;
+      const valid = path.value.startsWith('/') && !path.value.startsWith('//');
+      preview.value = origin && valid ? new URL(origin).origin + path.value : '';
+    };
+    form.addEventListener('input', update);
+    update();
+  }
+</script>

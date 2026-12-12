@@ -284,6 +284,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('github-register', GithubRegistrationSchema),
   command('github-disconnect-target', empty),
   command('github-disconnect', GithubDisconnectSchema),
+  command('railway-workspace-token', z.strictObject({
+    workspaceId: z.string().min(1).max(160).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]*$/),
+    requestKey: z.string().min(16).max(160),
+    encryptedHandoff: z.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/),
+  })),
   command('railway-disconnect-target', empty),
   command('railway-disconnect', z.object({ revision: z.number().int().positive(), resource: z.string().min(1).max(256), planId: z.uuid() }).strict()),
   command('marketplace-connect-managed', z.object({ hubTeamId: z.string().min(1).max(128),

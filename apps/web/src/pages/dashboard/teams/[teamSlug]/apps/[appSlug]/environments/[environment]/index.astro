@@ -10,7 +10,7 @@ import EnvironmentNavigation from '../../../../../../../../features/deployment/E
 import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
 import { appKinds, appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
-  environmentStatus, environmentName, lastProviderDeployment, sameAppliedPin, sourceRepositoryHref } from '../../../../../../../../features/deployment/app-overview.ts';
+  environmentStatus, environmentName, lastProviderDeployment, openAppUrl, sameAppliedPin, sourceRepositoryHref } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout } from '../../../../../../../../server/product.ts';
 import { redirect, rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';
@@ -46,6 +46,7 @@ const applied = environment.applied;
 const desired = sameAppliedPin(environment.desired, applied) ? undefined : environment.desired;
 const canCheck = team.role === 'owner' && applied && !removed && environment.state !== 'stopped';
 const canCheckWorkers = canCheck && environment.workerProcessing !== undefined;
+const openUrl = openAppUrl(environment);
 const canCheckEndpoint = canCheck && (!canCheckWorkers || Boolean(environment.webUrl || endpointCheck));
 let checkError: string | undefined;
 let requestKey = randomUUID().toString();
@@ -100,8 +101,10 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
   <WorkspaceHeading {title} description={appKinds[app.kind]}>
     <StatusChip slot="status" tone={status.tone}>{status.label}</StatusChip>
     <EnvironmentPicker environment={environment.name} environments={app.environments} destination={routes.environment}>
-      {environment.state === 'healthy' && environment.webUrl &&
-        <a class="button primary" href={environment.webUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
+      {environment.state === 'healthy' && openUrl &&
+        <a class="button primary" href={openUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
+      {environment.openAppDestination && !openUrl && environment.state !== 'stopped' &&
+        <a class="button secondary" href={path + '/configuration#open-app-destination'}>Check Open app destination</a>}
     </EnvironmentPicker>
   </WorkspaceHeading>
   <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />

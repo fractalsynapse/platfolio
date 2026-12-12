@@ -115,3 +115,27 @@ async function verifySavedVariableReview(page: Page, configuration: string, info
   await expect(page.getByRole('region', { name: 'Proposed setting' })).toContainText('Fixture Studio');
   await expect(page.getByRole('region', { name: 'Proposed setting' })).toContainText('Resume Studio');
 }
+
+export async function verifyOpenAppDestination(page: Page) {
+  const deployment = page.url();
+  const openApp = page.getByRole('link', { name: 'Open app', exact: true });
+  const original = (await openApp.getAttribute('href'))!;
+  const environment = deployment.split('/deployments/')[0]!;
+  const configuration = environment + '/configuration';
+  await page.goto(configuration);
+  const destination = page.locator('#open-app-destination');
+  await expect(destination.getByLabel('Public service')).toHaveValue('web');
+  await destination.getByLabel('Path', { exact: true }).fill('/docs');
+  const expected = new URL('/docs', original).href;
+  await expect(destination.locator('output')).toHaveText(expected);
+  await destination.getByRole('button', { name: 'Save destination' }).click();
+  await expect(destination.getByRole('status').filter({ hasText: 'Open app destination saved.' })).toBeVisible();
+  await page.goto(deployment);
+  await expect(openApp).toHaveAttribute('href', expected);
+  await page.goto(environment);
+  await expect(openApp).toHaveAttribute('href', expected);
+  await page.goto(configuration);
+  await destination.getByRole('button', { name: 'Use default address' }).click();
+  await page.goto(deployment);
+  await expect(openApp).toHaveAttribute('href', original);
+}

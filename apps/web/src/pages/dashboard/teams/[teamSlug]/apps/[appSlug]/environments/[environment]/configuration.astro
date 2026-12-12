@@ -7,6 +7,7 @@ import { readGithubTags } from '../../../../../../../../server/github-tags.ts';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
 import AppDisplaySettings from '../../../../../../../../features/deployment/AppDisplaySettings.astro';
 import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
+import OpenAppDestination from '../../../../../../../../features/deployment/OpenAppDestination.astro';
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
@@ -14,10 +15,10 @@ import { appRoutes, environmentName, lastProviderDeployment } from '../../../../
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
 import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
-import { productClient } from '../../../../../../../../server/product.ts';
+import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
-const scope = await readAppPage(Astro);
+const scope = await readAppPage(Astro, hostingReadTimeout);
 const environment = Astro.params.environment;
 if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -25,6 +26,8 @@ const { app, team, teams, client } = scope;
 const owner = team.role === 'owner';
 const routes = appRoutes(team.slug, app.slug);
 const environmentPath = routes.environment(environment);
+const railwayConnection = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway?from=' +
+  encodeURIComponent(Astro.url.pathname + '?hosting=edit');
 const appPath = { teamId: team.id, appId: app.id };
 const path = { ...appPath, environment };
 const appAccessAddress = Astro.url.pathname + '?view=app-access';
@@ -79,6 +82,7 @@ let secretError: string | undefined;
 let checkVault = false;
 let secretSaved = owner ? Astro.url.searchParams.get('secretSaved') : null;
 let applyError: string | undefined;
+let openAppError: string | undefined;
 
 const appliedTarget = activePin && applied?.reference && loadedEnvironment?.data?.state !== 'stopped'
   ? { pin: activePin.digest, deployment: applied.reference, services: activePin.images?.map(({ service }) => service) ?? [] } : undefined;
@@ -105,7 +109,16 @@ if (Astro.request.method === 'POST' && !showAppAccess) {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const intent = form?.get('intent');
-  if (intent === 'place-secret' && form && Astro.locals.identity.state === 'authenticated') {
+  if ((intent === 'open-app-save' || intent === 'open-app-clear') && form) {
+    const destination = intent === 'open-app-clear' ? null : {
+      service: String(form.get('service') ?? ''), path: String(form.get('path') ?? ''),
+    };
+    const result = await client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/open-app', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } }, body: { destination },
+    }).catch(() => null);
+    if (result?.data) return redirect(Astro.url.pathname + '?saved=open-app#open-app-destination');
+    openAppError = result?.error?.detail ?? result?.error?.title ?? 'The Open app destination could not be saved.';
+  } else if (intent === 'place-secret' && form && Astro.locals.identity.state === 'authenticated') {
     secretEdit = String(form.get('secretName') ?? '');
     const result = await productClient(Astro.request, Astro.locals.identity.access, 20000).PUT(
       '/teams/{teamId}/apps/{appId}/environments/{environment}/secrets/{name}', {
@@ -214,6 +227,12 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
 const buildRepository = definition.compose?.repository;
 const canBuild = editHosting && owner && buildRepository && definition.services.some(({ source }) => source === 'build');
 const buildTags = canBuild ? await readGithubTags(client, team.id, buildRepository) : undefined;
+const openAppEnvironment = loadedEnvironment?.data;
+const addresses = owner && !showAppAccess && openAppEnvironment?.applied && openAppEnvironment.state !== 'stopped'
+  ? (await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {
+      params: { path, query: { limit: 100 } },
+    }).catch(() => null))?.data?.activeAddresses ?? [] : [];
+
 ---
 <Workspace title="Configuration" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
@@ -252,8 +271,11 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
     reviewVariable={Astro.url.searchParams.get('reviewVariable')}
     applyTarget={appliedTarget} applyError={applyError}
     secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, checkVault, ...path,
-      connection: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway' }} />
+      connection: railwayConnection }} />
     : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
+  {owner && openAppEnvironment && (addresses.length > 0 || openAppEnvironment.openAppDestination || openAppError) &&
+    <OpenAppDestination environment={openAppEnvironment} addresses={addresses}
+      error={openAppError} saved={Astro.url.searchParams.get('saved') === 'open-app'} />}
   {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {read.data.issues.length > 0 && <ul class="workspace-error" aria-label="Hosting issues">
@@ -291,7 +313,7 @@ const buildTags = canBuild ? await readGithubTags(client, team.id, buildReposito
           <option value={proposed.connectionId} selected>Reconnect Railway to use this connection</option>}
         {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
       </select></label>
-      {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
+      {!verifiedHosting.length && <p><a href={railwayConnection}>Connect Railway</a> to choose it as the deployment target.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
         allowSourceSettings={definition.sourceKind !== 'acquisition'} issues={definition.issues} />
       <div class="workspace-actions">

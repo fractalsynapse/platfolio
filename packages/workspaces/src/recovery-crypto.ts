@@ -42,6 +42,15 @@ export function appSecretPurpose({ teamId, appId, environment, name, requestKey 
 export const encryptAppSecret = (workerPublicKey: string, address: AppSecretAddress, value: string) =>
   encryptWorkerHandoff(workerPublicKey, appSecretPurpose(address), value);
 
+type RailwayWorkspaceHandoff = { teamId: string; workspaceId: string; requestKey: string };
+
+export function railwayWorkspaceTokenPurpose({ teamId, workspaceId, requestKey }: RailwayWorkspaceHandoff) {
+  return JSON.stringify(['platfolio-railway-workspace-token', teamId, workspaceId, requestKey]);
+}
+
+export const encryptRailwayWorkspaceToken = (workerPublicKey: string, address: RailwayWorkspaceHandoff, value: string) =>
+  encryptWorkerHandoff(workerPublicKey, railwayWorkspaceTokenPurpose(address), value);
+
 type RealmHandoff = { teamId: string; appId: string; environment: string; deploymentId: string; realm: string; requestKey: string };
 
 export function realmManagerPurpose({ teamId, appId, environment, deploymentId, realm, requestKey }: RealmHandoff) {
