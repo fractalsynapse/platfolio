@@ -1,5 +1,5 @@
 import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
-import type { ApprovedMarketplacePublication } from './marketplace-publication.ts';
+import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
@@ -1015,10 +1015,25 @@ export class PostgresStore implements Store {
   }
 
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
+    const rows = await this.marketplaceCatalogRows();
+    return rows.map(({ publication }) => publication);
+  }
+
+  async findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    const [row] = await this.marketplaceCatalogRows(selection);
+    return row && (row.matchesApproval ? row.publication : 'conflict');
+  }
+
+  private async marketplaceCatalogRows(selection?: ApprovedMarketplaceSelection) {
+    const match = selection ? 'meta.approved_projection_digest = $4' : 'FALSE';
+    const filter = selection ? `AND platform.publisher_team_id = $1 AND platform.id = $2 AND release.version = $3
+      AND EXISTS (SELECT 1 FROM ${this.q('marketplace_links')} AS link
+        WHERE link.team_id = $1 AND link.installation_id = $5 AND link.registry_digest = $6 AND NOT link.disconnected)` : '';
     const result = await this.pool.query(
       `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
               publisher.name AS publisher, listing.visibility, listing.summary, listing.presentation, listing.published_at AS first_published_at,
               release.descriptor, meta.id AS release_id, meta.published_at, meta.delivery, meta.compose_digest, meta.approved_recipe_digest, meta.changes,
+              ${match} AS matches_approval,
               (SELECT count(DISTINCT a.team_id) FROM ${this.q('marketplace_platform_acquisitions')} a WHERE a.platform_id = platform.id) AS acquisitions
        FROM ${this.q('marketplace_listing_metadata')} listing
        JOIN ${this.q('marketplace_platforms')} platform ON platform.id = listing.platform_id
@@ -1026,17 +1041,24 @@ export class PostgresStore implements Store {
        JOIN ${this.q('marketplace_platform_releases')} release ON release.platform_id = platform.id
        JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = release.platform_id AND meta.version = release.version
        WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL
-         AND listing.published_at <= now() AND meta.published_at <= now()`,
+         AND listing.published_at <= now() AND meta.published_at <= now() ${filter}`,
+      selection ? [selection.publisherTeamId, selection.platformId, selection.version, selection.publicationDigest,
+        selection.spokeId, selection.registryDigest] : [],
     );
-    return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }) => ({
-      platform: MarketplacePublisherPlatformSchema.parse({ id, variant, slug, title, publisherTeamId }),
-      descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
-      publisher: row.publisher, visibility: row.visibility, summary: row.summary, firstPublishedAt: iso(row.first_published_at),
-      releaseId: row.release_id, publishedAt: iso(row.published_at), delivery: row.delivery, acquisitions: Number(row.acquisitions),
-      ...(row.presentation === null ? {} : { presentation: row.presentation as unknown }),
-      ...(row.compose_digest === null ? {} : { composeDigest: row.compose_digest }),
-      ...(row.approved_recipe_digest === null ? {} : { recipeDigest: row.approved_recipe_digest }),
-      ...(row.changes === null ? {} : { changes: row.changes }),
+    return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }): {
+      matchesApproval: boolean; publication: MarketplaceCatalogPublication;
+    } => ({
+      matchesApproval: row.matches_approval === true,
+      publication: {
+        platform: MarketplacePublisherPlatformSchema.parse({ id, variant, slug, title, publisherTeamId }),
+        descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
+        publisher: row.publisher, visibility: row.visibility, summary: row.summary, firstPublishedAt: iso(row.first_published_at),
+        releaseId: row.release_id, publishedAt: iso(row.published_at), delivery: row.delivery, acquisitions: Number(row.acquisitions),
+        ...(row.presentation === null ? {} : { presentation: row.presentation as unknown }),
+        ...(row.compose_digest === null ? {} : { composeDigest: row.compose_digest }),
+        ...(row.approved_recipe_digest === null ? {} : { recipeDigest: row.approved_recipe_digest }),
+        ...(row.changes === null ? {} : { changes: row.changes }),
+      },
     }));
   }
 

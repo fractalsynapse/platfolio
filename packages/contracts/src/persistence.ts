@@ -1,4 +1,4 @@
-import type { ApprovedMarketplacePublication } from './marketplace-publication.ts';
+import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection } from './marketplace-publication.ts';
 import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
 import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
 import type { AppDraft } from './app-draft.ts';
@@ -627,6 +627,7 @@ export interface Store {
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
   recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication): Promise<CatalogRecoveryResult>;
+  findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult>;
   recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult>;
   readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]>;
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { MarketplacePlatformDescriptor, MarketplacePublisherPlatform } from './marketplace-release.ts';
+import type { MarketplaceCatalogPublication, MarketplacePlatformDescriptor, MarketplacePublisherPlatform } from './marketplace-release.ts';
 
 export const marketplacePublicationPath = '/api/v2/bridge/marketplace/publications';
 
@@ -28,3 +28,14 @@ export type ApprovedMarketplacePublication = {
   presentation?: object;
   changes?: string;
 };
+
+export type ApprovedMarketplaceSelection = {
+  publisherTeamId: string;
+  spokeId: string;
+  registryDigest: string;
+  platformId: string;
+  version: string;
+  publicationDigest: string;
+};
+
+export type ApprovedMarketplaceResult = MarketplaceCatalogPublication | 'conflict' | undefined;

@@ -7,13 +7,13 @@ import type { Store } from '@platfolio/contracts';
 import { MarketplacePlatformDescriptorSchema } from '../../../packages/contracts/src/marketplace-release.ts';
 import { approvedInstallBundle, marketplaceBundleManifest } from '../../../packages/manifest/src/index.ts';
 import { verifyReleaseSubmission } from '@platfolio/workspaces/marketplace-enrollment';
-import { marketplacePublicationDigest as digest, marketplacePublicationPath } from '../../../packages/contracts/src/marketplace-publication.ts';
+import { marketplacePublicationDigest as digest, marketplacePublicationPath, type ApprovedMarketplaceResult } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { checkPublicSourceImage } from '../../../scripts/customer-source-images.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath } from './public-operations.ts';
 
 type StoreAccess = Pick<Store, 'verifyMarketplaceCredential' | 'getMarketplacePublisherPlatformBySlug' |
-  'recordApprovedMarketplacePublication' | 'readMarketplaceCatalogPublications'>;
+  'recordApprovedMarketplacePublication' | 'findApprovedMarketplacePublication'>;
 
 export function bindMarketplacePublicationBridge(contract: ProductContract, store: StoreAccess, secret: string, origin: string,
   verifyImage: (reference: string) => Promise<boolean> = checkPublicSourceImage, now = Date.now) {
@@ -73,17 +73,31 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
         ])).digest('hex');
         if (phase === 'begin') return respond({ id: intake, expiresAt: grant.expiresAt });
         if (intake !== input.intakeId) return productProblem(409);
+        const publicationDigest = digest(projection);
+        const lookup = () => store.findApprovedMarketplacePublication({
+          publisherTeamId: grant.hubTeamId, platformId, version, publicationDigest,
+          spokeId: grant.spokeId, registryDigest: grant.registryDigest,
+        });
+        const conflict = () => productProblem(409, 'This listing or version already has different publication details.');
+        const fromSaved = (recorded: NonNullable<ApprovedMarketplaceResult>) =>
+          recorded === 'conflict' ? conflict() : respond(projectRelease(recorded));
+        const saved = await lookup();
+        if (saved) return fromSaved(saved);
         const results = await Promise.all(refs.map((reference) => verifyImage(reference).catch(() => false)));
-        if (!results.every(Boolean)) return productProblem(503, 'The public image graph could not be verified. Retry the same release.');
+        if (!results.every(Boolean)) {
+          // A concurrent finalize may already have committed the exact release.
+          const concurrent = await lookup();
+          return concurrent ? fromSaved(concurrent)
+            : productProblem(503, 'The public image graph could not be verified. Retry the same release.');
+        }
         const status = await store.recordApprovedMarketplacePublication({ platform: { id: platformId, publisherTeamId: grant.hubTeamId,
           slug: listing.slug, title: listing.title, variant }, descriptor: descriptor.data, visibility, summary: listing.summary ?? '',
           ...(listing.presentation ? { presentation: listing.presentation } : {}), ...(projection.changes ? { changes: projection.changes } : {}),
-          spokeId: grant.spokeId, registryDigest: grant.registryDigest, publicationDigest: digest(projection), recipeDigest: recipe.digest });
-        if (status === 'conflict') return productProblem(409, 'This listing or version already has different publication details.');
+          spokeId: grant.spokeId, registryDigest: grant.registryDigest, publicationDigest, recipeDigest: recipe.digest });
+        if (status === 'conflict') return conflict();
         if (status === 'not-found') return productProblem(404);
-        const recorded = (await store.readMarketplaceCatalogPublications()).find((entry) =>
-          entry.platform.id === platformId && entry.descriptor.version === version);
-        return recorded ? respond(projectRelease(recorded)) : productProblem(503);
+        const recorded = await lookup();
+        return recorded ? fromSaved(recorded) : productProblem(503);
       } catch { return productProblem(503); }
     },
   };
