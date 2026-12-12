@@ -422,7 +422,13 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
             const artifact = target.artifact;
             if (!artifact) return applyDirect();
             evidence.enter('retained-release');
-            const retained = await sources.retained(artifact);
+            const retained = await sources.retained(artifact, true).catch(() => null);
+            if (retained === null || (!retained && target.workspaceId)) {
+              return { instanceId: plan.instanceId, planHash: plan.planHash, verified: false,
+                services: [], domains: [], noop: true,
+                failures: [{ step: 'retained-release', code: 'retained-image-unavailable',
+                  message: 'Restore access to the pinned image in the private registry, then retry.' }] };
+            }
             evidence.enter('provider-read');
             const services = await observed(driver, target);
             const environments = plan.environments.map((environment) => ({

@@ -53,6 +53,15 @@ export async function verifyRetention(options: {
     headers: owner, params: { path: { operationId } },
   });
 
+  const receipt = await client().GET('/teams/{teamId}/receipts/{receiptId}', { headers: owner, params: { path } });
+  assert.equal(receipt.response.status, 200);
+  assert.deepEqual(receipt.data?.pin.images, acquired.receipt.pin.images?.map((pin) => ({
+    ...pin, repository: 'ghcr.io/platfolio-fixtures/starter-web',
+  })));
+  assert.equal((await client().GET('/teams/{teamId}/receipts/{receiptId}', { headers: outsider, params: { path } })).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: path })).structuredContent,
+    { ok: true, result: receipt.data });
+
   assert.equal((await read()).data?.status, 'upstream_only');
   assert.equal((await read(outsider)).response.status, 404);
   const key = randomUUID();

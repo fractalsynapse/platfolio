@@ -365,7 +365,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read publisher:plan' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read publisher:plan publisher:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -446,7 +446,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.doesNotMatch(JSON.stringify(ociDefinition.data), /ghcr\.io|x-platfolio/);
   const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
     client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
-    teamId, release: shared.receipt, provider: sharedWorker.provider });
+    teamId, release: shared.receipt, worker: sharedWorker });
   await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; }, publicationRequests);
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);

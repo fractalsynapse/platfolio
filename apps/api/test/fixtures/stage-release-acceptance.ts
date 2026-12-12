@@ -25,7 +25,10 @@ export async function verifyStageRelease({ current, production, client, auth, mc
     const acquired = await client().POST('/teams/{teamId}/receipts', {
       headers, params: { path: { teamId: path.teamId }, header: header() }, body: { releaseId: receipt.releaseId },
     });
-    assert.deepEqual(acquired.data, { ...receipt, teamId: path.teamId, version: acquisition.release.version });
+    assert.deepEqual(acquired.data, { ...receipt, teamId: path.teamId, version: acquisition.release.version,
+      pin: { ...receipt.pin, images: receipt.pin.images?.map((pin) => ({
+        ...pin, repository: 'ghcr.io/platfolio-fixtures/starter-web',
+      })) } });
   }
   assert.equal((await preview(input, undefined, auth('outside-team'))).response.status, 404);
   assert.equal((await preview(input, undefined, headers, 'production')).response.status, 422);

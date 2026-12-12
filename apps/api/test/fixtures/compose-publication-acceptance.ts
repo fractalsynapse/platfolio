@@ -13,6 +13,7 @@ const sourceTag = '1.2.0-rc.1';
 const composePath = 'infra/compose.yaml';
 const sourceCommit = 'ce'.repeat(20);
 const slug = 'compose-release';
+const releaseNotes = 'Verified web and worker images from the same Compose release.';
 const digest = 'sha256:' + '9fca'.repeat(16);
 const workerDigest = 'sha256:' + '9fcb'.repeat(16);
 const upstream = 'docker.io/platfolio-fixtures/publisher';
@@ -145,7 +146,7 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   const listing = await client.POST('/teams/{teamId}/listings', { headers, params: { path, header: header() },
     body: { slug, title: 'Compose release', kind: 'shared_service', summary: 'An exact private publication review.' } });
   assert.ok(listing.data, JSON.stringify(listing.error));
-  const draftInput = { listingId: listing.data.id, deploymentId: applied.data.id, visibility: 'published' } as const;
+  const draftInput = { listingId: listing.data.id, deploymentId: applied.data.id, visibility: 'published', changes: releaseNotes } as const;
   const retainedDraft = await client.POST('/teams/{teamId}/release-drafts', {
     headers, params: { path, header: header() }, body: { ...draftInput, delivery: 'hub_registry' },
   });
@@ -205,5 +206,19 @@ export async function verifyComposePublication(client: ReturnType<typeof createP
   const published = await client.GET('/teams/{teamId}/listings/{listingId}/releases', {
     headers, params: { path: { ...path, listingId: listing.data.id } },
   });
-  assert.equal(published.data?.items[0]?.status, 'published');
+  const entry = published.data?.items[0];
+  assert.ok(entry);
+  assert.equal(entry.status, 'published');
+  assert.equal(entry.pin.kind, 'release');
+  assert.equal(entry.id, draft.data.id);
+  assert.equal(entry.pin.releaseId, 'fixture-approved-release');
+  assert.equal(entry.pin.recipeDigest, plan.data.publication?.recipe?.digest);
+  assert.ok(entry.publishedAt);
+  assert.equal(entry.delivery, 'mixed');
+  assert.equal(entry.changes, releaseNotes);
+  assert.deepEqual(entry.pin.images, [{ service: 'web', digest, repository: upstream },
+    { service: 'worker', digest: workerDigest, repository: publishedWorker }]);
+  assert.doesNotMatch(JSON.stringify(entry), /source-registry\.example\.test|registry\.fixture\.test|sourceCommit/);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_publishing_releases',
+    arguments: { ...path, listingId: listing.data.id } })).structuredContent, { ok: true, result: published.data });
 }

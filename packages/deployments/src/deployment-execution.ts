@@ -357,11 +357,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const snapshot = accepted ? await worker.observe(target) : undefined;
     const observation = snapshot ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
     const refused = result && (!accepted || snapshot);
-    const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required' : refused ? 'runtime' : 'unconfirmed';
+    const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required'
+      : result?.failures.some(({ code }) => code === 'retained-image-unavailable') ? 'registry' : refused ? 'runtime' : 'unconfirmed';
     await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
       : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason });
   }
-
   const { kick, close } = operationQueue({
     pending: () => store.pendingAppDeployments(teamId),
     run: (entry) => store.withAppDeploymentExecution(entry.appId, () => execute(entry.id)),

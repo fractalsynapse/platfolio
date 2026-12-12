@@ -5,6 +5,33 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Reuse OCI layers during hub publication (#288)
+
+The hub mounts approved intake blobs into the final repository when its
+registry supports it. The hub verifies the complete image before publishing
+and reuses the upload session for any blob the registry cannot mount.
+
+### Fixed — Verify the private image before deploying an acquired release (#288)
+
+The spoke checks the retained image again before first deployment. If the
+private registry cannot supply the pinned content, the operation reports the
+registry problem before creating or changing Railway resources.
+
+### Fixed — Show the exact source on acquisition receipts (#288)
+
+The spoke displays the approved upstream image repositories from the saved
+receipt separately from its verified private registry copy.
+
+### Fixed — Publisher release delivery history (#288)
+
+Publishing records now show the confirmed release pin, publication time,
+approved image repositories, and release notes after the hub verifies them.
+
+### Fixed — Retired listings in private workspaces (#288)
+
+Retired listings explain that new acquisitions have closed and link buyers to
+their existing receipts and retained releases.
+
 ### Fixed — Connect an existing Docker Hub registry (#288)
 
 A private workspace can verify a pinned Docker Hub image with a scoped pull
