@@ -196,6 +196,7 @@ interface InstanceInfo {
   image: string;
   numReplicas: number;
   domainHosts: string[];
+  customDomains?: RailwayCustomDomain[];
   /** Per-host state read from the provider: no hostname guessing anywhere in this file. */
   domainStates: Record<string, { dnsStatus: 'pending' | 'verified' | 'failed'; certificateStatus: 'pending' | 'issued' | 'failed' }>;
   /** Provider ids per host, so a failed certificate can be retried by id. */
@@ -1570,26 +1571,26 @@ export class RailwayInfraProvider implements InfraProvider {
     const selected = (await this.environments(projectId, workspace)).find(({ name }) => name === environment);
     const placed = selected && await this.serviceInEnvironment(projectId, selected, service.service, workspace);
     if (!selected || !placed) return;
-    const credential = await this.credentials.forEnvironment(projectId, environment);
+    const { credential, instance: active } = placed;
     const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
-    const active = await read();
-    const ingress = active?.domainHosts.find(railwayIngress);
+    const ingress = active.domainHosts.find(railwayIngress);
     // Read evidence may follow a provider restart of the same pinned image. Writes still
     // require the exact active deployment observed when the owner requested the review.
-    const expectedId = command.action === 'list' ? active?.observedDeployment?.id : service.deploymentId;
-    const verify = async () => {
-      const current = await read();
-      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === 'live' &&
+    const listing = command.action === 'list';
+    const expectedId = listing ? active.observedDeployment?.id : service.deploymentId;
+    const matches = (current: InstanceInfo | null) =>
+      Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === 'live' &&
         current.observedDeployment && current.observedDeployment.id === expectedId &&
         current.observedDeployment.digest === service.digest);
-    };
     const domains = railwayServiceDomains({ transport: this.transport, credential },
       { projectId, environmentId: selected.id, serviceId: placed.id }, 'app');
-    const observed = await observeRailwayAppDomains(domains, command, service.port, ingress, verify,
-      appDomainReadinessProbe(service.healthPath), ingress ? active?.domainStates[ingress]?.certificateStatus : undefined);
-    if (command.action !== 'list' || !expectedId) return observed;
-    if (await verify()) return { ...observed, activeDeploymentId: expectedId };
-    return { ...observed, domains: observed.domains.map((domain) => ({ ...domain, endpoint: 'pending' as const })) };
+    const attached = active.customDomains;
+    // Read the placement and DNS evidence from one provider snapshot. A change
+    // still re-reads the reviewed deployment at the mutation boundary.
+    const observed = await observeRailwayAppDomains(listing && attached ? { ...domains, list: async () => attached } : domains,
+      command, service.port, ingress, async () => matches(listing ? active : await read()),
+      appDomainReadinessProbe(service.healthPath), ingress ? active.domainStates[ingress]?.certificateStatus : undefined);
+    return listing && expectedId && matches(active) ? { ...observed, activeDeploymentId: expectedId } : observed;
   }
 
   async appSecretConfiguration(input: {
@@ -1975,18 +1976,19 @@ export class RailwayInfraProvider implements InfraProvider {
     environment: { id: string; name: string },
     logical: string,
     workspaceCredential: RailwayCredential,
-  ): Promise<ServiceNode | undefined> {
-    const [projectServices, token] = await Promise.all([
+  ): Promise<(ServiceNode & { credential: RailwayCredential; instance: InstanceInfo }) | undefined> {
+    const [projectServices, placement] = await Promise.all([
       this.listServices(projectId, workspaceCredential),
-      this.credentials.forEnvironment(projectId, environment.name),
+      this.credentials.forEnvironment(projectId, environment.name).then(async (credential) =>
+        ({ credential, instances: await this.environmentInstances(projectId, environment.id, credential) })),
     ]);
-    const placed = await this.environmentInstances(projectId, environment.id, token);
     const name = physicalServiceName(logical, environment.name);
     const row = projectServices.find((s) => s.name === name);
     // Placed-here is part of the answer: a project row with this name that runs nowhere is not this
     // environment's service, and delivering a credential to it would report success against a service that
     // cannot receive a deploy.
-    return row && placed.has(row.id) ? row : undefined;
+    const instance = row && placement.instances.get(row.id);
+    return row && instance ? { ...row, credential: placement.credential, instance } : undefined;
   }
 
   /**
@@ -2404,6 +2406,7 @@ export class RailwayInfraProvider implements InfraProvider {
         ...(deployment?.id ? { deploymentId: deployment.id } : {}),
         hasRepository: Boolean(source?.repo),
         rawStatus: typeof deployment?.status === 'string' ? deployment.status : undefined,
+        ...(domains?.customDomains ? { customDomains: domains.customDomains } : {}),
         // After removal, Railway clears latestDeployment even though the source image remains configured.
         deploymentsStopped: active?.length === 0 &&
           (deployment === null || deployment?.status === 'REMOVED' || deployment?.status === 'SUCCESS'),

@@ -9,27 +9,27 @@ import AppDomainStatus from '../../../../../../../../features/deployment/AppDoma
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
-import { readAppPage } from '../../../../../../../../server/app.ts';
-import { productClient } from '../../../../../../../../server/product.ts';
+import { readAppWithEnvironments } from '../../../../../../../../server/app.ts';
+import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
-const scope = await readAppPage(Astro);
+const scope = await readAppWithEnvironments(Astro, hostingReadTimeout);
 const name = Astro.params.environment;
 if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { app, team, teams, client } = scope;
+const appEnvironment = scope.environments.find(({ name: saved }) => saved === name);
+if (!appEnvironment) return Astro.rewrite('/404');
 const path = { teamId: team.id, appId: app.id, environment: name };
 const routes = appRoutes(team.slug, app.slug);
 const environment = routes.environment(name);
 const page = environment + '/domains';
 const owner = team.role === 'owner';
-const [system, appEnvironment, mapping] = await Promise.all([
+const [system, mapping] = await Promise.all([
   client.GET('/system'),
-  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }),
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', { params: { path } }),
 ]).catch(() => []);
-if (appEnvironment?.response.status === 404) return Astro.rewrite('/404');
-if (!appEnvironment?.data || !system?.data) return sessionUnavailable();
+if (!system?.data) return new Response('Platfolio could not read workspace capabilities. Try again in a moment.', { status: 503 });
 const enabled = system.data.capabilities.includes('custom_domains');
 const cursor = Astro.url.searchParams.get('cursor');
 const domains = enabled ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {
@@ -40,7 +40,7 @@ const addresses = domains?.data?.providerAddresses ?? [];
 const attached = domains?.data?.items ?? [];
 const liveAddresses = domains?.data?.activeAddresses ?? [];
 const usingProviderOnly = !attached.length && liveAddresses.every(({ source }) => source === 'provider');
-const canAdd = enabled && owner && Boolean(domains && domains.data && appEnvironment.data.applied && services.length);
+const canAdd = enabled && owner && Boolean(domains?.data && appEnvironment.applied && services.length);
 let adding = canAdd && Astro.url.searchParams.has('add');
 let hostname = '';
 let service = services[0]?.service ?? '';
@@ -106,7 +106,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
           <a class="button primary" href={page + '?add=1'}>Add custom domain</a>
         </section>)}
       {enabled && domains && domains.data && !canAdd && !domains.data.items.length &&
-        <p>{appEnvironment.data.applied ? 'An owner can add a hostname to a deployed public service.' : 'Deploy this environment before adding a custom domain.'}</p>}
+        <p>{appEnvironment.applied ? 'An owner can add a hostname to a deployed public service.' : 'Deploy this environment before adding a custom domain.'}</p>}
       {domains && domains.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(domains.data.nextCursor)}>Next page</a>}
     </section>
     <aside aria-labelledby="railway-address">

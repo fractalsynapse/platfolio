@@ -12,9 +12,10 @@ import InboxReturn from '../../../../../../../../features/notifications/InboxRet
 import { appKinds, appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
   environmentStatus, environmentName, lastProviderDeployment, sameAppliedPin, sourceRepositoryHref } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
+import { hostingReadTimeout } from '../../../../../../../../server/product.ts';
 import { redirect, rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
-const scope = await readAppPage(Astro);
+const scope = await readAppPage(Astro, hostingReadTimeout);
 const name = Astro.params.environment;
 if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -25,7 +26,7 @@ const response = await client.GET('/teams/{teamId}/apps/{appId}/environments/{en
   params: { path: { teamId: team.id, appId: app.id, environment: name } },
 }).catch(() => null);
 if (response?.response.status === 404) return Astro.rewrite('/404');
-if (!response?.data) return sessionUnavailable();
+if (!response?.data) return new Response('Platfolio could not read deployment status. Try again in a moment.', { status: 503 });
 const environment = response.data;
 const label = environmentName(environment.name);
 const title = app.displayName + ' · ' + label;
