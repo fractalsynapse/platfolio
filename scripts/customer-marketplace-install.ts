@@ -1,3 +1,4 @@
+import { portablePublicationInstaller, publicPublicationInstaller } from '../packages/contracts/src/marketplace-publication.ts';
 import { GitScm, type HostingTarget } from '../packages/contracts/src/index.ts';
 import type { MarketplaceArtifactGrant, MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 import type { VerifiedMarketplaceInstall } from '../packages/contracts/src/marketplace-install.ts';
@@ -23,14 +24,15 @@ export async function verifyMarketplaceInstall(
   const { release, variant } = receipt;
   const { installer, images, source, bundle } = release;
   if (bundle) {
-    const upstream = installer === 'public-compose@1';
-    if (source || variant === 'starter-template' || !upstream && installer !== 'compose-bundle@1' || !pull) throw new Error('The bundle uses an unsupported installer');
-    const { manifest, inventory } = marketplaceBundleManifest(bundle, images, variant, release.version, upstream);
+    const portable = portablePublicationInstaller(installer);
+    if (source || variant === 'starter-template' || !portable && installer !== 'compose-bundle@1' || !pull) throw new Error('The bundle uses an unsupported installer');
+    const { manifest, inventory } = marketplaceBundleManifest(bundle, images, variant, release.version, portable);
     if (retain) await retain(receipt, pull);
-    else if (upstream) {
+    else if (installer === publicPublicationInstaller) {
       const checked = await Promise.all(images.map(checkPublicSourceImage));
       if (!checked.every(Boolean)) throw new Error('The acquired upstream image is unavailable.');
     } else {
+      if (portable) throw new Error('A verified private registry is required for retained delivery.');
       const ticket = await pull();
       const namespace = artifactNamespace(release.platformId, release.version);
       if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');

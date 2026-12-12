@@ -585,12 +585,24 @@ Sitemap, OpenAPI, and MCP shapes. [Dark review](design/mockups/dashboard/changes
   required object. Buyer credentials are issued from the committed release and grant no intake
   access. A concurrent or repeated finalize reconciles the exact saved result without repeating
   delivery. Retire expired intake links without deleting blobs referenced by an active release.
-- Local Distribution 3 testing showed that a manifest witness can be uploaded and read before
-  its configuration arrives. Full image verification rejected that incomplete graph. After
-  uploading the configuration, the existing copy routine verified the exact roots in a second
-  repository. The existing pull gateway denied reads in the intake namespace. The upload grant
-  restrictions, finalization wiring, and hosted R2 behavior still need acceptance.
+- The final repository namespace is derived from the listing slug, tag, and complete sorted
+  set of retained service digests. Altering a retained digest yields a different namespace.
+  Buyers obtain a pull grant for the retained subset named by their exact receipt. Each public
+  upstream image in a mixed release travels directly from its reviewed public registry to the
+  buyer's registry. The spoke verifies and records every private copy before allowing deployment.
   [OCI distribution](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#push)
+- Distribution 3 accepted both a hub-retained release and a mixed release locally. The tests
+  cover incomplete intake, unauthorized and out-of-scope pulls, saved publication replay, the
+  exact recipe and receipt, and resync from the verified private copies without fetching a new pull grant.
+  [Local acceptance](../apps/api/test/marketplace-retained-delivery.test.ts)
+- Hosted acceptance still requires exercising the R2-backed path and proving cleanup. The scoped
+  repository links live under `docker/registry/v2/repositories/intake/`. A bucket lifecycle
+  rule can expire those temporary links by prefix, after active transfer and retry windows.
+  Shared objects under `docker/registry/v2/blobs/` serve published images. Reclaim unreferenced
+  blobs through the registry's mark-and-sweep while writes are stopped, using the dry run to
+  verify reachability first. Verify distinct scopes in staging with an exact buyer pull before
+  and after cleanup. [Cloudflare R2 lifecycle rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) ·
+  [Distribution garbage collection](https://distribution.github.io/distribution/about/garbage-collection/)
 
 #### 8.3 Manage a listing, release coverage, and delivery source
 

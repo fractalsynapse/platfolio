@@ -1,3 +1,4 @@
+import { portablePublicationInstaller } from '../packages/contracts/src/marketplace-publication.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -8,7 +9,7 @@ import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthoriza
 import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 
 export function marketplaceRetainedNamespace(release: MarketplacePlatformAcquisition['release']) {
-  return release.installer === 'public-compose@1'
+  return portablePublicationInstaller(release.installer)
     ? 'upstream/' + createHash('sha256').update(release.platformId).digest('hex').slice(0, 24)
     : artifactNamespace(release.platformId, release.version);
 }

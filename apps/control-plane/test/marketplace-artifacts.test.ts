@@ -19,7 +19,7 @@ import { createArtifactGateway } from '../src/artifact-gateway.ts';
 import { copyImage } from '../src/artifact-transfer.ts';
 import { artifactIntakeAuthorization, issueArtifactIntakeGrant } from '../src/artifact-intake-grant.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
-import { artifactBlobRedirect, registryAuthorization, requestArtifactBlob } from '../src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, issueArtifactGrant, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../src/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';
@@ -33,6 +33,23 @@ test('an OCI copy rejects a destination pin that differs from the source pin bef
   };
   await assert.rejects(copyImage({ origin: 'http://127.0.0.1:1' }, { origin: 'http://127.0.0.1:2' },
     source, destination, request), /The destination image digest must match the source image digest/);
+});
+
+test('a buyer grant for 64 services fits the OCI Basic authentication header', () => {
+  const config = { origin: 'https://registry.example.test', backend: 'http://127.0.0.1:5000', key: randomBytes(48).toString('base64url') };
+  const namespace = 'approved/' + 'a'.repeat(64);
+  const images = Array.from({ length: 64 }, () => ({
+    repo: namespace + '/' + randomBytes(32).toString('hex'),
+    digest: 'sha256:' + randomBytes(32).toString('hex'),
+    tag: 'release',
+  }));
+  const auth = registryAuthorization(issueArtifactGrant(config, namespace, images));
+  assert.ok(auth.length < 14_000);
+  assert.deepEqual(verifyArtifactGrant(config, auth)?.operation, 'pull');
+  const grant = verifyArtifactGrant(config, auth);
+  assert.ok(grant?.operation === 'pull');
+  assert.deepEqual(grant.images, images);
+  assert.equal(verifyArtifactGrant(config, registryAuthorization(issueArtifactGrant(config, namespace))), undefined);
 });
 
 async function listen(server: Server) {

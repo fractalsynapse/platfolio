@@ -32,6 +32,7 @@ type RegistryAccess = { operation: 'push'; namespace: string } |
   { operation: 'intake'; image: ArtifactImage };
 
 const writableRepository = /^(?:(?:platfolio\/[a-f0-9]{64}\/)?releases\/[a-z0-9-]+\/[0-9.]+\/[a-z0-9_-]+|platfolio\/[a-f0-9]{64}\/projects\/[a-z0-9_-]+(?:[/.][a-z0-9_-]+)*)$/;
+const approvedRegistryRepository = /^approved\/[a-f0-9]{64}\/[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 const retainedUpstreamRepository = /^platfolio\/[a-f0-9]{64}\/upstream\/[a-f0-9]{24}\/[a-f0-9]{24}$/;
 
 export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'backend' | 'r2'> & { backendAuthorization?: string },
@@ -74,7 +75,7 @@ export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'b
             transferEncoding: request.headers['transfer-encoding'] })) return registryError(response, 404, 'NAME_UNKNOWN');
       return proxy(request, response, backendRequest(url), kind === 'blobs' ? reference : undefined);
     }
-    if (!writableRepository.test(repo) && !(access.operation === 'pull' && retainedUpstreamRepository.test(repo))) {
+    if (!writableRepository.test(repo) && !(access.operation === 'pull' && (retainedUpstreamRepository.test(repo) || approvedRegistryRepository.test(repo)))) {
       return registryError(response, 404, 'NAME_UNKNOWN');
     }
     if (access.operation === 'ci' ? repo !== access.repository : !repo.startsWith(access.namespace + '/')) {

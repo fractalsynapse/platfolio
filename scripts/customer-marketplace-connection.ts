@@ -22,6 +22,7 @@ const receipt = { ...FREE_STARTER_RELEASE, repo: templateCatalogEntry(template).
 const handoffPattern = /^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}):([A-Za-z0-9_-]{43})$/;
 
 type Vault = Pick<ReturnType<typeof customerOpenBao>, 'status' | 'readMarketplaceGrant' | 'writeMarketplaceGrant'>;
+type UploadRelease = (ticket: components['schemas']['PublicationIntake'], projection: components['schemas']['ReleasePublicationProjection']) => Promise<void>;
 type ConnectionState = 'unconfigured' | 'openbao-required' | 'disconnected' | 'connected' | 'unavailable';
 
 export function privateMarketplaceOrigin(raw: string | undefined): string | undefined {
@@ -35,7 +36,7 @@ export function privateMarketplaceOrigin(raw: string | undefined): string | unde
 }
 
 export function customerMarketplaceConnection(hub: string | undefined, bao: Vault, request: typeof fetch = fetch,
-  managed?: ReturnType<typeof spokeMarketplaceEnrollment>) {
+  managed?: ReturnType<typeof spokeMarketplaceEnrollment>, uploadRelease?: UploadRelease) {
   let enrolling = false;
 
   function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'receipt-artifacts' | 'pulls' | 'disconnect', bearer: string, body?: object) {
@@ -308,7 +309,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       const requestKey = intent.planId + '-' + phase;
       const input = { ...intent, phase, ...(intakeId ? { intakeId } : {}) };
       const proof = managed!.releaseSubmissionProof(input, requestKey, grant!.reauthorizationId);
-      return request(url, { method: 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(40_000),
+      return request(url, { method: 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(phase === 'begin' ? 40_000 : 6 * 60_000),
         headers: { authorization: 'Bearer ' + proof.grant, 'content-type': 'application/json', 'Idempotency-Key': requestKey },
         body: JSON.stringify({ ...input, approvalProof: proof.approval }) });
     }
@@ -316,7 +317,11 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       const begun = await send('begin');
       if (begun.status !== 200) return { status: begun.status };
       const ticket = await begun.json() as components['schemas']['PublicationIntake'];
-      if (!ticket || !/^intake-[a-f0-9]{64}$/.test(ticket.id) || ticket.transfer) return { status: 503 };
+      if (!ticket || !/^intake-[a-f0-9]{64}$/.test(ticket.id)) return { status: 503 };
+      if (ticket.transfer) {
+        if (!uploadRelease || Date.parse(ticket.expiresAt) <= Date.now()) return { status: 503 };
+        await uploadRelease(ticket, intent.projection as components['schemas']['ReleasePublicationProjection']);
+      }
       const finalized = await send('finalize', ticket.id);
       if (finalized.status !== 200) return { status: finalized.status };
       const release = await finalized.json() as components['schemas']['Release'];

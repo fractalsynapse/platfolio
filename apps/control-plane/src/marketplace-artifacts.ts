@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { approvedArtifactNamespacePattern } from '../../../packages/contracts/src/marketplace-publication.ts';
 import type { MarketplaceArtifactGrant } from '@platfolio/contracts';
 import { artifactDigestPattern as digestPattern, artifactManifestAccept as accept, inspectArtifactManifest,
   maxArtifactGraphBytes, readArtifactManifestBytes, type ArtifactManifestPin } from './artifact-manifest.ts';
@@ -83,6 +84,7 @@ export interface ArtifactImage {
 }
 type ArtifactAccess = { namespace: string; expires: number } &
   ({ operation: 'push' } | { operation: 'pull'; images: ArtifactImage[] });
+type ApprovedArtifactAccess = { operation: 'approved-pull'; namespace: string; expires: number; pins: [string, string][] };
 
 export function artifactImages(config: Pick<ArtifactConfig, 'origin'>, namespace: string, references: readonly string[]): ArtifactImage[] {
   const prefix = `${new URL(config.origin).host}/${namespace}/`;
@@ -103,7 +105,13 @@ export function artifactImages(config: Pick<ArtifactConfig, 'origin'>, namespace
 export function issueArtifactGrant(config: ArtifactConfig, namespace: string, images?: ArtifactImage[], now = Date.now()): MarketplaceArtifactGrant {
   const expires = now + grantLifetime;
   const access: ArtifactAccess = images ? { operation: 'pull', namespace, images, expires } : { operation: 'push', namespace, expires };
-  const payload = Buffer.from(JSON.stringify(access)).toString('base64url');
+  // Store the shared namespace once so an approved multi-service release fits Docker's Basic header.
+  const compact: ApprovedArtifactAccess | undefined = images && approvedArtifactNamespacePattern.test(namespace) ? {
+    operation: 'approved-pull', namespace, expires, pins: images.map(({ repo, digest }) => [
+      repo.slice(namespace.length + 1), Buffer.from(digest.slice(7), 'hex').toString('base64url'),
+    ]),
+  } : undefined;
+  const payload = Buffer.from(JSON.stringify(compact ?? access)).toString('base64url');
   const signature = createHmac('sha256', config.key).update(payload).digest('base64url');
   return { registry: config.origin, namespace, username: 'platfolio', password: payload + '.' + signature, expiresAt: new Date(expires).toISOString() };
 }
@@ -116,9 +124,17 @@ export function verifyArtifactGrant(config: ArtifactConfig, authorization: strin
   const payload = match[1]!;
   const signature = createHmac('sha256', config.key).update(payload).digest('base64url');
   if (!timingSafeEqual(Buffer.from(signature), Buffer.from(match[2]!))) return;
-  const access = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ArtifactAccess;
-  if (access.expires <= now || !namespacePattern.test(access.namespace)) return;
-  return access;
+  const access = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ArtifactAccess | ApprovedArtifactAccess;
+  if (access.expires <= now) return;
+  if (access.operation === 'approved-pull') {
+    const { namespace, expires, pins } = access;
+    if (!approvedArtifactNamespacePattern.test(namespace) || pins.length === 0 || pins.length > 64 ||
+        pins.some(([service, digest]) => !servicePattern.test(service) || !/^[A-Za-z0-9_-]{43}$/.test(digest))) return;
+    return { operation: 'pull', namespace, expires, images: pins.map(([service, encoded]) => ({
+      repo: namespace + '/' + service, tag: 'release', digest: 'sha256:' + Buffer.from(encoded, 'base64url').toString('hex'),
+    })) };
+  }
+  if (namespacePattern.test(access.namespace)) return access;
 }
 
 export function registryAuthorization(grant: Pick<MarketplaceArtifactGrant, 'username' | 'password'>): string {

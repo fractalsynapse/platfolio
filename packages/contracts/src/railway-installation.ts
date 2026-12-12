@@ -414,6 +414,14 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   if (sharedServices !== undefined && sharedServicesSetting !== 'on' && sharedServicesSetting !== 'off') {
     throw new Error('The reviewed installer has an invalid shared-services setting');
   }
+  const artifactOriginKey = 'PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN';
+  const worker = desired.find(({ name }) => name === names.worker);
+  const apiArtifactOrigin = (api?.variables?.[artifactOriginKey] as { defaultValue?: unknown } | undefined)?.defaultValue;
+  const workerArtifactOrigin = (worker?.variables?.[artifactOriginKey] as { defaultValue?: unknown } | undefined)?.defaultValue;
+  if (apiArtifactOrigin !== workerArtifactOrigin || (apiArtifactOrigin !== undefined &&
+      (typeof apiArtifactOrigin !== 'string' || !apiArtifactOrigin.startsWith('https://') || new URL(apiArtifactOrigin).origin !== apiArtifactOrigin))) {
+    throw new Error('The reviewed installer has an invalid hub artifact registry origin');
+  }
   const existing = await readServices(access, verified.id, placement.id);
   const core = existing.filter((entry) => !isSpokeSupportWorker(entry, action.environment, apiImage));
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
@@ -460,6 +468,10 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
       await beforeWrite();
       await writeRailwayVariable(access, { projectId: verified.id, ...scope,
         name: 'PLATFOLIO_CROSS_SPOKE_SERVICES', value: sharedServicesSetting });
+    }
+    if ((name === names.api || name === names.worker) && typeof apiArtifactOrigin === 'string') {
+      await beforeWrite();
+      await writeRailwayVariable(access, { projectId: verified.id, ...scope, name: artifactOriginKey, value: apiArtifactOrigin });
     }
     await beforeWrite();
     if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });

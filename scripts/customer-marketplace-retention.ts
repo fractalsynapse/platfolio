@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { approvedArtifactCoordinates, portablePublicationInstaller, publicArtifactRepository } from '../packages/contracts/src/marketplace-publication.ts';
 import { artifactImages, artifactNamespace, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
@@ -32,22 +33,25 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
   const record = (id: string) => join(retained, id + '.json');
 
   function copies(receipt: MarketplacePlatformAcquisition, origin: string) {
-    const publicUpstream = receipt.release.installer === 'public-compose@1';
+    const portable = portablePublicationInstaller(receipt.release.installer);
     const namespace = marketplaceRetainedNamespace(receipt.release);
-    const images = publicUpstream ? receipt.release.images.map((reference) => {
+    const images = portable ? receipt.release.images.map((reference) => {
+      const approved = approvedArtifactCoordinates(reference);
+      if (approved) return approved.image;
       const image = parseSourceImage(reference);
       if (!image?.digest || reference !== image.repository + '@' + image.digest ||
-          !/^(?:docker\.io|ghcr\.io)\//.test(image.repository)) {
+          !publicArtifactRepository.test(image.repository)) {
         throw new Error('Use the acquired public upstream image repository and digest.');
       }
       return { ...image, digest: image.digest };
     }) : artifactImages({ origin }, namespace, receipt.release.images);
     return images.map((image, index) => {
       const published = receipt.release.images[index]!;
-      const publicImage = publicUpstream ? parseSourceImage(published) : undefined;
-      const path = publicImage ? marketplaceRetainedUpstreamRepository(receipt.release, published) : image.repo;
+      const approved = portable ? approvedArtifactCoordinates(published) : undefined;
+      const publicImage = portable && !approved ? parseSourceImage(published) : undefined;
+      const path = portable ? marketplaceRetainedUpstreamRepository(receipt.release, published) : image.repo;
       const copy = { ...image, repo: `${prefix}/${path}`, tag: `sha-${image.digest.slice(7)}` };
-      return { image, copy, publicImage, mapping: { published,
+      return { image, copy, publicImage, approved, mapping: { published,
         retained: `${destination.host}/${copy.repo}:${copy.tag}@${copy.digest}` } };
     });
   }
@@ -105,12 +109,22 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     if (saved.state === 'ready' && await verifyCopies(receipt).then(() => true, () => false)) {
       return saveVerification(receipt, id, saved.images);
     }
-    if (receipt.release.installer === 'public-compose@1') {
+    if (portablePublicationInstaller(receipt.release.installer)) {
       const images = copies(receipt, releaseOrigin(receipt));
-      for (const { image, copy, publicImage } of images) {
-        const upstream = publicImage && await imageRegistryPull(publicImage);
-        if (!upstream) throw new Error('The public image is no longer available.');
-        await copyImage(upstream.source, registry, image, copy, upstream.request);
+      const grant = images.some(({ approved }) => approved) ? await pull() : undefined;
+      const origin = grant && customerRegistryOrigin(grant.registry);
+      if (origin?.origin === destination.origin || images.some(({ approved }) => approved &&
+        (approved.host !== origin?.host || approved.namespace !== grant?.namespace))) {
+        throw new Error('Use a grant for this exact release and a separate customer registry');
+      }
+      for (const { image, copy, publicImage, approved } of images) {
+        if (approved && grant) {
+          await copyImage({ origin: grant.registry, authorization: registryAuthorization(grant) }, registry, image, copy);
+        } else {
+          const upstream = publicImage && await imageRegistryPull(publicImage);
+          if (!upstream) throw new Error('The public image is no longer available.');
+          await copyImage(upstream.source, registry, image, copy, upstream.request);
+        }
         await verifyCustomerCopy(registry, copy);
       }
       return saveVerification(receipt, id, images.map(({ mapping }) => mapping));

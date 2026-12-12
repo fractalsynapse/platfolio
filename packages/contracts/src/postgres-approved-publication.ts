@@ -5,7 +5,7 @@ import type { CatalogRecoveryResult } from './marketplace-release.ts';
 
 export async function recordApprovedMarketplacePublication(pool: Pool, table: (name: string) => string,
   input: ApprovedMarketplacePublication, audit: (client: PoolClient, entry: Omit<AuditEntry, 'id' | 'at'>) => Promise<void>): Promise<CatalogRecoveryResult> {
-  const { platform, descriptor, publicationDigest, recipeDigest, summary, visibility, presentation, changes } = input;
+  const { platform, descriptor, publicationDigest, recipeDigest, summary, visibility, presentation, changes, delivery } = input;
   const { id, publisherTeamId, slug, title, variant } = platform;
   const { version } = descriptor;
   const client = await pool.connect();
@@ -35,8 +35,8 @@ export async function recordApprovedMarketplacePublication(pool: Pool, table: (n
     if (listing.rows[0]?.matches !== true) return 'conflict';
     await client.query(`INSERT INTO ${table('marketplace_release_metadata')}
       (id, platform_id, version, published_at, delivery, approved_projection_digest, approved_recipe_digest, changes)
-      VALUES ($1, $2, $3, now(), 'public_upstream', $4, $5, $6)`,
-      [newId('release'), id, version, publicationDigest, recipeDigest, changes ?? null]);
+      VALUES ($1, $2, $3, now(), $4, $5, $6, $7)`,
+      [newId('release'), id, version, delivery, publicationDigest, recipeDigest, changes ?? null]);
     await audit(client, { actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.platform.approved-publication',
       target: id + '@' + version, detail: { publisherTeamId, publicationDigest } });
     await client.query('COMMIT');

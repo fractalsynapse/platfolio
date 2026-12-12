@@ -1,3 +1,4 @@
+import { portablePublicationInstaller } from '../../contracts/src/marketplace-publication.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { marketplaceBundleManifest } from '@platfolio/manifest';
@@ -5,7 +6,7 @@ import { marketplaceBundleManifest } from '@platfolio/manifest';
 export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const { receipt: { pin, releaseId }, acquisition: { release, variant } } = record;
   if (pin.kind !== 'release' || !release.bundle || variant === 'starter-template') return;
-  const publicUpstream = release.installer === 'public-compose@1';
+  const publicUpstream = portablePublicationInstaller(release.installer);
   const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, publicUpstream);
   const definition: components['schemas']['AppDeploymentDefinition'] = {
     sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, issues: [],

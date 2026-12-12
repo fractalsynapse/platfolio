@@ -4,7 +4,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import { portableInstallRecipe } from '@platfolio/manifest';
 import { composeRuntimeSource } from '../../contracts/src/app-draft.ts';
-import { marketplacePublicationDigest as publicationDigest, type MarketplacePublicationIntent } from '../../contracts/src/marketplace-publication.ts';
+import { approvedArtifactNamespace, marketplacePublicationDigest as publicationDigest, type MarketplacePublicationIntent } from '../../contracts/src/marketplace-publication.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { PublicationDraftRecord } from '../../contracts/src/spoke-publication-draft.ts';
 import type { GithubComposeSource } from '../../contracts/src/github-connection.ts';
@@ -138,10 +138,14 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
       } else {
         if (input.delivery === 'public_upstream') return invalid('The exact image for ' + image.service + ' is not verified for public delivery.');
         if (!options.hubRegistry) return invalid('Connect a hub registry before choosing retained delivery.');
-        const namespace = identity('release', [scope.teamId, listing.id, pin.sourceTag]);
-        images.push({ service: image.service, digest: image.digest, repository: options.hubRegistry + '/' + namespace + '/' + image.service,
+        images.push({ service: image.service, digest: image.digest, repository: '',
           mediaType: image.mediaType, delivery: 'hub_registry' });
       }
+    }
+    const retained = images.filter((image) => image.delivery === 'hub_registry');
+    if (retained.length) {
+      const namespace = approvedArtifactNamespace(listingValue.slug, pin.sourceTag, retained);
+      for (const image of retained) image.repository = options.hubRegistry + '/' + namespace + '/' + image.service;
     }
     let recipe: Model['InstallRecipe'];
     try {

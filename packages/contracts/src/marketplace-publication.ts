@@ -9,6 +9,25 @@ export function marketplacePublicationDigest(input: unknown) {
   return 'sha256:' + createHash('sha256').update(document).digest('hex');
 }
 
+export const retainedPublicationInstaller = 'retained-compose@1';
+export const publicPublicationInstaller = 'public-compose@1';
+export const approvedArtifactNamespacePattern = /^approved\/[a-f0-9]{64}$/;
+export const publicArtifactRepository = /^(?:docker\.io|ghcr\.io)\/[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/;
+
+export function portablePublicationInstaller(installer: string) {
+  return installer === publicPublicationInstaller || installer === retainedPublicationInstaller;
+}
+
+export function approvedArtifactNamespace(slug: string, version: string, images: readonly { service: string; digest: string }[]) {
+  const pins = images.map(({ service, digest }) => [service, digest]).sort(([left], [right]) => left!.localeCompare(right!));
+  return 'approved/' + marketplacePublicationDigest(['oci-release-v1', slug, version, pins]).slice(7);
+}
+
+export function approvedArtifactCoordinates(reference: string) {
+  const match = /^([^/]+)\/(approved\/[a-f0-9]{64})\/([a-z0-9]+(?:[-_][a-z0-9]+)*)@(sha256:[a-f0-9]{64})$/.exec(reference);
+  if (match) return { host: match[1]!, namespace: match[2]!, image: { repo: match[2] + '/' + match[3], digest: match[4]!, tag: 'release' } };
+}
+
 export type MarketplacePublicationIntent = {
   planId: string;
   draftReleaseId: string;
@@ -25,6 +44,7 @@ export type ApprovedMarketplacePublication = {
   recipeDigest: string;
   summary: string;
   visibility: 'published' | 'unlisted';
+  delivery: 'public_upstream' | 'hub_registry' | 'mixed';
   presentation?: object;
   changes?: string;
 };
