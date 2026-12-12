@@ -60,7 +60,8 @@ export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { st
           return productProblem(409, 'Check that this marketplace connection still grants access to the release.');
         }
         const receipt: components['schemas']['Receipt'] = { ...acquired, releaseId: release.id, pin: release.pin,
-          ...(input.orderId ? { orderId: input.orderId } : {}), ...(coverageUntil ? { coverageUntil } : {}) };
+          ...(input.orderId ? { orderId: input.orderId } : {}), ...(coverageUntil ? { coverageUntil } : {}),
+          ...(release.sourceMaterials ? { sourceMaterials: release.sourceMaterials } : {}) };
         if (!validateResponse(contract.api, name, 200, receipt).ok) return productProblem(503);
         return Response.json(receipt, { headers: { 'Cache-Control': 'no-store' } });
       } catch { return productProblem(503); }

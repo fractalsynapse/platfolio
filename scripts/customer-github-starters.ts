@@ -1,6 +1,7 @@
 import type { GithubStarterDestination, GithubStarterPreview, GithubStarterPublish, GithubStarterSource }
   from '../packages/contracts/src/github-connection.ts';
 import { revokeInstallationAccessToken, type InstallationTokenRequest } from '../packages/contracts/src/scm-github.ts';
+import { verifyPublicSourceRepository } from '../packages/deployments/src/github-source-release.ts';
 import { createStarterGit } from '../packages/deployments/src/starter-git.ts';
 
 type Selected = { id: number; fullName: string; app: Pick<InstallationTokenRequest, 'appId' | 'installationId' | 'privateKeyPem'> };
@@ -9,8 +10,13 @@ type StarterGit = ReturnType<typeof createStarterGit>;
 export function customerGithubStarters(select: (repository: string) => Promise<Selected | undefined>,
   mint: (request: InstallationTokenRequest) => Promise<{ token: string }>, request: typeof fetch, git: StarterGit = createStarterGit()) {
   const remote = (repository: string) => 'https://github.com/' + repository + '.git';
-  const source = ({ sourceRepository, commit, composeDigest, reviewedAt }: GithubStarterSource) =>
-    ({ source: remote(sourceRepository), commit, composeDigest, reviewedAt, composePath: 'compose.yaml' });
+  const source = ({ sourceRepository, commit, composeDigest, reviewedAt, materials }: GithubStarterSource) =>
+    ({ source: remote(sourceRepository), commit, composeDigest, reviewedAt, composePath: materials?.compose.path ?? 'compose.yaml',
+      ...(materials ? { materials } : {}) });
+
+  async function available(input: GithubStarterSource) {
+    return !input.materials || await verifyPublicSourceRepository(input.sourceRepository, input.materials.repositoryId, request);
+  }
 
   async function destination(repository: string, selected: Selected, token: string): Promise<GithubStarterDestination | undefined> {
     const reply = await request('https://api.github.com/repos/' + selected.fullName, {
@@ -38,7 +44,7 @@ export function customerGithubStarters(select: (repository: string) => Promise<S
 
   return {
     async inspect(input: GithubStarterSource): Promise<GithubStarterPreview | undefined> {
-      if (input.repository.toLowerCase() === input.sourceRepository.toLowerCase()) return;
+      if (input.repository.toLowerCase() === input.sourceRepository.toLowerCase() || !await available(input)) return;
       return authorized(input.repository, false, async (target) => {
         const snapshot = await git.inspect(source(input));
         if (snapshot.workflows.length > 50) return;
@@ -46,7 +52,7 @@ export function customerGithubStarters(select: (repository: string) => Promise<S
       });
     },
     async publish(input: GithubStarterPublish) {
-      if (input.source.repository.toLowerCase() === input.source.sourceRepository.toLowerCase()) return;
+      if (input.source.repository.toLowerCase() === input.source.sourceRepository.toLowerCase() || !await available(input.source)) return;
       return authorized(input.source.repository, true, async (target, token) => {
         const { destination: expected } = input.expected;
         if (target.repository !== expected.repository || target.repositoryId !== expected.repositoryId || target.branch !== expected.branch) return;

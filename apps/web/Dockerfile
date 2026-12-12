@@ -18,7 +18,7 @@ COPY apps/identity/themes/platfolio/login/resources/css/brand.css ./apps/identit
 COPY packages/ui ./packages/ui
 COPY packages/web-session ./packages/web-session
 COPY packages/workspaces/src/recovery-crypto.ts packages/workspaces/src/github-connection.ts packages/workspaces/src/spoke-pin.ts ./packages/workspaces/src/
-COPY packages/contracts/src/github-connection.ts packages/contracts/src/scm-github.ts ./packages/contracts/src/
+COPY packages/contracts/src/github-connection.ts packages/contracts/src/marketplace-source.ts packages/contracts/src/scm-github.ts ./packages/contracts/src/
 COPY packages/contracts/src/generated/contract-version.ts ./packages/contracts/src/generated/
 COPY packages/api-contract/src ./packages/api-contract/src
 COPY packages/catalog/src/help.ts ./packages/catalog/src/

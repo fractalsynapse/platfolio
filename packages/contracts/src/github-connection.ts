@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { MarketplaceSourceMaterialsSchema } from './marketplace-source.ts';
 import { GithubAppProvider } from './scm-github.ts';
 
 export const GITHUB_CONNECTION_CALLBACK = '/api/v2/callbacks/integrations/github';
@@ -34,6 +35,13 @@ export const GithubComposeSourceSchema = z.strictObject({
 });
 export const GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
 export const GithubComposeReadSchema = z.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
+export const GithubPublicSourceReleaseSchema = GithubComposeSourceSchema.required({ tag: true }).extend({
+  overrides: GithubComposePathSchema.array().max(8),
+  profiles: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20),
+  inventory: GithubComposePathSchema.optional(),
+  publicationWorkflow: z.string().max(300).regex(/^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/).optional(),
+});
+export type GithubPublicSourceRelease = z.infer<typeof GithubPublicSourceReleaseSchema>;
 export const GithubTagRequestSchema = z.strictObject({
   repository: repositoryName, page: z.number().int().min(1).max(1000), limit: z.number().int().min(1).max(100),
 });
@@ -55,6 +63,7 @@ export const GithubStarterSourceSchema = z.strictObject({
   sourceRepository: repositoryName,
   commit: z.string().regex(/^[a-f0-9]{40}$/),
   composeDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  materials: MarketplaceSourceMaterialsSchema.optional(),
   repository: repositoryName,
   reviewedAt: z.iso.datetime(),
 });
@@ -68,11 +77,13 @@ export const GithubStarterPreviewSchema = z.strictObject({
   commit: z.string().regex(/^[a-f0-9]{40}$/),
   tree: z.string().regex(/^[a-f0-9]{40}$/),
   compose: z.string().min(1).max(1048576),
-  workflows: z.array(z.string().min(1).max(180)).min(1).max(50),
+  overrides: z.strictObject({ filename: GithubComposePathSchema, text: z.string().min(1).max(1048576),
+    digest: GithubStarterSourceSchema.shape.composeDigest }).array().max(8).optional(),
+  workflows: z.array(z.string().min(1).max(300)).min(1).max(50),
 });
 export const GithubStarterPublishSchema = z.strictObject({
   source: GithubStarterSourceSchema,
-  expected: GithubStarterPreviewSchema.omit({ compose: true, workflows: true }),
+  expected: GithubStarterPreviewSchema.omit({ compose: true, overrides: true, workflows: true }),
 });
 export type GithubStarterSource = z.infer<typeof GithubStarterSourceSchema>;
 export type GithubStarterDestination = z.infer<typeof GithubStarterDestinationSchema>;

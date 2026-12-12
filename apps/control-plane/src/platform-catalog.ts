@@ -1,4 +1,5 @@
 import { approvedArtifactCoordinates, portablePublicationInstaller, publicPublicationInstaller, retainedPublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
+import { marketplaceSourceMaterialsView } from '../../../packages/contracts/src/marketplace-source.ts';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import {
   MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformCreationSchema, MarketplacePlatformPublicationSchema,
@@ -24,7 +25,8 @@ function summarize(descriptor: MarketplacePlatformDescriptor, publicCoordinates:
   const { platformId, version, installer, source, images, bundle } = descriptor;
   return {
     platformId, version, installer,
-    ...(publicCoordinates && source ? { source } : {}),
+    ...(publicCoordinates && source ? { source: { repo: source.repo, revision: source.revision,
+      ...(source.materials ? { materials: marketplaceSourceMaterialsView(source.materials) } : {}) } } : {}),
     ...(publicCoordinates && bundle ? { bundle: {
       compose: bundle.compose, inventory: bundle.inventory, offer: bundle.offer,
       ...(bundle.deployment ? { deployment: bundle.deployment } : {}),

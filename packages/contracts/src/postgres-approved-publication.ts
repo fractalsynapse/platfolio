@@ -8,6 +8,7 @@ export async function recordApprovedMarketplacePublication(pool: Pool, table: (n
   const { platform, descriptor, publicationDigest, recipeDigest, summary, visibility, presentation, changes, delivery } = input;
   const { id, publisherTeamId, slug, title, variant } = platform;
   const { version } = descriptor;
+  const composeDigest = descriptor.source?.materials?.compose.digest ?? null;
   const client = await pool.connect();
   let committed = false;
   try {
@@ -34,9 +35,9 @@ export async function recordApprovedMarketplacePublication(pool: Pool, table: (n
       WHERE platform_id = $1`, [id, visibility, summary, presentation ?? null]);
     if (listing.rows[0]?.matches !== true) return 'conflict';
     await client.query(`INSERT INTO ${table('marketplace_release_metadata')}
-      (id, platform_id, version, published_at, delivery, approved_projection_digest, approved_recipe_digest, changes)
-      VALUES ($1, $2, $3, now(), $4, $5, $6, $7)`,
-      [newId('release'), id, version, delivery, publicationDigest, recipeDigest, changes ?? null]);
+      (id, platform_id, version, published_at, delivery, approved_projection_digest, approved_recipe_digest, changes, compose_digest)
+      VALUES ($1, $2, $3, now(), $4, $5, $6, $7, $8)`,
+      [newId('release'), id, version, delivery, publicationDigest, recipeDigest, changes ?? null, composeDigest]);
     await audit(client, { actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.platform.approved-publication',
       target: id + '@' + version, detail: { publisherTeamId, publicationDigest } });
     await client.query('COMMIT');

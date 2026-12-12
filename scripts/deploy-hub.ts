@@ -14,7 +14,7 @@ import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candid
 import { renderRailwayInstaller } from './render-railway-installer.ts';
 import { bindHubDeployment, hubProjectName } from './hub-railway-project.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
-import { starterWebStagingRecovery } from '../apps/control-plane/src/catalog-recovery.ts';
+import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
 import { stripeCheckoutConfig, type StripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
@@ -497,7 +497,9 @@ async function main() {
     }
   }
   if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) {
-    await checkRecoveredPublication(hosts.api, starterWebStagingRecovery, 'published');
+    for (const fixture of [starterWebStagingRecovery, ...starterWebStagingRecoveryProbes]) {
+      await checkRecoveredPublication(hosts.api, fixture, 'published');
+    }
     if (stageSharedIdentity) {
       const { id: platformId, ...pin } = sharedIdentityStagingListing;
       await checkRecoveredPublication(hosts.api, { platformId, ...pin }, 'unlisted', 60);

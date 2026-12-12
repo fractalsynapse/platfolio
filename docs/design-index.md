@@ -3614,6 +3614,57 @@ action, provider permission, DNS write, migration, or new page is needed.
 The existing workspace Domains and Keycloak screens still apply.
 [Workspace Domains](#spoke-domains) · [Sign in](#sign-in) · [Session evidence](../packages/web-session/specs/session.yaml)
 
+### Proposed exact source starter publication
+
+**Review status.** The maintainer approved exact revision `0fe509e9ca78388cd53a651f7771a97d0a7359ab`
+for OpenAPI 0.1.26 and MCP 0.1.15. The existing sitemap routes and privileges serve this flow. [Publishing workflow](#82-create-a-listing-and-publish-a-release) ·
+[Buyer repository handoff](workflows.md#source-starter-publication-review-candidate)
+
+| Step | Existing screen and evidence | Contract |
+| --- | --- | --- |
+| Draft privately | [Listing and releases](#listing-editor) and [Review source publication](design/mockups/dashboard/changes/publish-starter-web-source/light.webp) ([dark](design/mockups/dashboard/changes/publish-starter-web-source/dark.webp)). Show the tag in the source row where the mockup shows the commit. | `draftRelease` resolves public source materials. `planPublication` binds them to the exact listing, tag, visibility, and reviewed notes. |
+| Approve and watch | [Waiting for publisher CI](design/mockups/dashboard/operations/publish-starter-web-source/light.webp) ([dark](design/mockups/dashboard/operations/publish-starter-web-source/dark.webp)). Show the exact run, waiting state, or next action on the shared progress screen. | Browser-only `approvePlan` and `applyPlan`, followed by `getOperation`. The operation refresh rules are shared with OCI publication. |
+| Verify and list | [Publication verified](design/mockups/dashboard/operations/publish-starter-web-source/verified/light.webp) ([dark](design/mockups/dashboard/operations/publish-starter-web-source/verified/dark.webp)) and [Release](#marketplace-release). | The spoke worker uses signed `acceptPublication` begin and finalize. Source intake has no OCI upload grant. |
+| Acquire and start | [Receipt](#receipt) and [Review source and CI](design/mockups/dashboard/changes/prepare-studio-web/review-ci/light.webp) ([dark](design/mockups/dashboard/changes/prepare-studio-web/review-ci/dark.webp)). | Acquire the existing release, then use the existing destination repository review. Fetch the saved commit and verify the approved files before any destination write. |
+
+**Exact materials.** Resolve the selected tag on the connected GitHub repository and confirm the
+same numeric repository identity, public visibility, and resolved commit without the publisher's
+credentials. Read regular files at that commit. Bind the base Compose file, ordered overrides,
+selected profiles, any public input inventory, and reviewed Actions workflow files by path and
+content digest. Keep the full commit for verification. Use the tag in browser headings and buttons.
+Build the draft release pin from the tag and canonical materials. The base file digest remains
+available on the source pin. The reviewed projection carries public metadata and those coordinates.
+The original Compose, source tree, and workflow bytes come from GitHub. Publisher grants,
+source connection IDs, local hosting settings, and secret values stay on the spoke.
+[GitHub Git references](https://docs.github.com/en/rest/git/refs) ·
+[GitHub repository contents](https://docs.github.com/en/rest/repos/contents)
+
+**Publisher run and hub intake.** Interactive apply authorizes dispatch of the exact reviewed
+workflow from the spoke's repository-scoped GitHub connection. Dispatch using the tagged version
+and a non-secret operation marker. The workflow exposes the marker in its run name so the spoke
+can recover a lost dispatch response without guessing. Record the returned run ID with the
+operation and verify its repository, workflow, exact head commit, and successful completion
+before starting bridge intake. If the run cannot be identified uniquely, keep the operation
+blocked and reconcile before offering a retry. A success from another run or commit
+cannot satisfy the operation. Recheck the tag and source at intake and before first finalization.
+The hub checks public repository identity, tag, and file evidence independently with public read
+access. It records the approved source pin and metadata together and returns the saved result on
+a matching finalized retry, even if GitHub has changed since that success. A conflicting
+same-tag projection requires a new tag. MCP can draft and preview within the same scopes.
+The bridge, run authorization, and interactive approval are outside product MCP.
+[GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) ·
+[GitHub workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)
+
+**Acceptance.** Verify a tagged starter with ordered Compose inputs and CI materials. Exercise
+a moved tag, a replaced or inaccessible repository, a missing or changed file, a mismatched
+run, and a lost finalization response. Confirm that no unapproved draft, private connection or
+source, or artifact arrives at the hub. With a real existing starter repository and separate
+publication approval, use the staging UI to verify that progress updates before the public
+release appears. Acquire it into the buyer spoke and verify the original saved pin.
+If the approved source becomes unavailable later, the receipt still identifies it and the
+repository setup reports the blocker without selecting a different revision. Exercise exact-match
+acquisition and failed checks in local Playwright and live HTTP and MCP acceptance. TreeDX's
+existing OCI listing and scope are unchanged by this proposal.
 
 ### Open app destination and private Railway access
 

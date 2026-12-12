@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/60a503ae28fee11f
+ * Input digest: sha256/f71cb5d5164a61ea
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -813,6 +813,29 @@ export interface MarketplacePlatform {
     source?: {
       repo: string;
       revision: string;
+      materials?: {
+        repository: string;
+        repositoryId: number;
+        commit: string;
+        compose: {
+          path: string;
+          digest: string;
+        };
+        overrides: Array<{
+          path: string;
+          digest: string;
+        }>;
+        profiles: string[];
+        inventory?: {
+          path: string;
+          digest: string;
+        };
+        workflows: Array<{
+          path: string;
+          digest: string;
+        }>;
+        publicationWorkflow: string;
+      };
     };
     images: string[];
     installer: string;
@@ -841,6 +864,29 @@ export interface MarketplacePlatformAcquisition {
     source: {
       repo: string;
       revision: string;
+      materials?: {
+        repository: string;
+        repositoryId: number;
+        commit: string;
+        compose: {
+          path: string;
+          digest: string;
+        };
+        overrides: Array<{
+          path: string;
+          digest: string;
+        }>;
+        profiles: string[];
+        inventory?: {
+          path: string;
+          digest: string;
+        };
+        workflows: Array<{
+          path: string;
+          digest: string;
+        }>;
+        publicationWorkflow: string;
+      };
     };
     images: string[];
     installer: string;
@@ -865,6 +911,29 @@ export interface MarketplacePlatformPublication {
   source: {
     repo: string;
     revision: string;
+    materials?: {
+      repository: string;
+      repositoryId: number;
+      commit: string;
+      compose: {
+        path: string;
+        digest: string;
+      };
+      overrides: Array<{
+        path: string;
+        digest: string;
+      }>;
+      profiles: string[];
+      inventory?: {
+        path: string;
+        digest: string;
+      };
+      workflows: Array<{
+        path: string;
+        digest: string;
+      }>;
+      publicationWorkflow: string;
+    };
   };
   images: string[];
 }
@@ -875,6 +944,29 @@ export interface MarketplacePlatformRelease {
   source?: {
     repo: string;
     revision: string;
+    materials?: {
+      repository: string;
+      repositoryId: number;
+      commit: string;
+      compose: {
+        path: string;
+        digest: string;
+      };
+      overrides: Array<{
+        path: string;
+        digest: string;
+      }>;
+      profiles: string[];
+      inventory?: {
+        path: string;
+        digest: string;
+      };
+      workflows: Array<{
+        path: string;
+        digest: string;
+      }>;
+      publicationWorkflow: string;
+    };
   };
   images: string[];
   installer: string;

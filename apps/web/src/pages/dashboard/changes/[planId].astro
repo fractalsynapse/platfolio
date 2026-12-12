@@ -208,7 +208,7 @@ if (Astro.request.method === 'POST') {
   {retiring || appAccessChange ? <WorkspaceHeading {title} description={appScope}>
     {!!plan.blockers.length && <StatusChip slot="status" tone="attention">Blocked</StatusChip>}
   </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{(publication || dependencyChange) ? [app?.data?.displayName, environmentName(plan.scope.environment ?? ''), system?.data?.name].filter(Boolean).join(' · ') : removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+    <p>{(publication || dependencyChange) ? [app?.data?.displayName, environmentName(plan.scope.environment ?? ''), system?.data?.name].filter(Boolean).join(' · ') : removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the tagged release, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
       : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
       : 'Review which apps use this Railway connection and which actions require fresh access.')

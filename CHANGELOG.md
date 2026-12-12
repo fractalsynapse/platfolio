@@ -11,6 +11,19 @@ Publishers can review changes to discovery and acquisition and grant or revoke
 coverage for a specific buyer team. Buyers can see their current coverage, while
 their existing receipts keep the pin they acquired.
 
+### Added — Publish source starters from a GitHub tag (#288)
+
+Workspace owners can review the exact public repository, Compose inputs, and
+build workflow for a source starter. Platfolio verifies the successful build
+before the approved listing reaches the hub. Buyers receive the reviewed source
+at its pinned commit, including the inputs needed to set up their own repository.
+
+### Fixed — Explain when a storage checkpoint needs a recovery check (#288)
+
+Lifecycle now explains why a verified storage backup may lack an in-app
+restore action. The staging rehearsal can recover the original Starter Web
+0.1.4 and 0.1.5 recipes with their declared data probes and exact images.
+
 ### Fixed — Recheck sign-in at a workspace’s custom address (#288)
 
 After an update, the hub’s Domains action opens the private workspace’s local

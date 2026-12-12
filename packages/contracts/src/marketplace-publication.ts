@@ -44,7 +44,7 @@ export type ApprovedMarketplacePublication = {
   recipeDigest: string;
   summary: string;
   visibility: 'published' | 'unlisted';
-  delivery: 'public_upstream' | 'hub_registry' | 'mixed';
+  delivery: 'source' | 'public_upstream' | 'hub_registry' | 'mixed';
   presentation?: object;
   changes?: string;
 };

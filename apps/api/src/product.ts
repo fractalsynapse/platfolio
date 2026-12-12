@@ -5,7 +5,7 @@ import { webSessionPath } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
-import { validateResponse } from '@platfolio/api-contract';
+import { validateAgainst, validateResponse } from '@platfolio/api-contract';
 import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
@@ -183,16 +183,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (response.ok) return HostingVolumeChoicesSchema.safeParse(response.body).data?.map(({ displayName, ...choice }) =>
           ({ ...choice, ...(displayName ? { displayName } : {}) }));
       };
-      const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId,
-        spokeImagePreparationWorker(worker, spokeGithub?.readCompose));
+      const sourceWorker = worker && spokeImagePreparationWorker(worker, spokeGithub?.readCompose);
+      const builds = customer && sourceWorker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, sourceWorker);
       const requestBuild = (personId: string, path: Record<string, unknown>, input: BuildDispatchInput, key: string) =>
         builds ? builds.request({ personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
           input, key) : Promise.resolve({ status: 404 as const });
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const listingClient = worker ? marketplaceDecisionClient(contract, worker) : undefined;
-      const publications = worker ? bindReleasePublications(contract, context, releasePublications(context.store, siteOrigin, id, {
+      const releaseService = worker ? releasePublications(context.store, siteOrigin, id, {
         ...(artifactOrigin ? { hubRegistry: new URL(artifactOrigin).host } : {}),
+        ...(sourceWorker ? { sourceCi: { ...sourceWorker, ...(customer ? { teamId: customer.teamId } : {}) } } : {}),
         ...(listingClient ? { async readVisibility(teamId: string, listingId: string) {
           const result = await listingClient(teamId, { kind: 'visibility-read', listingId });
           return result.body && 'state' in result.body && 'revision' in result.body ? result.body.state : undefined;
@@ -206,14 +207,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
         async checkPublicSource(source) {
           const response = await worker.call('github-public-tag', source);
-          const value = response.ok ? response.body as { href?: unknown } | undefined : undefined;
-          if (typeof value?.href === 'string' && value.href.startsWith('https://github.com/')) return value.href;
+          if (response.ok && validateAgainst(contract.api,
+            { $ref: '#/components/schemas/SourceReleaseMaterials' }, response.body).ok) {
+            return response.body as components['schemas']['SourceReleaseMaterials'];
+          }
         },
         async checkPublicImage(image) {
           const response = await worker.call('registry-check-public-image', { image });
           return response.ok && response.body === true;
         },
-      })) : undefined;
+      }) : undefined;
+      const publications = releaseService && bindReleasePublications(contract, context, releaseService);
       const listingDecisions = listingClient && publications ? bindMarketplaceListingDecisions(contract, context, id,
         siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
@@ -524,6 +528,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (checkpointService) await checkpointService.close();
         if (backupService) await backupService.close();
         if (builds) await builds.close();
+        if (releaseService) await releaseService.close();
         if (stopAvailability) await stopAvailability();
         if (stopMarketplaceNotices) await stopMarketplaceNotices();
         if (stopNotificationDelivery) await stopNotificationDelivery();

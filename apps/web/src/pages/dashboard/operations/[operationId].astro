@@ -293,7 +293,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, workspaceRecord] = await Promise.all([
-  (disconnect || restore || removingSpoke || update || launch || publication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || update || launch || publication || releasePublication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -347,7 +347,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
 ---
 {federation ? <FederationProgress {operation} {working} {revision} />
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
-  <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} canRetry={canRetry && team.role === 'owner'} />
+  <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
 </Workspace>
 : sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /
