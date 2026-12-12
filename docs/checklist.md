@@ -1409,7 +1409,8 @@ With the approved settings, the original company Compose has three remaining pla
   - [x] Recover the archived Starter Web OCI `0.1.1` listing and verify its private registry copy and exact deployment preparation through the staging UI. [Hosted verification](#staging-hub-and-spoke-14e751db)
   - [x] Verify the publisher delivery record and the original receipt's source and private copy in local Playwright, HTTP, and MCP. [Publisher record](#verify-the-publishers-delivery-record) · [Buyer receipt](#verify-the-buyers-saved-image-source)
   - [x] Verify locally that withdrawing a listing or ending coverage blocks new access and preserves existing receipts. [Retirement](#listing-visibility-and-buyer-access) · [Coverage](#coverage-expiry-and-refunds)
-  - [ ] Implement and verify the approved seller and buyer coverage operations in the UI, HTTP, and MCP.
+  - [x] Implement and verify the approved seller and buyer coverage operations in local Playwright, HTTP, and MCP. [Local acceptance](#marketplace-decisions-through-the-private-workspace)
+  - [ ] Verify seller visibility and buyer coverage changes through the staging UI.
   - [ ] Complete staging R2, retained and mixed delivery, and offline recovery acceptance. Verify cleanup of any temporary Railway projects and their storage.
 
 ### Phase 7 staging authorization
@@ -1524,11 +1525,26 @@ With the approved settings, the original company Compose has three remaining pla
   provider calls. [Publication acceptance](../apps/api/test/marketplace-publication-bridge.test.ts) ·
   [Concurrency check](../packages/contracts/test/catalog-recovery.test.ts) ·
   [PostgreSQL read committed locking](https://www.postgresql.org/docs/17/transaction-iso.html)
-- The publisher review and buyer coverage views need worker-to-hub calls that the locked
-  HTTP contract does not yet describe. Candidate `b1d79d421e16673e11c1f110734f5bcb6de57191`
-  defines those four scoped operations and passed the product contract validator.
-  The maintainer approved the exact revision on December 12. Implementation and
-  hosted acceptance of the bridge and publisher and buyer workflows remain open.
+- The publisher review and buyer coverage views use the four scoped HTTP operations
+  from revision `b1d79d421e16673e11c1f110734f5bcb6de57191`. The maintainer approved
+  the exact revision on December 12. Staging acceptance follows the local checks below.
+
+### Marketplace decisions through the private workspace
+
+- The maintainer approved the exact worker-to-hub revision `b1d79d42`. The
+  local implementation scopes reads and writes to the enrolled installation,
+  listing, buyer, and exact approved decision. Hub read-back supplies the
+  visibility or coverage shown by the spoke.
+- Four focused checks passed with disposable PostgreSQL 17.11. Live HTTP and
+  MCP returned the same review and buyer coverage. A different team was denied.
+  Owner approval advanced the exact review once. The accompanying bridge checks
+  rejected changed decisions, cross-buyer access, and stale revisions, and
+  preserved prior receipts. [Live gateway acceptance](../apps/api/test/fixtures/listing-decision-acceptance.ts) ·
+  [Scoped bridge acceptance](../apps/api/test/fixtures/listing-decisions.ts)
+- Playwright passed grant, revoke, retirement, and reopening the previous receipt
+  from the rendered product pages in the local Compose rehearsal. The exact buyer-team field uses the approved
+  team ID because the current contract does not enumerate buyer teams.
+  Hosted acceptance remains open. [Browser acceptance](../apps/web/test/browser/publisher-decisions.ts)
 
 ### Coverage expiry and refunds
 
@@ -1870,23 +1886,21 @@ With the approved settings, the original company Compose has three remaining pla
 
 ### Stateful hosted recovery candidate
 
-- The rebuilt staging hub returns HTTP 404 for the prior Starter Web OCI 0.1.1 catalog entry.
-  The staging GitHub environment has no recovery workspace setting. Read-only checks against
-  the original repository confirmed all three archived recipe file hashes, and the bundle
-  parser accepted their recorded image pin. The repository has no Git tags. The approved OCI
-  recovery path can reuse the previously recorded artifact without adopting an untagged
-  source build. Reverify the archived OCI graph before any staging catalog restoration.
-  The hosted project and catalog restoration remain pending. The original Actions run has no downloadable artifacts. The image is absent from the local Docker cache. Cloudflare shows the original `sha256:26085697491a577d584ade1165569748add252782b1afe93188d7c15e2da3870`
-  revision link. The intake repository prefix had no entries. The only R2 lifecycle rule aborts
-  incomplete multipart uploads after seven days. The next staging rollout has catalog recovery
-  enabled for the existing Fractal Synapse spoke. That recovery verifies the complete graph before
-  restoring the entry. The revision link alone does not establish layer availability.
+- The staging hub recovered the original Starter Web OCI 0.1.1 catalog entry and
+  verified its full image graph. Its recipe has no application data probe, so the
+  hosted run verified the native storage checkpoint and resume with the same disk and pin.
+  For the stateful migration and restore check, the original 0.1.4 and 0.1.5 recipe
+  hashes and pinned image references validated locally. Recovery reproduces the
+  original publisher's version overlay and probe declaration. The hosted rehearsal
+  still needs both image graphs, a stored record, the forward migration, and a
+  verified restore with the hub unavailable.
   [Original staged release evidence](#p42-retained-registry-evidence) ·
+  [Staging 0.1.1 recovery](#staging-hub-and-spoke-14e751db) ·
   [Recovery configuration](../apps/control-plane/src/catalog-recovery.ts)
 
 ### Source starter publication contract review
 
-- Candidate `0fe509e9ca78388cd53a651f7771a97d0a7359ab` proposes that the owner review an exact GitHub tag, repository identity, ordered Compose files, and workflow materials before the hub receives approved metadata. The spoke follows the publisher's exact CI run, and the buyer verifies the saved source pin before writing to their repository. The design uses the existing source publication review and progress mockups. Product contract validation passed for 75 routes, 257 HTTP operations, and 76 MCP tools. Nineteen schema examples covered source and OCI intake, release and receipt evidence, path rejection, and rejection of private fields. Implementation and hosted acceptance remain pending. [Publishing workflow](design-index.md#82-create-a-listing-and-publish-a-release)
+- The approved revision `0fe509e9ca78388cd53a651f7771a97d0a7359ab` requires the owner to review an exact GitHub tag, repository identity, ordered Compose files, and workflow materials before the hub receives approved metadata. Local HTTP and MCP verified the exact review and recovery of a lost dispatch response without a second dispatch. The local Compose browser rehearsal passed the reviewed starter branch handoff. Staging still needs the real GitHub run, the hub listing, and the buyer's pinned source acquisition. [Publishing workflow](design-index.md#82-create-a-listing-and-publish-a-release)
 
 ## P8 · Agent access and support
 

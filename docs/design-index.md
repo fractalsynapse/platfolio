@@ -620,6 +620,32 @@ Sitemap, OpenAPI, and MCP shapes. [Dark review](design/mockups/dashboard/changes
 
 **Accept when** Availability to new buyers and retained use by existing buyers are visible separately. Delivery origin and offline availability are explicit.
 
+##### Proposed listing visibility and coverage bridge
+
+**Review status** The maintainer approved exact revision
+`b1d79d421e16673e11c1f110734f5bcb6de57191`. OpenAPI 0.1.27 adds four
+worker-to-hub operations for scope resolution and review application. The existing
+browser and MCP operations continue to serve publishers and buyers.
+
+| Worker call | Scope and result |
+| --- | --- |
+| Read listing visibility | Resolve the hub listing from the spoke's saved publication. The hub verifies the enrolled publisher and returns the current state and revision. |
+| Apply listing visibility | Use the existing review flow to bind the hub listing, prior revision, and intended state. After owner apply, verify the proof and use a compare-and-set write. Unlisting keeps direct discovery. Retirement closes new claims and checkout. |
+| Read listing coverage | The exact buyer can read effective coverage for its own team. The listing's publisher can read only its own grant for the selected buyer and the grant's revision. |
+| Apply listing coverage | Bind the approval to one listing, buyer, current grant revision, and grant end time or revocation. The spoke observes the exact verified result after apply. |
+
+Existing receipts, retained images, and running deployments stay available on their original pins.
+Orders placed before retirement continue reconciliation. A publisher revocation expires only its grant.
+The hub resolves paid coverage separately and does not send payment or order records to publishers
+through these operations. Take a current revision when preparing a review and reject stale decisions
+after an intervening change. A lost response can be retried against the current exact apply result.
+
+Check publisher and buyer scope, changed proofs, a retired listing with a lost acquisition response,
+a checkout accepted before retirement, and a racing new acquisition. Then verify the approved review,
+progress return, and buyer's previous receipt through the UI. [Visibility review](design/mockups/dashboard/changes/field-notes-listing-visibility/retired/light.webp) ·
+[Coverage form](design/mockups/dashboard/teams/product-engineering/publishing/field-notes/grant-buyer-coverage/light.webp) ·
+[Retirement result](design/mockups/dashboard/operations/field-notes-listing-visibility/retired/light.webp)
+
 #### 8.4 Buy a paid release or eligible service offer
 
 **Workflow** [Buy a paid release or eligible service offer](workflows.md#buy-a-paid-release-or-eligible-service-offer)

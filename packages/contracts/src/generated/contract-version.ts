@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `26e350b6ef165a1d`.
- * MAJOR 50.1.0 -> 51.0.0 (surface diff: 1 removed, 0 widened, 118 added, 0 reordered); acknowledged: The approved source publication adds tagged source materials to the coordinated spoke API and worker release.
+ * Derived from the baseline digest `b0e5c473cac5da1b`.
+ * MAJOR 51.0.0 -> 52.0.0 (surface diff: 0 removed, 2 widened, 78 added, 0 reordered); acknowledged: The approved seller visibility and coverage operations widen the internal listing decision protocol. Upgrade the hub and the staging spoke together while preserving existing acquisition pins.
  */
-export const CONTRACT_VERSION: string = '51.0.0';
+export const CONTRACT_VERSION: string = '52.0.0';

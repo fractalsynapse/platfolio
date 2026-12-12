@@ -42,6 +42,8 @@ import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
 import { bindMarketplaceConnectionReviews } from './marketplace-connection-reviews.ts';
 import { bindReviewApplications } from './review-applications.ts';
 import { bindMarketplacePublicationBridge } from './marketplace-publication-bridge.ts';
+import { bindMarketplaceListingDecisions, marketplaceDecisionClient } from './marketplace-listing-decisions.ts';
+import { bindMarketplaceListingBridge } from './marketplace-listing-bridge.ts';
 import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
 import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
@@ -188,9 +190,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           input, key) : Promise.resolve({ status: 404 as const });
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
+      const listingClient = worker ? marketplaceDecisionClient(contract, worker) : undefined;
       const releaseService = worker ? releasePublications(context.store, siteOrigin, id, {
         ...(artifactOrigin ? { hubRegistry: new URL(artifactOrigin).host } : {}),
         ...(sourceWorker ? { sourceCi: { ...sourceWorker, ...(customer ? { teamId: customer.teamId } : {}) } } : {}),
+        ...(listingClient ? { async readVisibility(teamId: string, listingId: string) {
+          const result = await listingClient(teamId, { kind: 'visibility-read', listingId });
+          return result.body && 'state' in result.body && 'revision' in result.body ? result.body.state : undefined;
+        } } : {}),
         async submit(input) {
           const response = await worker.call('marketplace-submit-release', input);
           if (!response.ok) return { status: response.status ?? 503 };
@@ -211,6 +218,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
       }) : undefined;
       const publications = releaseService && bindReleasePublications(contract, context, releaseService);
+      const listingDecisions = listingClient && publications ? bindMarketplaceListingDecisions(contract, context, id,
+        siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes,
@@ -319,12 +328,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution);
       const bootstrap = role === 'hub' ? bindWorkspaceBootstrap(contract, context, config, fetchKeys) : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin),
-          bindMarketplacePublicationBridge(contract, context.store, config.hubBootstrapKey, apiOrigin, undefined, Date.now, config.artifacts)] : [];
+          bindMarketplacePublicationBridge(contract, context.store, config.hubBootstrapKey, apiOrigin, undefined, Date.now, config.artifacts),
+        ] : [];
+      const listingBridge = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
+        ? bindMarketplaceListingBridge(contract, context.store, config.hubBootstrapKey, apiOrigin) : [];
       const sharedServiceBridge = role === 'hub' && sharedServicesEnabled && config.hubBootstrapKey
         ? bindSharedServiceBridge(contract, context, config.hubBootstrapKey, apiOrigin) : undefined;
       const serviceRelay = sharedServiceBridge && config.hubBootstrapKey
@@ -357,7 +369,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
         planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool,
-        draftRelease: publications?.draftTool, planPublication: publications?.planTool };
+        draftRelease: publications?.draftTool, planPublication: publications?.planTool,
+        planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -396,7 +409,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
-        ...(publications?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
+        ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
         ...(appAccess?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
@@ -470,12 +483,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(appAccess?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
         ...(services ? [services.route, ...services.providerSetup] : []), ...(services?.peer ? [services.peer] : []), ...(services?.placement ? [services.placement.route] : []),
-        ...(publications?.routes ?? []), ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
+        ...(publications?.routes ?? []), ...(listingDecisions?.routes ?? []), ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
+      for (const route of listingBridge) app.on(route.method, route.path, bodyLimit({ maxSize: 12_288, onError: () => productProblem(400) }),
+        ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       for (const route of serviceRelay) app.on(route.method, route.path, bodyLimit({ maxSize: 40_960, onError: () => productProblem(400) }),
         ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       if (providerFlow) {

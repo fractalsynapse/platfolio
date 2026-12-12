@@ -1,3 +1,5 @@
+import { effectiveCoverage, nextCoverageGrant, publisherCoverage, type CoverageChange,
+  type CoverageScope, type SavedCoverageGrant } from './marketplace-coverage.ts';
 import { initialMarketplaceListingRevision, marketplaceListingDecisionRevision, type ApprovedMarketplacePublication, type ApprovedMarketplaceResult,
   type ApprovedMarketplaceSelection, type MarketplaceListingScope, type MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { memoryNotificationInbox } from './memory-notification-inbox.ts';
@@ -1224,7 +1226,7 @@ export class MemoryStore implements Store {
     }).sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  private readonly marketplaceMaintenance = new Map<string, string>();
+  private readonly marketplaceMaintenance = new Map<string, SavedCoverageGrant>();
   private readonly marketplaceOrders = new Map<string, MarketplaceOrderRecord>();
   private readonly marketplacePilotOrders = new Map<string, string>();
   private readonly marketplaceCheckoutRequests = new Map<string, { input: MarketplaceCheckoutInput; orderId: string }>();
@@ -1311,7 +1313,7 @@ export class MemoryStore implements Store {
     const dates = this.ordersFor(teamId, kind, projectId).flatMap(({ fulfillment, payment }) =>
       fulfillment.state === 'fulfilled' && payment !== 'refunded' ? [fulfillment.through] : []);
     const granted = kind === 'release' && this.marketplaceMaintenance.get(JSON.stringify([projectId, teamId]));
-    if (granted) dates.push(granted);
+    if (granted && !granted.revoked) dates.push(granted.endsAt);
     const newest = dates.map((date) => Date.parse(date)).sort((a, b) => b - a)[0];
     return newest !== undefined && newest > Date.parse(now) ? new Date(newest).toISOString() : undefined;
   }
@@ -1407,9 +1409,45 @@ export class MemoryStore implements Store {
     return ok(copy(fulfilled));
   }
 
+  async readMarketplacePublisherCoverage(scope: CoverageScope) {
+    if (this.closed || !this.marketplaceListingAvailability(scope) || !this.teams.has(scope.buyerTeamId)) return;
+    const grant = this.marketplaceMaintenance.get(JSON.stringify([scope.platformId, scope.buyerTeamId]));
+    return publisherCoverage(scope, grant, Date.parse(this.clock()));
+  }
+
+  async readMarketplaceBuyerCoverage({ buyerTeamId, platformId, spokeId, registryDigest }:
+    Pick<CoverageScope, 'buyerTeamId' | 'platformId' | 'spokeId' | 'registryDigest'>) {
+    const platform = this.marketplacePlatforms.get(platformId);
+    const link = this.marketplaceLinks.get(spokeId);
+    if (this.closed || !platform || ![...this.recoveredCatalog.values()].some(({ platform }) => platform.id === platformId) ||
+        !link || link.teamId !== buyerTeamId || link.registryDigest !== registryDigest || link.disconnected) return;
+    const scope = { buyerTeamId, platformId, publisherTeamId: platform.publisherTeamId, spokeId, registryDigest };
+    const grant = this.marketplaceMaintenance.get(JSON.stringify([platformId, buyerTeamId]));
+    const paid = this.ordersFor(buyerTeamId, 'release', platformId).flatMap(({ fulfillment, payment }) =>
+      fulfillment.state === 'fulfilled' && payment !== 'refunded' ? [fulfillment.through] : []).sort().at(-1);
+    const now = Date.parse(this.clock());
+    return effectiveCoverage(publisherCoverage(scope, grant, now).coverage, paid, now);
+  }
+
+  async changeMarketplaceCoverage(input: CoverageChange) {
+    if (this.closed || !this.marketplaceListingAvailability(input) || !this.teams.has(input.buyerTeamId)) return;
+    const key = JSON.stringify([input.platformId, input.buyerTeamId]);
+    const saved = this.marketplaceMaintenance.get(key);
+    const now = Date.parse(this.clock());
+    const next = nextCoverageGrant(input, saved, now);
+    if (typeof next === 'string') return next;
+    if (next !== saved) {
+      const audit = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.listing.coverage',
+        target: input.platformId, detail: { buyerTeamId: input.buyerTeamId, action: input.action, operationId: input.operationId } });
+      if (!audit.ok) return 'conflict' as const;
+      this.marketplaceMaintenance.set(key, next);
+    }
+    return publisherCoverage(input, next, now);
+  }
+
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== publisherTeamId || !this.teams.has(buyerTeamId)) return false;
-    this.marketplaceMaintenance.set(JSON.stringify([platformId, buyerTeamId]), through);
+    this.marketplaceMaintenance.set(JSON.stringify([platformId, buyerTeamId]), { endsAt: through, revoked: false, revision: newId('coverage') });
     return true;
   }
 

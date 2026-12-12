@@ -326,6 +326,13 @@ materials and the buyer has their own repository ready to build.
 
 Review the listing's active releases and delivery mode. Use the supported public upstream where applicable. For private releases prefer the verified publication and scoped pull path. An exact acquired release remains distinguishable from its current listing or offer. Where authorized, a publisher can grant a buyer team maintenance eligibility and review which versions it covers. Changes to offer terms apply through a new revision. Unpublishing an offer or ending access to future releases should leave prior acquisition and deployment history comprehensible. **Done when** current availability is clear to new buyers and existing buyers can identify what they acquired and what they can still run. [Bundle delivery](design/19-marketplace-migration.md#release-delivery-before-the-storefront-cutover) · [Release and service offers](design/23-checkout-and-seller-settlement-phase-four.md)
 
+**Draft for contract review.** During a visibility review, show how the selected state affects
+Explore, direct links, new acquisitions, and existing copies. On the spoke, review the exact
+listing, buyer and end date when granting coverage. Apply only after the owner approves.
+On completion, return to Publishing and show the hub-confirmed state. A buyer reads future
+coverage separately from acquired receipts. If a publisher revokes a grant, paid coverage and
+existing acquisitions remain available according to their own terms. [Proposed hub bridge](design-index.md#proposed-listing-visibility-and-coverage-bridge)
+
 ### Buy a paid release or eligible service offer
 
 This flow runs only where commerce is enabled for the approved scope. Start in the catalog or from an eligible spoke listing. The hub confirms the purchasing team, legal seller, price, purpose, and exact terms before checkout. If the team already has access, resume from the saved receipt or coverage. For platform update coverage, review the current initial release and choose a one-time window or monthly renewal. Confirmed payment makes the exact initial release available and starts the agreed coverage. A later paid invoice extends monthly coverage. After checkout, the hub verifies payment and shows whether the order is still processing or fulfilled. A delayed, closed, or lost Checkout return leads to the same order status and reconciliation. Link a fulfilled release to the authorized spoke so the buyer can acquire and install the exact version. A fulfilled service offer follows its declared benefit and scope. **Done when** payment and fulfillment match one order and the buyer has a clear next action. [Checkout and fulfillment](design/23-checkout-and-seller-settlement-phase-four.md)

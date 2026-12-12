@@ -5,7 +5,7 @@ import { customerServiceRelay, type ServiceRelayCommand } from './customer-servi
 
 type MarketplaceCommand = Extract<CustomerHostingCommand, {
   action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
-    | 'marketplace-withdraw-service' | 'marketplace-submit-release'
+    | 'marketplace-withdraw-service' | 'marketplace-submit-release' | 'marketplace-listing-decision'
     | 'marketplace-verify-receipt' | 'marketplace-verify-install' | 'marketplace-status' | 'marketplace-enroll' | 'marketplace-managed-status'
     | 'marketplace-disconnect-target' | 'marketplace-disconnect' | 'marketplace-connect-managed' | 'marketplace-catalog'
     | 'marketplace-public-catalog' | 'marketplace-platforms' | 'marketplace-platform-releases' | 'marketplace-purchase-options';
@@ -54,6 +54,7 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
       case 'marketplace-read-service-messages':
       case 'marketplace-acknowledge-service-message':
         return relay(command);
+      case 'marketplace-listing-decision': return marketplace.listingDecision(command.body);
       case 'marketplace-submit-release': return marketplace.submitRelease(command.body);
       case 'marketplace-product-acquire': {
         const { requestKey, releaseId, orderId } = command.body;

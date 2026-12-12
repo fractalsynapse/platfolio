@@ -207,7 +207,7 @@ async function rehearse() {
     source: origin(hubRegistryBackendPort), registry: origin(registryPort) });
   const starter = await starterRepositoryFixture(directory, hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
-  const controls = marketplaceFixtureControls({ store: hub.ctx.store.inner, identity: hubIdentity, hubOrigin,
+  const controls = marketplaceFixtureControls({ identity: hubIdentity, hubOrigin,
     internalOrigin: origin(hubPortInternal), workerConfig, online: marketplaceOci.online,
     publishNotificationRelease: published.publishNotificationRelease });
   let interruptEnrollment = true;
@@ -332,6 +332,7 @@ async function rehearse() {
     env: { ...clean, ...appIdentity?.browserEnv, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
+      PLAYWRIGHT_MARKETPLACE_BUYER_TEAM: placement.hubTeamId,
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_HUB_REGISTRY_BACKEND: origin(hubRegistryBackendPort),

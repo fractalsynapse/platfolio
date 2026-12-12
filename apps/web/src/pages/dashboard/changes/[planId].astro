@@ -26,6 +26,7 @@ import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDeta
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -39,6 +40,11 @@ const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const releasePublication = plan.action === 'publish_release' && plan.publication;
+const sellerDecision = plan.action === 'marketplace_listing_visibility' || plan.action === 'marketplace_buyer_coverage';
+const sellerRetirement = plan.action === 'marketplace_listing_visibility' && plan.changes[1]?.endsWith(' → retired');
+const sellerCoverage = plan.action === 'marketplace_buyer_coverage';
+const sellerBack = plan.evidence?.find(({ link }) => link?.rel === 'publishing')?.link?.href;
+const sellerHeading = sellerCoverage ? 'Review buyer coverage' : sellerRetirement ? 'Review listing retirement' : 'Review listing visibility';
 if (plan.action === 'publish_release' && !releasePublication) return Astro.rewrite('/404');
 const redeploy = plan.action === 'redeploy';
 const configuring = plan.action === 'apply_configuration';
@@ -68,7 +74,7 @@ const binding = successor || plan.action === 'bind_service' || plan.action === '
 const dependencyChange = binding || retiring;
 const revokingBinding = plan.action === 'revoke_service_binding';
 const system = dependencyChange ? await client.GET('/system').catch(() => null) : undefined;
-if ((publication || releasePublication || dependencyChange || appAccessChange) && Astro.request.method === 'GET') {
+if ((publication || releasePublication || dependencyChange || appAccessChange || sellerDecision) && Astro.request.method === 'GET') {
   const operation = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
   if (operation?.data?.action === plan.action) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
 }
@@ -171,6 +177,23 @@ if (Astro.request.method === 'POST') {
       <button class="button primary" type="submit">Approve and publish</button>
     </>}
     <a class="button secondary" href={back}>Back to Publishing</a>
+  </form>
+</Workspace>  : sellerDecision ? <Workspace title={sellerHeading} {team} teams={teams ?? [team]} navigationPath={teamPath + '/publishing'}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/publishing'}>Publishing</a> /
+    <a href={sellerBack ?? teamPath + '/publishing'}>{plan.changes[0]}</a> / <span aria-current="page">Review</span></nav>
+  <WorkspaceHeading title={sellerHeading} description={plan.changes[0] + ' · ' + team.displayName} />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {expired && <p class="workspace-notice" role="status">This review expired. Return to the listing to prepare a new review.</p>}
+  <ListingDecisionDetails {plan} publisher={team.displayName} />
+  <form class="workspace-actions" method="post">
+    {team.role === 'owner' && !expired && <>
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class:list={['button', 'primary', sellerRetirement && 'destructive']} type="submit">
+        {sellerRetirement ? 'Retire ' + plan.changes[0] : sellerCoverage ? 'Approve coverage change' : 'Approve visibility change'}
+      </button>
+    </>}
+    <a href={sellerBack ?? teamPath + '/publishing'}>Cancel</a>
   </form>
 </Workspace> : <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || configuring ? teamPath + '/deployments' : back}>
   {(publication || dependencyChange || appAccessChange) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review listing visibility and buyer coverage (#288)
+
+Publishers can review changes to discovery and acquisition and grant or revoke
+coverage for a specific buyer team. Buyers can see their current coverage, while
+their existing receipts keep the pin they acquired.
+
 ### Added — Publish source starters from a GitHub tag (#288)
 
 Workspace owners can review the exact public repository, Compose inputs, and
