@@ -186,8 +186,8 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       if (!service) return;
       const evidence = await inspect([service]);
       if (!evidence) return null;
-      const address = evidence.activeAddresses[0];
-      if (address?.source === 'custom' || evidence.providerAddresses[0]?.https === 'ready') return address?.url;
+      const active = evidence.activeAddresses[0];
+      if (active?.source === 'custom' || evidence.providerAddresses[0]?.https === 'ready') return active?.url;
     },
     async activeWebAddress(address: DeploymentAddress) {
       const scope = await targets(address, false);
