@@ -7,7 +7,7 @@ import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace
 import { registryTeamNamespace } from '../packages/contracts/src/spoke-registry-key.ts';
 import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { copyImage, verifyCustomerCopy, type Registry } from '../apps/control-plane/src/artifact-transfer.ts';
-import { parseSourceImage, publicImagePull } from './customer-source-images.ts';
+import { parseSourceImage, imageRegistryPull } from './customer-source-images.ts';
 import { marketplaceLayoutReader, marketplaceRetainedNamespace, marketplaceRetainedReleaseId, marketplaceRetainedUpstreamRepository } from './customer-marketplace-copy.ts';
 
 export { copyImage, verifyCustomerCopy, type Registry };
@@ -108,7 +108,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     if (receipt.release.installer === 'public-compose@1') {
       const images = copies(receipt, releaseOrigin(receipt));
       for (const { image, copy, publicImage } of images) {
-        const upstream = publicImage && await publicImagePull(publicImage);
+        const upstream = publicImage && await imageRegistryPull(publicImage);
         if (!upstream) throw new Error('The public image is no longer available.');
         await copyImage(upstream.source, registry, image, copy, upstream.request);
         await verifyCustomerCopy(registry, copy);

@@ -263,6 +263,12 @@ available. The HTTPS routing fixture applies only to the local rehearsal.
 A clean Docker client also pulls the pinned retained image through the spoke
 gateway using a separate scoped key. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
 
+For an existing Docker Hub registry, enter `https://registry-1.docker.io`
+as the registry origin and supply a credential scoped to pull the selected
+repository. The spoke uses Docker Hub's token service and checks the exact
+manifest and blobs before retaining the credential in its Vault.
+[Docker Registry authentication](https://docs.docker.com/reference/api/registry/auth/)
+
 Use `pnpm exec tsx apps/api/test/fixtures/private-setup.ts --app-removal` to rehearse
 removing only Starter Web staging. The browser checks the approved target and
 reviews the workloads and volumes before it approves. The isolated Railway
