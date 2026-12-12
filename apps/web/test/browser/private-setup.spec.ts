@@ -419,7 +419,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('combobox', { name: 'Destination repository', exact: true }).selectOption(githubFixtureRepo);
   await page.getByRole('button', { name: 'Review starter import' }).click();
   await expect(page.getByRole('heading', { name: 'Review starter import' })).toBeVisible();
-  await expect(page.getByText(/Copy the released source from platfolio-fixtures\/starter-template at [a-f0-9]{40}/)).toBeVisible();
+  await expect(page.getByText('Copy the released source from platfolio-fixtures/starter-template at 0.1.0.', { exact: true })).toBeVisible();
   await expect(page.getByText('Include .github/workflows/build.yaml.', { exact: true })).toBeVisible();
   await expect(page.getByText(/source-fixture · main/)).toBeVisible();
   await page.getByRole('button', { name: 'Approve and create project' }).click();
