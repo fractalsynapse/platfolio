@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { artifactImages, artifactNamespace, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
@@ -8,7 +8,7 @@ import { registryTeamNamespace } from '../packages/contracts/src/spoke-registry-
 import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { copyImage, verifyCustomerCopy, type Registry } from '../apps/control-plane/src/artifact-transfer.ts';
 import { parseSourceImage, publicImagePull } from './customer-source-images.ts';
-import { marketplaceLayoutReader, marketplaceRetainedNamespace, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
+import { marketplaceLayoutReader, marketplaceRetainedNamespace, marketplaceRetainedReleaseId, marketplaceRetainedUpstreamRepository } from './customer-marketplace-copy.ts';
 
 export { copyImage, verifyCustomerCopy, type Registry };
 
@@ -45,7 +45,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     return images.map((image, index) => {
       const published = receipt.release.images[index]!;
       const publicImage = publicUpstream ? parseSourceImage(published) : undefined;
-      const path = publicImage ? namespace + '/' + createHash('sha256').update(published).digest('hex').slice(0, 24) : image.repo;
+      const path = publicImage ? marketplaceRetainedUpstreamRepository(receipt.release, published) : image.repo;
       const copy = { ...image, repo: `${prefix}/${path}`, tag: `sha-${image.digest.slice(7)}` };
       return { image, copy, publicImage, mapping: { published,
         retained: `${destination.host}/${copy.repo}:${copy.tag}@${copy.digest}` } };
