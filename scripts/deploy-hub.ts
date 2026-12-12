@@ -312,24 +312,25 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
   }
 }
 
-async function checkRecoveredPublication(api: string, release: {
+export async function checkRecoveredPublication(api: string, release: {
   platformId: string; version: string; service: string; imageDigest: string;
-}, visibility: 'published' | 'unlisted', attempts = 16) {
+}, visibility: 'published' | 'unlisted', attempts = 16, request = fetch) {
   const { platformId, version, service, imageDigest } = release;
   const origin = `https://${api}/api/v2/platforms/${platformId}`;
-  const read = (url: string) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) })
+  const read = (url: string) => request(url, { redirect: 'error', signal: AbortSignal.timeout(5000) })
     .then(async (response) => {
       if (response.ok) return response.json() as Promise<unknown>;
       await response.body?.cancel();
     });
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 5000));
-    const listing = await read(origin).catch(() => undefined) as { id: string; status: string; latestReleaseId?: string } | undefined;
-    if (listing?.id !== platformId || listing.status !== visibility || !listing.latestReleaseId) continue;
-    const recorded = await read(`${origin}/releases/${encodeURIComponent(listing.latestReleaseId)}`).catch(() => undefined) as {
-      version?: string; pin?: { images?: Array<{ service: string; digest: string }> };
+    const listing = await read(origin).catch(() => undefined) as { id: string; status: string } | undefined;
+    if (listing?.id !== platformId || listing.status !== visibility) continue;
+    const releases = await read(`${origin}/releases?limit=100`).catch(() => undefined) as {
+      items?: Array<{ version: string; pin?: { images?: Array<{ service: string; digest: string }> } }>;
     } | undefined;
-    if (recorded?.version === version && recorded.pin?.images?.length === 1 &&
+    const recorded = releases?.items?.find((item) => item.version === version);
+    if (recorded?.pin?.images?.length === 1 &&
       recorded.pin.images[0]?.service === service && recorded.pin.images[0].digest === imageDigest) {
       console.log(`Verified ${visibility} staging release ${platformId} ${version} and its exact catalog image digest.`);
       return;
