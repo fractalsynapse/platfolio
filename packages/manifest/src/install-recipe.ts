@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { stringify } from 'yaml';
-import type { EnvironmentPlan } from '@platfolio/contracts';
+import { BundledPostgresSchema, type EnvironmentPlan } from '@platfolio/contracts';
 import { readinessPathSchema } from '../../contracts/src/app-environment.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
 import { literalComposeDefault } from './compose-resources.ts';
@@ -80,13 +80,16 @@ export function portableInstallRecipe(source: string, plan: EnvironmentPlan, ima
       throw new Error('Review the startup, migration or shared identity requirement before publishing this recipe.');
     }
     const healthPath = portableReadiness(service.healthPath, service.port);
+    if (service.bundledPostgres) env.DATABASE_URL = '${DATABASE_URL}';
     services[service.name] = {
       image: image.repository + '@' + image.digest,
       ...(service.port ? { expose: [service.port] } : {}),
       ...(mounts.length ? { volumes: mounts.map(({ name, mountPath }) => name + ':' + mountPath) } : {}),
       environment: env,
       deploy: { replicas: service.replicas, resources: { limits: { cpus: service.limits.cpu, memory: service.limits.memoryMB + 'm' } } },
-      'x-platfolio': { public: publicService, ...(healthPath ? { healthPath } : {}) },
+      ...(service.bundledPostgres ? { depends_on: [service.bundledPostgres.service] } : {}),
+      'x-platfolio': { public: publicService, ...(healthPath ? { healthPath } : {}),
+        ...(service.bundledPostgres ? { bundledPostgres: service.bundledPostgres } : {}) },
     };
   }
   const compose = stringify({ services, ...(Object.keys(volumes).length ? { volumes } : {}),
@@ -126,9 +129,23 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
     const resources = record(deploy.resources);
     const limits = record(resources.limits);
     const hosting = record(item['x-platfolio']);
-    if (!matches(item, ['image', 'expose', 'volumes', 'environment', 'deploy', 'x-platfolio']) ||
+    const bundle = hosting.bundledPostgres === undefined ? undefined : BundledPostgresSchema.parse(hosting.bundledPostgres);
+    if (bundle) {
+      const database = record(services[bundle.service]);
+      const sourceEnv = record(database.environment);
+      const secret = recipe.inputs.find((entry) => entry.service === bundle.service && entry.name === 'POSTGRES_PASSWORD');
+      if (bundle.service === service || record(database['x-platfolio']).public !== false ||
+          !Array.isArray(item.depends_on) || item.depends_on.length !== 1 || item.depends_on[0] !== bundle.service ||
+          sourceEnv.POSTGRES_PASSWORD !== '${POSTGRES_PASSWORD}' || secret?.kind !== 'secret' ||
+          (sourceEnv.POSTGRES_USER ?? 'postgres') !== bundle.username ||
+          (sourceEnv.POSTGRES_DB ?? bundle.username) !== bundle.database ||
+          environment.DATABASE_URL !== '${DATABASE_URL}' || inputs.has(JSON.stringify([service, 'DATABASE_URL']))) {
+        throw new Error('Use an exact bundled PostgreSQL service with its own Vault password.');
+      }
+    } else if (item.depends_on !== undefined) throw new Error('Use a reviewed dependency in the generated recipe.');
+    if (!matches(item, ['image', 'expose', 'volumes', 'environment', 'deploy', 'depends_on', 'x-platfolio']) ||
         item.image !== repository + '@' + digest || !matches(item.environment, Object.keys(environment)) ||
-        !matches(item['x-platfolio'], ['public', 'healthPath']) || typeof hosting.public !== 'boolean' ||
+        !matches(item['x-platfolio'], ['public', 'healthPath', 'bundledPostgres']) || typeof hosting.public !== 'boolean' ||
         !matches(item.deploy, ['replicas', 'resources']) || !Number.isSafeInteger(deploy.replicas) ||
         !matches(deploy.resources, ['limits']) || !matches(resources.limits, ['cpus', 'memory']) ||
         typeof limits.cpus !== 'number' || typeof limits.memory !== 'string' || !/^\d+m$/.test(limits.memory) ||
@@ -143,6 +160,7 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
     for (const [name, value] of Object.entries(environment)) {
       const key = JSON.stringify([service, name]);
       if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || typeof value !== 'string') throw new Error('Use named runtime inputs.');
+      if (bundle && name === 'DATABASE_URL') continue;
       if (value === '${' + name + '}') {
         if (!inputs.delete(key)) throw new Error('The recipe input was not reviewed.');
       } else if (inputs.has(key) || inventoryValueLooksSensitive(name, value) ||

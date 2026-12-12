@@ -204,6 +204,10 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 ### 4. Operate a portfolio day to day
 
+##### Bundled PostgreSQL connection
+
+Use the [Configuration](#configuration) and [deployment review](#review-plan) screens for the [first deployment](workflows.md#review-deploy-and-verify-the-first-environment). If a container declares an unresolved `DATABASE_URL` with no explicit input mapping, resolve it only from one explicit, required Compose dependency on the official PostgreSQL image with a private container placement and a declared Vault password. Bind the logical dependency and its nonsecret database and user to the reviewed plan. Reuse the existing input selector and approval, and accept a separately mapped secret when the owner chooses one. The worker builds the URL from the scoped Vault password and environment-specific private address. Show only service and input names in the browser, API, and MCP. A published recipe carries this logical binding and requires the buyer's own password. Verify exact image pins, dependency startup order, retry on the same Railway project, absence of credentials in the reviewed recipe, and a connection to the bundled database. [PostgreSQL image configuration](https://hub.docker.com/_/postgres) · [Railway private networking](https://docs.railway.com/networking/private-networking)
+
 #### 4.1 Find the app or issue that needs attention
 
 **Workflow** [Find the app or issue that needs attention](workflows.md#find-the-app-or-issue-that-needs-attention)

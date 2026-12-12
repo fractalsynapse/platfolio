@@ -357,7 +357,7 @@ export class RailwayInfraProvider implements InfraProvider {
     }
     const hasPreDeploy = (environment: EnvironmentPlan) => environment.services.some(({ preDeployCommand }) => Boolean(preDeployCommand));
     const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) ||
-      plan.environments.some(hasPreDeploy) ||
+      plan.environments.some((environment) => hasPreDeploy(environment) || environment.services.some(({ bundledPostgres }) => bundledPostgres)) ||
       Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
     this.lastProjectId = projectId;
@@ -413,7 +413,11 @@ export class RailwayInfraProvider implements InfraProvider {
       const token = await this.credentials.forEnvironment(projectId, environment.name);
       const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
       // Stage the runtime configuration before attaching a source that Railway could start automatically.
-      const deferSource = hasPreDeploy(environment) || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
+      const postgresServices = new Set(environment.services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
+      const deployOrder = postgresServices.size
+        ? [...environment.services.filter(({ name }) => postgresServices.has(name)), ...environment.services.filter(({ name }) => !postgresServices.has(name))]
+        : environment.services;
+      const deferSource = hasPreDeploy(environment) || postgresServices.size > 0 || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
 
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
@@ -450,6 +454,7 @@ export class RailwayInfraProvider implements InfraProvider {
           image: `${service.image}@${service.digest}`,
           numReplicas: service.replicas,
         });
+        return outcome.status;
       };
 
       for (const service of environment.services) {
@@ -551,14 +556,25 @@ export class RailwayInfraProvider implements InfraProvider {
           // Railway can retain a reference that resolved empty before its source was created.
           await this.upsertVariable(projectId, environmentId, targetId, name, '${{' + sourceName + '.' + name + '}}', token);
         }
-        if (deferSource) {
-          for (const service of environment.services) {
+        await this.wireBundledPostgres(projectId, environmentId, environment, serviceIds, physical, token, failures);
+        if (failures.length > previousFailures) continue;
+        if (deferSource && !postgresServices.size) {
+          for (const service of deployOrder) {
             await this.updateService(serviceIds.get(`${environment.name}/${service.name}`)!, environmentId, service, token);
           }
         }
-        for (const service of environment.services) {
+        const readyPostgres = new Set<string>();
+        for (const service of deployOrder) {
           const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
-          if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
+          if (!serviceId) continue;
+          if (service.bundledPostgres && !readyPostgres.has(service.bundledPostgres.service)) {
+            failures.push({ step: `services.${service.name}.bundledPostgres`, code: 'database-not-deployed',
+              message: 'The bundled PostgreSQL deployment is not healthy.' });
+            continue;
+          }
+          if (postgresServices.size) await this.updateService(serviceId, environmentId, service, token);
+          const outcome = await deployService(service, physical.get(service.name) ?? service.name, serviceId);
+          if (postgresServices.has(service.name) && outcome === 'live') readyPostgres.add(service.name);
         }
       }
 
@@ -2272,6 +2288,39 @@ export class RailwayInfraProvider implements InfraProvider {
       // agreed with the omission because its allowlist checked field NAMES and never requiredness.
       variables: { input: { projectId, environmentId, name, enabledServiceIds: [serviceId], disabledServiceIds: [] } },
     });
+  }
+
+  private async wireBundledPostgres(projectId: string, environmentId: string, environment: EnvironmentPlan,
+    serviceIds: ReadonlyMap<string, string>, physical: ReadonlyMap<string, string>, token: RailwayCredential,
+    failures: ApplyResult['failures']): Promise<void> {
+    const passwords = new Map<string, string>();
+    for (const consumer of environment.services) {
+      const connection = consumer.bundledPostgres;
+      if (!connection) continue;
+      const step = `environments.${environment.name}.services.${consumer.name}.bundledPostgres`;
+      const host = physical.get(connection.service);
+      const target = serviceIds.get(`${environment.name}/${consumer.name}`);
+      if (!host || !target || !serviceIds.has(`${environment.name}/${connection.service}`)) {
+        failures.push({ step, code: 'database-not-deployed', message: 'The reviewed bundled PostgreSQL placement could not be verified.' });
+        continue;
+      }
+      try {
+        const password = passwords.get(connection.service) ?? await this.appSecret?.({
+          environment: environment.name, service: connection.service, name: 'POSTGRES_PASSWORD',
+        });
+        if (!password) {
+          failures.push({ step, code: 'secret-unavailable', message: 'Save the bundled PostgreSQL password in this workspace’s Vault.' });
+          continue;
+        }
+        passwords.set(connection.service, password);
+        const url = `postgresql://${encodeURIComponent(connection.username)}:${encodeURIComponent(password)}@${host}.railway.internal:5432/${encodeURIComponent(connection.database)}`;
+        await this.upsertVariable(projectId, environmentId, target, 'DATABASE_URL', url, token, true);
+        if ((await this.configVariableNames(projectId, environmentId, target)).includes('DATABASE_URL')) continue;
+      } catch {
+        // Neither driver errors nor the URL may be returned because both can contain the password.
+      }
+      failures.push({ step, code: 'secret-unavailable', message: 'The spoke could not verify the bundled PostgreSQL connection. Check Vault access and retry.' });
+    }
   }
 
   /**

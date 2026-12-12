@@ -9,6 +9,7 @@ import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts
 import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
 import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
+import { connectBundledPostgres } from './bundled-postgres.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
 
 type Issue = components['schemas']['Issue'];
@@ -192,6 +193,7 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
       ? fallback : value;
     const mapped = selected.get(input);
     if (!mapped) {
+      if (input === 'DATABASE_URL') continue;
       if (configured === '' || configured.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
       else service.env[input] = configured;
       continue;
@@ -320,6 +322,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
         'unsupported_capability'));
     }
   }
+  connectBundledPostgres(manifest.spec.services, selected, inspected);
   issues.push(...validateManifest(manifest).filter(({ code }) => code !== 'kind-web-unreachable' || !publicService)
     .map(({ path }) => issue('Check this setting before deployment.', path, 'unsupported_capability')));
   if (issues.length) return { issues: issues.slice(0, 100) };
