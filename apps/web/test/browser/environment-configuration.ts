@@ -127,7 +127,7 @@ export async function verifyOpenAppDestination(page: Page) {
   await expect(destination.getByLabel('Public service')).toHaveValue('web');
   await destination.getByLabel('Path', { exact: true }).fill('/docs');
   const expected = new URL('/docs', original).href;
-  await expect(destination.locator('output')).toHaveText(expected);
+  await expect(destination.locator('[data-open-app-preview]')).toHaveText(expected);
   await destination.getByRole('button', { name: 'Save destination' }).click();
   await expect(destination.getByRole('status').filter({ hasText: 'Open app destination saved.' })).toBeVisible();
   await page.goto(deployment);

@@ -34,7 +34,7 @@ const choices = addresses.length > 0 && environment.state !== 'stopped';
         </select>
       </label>
       <label>Path <input name="path" value={destination?.path ?? '/'} placeholder="/docs" maxlength="256" required /></label>
-      <p><output data-open-app-preview class="workspace-wrap-code" aria-live="polite">{environment.openAppUrl}</output></p>
+      <p><span data-open-app-preview class="workspace-wrap-code">{environment.openAppUrl}</span></p>
     </>}
     <div class="workspace-actions">
       {choices && <button type="submit" class="button primary" name="intent" value="open-app-save">Save destination</button>}
@@ -47,12 +47,12 @@ const choices = addresses.length > 0 && environment.state !== 'stopped';
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-open-app-destination]')) {
     const service = form.querySelector<HTMLSelectElement>('select[name="service"]');
     const path = form.querySelector<HTMLInputElement>('input[name="path"]');
-    const preview = form.querySelector<HTMLOutputElement>('[data-open-app-preview]');
+    const preview = form.querySelector<HTMLElement>('[data-open-app-preview]');
     if (!service || !path || !preview) continue;
     const update = () => {
       const origin = service.selectedOptions[0]?.dataset.origin;
       const valid = path.value.startsWith('/') && !path.value.startsWith('//');
-      preview.value = origin && valid ? new URL(origin).origin + path.value : '';
+      preview.textContent = origin && valid ? new URL(origin).origin + path.value : '';
     };
     form.addEventListener('input', update);
     update();
