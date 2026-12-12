@@ -20,7 +20,7 @@ export function marketplaceBundleManifest(
   images: readonly string[],
   variant: 'shared-service' | 'hosted-application',
   version?: string,
-  publicUpstream = false,
+  portable = false,
 ) {
   const deployment = recipe.deployment;
   const configuration = deployment && parseComposeDeploymentConfiguration(deployment.configuration);
@@ -28,13 +28,13 @@ export function marketplaceBundleManifest(
     throw new Error('Remove inline credentials from the publication files. Declare secret names in the companion inventory.');
   }
   const parsed = parseCompose(recipe.compose, deployment ? {
-    configuration: configuration!,
+    configuration: configuration!, publishedRecipe: portable,
     resolveArtifact: (name) => Object.hasOwn(deployment.services, name) ? deployment.services[name] : undefined,
   } : {});
   const inventory = parseInventory(recipe.inventory);
   // In the portable source these are Compose substitutions. Provider plans take the
   // corresponding values from the buyer's runtime configuration and Vault.
-  if (publicUpstream && parsed.manifest) {
+  if (portable && parsed.manifest) {
     for (const { name, service, kind } of inventory.entries) {
       if (!service || kind !== 'value' && kind !== 'secret') continue;
       const runtime = parsed.manifest.spec.services[service];
@@ -44,9 +44,9 @@ export function marketplaceBundleManifest(
   const generatedPublicDomain = parsed.manifest && Object.values(parsed.manifest.spec.services).some(({ public: visible }) => visible);
   if (!parsed.manifest || parsed.issues.length || inventory.issues.length ||
       validateInventory(inventory.entries, parsed.manifest).length ||
-      validateManifest(parsed.manifest).some(({ code }) =>
+      validateManifest(parsed.manifest, Boolean(deployment && portable)).some(({ code }) =>
         !(code === 'kind-web-unreachable' && (variant === 'shared-service' || generatedPublicDomain)) &&
-        !(code === 'image-tag-missing' && publicUpstream))) {
+        !(code === 'image-tag-missing' && portable))) {
     throw new Error('Supply a valid deployment recipe and environment registry without inline credentials.');
   }
   const expected = new Set(Object.values(parsed.manifest.spec.services).map(({ image, digest }) => `${image}@${digest}`));

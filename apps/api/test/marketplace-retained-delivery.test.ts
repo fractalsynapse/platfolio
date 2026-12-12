@@ -33,7 +33,7 @@ const buyerBackend = process.env.OCI_TEST_BUYER;
 const image = process.env.OCI_TEST_IMAGE;
 const external = process.env.OCI_TEST_PUBLIC;
 const [publicRepo, publicImage] = external?.split('@') ?? [];
-const version = external ? '1.0.0-rc.3' : '1.0.0-rc.2';
+const version = external ? 'starter-web/v1.0.0-rc.3' : 'v1.0.0-rc.2';
 const delivery = external ? 'mixed' as const : 'hub_registry' as const;
 const slug = 'starter-web';
 const publisherTeam = 'publisher-fixture';
@@ -155,6 +155,7 @@ ${external ? `  helper:
     assert.deepEqual(await client.submitRelease(intent), result);
     assert.equal(uploads, 1, 'saved publication can be read with no second upload');
     assert.equal(release.delivery, delivery);
+    assert.equal(release.version, version);
     assert.equal(release.pin.kind, 'release');
     assert.equal(release.pin.recipeDigest, p.recipe?.digest);
     assert.deepEqual((await (await submit('begin')).json() as Model['PublicationIntake']).transfer, undefined);

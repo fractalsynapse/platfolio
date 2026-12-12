@@ -8,7 +8,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`. The current product contracts are Sitemap `0.1.5`, OpenAPI `0.1.25`, and MCP `0.1.14`. [Contract approval record](design-index.md#contract-review) |
 | Next task | Continue P5 and P6 staging acceptance on the existing hub and Fractal Synapse spoke. The read-only address and backup checks found a Site sign-in recheck blocker and no verified backup. [Rebuilt workspace read-back](#rebuilt-staging-workspace-read-back) The maintainer carried forward P4.2 external-registry acceptance. [P6 staging checkpoint](#p63-staging-checkpoint) · [P4.2 registry evidence](#p42-retained-registry-evidence) |
-| Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. Retained and mixed delivery candidate `317fc108` is on `feat/288-marketplace-retained-intake`. Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
+| Active branch or PR | PR #487 merged the verified publication replay to staging at `a053aa04`. The retained and mixed delivery candidate is in draft [PR #488](https://github.com/fractalsynapse/platfolio/pull/488). Sitemap candidate `064cf01f` and source publication contract candidate `0fe509e9` still await exact revision approval. [Publication replay](https://github.com/fractalsynapse/platfolio/pull/487) · [Scoped intake](#scoped-oci-upload-progress) |
 | Latest verified local candidate | `6a4a8c0f` passed 853 repository tests with 29 environment-dependent skips. Focused publication and recovery checks passed on PostgreSQL 17.11 and memory. The exact candidate's whole-spoke Compose and Playwright restore passed with its hub and source offline. Candidate `317fc108` passed the local Distribution 3 and PostgreSQL retained and mixed delivery rehearsals, live HTTP/MCP acceptance, and installer placement tests. The repository gate passed 855 tests with 30 environment-dependent skips. [Publication replay](#oci-publication-replay-and-hub-intake-evidence) · [Scoped intake](#scoped-oci-upload-progress) |
 | Latest verified staging candidate | The staging hub site and API serve `a053aa04`. The API is ready, Keycloak returns the exact issuer, and TreeDX remains healthy with its approved catalog pin. The staging spoke still serves `89f7d46b`. Staging Integration passed Project, PostgreSQL, and Mailpit checks. [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48951878967) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/48951879033) |
 | Blocked tasks or required approvals | P4.2 still needs a suitable third-party staging registry, scoped credential, and Railway pull. The custom Site sign-in recheck needs approval of `064cf01f`. Hosted recovery needs a stateful Starter Web pin and approval for one temporary project. Phase 6 still needs hosted replacement and enrollment on suitable approved workloads. [P6 staging checkpoint](#p63-staging-checkpoint) · [Hosted verification costs](MAINTAINING.md#hosted-verification-costs) |
@@ -1461,9 +1461,10 @@ With the approved settings, the original company Compose has three remaining pla
   separately pinned public upstream image. Both cases retained verified copies for offline
   resync. Nine focused checks passed in the mixed rehearsal, including live HTTP and MCP
   publication and configuration acceptance. The in-place installer and publication boundary
-  tests passed another 14 checks. The exercise also exposed a
-  portable compiler gap for a Git tag prefixed with `v`. The local passing candidates use
-  semver-form tags. Keep exact tag handling open for broader publication acceptance.
+  tests passed another 14 checks. The initial rehearsal exposed a portable recipe parser
+  that rejected a valid Git tag prefixed with `v`. The corrected parser preserves the exact
+  reviewed tag. The mixed rehearsal verified `starter-web/v1.0.0-rc.3` through publication,
+  acquisition, and retention. Ordinary authored platform manifests still require semver.
   On the disposable registry, removing just the intake repository links left the exact
   published digest readable. Distribution's garbage-collection dry run marked all 14 blobs
   reachable and found none eligible for deletion. The local registries and database were
