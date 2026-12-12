@@ -66,9 +66,14 @@ for (const backend of ['memory', 'postgres'] as const) {
     assert.ok(await store.redeemMarketplaceEnrollment(spokeId, code, marketplaceCredentialDigest(managed.credential), new Date().toISOString()));
 
     let imageAvailable = false;
+    let imageChecks = 0;
+    let nextImageCheck: (() => Promise<boolean>) | undefined;
     const bridge = bindMarketplacePublicationBridge(contract, store, secret, origin, async (reference) => {
+      imageChecks++;
       assert.equal(reference, repository + '@' + image);
-      return imageAvailable;
+      const check = nextImageCheck;
+      nextImageCheck = undefined;
+      return check ? check() : imageAvailable;
     });
     const initial = { draftReleaseId: randomUUID(), planId: randomUUID(), digest: '', phase: 'begin' as const, projection };
     initial.digest = digest([spokeId, initial.draftReleaseId, projection]);
@@ -94,7 +99,18 @@ for (const backend of ['memory', 'postgres'] as const) {
     assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
 
     imageAvailable = true;
-    const replies = await Promise.all([send(finalize), send(finalize)]);
+    let enterVerification!: () => void;
+    let failVerification!: () => void;
+    const verificationStarted = new Promise<void>((resolve) => { enterVerification = resolve; });
+    const upstreamFailure = new Promise<boolean>((resolve) => { failVerification = () => resolve(false); });
+    nextImageCheck = () => {
+      enterVerification();
+      return upstreamFailure;
+    };
+    const delayed = send(finalize);
+    const winner = Promise.race([verificationStarted, delayed.then(() => assert.fail('Expected an in-flight verification'))])
+      .then(() => send(finalize)).finally(failVerification);
+    const replies = await Promise.all([winner, delayed]);
     assert.deepEqual(replies.map(({ status }) => status), [200, 200]);
     const [release, replay] = await Promise.all(replies.map((r) => r.json())) as components['schemas']['Release'][];
     assert.deepEqual(release, replay);
@@ -113,6 +129,12 @@ for (const backend of ['memory', 'postgres'] as const) {
     assert.equal(plan.environments[0]?.services[0]?.healthPath, '/healthz');
     assert.deepEqual(plan.environments[0]?.services[0]?.secrets, [{ name: 'APP_SECRET', source: 'preserve' }]);
     assert.deepEqual(plan.environments[0]?.services[0]?.env, [], 'buyer inputs stay outside the approved public recipe');
+    imageAvailable = false;
+    const verifiedChecks = imageChecks;
+    const recovered = await send(finalize);
+    assert.equal(recovered.status, 200, 'recover the exact saved release while its upstream is unavailable');
+    assert.deepEqual(await recovered.json(), release);
+    assert.equal(imageChecks, verifiedChecks);
     const changed = { ...projection, changes: 'Another release note' };
     const next = { ...initial, projection: changed, planId: randomUUID(), digest: digest([spokeId, initial.draftReleaseId, changed]) };
     const other = await send(next);
@@ -120,7 +142,12 @@ for (const backend of ['memory', 'postgres'] as const) {
     const replacement = await other.json() as components['schemas']['PublicationIntake'];
     assert.equal((await send({ ...next, phase: 'finalize', intakeId: replacement.id })).status, 409);
     assert.equal((await store.readMarketplaceCatalogPublications()).length, 1);
+    assert.equal(imageChecks, verifiedChecks, 'a conflicting version must not reach its upstream');
     assert.ok(await store.revokeMarketplaceCredential(spokeId, marketplaceCredentialDigest(managed.credential)));
     assert.equal((await send(finalize)).status, 404);
+    assert.equal(await store.findApprovedMarketplacePublication({
+      publisherTeamId: teamId, spokeId, registryDigest: marketplaceCredentialDigest(managed.credential),
+      platformId: release.listingId, version, publicationDigest: digest(projection),
+    }), undefined);
   });
 }

@@ -561,6 +561,37 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 | Follow private image preparation and return automatically | [Build and collect](#61-develop-and-build-through-the-teams-repository) · [Operation](#operation) | [Light](design/mockups/dashboard/operations/prepare-treedx-images/light.png) · [Dark](design/mockups/dashboard/operations/prepare-treedx-images/dark.png) | [Light](design/mockups/dashboard/operations/prepare-treedx-images/compact-light.png) · [Dark](design/mockups/dashboard/operations/prepare-treedx-images/compact-dark.png) |
 | Review generated Compose and approve the exact release | [Publish](#82-create-a-listing-and-publish-a-release) · [Review change](#review-plan) | [Light](design/mockups/dashboard/changes/publish-treedx-0318/light.png) · [Dark](design/mockups/dashboard/changes/publish-treedx-0318/dark.png) | [Light](design/mockups/dashboard/changes/publish-treedx-0318/compact-light.png) · [Dark](design/mockups/dashboard/changes/publish-treedx-0318/compact-dark.png) |
 
+##### Hub-retained OCI implementation notes
+
+The existing approved publication bridge already has a begin step with a worker upload grant,
+then a finalize step. Use the [hub registry review](design/mockups/dashboard/changes/publish-field-notes-023-upstream/hub-registry/light.webp)
+and the shared [operation screens](#operation). This implementation design keeps the current
+Sitemap, OpenAPI, and MCP shapes. [Dark review](design/mockups/dashboard/changes/publish-field-notes-023-upstream/hub-registry/dark.webp)
+
+- Use the hub's configured public registry address in the signed installer configuration so a
+  spoke can review the exact delivery coordinates before apply. The hub checks those coordinates
+  independently. A per-intake upload grant can write only the staged counterpart of a service
+  approved for hub retention. Public upstream images in a mixed release still use their approved
+  references.
+- Stage the verified root manifest and its child manifests as digest-addressed OCI blobs, from
+  root to leaf. The gateway admits a manifest witness only if its bytes and media type match the
+  approved root or a descriptor reachable from that root. The same verified manifests identify
+  the only configuration and layer digests available for upload. Restrict uploads to monolithic
+  PUT with a known digest and length, and keep ordinary Docker and Podman pulls on the existing
+  OCI endpoints. The destination registry verifies streamed object hashes before linking them.
+- Independently verify the full staged digest graph before copying the exact objects to the
+  reviewed final repositories. The raw registry stays internal. A raw registry manifest read
+  can succeed before its layer graph is complete, so commit only after validating every
+  required object. Buyer credentials are issued from the committed release and grant no intake
+  access. A concurrent or repeated finalize reconciles the exact saved result without repeating
+  delivery. Retire expired intake links without deleting blobs referenced by an active release.
+- Local Distribution 3 testing showed that a manifest witness can be uploaded and read before
+  its configuration arrives. Full image verification rejected that incomplete graph. After
+  uploading the configuration, the existing copy routine verified the exact roots in a second
+  repository. The existing pull gateway denied reads in the intake namespace. The upload grant
+  restrictions, finalization wiring, and hosted R2 behavior still need acceptance.
+  [OCI distribution](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#push)
+
 #### 8.3 Manage a listing, release coverage, and delivery source
 
 **Workflow** [Manage a listing, release coverage, and delivery source](workflows.md#manage-a-listing-release-coverage-and-delivery-source)

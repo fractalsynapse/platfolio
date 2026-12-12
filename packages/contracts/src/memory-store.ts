@@ -1,4 +1,4 @@
-import type { ApprovedMarketplacePublication } from './marketplace-publication.ts';
+import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection } from './marketplace-publication.ts';
 import { memoryNotificationInbox } from './memory-notification-inbox.ts';
 import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
@@ -1137,6 +1137,15 @@ export class MemoryStore implements Store {
       releaseId: newId('release'), delivery: 'public_upstream', recipeDigest, acquisitions: 0,
       ...(presentation ? { presentation: copy(presentation) } : {}), ...(changes ? { changes } : {}) });
     return 'created';
+  }
+
+  async findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    const key = selection.platformId + '@' + selection.version;
+    const record = this.recoveredCatalog.get(key);
+    const link = this.marketplaceLinks.get(selection.spokeId);
+    if (this.closed || record?.platform.publisherTeamId !== selection.publisherTeamId ||
+        !link || link.teamId !== selection.publisherTeamId || link.disconnected || link.registryDigest !== selection.registryDigest) return;
+    return this.approvedCatalogDigests.get(key) === selection.publicationDigest ? copy(record) : 'conflict';
   }
 
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
