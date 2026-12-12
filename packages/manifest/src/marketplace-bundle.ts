@@ -35,6 +35,9 @@ export function marketplaceBundleManifest(
   // In the portable source these are Compose substitutions. Provider plans take the
   // corresponding values from the buyer's runtime configuration and Vault.
   if (portable && parsed.manifest) {
+    for (const service of Object.values(parsed.manifest.spec.services)) {
+      if (service.bundledPostgres && service.env.DATABASE_URL === '${DATABASE_URL}') delete service.env.DATABASE_URL;
+    }
     for (const { name, service, kind } of inventory.entries) {
       if (!service || kind !== 'value' && kind !== 'secret') continue;
       const runtime = parsed.manifest.spec.services[service];

@@ -382,6 +382,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
         if (parts.length === 0) return {};
         return { start: parts.map((p) => (/\s/.test(p) ? `"${p.replace(/"/g, '\"')}"` : p)).join(' ') };
       })(),
+      ...(options.publishedRecipe && svcX.bundledPostgres !== undefined ? { bundledPostgres: svcX.bundledPostgres } : {}),
       ...(typeof svcX.preDeploy === 'string' ? { preDeploy: svcX.preDeploy } : {}),
       ...(typeof svcX.rootDirectory === 'string' ? { rootDirectory: svcX.rootDirectory } : {}),
       ...(asNum(deploy.replicas) ? { replicas: asNum(deploy.replicas) } : {}),

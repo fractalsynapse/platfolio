@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { physicalServiceName, samplePlan } from '@platfolio/contracts';
+import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
+import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+
+test('a bundled database gets one Vault password and the app starts with a scoped URL', async () => {
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+  const deployments: unknown[] = [];
+  const dispatch = mock.graphql.bind(mock);
+  mock.graphql = async (call) => {
+    if (call.operation === 'serviceInstanceDeploy') deployments.push(call.variables?.serviceId);
+    return dispatch(call);
+  };
+  const plan = samplePlan({ provider: 'railway' });
+  const staging = plan.environments.find(({ name }) => name === 'staging')!;
+  plan.environments = [staging];
+  staging.buckets = [];
+  staging.databases = [];
+  staging.domains = [];
+  const web = staging.services[0]!;
+  web.references = [];
+  web.secrets = [];
+  web.bundledPostgres = { service: 'db', database: 'app', username: 'postgres' };
+  staging.services.push({
+    name: 'db', image: 'docker.io/library/postgres:17', digest: 'sha256:' + 'f'.repeat(64),
+    port: 5432, replicas: 1, limits: { cpu: 1, memoryMB: 512 }, env: [{ name: 'POSTGRES_DB', literal: 'app' }],
+    secrets: [{ name: 'POSTGRES_PASSWORD', source: 'customer-held' }],
+  });
+  staging.volumes = [{ name: 'data', service: 'db', mountPath: '/var/lib/postgresql/data' }];
+  const password = 'fixture!a@#%:/ password';
+  let ready = false;
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'ws-1' }),
+    { appSecret: async (instance, input) => {
+      assert.equal(instance, plan.instanceId);
+      assert.deepEqual(input, { environment: 'staging', service: 'db', name: 'POSTGRES_PASSWORD' });
+      return ready ? password : undefined;
+    }, retained: async () => undefined, published: async () => assert.fail('No published artifacts requested') }, mock);
+  const driver = execution.bindInstance!({ id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'bundled-db' })!;
+  const initial = await driver.applyPlan(plan);
+  assert.equal(initial.verified, false);
+  assert.ok(initial.failures.some(({ code }) => code === 'secret-unavailable'));
+  assert.deepEqual(deployments, []);
+  ready = true;
+  const applied = await driver.applyPlan(plan);
+  assert.equal(applied.verified, true, JSON.stringify(applied.failures));
+  assert.equal(mock.projects.size, 1);
+  assert.equal(mock.volumes.length, 1);
+  const environmentId = [...mock.environments.values()].find(({ name }) => name === 'staging')!.id;
+  const dbId = [...mock.services.values()].find(({ name }) => name === 'db-staging')!.id;
+  const webId = [...mock.services.values()].find(({ name }) => name === physicalServiceName(web.name, 'staging'))!.id;
+  const app = mock.instances.get(`${environmentId}:${webId}`)!;
+  assert.equal(mock.writtenVariables.find(({ serviceId, name }) => serviceId === dbId && name === 'POSTGRES_PASSWORD')?.value, password);
+  assert.equal(app.variables.has('POSTGRES_PASSWORD'), false);
+  const url = new URL(mock.writtenVariables.find(({ serviceId, name }) => serviceId === webId && name === 'DATABASE_URL')!.value);
+  assert.equal(url.host, 'db-staging.railway.internal:5432');
+  assert.equal(decodeURIComponent(url.password), password);
+  assert.deepEqual(deployments, [dbId, webId]);
+  assert.equal(JSON.stringify(applied).includes(password), false);
+  assert.equal((await driver.applyPlan(plan)).noop, true);
+});

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { approvedInstallBundle, buildPlan, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
 import { planIssues } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
@@ -260,4 +261,47 @@ test('a selected volume is pinned by ID beside the original Compose and changes 
   assert.equal(sameDeploymentRecipe(compileHostingPlan(app, environment).plan?.environments[0], primary.plan?.environments[0]), true);
   assert.equal(sameDeploymentRecipe(primary.plan?.environments[0], secondary.plan?.environments[0]), false);
   assert.equal(app.compose?.text, source);
+});
+
+test('a private bundled PostgreSQL service uses its Vault password for the app connection', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('image: postgres:17',
+    'image: docker.io/library/postgres:17@' + imageDigest + '\n    expose: [5432]\n    environment:\n      POSTGRES_DB: app\n      POSTGRES_PASSWORD: ${DB_PASSWORD}');
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', text, digest };
+  const [web, db] = environment.mappings.services;
+  environment.mappings = { ...environment.mappings, definitionDigest: digest, services: [
+    { ...web!, inputs: [] },
+    { ...db!, runtime: 'container', inputs: [{ input: 'POSTGRES_PASSWORD', source: 'secret', name: 'POSTGRES_PASSWORD' }] },
+  ] };
+  const plan = compileHostingPlan(app, environment);
+  assert.deepEqual(plan.issues, []);
+  const [consumer, database] = plan.plan!.environments[0]!.services;
+  assert.deepEqual(consumer?.bundledPostgres, { service: 'db', username: 'postgres', database: 'app' });
+  assert.deepEqual(consumer?.secrets, []);
+  assert.deepEqual(database?.secrets, [{ name: 'POSTGRES_PASSWORD', source: 'customer-held' }]);
+  assert.equal(database?.healthPath, undefined);
+  const images = plan.plan!.environments[0]!.services.map(({ name, digest: pin }) =>
+    ({ service: name, repository: 'registry.fixture.test/artifacts/' + name, digest: pin }));
+  const recipe = portableInstallRecipe(text, plan.plan!.environments[0]!, images,
+    { name: 'fixture-web', version: '1.2.3', title: 'Fixture', summary: 'Fixture' });
+  assert.deepEqual(recipe.inputs, [{ service: 'db', name: 'POSTGRES_PASSWORD', kind: 'secret', required: true }]);
+  const acquired = marketplaceBundleManifest(approvedInstallBundle(recipe, images),
+    images.map(({ repository, digest: pin }) => repository + '@' + pin), 'hosted-application', '1.2.3', true);
+  const buyer = buildPlan(acquired.manifest, { instanceId: randomUUID(), teamId: 'buyer-team',
+    provider: 'railway', environment: 'production', domains: 'generated-public', inventory: acquired.inventory });
+  assert.deepEqual(planIssues(buyer), []);
+  assert.deepEqual(buyer.environments[0]?.services[0]?.bundledPostgres, consumer?.bundledPostgres);
+  assert.deepEqual(buyer.environments[0]?.services[1]?.secrets, [{ name: 'POSTGRES_PASSWORD', source: 'preserve' }]);
+
+
+  environment.mappings.services[0]!.inputs.push({ input: 'DATABASE_URL', source: 'secret', name: 'DATABASE_URL' });
+  const external = compileHostingPlan(app, environment).plan!.environments[0]!.services[0];
+  assert.equal(external?.bundledPostgres, undefined);
+  assert.deepEqual(external?.secrets, [{ name: 'DATABASE_URL', source: 'customer-held' }]);
+
+  environment.mappings.services[0]!.inputs = [];
+  environment.mappings.services[1]!.exposure = 'https';
+  environment.mappings.services[1]!.containerPort = 5432;
+  assert.equal(compileHostingPlan(app, environment).plan, undefined);
 });

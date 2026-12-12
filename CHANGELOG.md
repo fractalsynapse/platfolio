@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Connect apps to bundled PostgreSQL (#288)
+
+An app with one supported private PostgreSQL dependency can use its reviewed
+Compose connection. The spoke supplies the connection URL from the database's
+Vault password. Published OCI recipes carry the dependency for the buyer's
+workspace.
+
+
 ### Fixed — Deploy apps whose names exceed Railway's project limit (#288)
 
 Platfolio keeps the app's name and uses a shortened, stable provider project

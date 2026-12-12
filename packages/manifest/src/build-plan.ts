@@ -95,6 +95,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
           digest,
           ...(svc.start ? { command: svc.start } : {}),
           ...(svc.preDeploy ? { preDeployCommand: svc.preDeploy } : {}),
+          ...(svc.bundledPostgres ? { bundledPostgres: svc.bundledPostgres } : {}),
           ...(config.sharedIdentityService === name ? { sharedIdentity: true as const } : {}),
           ...(svc.port !== undefined ? { port: svc.port, healthPath: svc.healthPath ?? '/' } : {}),
           // Staging is a duplicate that sleeps by default (D23): one replica, never the production count.
@@ -109,6 +110,12 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
         };
       });
 
+    const postgresServices = new Set(services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
+    for (const service of services) {
+      if (!postgresServices.has(service.name)) continue;
+      service.port ??= 5432;
+      delete service.healthPath;
+    }
     const placedNames = new Set(services.map((s) => s.name));
     if (bindings.some(({ service }) => !placedNames.has(service))) throw new Error('Selected volume service must be placed in the chosen environment');
     const domains = config.domains === 'omit' ? [] : services.flatMap((s) => {

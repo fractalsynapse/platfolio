@@ -1233,6 +1233,36 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Railway generates the private installation’s database password. Development and CI use disposable values."
+  - name: PGPORT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Custom PostgreSQL port disqualifies automatic wiring on the default port."
+  - name: POSTGRES_HOST_AUTH_METHOD
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Custom PostgreSQL host authentication requires an explicit connection."
+  - name: POSTGRES_INITDB_ARGS
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Custom PostgreSQL initialization requires an explicit connection."
+  - name: POSTGRES_PASSWORD_FILE
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "File-based password delivery is outside the one Vault password workflow."
+  - name: POSTGRES_USER
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Optional nonsecret username declared by a bundled PostgreSQL Compose service."
   - name: RAILWAY_API_TOKEN
     kind: secret
     secret: true

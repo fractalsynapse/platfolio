@@ -107,6 +107,14 @@ export function secretWriteScope(source: string | undefined): 'service' | 'share
   return source === 'shared-variable' ? 'shared-variable' : 'service';
 }
 
+const PostgresIdentifier = z.string().max(63).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+
+export const BundledPostgresSchema = z.strictObject({
+  service: z.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  username: PostgresIdentifier,
+  database: PostgresIdentifier,
+});
+
 export const ServicePlanSchema = z.object({
   name: NameSchema,
   image: z.string().min(1),
@@ -119,6 +127,8 @@ export const ServicePlanSchema = z.object({
   preDeployCommand: z.string().optional(),
   /** Owner-approved reservation. The binding worker places the inputs after a separate review. */
   sharedIdentity: z.literal(true).optional(),
+  /** Same-environment dependency. Only the database service owns the Vault password. */
+  bundledPostgres: BundledPostgresSchema.optional(),
   replicas: z.number().int().min(1),
   limits: z.object({ cpu: z.number().positive(), memoryMB: z.number().int().positive() }),
   env: z.array(z.object({ name: NameSchema, literal: z.string().optional() }).strict()),
@@ -523,6 +533,24 @@ export function planIssues(plan: unknown): Issue[] {
       if (service.port === undefined && service.healthPath) {
         issues.push({ path: ['environments', env.name, 'services', service.name, 'healthPath'],
           code: 'health-port-required', message: 'An HTTP health check needs a declared container port.' });
+      }
+      const connection = service.bundledPostgres;
+      if (connection) {
+        const source = services.get(connection.service);
+        if (!source || source === service || source.bundledPostgres || source.replicas !== 1 ||
+            source.command || source.preDeployCommand || source.port !== 5432 ||
+            source.env.some(({ name }) => ['PGPORT', 'POSTGRES_HOST_AUTH_METHOD', 'POSTGRES_INITDB_ARGS', 'POSTGRES_PASSWORD_FILE'].includes(name)) ||
+            env.domains.some(({ service: exposed }) => exposed === source.name) ||
+            !source.secrets.some(({ name, source: custody }) => name === 'POSTGRES_PASSWORD' &&
+              (custody === 'preserve' || custody === 'customer-held')) ||
+            (source.env.find(({ name }) => name === 'POSTGRES_USER')?.literal ?? 'postgres') !== connection.username ||
+            (source.env.find(({ name }) => name === 'POSTGRES_DB')?.literal ?? connection.username) !== connection.database ||
+            service.env.some(({ name }) => name === 'DATABASE_URL') ||
+            service.secrets.some(({ name }) => name === 'DATABASE_URL') ||
+            service.references?.some(({ variable }) => variable === 'DATABASE_URL')) {
+          issues.push({ path: ['environments', env.name, 'services', service.name, 'bundledPostgres'],
+            code: 'invalid-postgres-dependency', message: 'Use one private PostgreSQL service with its own declared Vault password and no other DATABASE_URL source.' });
+        }
       }
       for (const reference of service.references ?? []) {
         if (!databases.has(reference.database)) {

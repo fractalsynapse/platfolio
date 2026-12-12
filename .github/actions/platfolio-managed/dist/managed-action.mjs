@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "52.0.0";
+var CONTRACT_VERSION = "52.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25103,6 +25103,12 @@ var SecretRefSchema = external_exports.object({
   /** Where the value is resolved from; never a platfolio-held value. */
   source: external_exports.enum(["preserve", "shared-variable", "resource", "platform-internal", "customer-held"])
 });
+var PostgresIdentifier = external_exports.string().max(63).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+var BundledPostgresSchema = external_exports.strictObject({
+  service: external_exports.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  username: PostgresIdentifier,
+  database: PostgresIdentifier
+});
 var ServicePlanSchema = external_exports.object({
   name: NameSchema,
   image: external_exports.string().min(1),
@@ -25115,6 +25121,8 @@ var ServicePlanSchema = external_exports.object({
   preDeployCommand: external_exports.string().optional(),
   /** Owner-approved reservation. The binding worker places the inputs after a separate review. */
   sharedIdentity: external_exports.literal(true).optional(),
+  /** Same-environment dependency. Only the database service owns the Vault password. */
+  bundledPostgres: BundledPostgresSchema.optional(),
   replicas: external_exports.number().int().min(1),
   limits: external_exports.object({ cpu: external_exports.number().positive(), memoryMB: external_exports.number().int().positive() }),
   env: external_exports.array(external_exports.object({ name: NameSchema, literal: external_exports.string().optional() }).strict()),
@@ -25348,6 +25356,17 @@ function planIssues(plan) {
           code: "health-port-required",
           message: "An HTTP health check needs a declared container port."
         });
+      }
+      const connection = service2.bundledPostgres;
+      if (connection) {
+        const source2 = services.get(connection.service);
+        if (!source2 || source2 === service2 || source2.bundledPostgres || source2.replicas !== 1 || source2.command || source2.preDeployCommand || source2.port !== 5432 || source2.env.some(({ name: name2 }) => ["PGPORT", "POSTGRES_HOST_AUTH_METHOD", "POSTGRES_INITDB_ARGS", "POSTGRES_PASSWORD_FILE"].includes(name2)) || env.domains.some(({ service: exposed }) => exposed === source2.name) || !source2.secrets.some(({ name: name2, source: custody }) => name2 === "POSTGRES_PASSWORD" && (custody === "preserve" || custody === "customer-held")) || (source2.env.find(({ name: name2 }) => name2 === "POSTGRES_USER")?.literal ?? "postgres") !== connection.username || (source2.env.find(({ name: name2 }) => name2 === "POSTGRES_DB")?.literal ?? connection.username) !== connection.database || service2.env.some(({ name: name2 }) => name2 === "DATABASE_URL") || service2.secrets.some(({ name: name2 }) => name2 === "DATABASE_URL") || service2.references?.some(({ variable }) => variable === "DATABASE_URL")) {
+          issues.push({
+            path: ["environments", env.name, "services", service2.name, "bundledPostgres"],
+            code: "invalid-postgres-dependency",
+            message: "Use one private PostgreSQL service with its own declared Vault password and no other DATABASE_URL source."
+          });
+        }
       }
       for (const reference of service2.references ?? []) {
         if (!databases.has(reference.database)) {
@@ -27364,7 +27383,7 @@ var RailwayInfraProvider = class {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
     const hasPreDeploy = (environment3) => environment3.services.some(({ preDeployCommand }) => Boolean(preDeployCommand));
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || plan.environments.some(hasPreDeploy) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || plan.environments.some((environment3) => hasPreDeploy(environment3) || environment3.services.some(({ bundledPostgres }) => bundledPostgres)) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
     const previousHash = this.markerOf(existing?.description);
@@ -27398,7 +27417,9 @@ var RailwayInfraProvider = class {
       const environmentId = bound?.id ?? await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment3.name);
       const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment3) : []);
-      const deferSource = hasPreDeploy(environment3) || Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
+      const postgresServices = new Set(environment3.services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
+      const deployOrder = postgresServices.size ? [...environment3.services.filter(({ name: name3 }) => postgresServices.has(name3)), ...environment3.services.filter(({ name: name3 }) => !postgresServices.has(name3))] : environment3.services;
+      const deferSource = hasPreDeploy(environment3) || postgresServices.size > 0 || Boolean(this.project && (reporting.size || environment3.services.some(({ secrets }) => secrets.length > 0)));
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
       const physical = physicalNames(
@@ -27426,6 +27447,7 @@ var RailwayInfraProvider = class {
           image: `${service2.image}@${service2.digest}`,
           numReplicas: service2.replicas
         });
+        return outcome.status;
       };
       for (const service2 of environment3.services) {
         const name3 = physical.get(service2.name) ?? service2.name;
@@ -27499,14 +27521,28 @@ var RailwayInfraProvider = class {
           if (!sourceName || !sourceId || !targetId) throw new Error("Could not verify the placement for a Railway secret reference.");
           await this.upsertVariable(projectId, environmentId, targetId, name3, "${{" + sourceName + "." + name3 + "}}", token);
         }
-        if (deferSource) {
-          for (const service2 of environment3.services) {
+        await this.wireBundledPostgres(projectId, environmentId, environment3, serviceIds, physical, token, failures);
+        if (failures.length > previousFailures) continue;
+        if (deferSource && !postgresServices.size) {
+          for (const service2 of deployOrder) {
             await this.updateService(serviceIds.get(`${environment3.name}/${service2.name}`), environmentId, service2, token);
           }
         }
-        for (const service2 of environment3.services) {
+        const readyPostgres = /* @__PURE__ */ new Set();
+        for (const service2 of deployOrder) {
           const serviceId = serviceIds.get(`${environment3.name}/${service2.name}`);
-          if (serviceId) await deployService(service2, physical.get(service2.name) ?? service2.name, serviceId);
+          if (!serviceId) continue;
+          if (service2.bundledPostgres && !readyPostgres.has(service2.bundledPostgres.service)) {
+            failures.push({
+              step: `services.${service2.name}.bundledPostgres`,
+              code: "database-not-deployed",
+              message: "The bundled PostgreSQL deployment is not healthy."
+            });
+            continue;
+          }
+          if (postgresServices.size) await this.updateService(serviceId, environmentId, service2, token);
+          const outcome = await deployService(service2, physical.get(service2.name) ?? service2.name, serviceId);
+          if (postgresServices.has(service2.name) && outcome === "live") readyPostgres.add(service2.name);
         }
       }
       for (const domain4 of environment3.domains) {
@@ -29010,6 +29046,37 @@ var RailwayInfraProvider = class {
       // agreed with the omission because its allowlist checked field NAMES and never requiredness.
       variables: { input: { projectId, environmentId, name: name2, enabledServiceIds: [serviceId], disabledServiceIds: [] } }
     });
+  }
+  async wireBundledPostgres(projectId, environmentId, environment3, serviceIds, physical, token, failures) {
+    const passwords = /* @__PURE__ */ new Map();
+    for (const consumer of environment3.services) {
+      const connection = consumer.bundledPostgres;
+      if (!connection) continue;
+      const step2 = `environments.${environment3.name}.services.${consumer.name}.bundledPostgres`;
+      const host = physical.get(connection.service);
+      const target2 = serviceIds.get(`${environment3.name}/${consumer.name}`);
+      if (!host || !target2 || !serviceIds.has(`${environment3.name}/${connection.service}`)) {
+        failures.push({ step: step2, code: "database-not-deployed", message: "The reviewed bundled PostgreSQL placement could not be verified." });
+        continue;
+      }
+      try {
+        const password = passwords.get(connection.service) ?? await this.appSecret?.({
+          environment: environment3.name,
+          service: connection.service,
+          name: "POSTGRES_PASSWORD"
+        });
+        if (!password) {
+          failures.push({ step: step2, code: "secret-unavailable", message: "Save the bundled PostgreSQL password in this workspace\u2019s Vault." });
+          continue;
+        }
+        passwords.set(connection.service, password);
+        const url3 = `postgresql://${encodeURIComponent(connection.username)}:${encodeURIComponent(password)}@${host}.railway.internal:5432/${encodeURIComponent(connection.database)}`;
+        await this.upsertVariable(projectId, environmentId, target2, "DATABASE_URL", url3, token, true);
+        if ((await this.configVariableNames(projectId, environmentId, target2)).includes("DATABASE_URL")) continue;
+      } catch {
+      }
+      failures.push({ step: step2, code: "secret-unavailable", message: "The spoke could not verify the bundled PostgreSQL connection. Check Vault access and retry." });
+    }
   }
   /**
    * Secrets are verified by name presence from `Environment.config`, measured to redact values
