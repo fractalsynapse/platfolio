@@ -15,9 +15,13 @@ function probeEndpoint(ingress: string, hostname: string, path = '/'): Promise<b
   });
 }
 
+export function appDomainReadinessProbe(readinessPath?: string, probe = probeEndpoint): typeof probeEndpoint {
+  return (ingress, hostname, path) => probe(ingress, hostname, path ?? readinessPath);
+}
+
 export async function observeRailwayAppDomains(driver: ReturnType<typeof railwayServiceDomains>, command: AppDomainCommand,
   port: number, ingress: string | undefined, verifyDeployment: () => Promise<boolean>, probe = probeEndpoint,
-  certificate: 'issued' | 'pending' | 'failed' = 'pending', healthPath?: string): Promise<ObservedAppDomains> {
+  certificate: 'issued' | 'pending' | 'failed' = 'pending'): Promise<ObservedAppDomains> {
   const result = (outcome: ObservedAppDomains['outcome'], domains: ObservedAppDomains['domains'] = []): ObservedAppDomains =>
     ({ outcome, domains, observedAt: new Date().toISOString(), ...(ingress && railwayIngress(ingress) ?
       { address: { url: 'https://' + ingress, https: certificate === 'issued' ? 'ready' : certificate } } : {}) });
@@ -46,7 +50,7 @@ export async function observeRailwayAppDomains(driver: ReturnType<typeof railway
     const domain = readRailwayCustomDomain(raw);
     const endpoint = domain.dnsStatus !== 'verified' || domain.certificateStatus !== 'issued' ||
       !live || !ingress || !railwayIngress(ingress) ? 'pending'
-      : await probe(ingress, domain.host, healthPath) ? 'verified' : 'failed';
+      : await probe(ingress, domain.host) ? 'verified' : 'failed';
     return { ...domain, id: raw.id!, endpoint };
   }));
   return result('observed', domains);

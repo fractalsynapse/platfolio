@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "49.2.0";
+var CONTRACT_VERSION = "49.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25902,7 +25902,10 @@ function probeEndpoint(ingress, hostname4, path2 = "/") {
     }).once("error", () => resolve(false));
   });
 }
-async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint, certificate = "pending", healthPath) {
+function appDomainReadinessProbe(readinessPath, probe = probeEndpoint) {
+  return (ingress, hostname4, path2) => probe(ingress, hostname4, path2 ?? readinessPath);
+}
+async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint, certificate = "pending") {
   const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: { url: "https://" + ingress, https: certificate === "issued" ? "ready" : certificate } } : {} });
   if (command2.action === "health") {
     if (!ingress || !railwayIngress(ingress) || !await verifyDeployment()) return result("changed");
@@ -25927,7 +25930,7 @@ async function observeRailwayAppDomains(driver, command2, port, ingress, verifyD
   const live = await verifyDeployment();
   const domains = await Promise.all((await driver.list()).filter(({ id: id10, domain: domain4 }) => id10 && customHostname(domain4) === domain4).slice(0, 100).map(async (raw) => {
     const domain4 = readRailwayCustomDomain(raw);
-    const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" || !live || !ingress || !railwayIngress(ingress) ? "pending" : await probe(ingress, domain4.host, healthPath) ? "verified" : "failed";
+    const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" || !live || !ingress || !railwayIngress(ingress) ? "pending" : await probe(ingress, domain4.host) ? "verified" : "failed";
     return { ...domain4, id: raw.id, endpoint };
   }));
   return result("observed", domains);
@@ -28403,9 +28406,8 @@ var RailwayInfraProvider = class {
       service2.port,
       ingress,
       verify,
-      void 0,
-      ingress ? active?.domainStates[ingress]?.certificateStatus : void 0,
-      service2.healthPath
+      appDomainReadinessProbe(service2.healthPath),
+      ingress ? active?.domainStates[ingress]?.certificateStatus : void 0
     );
     if (command2.action !== "list" || !expectedId) return observed;
     if (await verify()) return { ...observed, activeDeploymentId: expectedId };

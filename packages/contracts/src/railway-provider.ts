@@ -12,7 +12,7 @@ import {
 } from './railway-transport.ts';
 import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomain } from './railway-domains.ts';
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
-import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
+import { appDomainReadinessProbe, observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
@@ -1585,8 +1585,8 @@ export class RailwayInfraProvider implements InfraProvider {
     };
     const domains = railwayServiceDomains({ transport: this.transport, credential },
       { projectId, environmentId: selected.id, serviceId: placed.id }, 'app');
-    const observed = await observeRailwayAppDomains(domains, command, service.port, ingress, verify, undefined,
-      ingress ? active?.domainStates[ingress]?.certificateStatus : undefined, service.healthPath);
+    const observed = await observeRailwayAppDomains(domains, command, service.port, ingress, verify,
+      appDomainReadinessProbe(service.healthPath), ingress ? active?.domainStates[ingress]?.certificateStatus : undefined);
     if (command.action !== 'list' || !expectedId) return observed;
     if (await verify()) return { ...observed, activeDeploymentId: expectedId };
     return { ...observed, domains: observed.domains.map((domain) => ({ ...domain, endpoint: 'pending' as const })) };
