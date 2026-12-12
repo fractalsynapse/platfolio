@@ -1407,6 +1407,27 @@ With the approved settings, the original company Compose has three remaining pla
 - The hosted pull first exposed separate key issuance and registry routing defects. After PR #483 and PR #484, the spoke on `89f7d46b` issued the pull-only key from the receipt. An isolated Docker Engine `29.1.3` started with zero images, containers, volumes, and build cache, downloaded ten layers for `linux/amd64`, and matched the published digest. The UI showed the key revoked, and a new manifest request using that key returned HTTP `401`. The temporary local Docker environment was removed. TreeDX stayed on its original deployment and its readiness endpoint passed all six checks. [Key issuance](https://github.com/fractalsynapse/platfolio/pull/483) · [Gateway routing](https://github.com/fractalsynapse/platfolio/pull/484) · [Staging Image](https://github.com/fractalsynapse/platfolio/actions/runs/48938890950)
 - P7.1 still needs reviewed source-starter publication and evidence that unapproved builds and repository access stay private. The current draft checks the public tag against the spoke’s selected commit, but the bridge only accepts public OCI. The source projection currently sends a tag URL without the verified commit or Compose selection, and the approved publication store writes public OCI evidence only. The exact source materials and pin must be covered by the reviewed bridge contract before submission. [Source draft](../packages/deployments/src/release-publications.ts) · [Approval bridge](../apps/api/src/marketplace-publication-bridge.ts) P7.2 still needs approved private-upstream delivery, hosted acceptance for retained and mixed delivery, listing visibility and withdrawal, and coverage changes with prior receipts and pins preserved.
 
+### Listing visibility and buyer access
+
+- The compact retirement mockup calls for closing new claims and purchases while preserving
+  existing receipts and retained images. The local hub store now verifies the publisher's
+  enrollment, compares the listing's expected revision, and records visibility and audit
+  evidence together. Exact replay returns the same current result. A changed or stale
+  decision and a different installation grant are refused.
+- Twelve focused checks passed with PostgreSQL 17.11 and the in-memory store. A PostgreSQL
+  test held a retirement open during a new claim. The claim waited on the listing row, read
+  the committed retirement, and received no receipt. An existing buyer could replay the same
+  exact acquisition. A new checkout was denied, and a previously placed order could still
+  settle to its exact receipt. These cases used disposable local database state and no payment
+  provider calls. [Publication acceptance](../apps/api/test/marketplace-publication-bridge.test.ts) ·
+  [Concurrency check](../packages/contracts/test/catalog-recovery.test.ts) ·
+  [PostgreSQL read committed locking](https://www.postgresql.org/docs/17/transaction-iso.html)
+- The publisher review and buyer coverage views need worker-to-hub calls that the locked
+  HTTP contract does not yet describe. Candidate `b1d79d421e16673e11c1f110734f5bcb6de57191`
+  in the `marketplace-listing-decisions` worktree proposes those four scoped operations
+  and passed the product contract validator. Its exact revision requires human review.
+  The running contract and browser/MCP surface remain on the approved revisions.
+
 ### Retained image copy and offline resync
 
 - The image-transfer regression rejects a different destination digest before accessing either

@@ -12,6 +12,7 @@ import { installRecipeDigest } from '../../../packages/manifest/src/install-reci
 import {
   marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment,
 } from '@platfolio/workspaces/marketplace-enrollment';
+import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
 import { bindMarketplacePublicationBridge } from '../src/marketplace-publication-bridge.ts';
 
 const origin = 'https://marketplace.example.test';
@@ -113,6 +114,7 @@ for (const backend of ['memory', 'postgres'] as const) {
     const replies = await Promise.all([winner, delayed]);
     assert.deepEqual(replies.map(({ status }) => status), [200, 200]);
     const [release, replay] = await Promise.all(replies.map((r) => r.json())) as components['schemas']['Release'][];
+    assert.ok(release);
     assert.deepEqual(release, replay);
     assert.equal(release?.kind, 'shared_service');
     assert.equal(release?.pin.kind, 'release');
@@ -143,6 +145,89 @@ for (const backend of ['memory', 'postgres'] as const) {
     assert.equal((await send({ ...next, phase: 'finalize', intakeId: replacement.id })).status, 409);
     assert.equal((await store.readMarketplaceCatalogPublications()).length, 1);
     assert.equal(imageChecks, verifiedChecks, 'a conflicting version must not reach its upstream');
+    async function connectBuyer(subject: string) {
+      const person = await store.resolvePerson({ issuer: origin, subject });
+      assert.ok(person.ok);
+      const buyer = await store.seedInstallationTeam({ id: subject, name: subject, personId: person.value.person.id });
+      assert.ok(buyer.ok);
+      const consumerId = randomUUID();
+      const consumer = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, {
+        spokeId: consumerId, intentId: randomUUID(), hubTeamId: buyer.value.id, hub: origin, actorId: person.value.person.id,
+      }), origin);
+      const challenge = randomUUID();
+      const registryDigest = marketplaceCredentialDigest(consumer.credential);
+      assert.ok(await store.issueMarketplaceEnrollment(buyer.value.id, consumerId, challenge, new Date(Date.now() + 60_000).toISOString()));
+      assert.ok(await store.redeemMarketplaceEnrollment(consumerId, challenge, registryDigest, new Date().toISOString()));
+      return { consumer, registryDigest };
+    }
+    const prior = await connectBuyer('prior-buyer');
+    const newcomer = await connectBuyer('new-buyer');
+    const pending = await connectBuyer('pending-buyer');
+    const acquire = bindMarketplaceAcquisitionBridge(contract, { store }, secret, origin);
+    const { id: releaseId } = release;
+    function receiptFor({ consumer }: typeof prior, requestKey: string, orderId?: string) {
+      const selection = { releaseId, requestKey, ...(orderId ? { orderId } : {}) };
+      return acquire.request(new Request(origin + acquire.path, { method: 'POST', headers: {
+        authorization: 'Bearer ' + consumer.acquisitionProof(selection), 'Content-Type': 'application/json', 'Idempotency-Key': requestKey,
+      }, body: JSON.stringify({ releaseId: selection.releaseId, ...(orderId ? { orderId } : {}) }) }));
+    }
+    const buyerRequest = randomUUID();
+    const buyerResponse = await receiptFor(prior, buyerRequest);
+    assert.equal(buyerResponse.status, 200);
+    const receipt = await buyerResponse.json() as components['schemas']['Receipt'];
+    const offerId = randomUUID();
+    const exact = { platformId: release.listingId, version, descriptorDigest: release.pin.digest.slice(7) };
+    const quote = await store.saveMarketplaceOfferRevision({ id: offerId, revision: 1, sellerTeamId: teamId, offer: {
+      kind: 'release', release: exact, title: 'Reviewed release', price: { amountMinor: 1000, currency: 'USD' }, available: true, maintenanceDays: 30,
+    } }, actorId);
+    assert.ok(quote.ok);
+    const checkout = { offerId, revision: 1, purpose: 'purchase' as const, requestId: randomUUID() };
+    const openOrder = await store.beginMarketplaceCheckout(pending.consumer.hubTeamId, checkout, actorId);
+    assert.ok(openOrder.ok && openOrder.value.state === 'order');
+    const publisherScope = { publisherTeamId: teamId, platformId: release.listingId, spokeId,
+      registryDigest: marketplaceCredentialDigest(managed.credential) };
+    const available = await store.readMarketplaceListingAvailability(publisherScope);
+    assert.ok(available);
+    assert.equal(available.state, 'unlisted');
+    const retire = { ...publisherScope, expectedRevision: available.revision, state: 'retired' as const, operationId: randomUUID() };
+    assert.equal(await store.changeMarketplaceListingAvailability({ ...retire, registryDigest: newcomer.registryDigest }), undefined);
+    const [retirement, replayRetirement] = await Promise.all([
+      store.changeMarketplaceListingAvailability(retire), store.changeMarketplaceListingAvailability(retire),
+    ]);
+    assert.ok(retirement && retirement !== 'conflict');
+    assert.equal(retirement.state, 'retired');
+    assert.deepEqual(retirement, replayRetirement);
+    assert.equal((await store.recentAudit()).filter(({ action }) => action === 'marketplace.listing.visibility').length, 1);
+    assert.equal(await store.changeMarketplaceListingAvailability({ ...retire, state: 'published' }), 'conflict');
+    assert.equal((await receiptFor(newcomer, randomUUID())).status, 404);
+    assert.equal((await store.beginMarketplaceCheckout(newcomer.consumer.hubTeamId, checkout, actorId)).ok, false);
+    const buyerCheckout = await store.beginMarketplaceCheckout(prior.consumer.hubTeamId, checkout, actorId);
+    assert.ok(buyerCheckout.ok && buyerCheckout.value.state === 'acquired');
+    const pendingTeam = pending.consumer.hubTeamId;
+    assert.deepEqual(await store.beginMarketplaceCheckout(pendingTeam, checkout, actorId), openOrder);
+    const orderId = openOrder.value.order.id;
+    const sessionRef = 'session-' + orderId;
+    assert.ok((await store.recordMarketplaceCheckoutSession(pendingTeam, orderId, sessionRef)).ok);
+    assert.ok((await store.recordMarketplacePayment(pendingTeam, orderId, { orderId, sessionRef, status: 'paid',
+      amountMinor: 1000, currency: 'USD', paidAt: new Date().toISOString(), paymentRef: 'payment-' + orderId })).ok);
+    const fulfilled = await store.fulfillMarketplaceOrder(pendingTeam, orderId);
+    assert.ok(fulfilled.ok && fulfilled.value.fulfillment.state === 'fulfilled');
+    const paidReceipt = await receiptFor(pending, randomUUID(), orderId);
+    assert.equal(paidReceipt.status, 200);
+    assert.equal((await paidReceipt.json() as components['schemas']['Receipt']).id, fulfilled.value.fulfillment.receipt?.id);
+    assert.deepEqual(await (await receiptFor(prior, buyerRequest)).json(), receipt);
+    assert.deepEqual(await store.findMarketplaceAcquisition(prior.consumer.spokeId, prior.registryDigest, receipt.id), {
+      receipt: { id: receipt.id, teamId: receipt.teamId, acquiredAt: receipt.acquiredAt },
+      release: { platformId: release.listingId, version, descriptorDigest: release.pin.digest.slice(7) },
+    });
+    assert.equal(await store.acquireMarketplacePlatformRelease(newcomer.consumer.spokeId, newcomer.registryDigest,
+      { platformId: release.listingId, version, descriptorDigest: release.pin.digest.slice(7) }), undefined);
+    const restored = await store.changeMarketplaceListingAvailability({ ...retire, expectedRevision: retirement.revision,
+      state: 'published', operationId: randomUUID() });
+    assert.ok(restored && restored !== 'conflict');
+    assert.equal(restored.state, 'published');
+    assert.equal((await receiptFor(newcomer, randomUUID())).status, 200);
+    assert.equal(await store.changeMarketplaceListingAvailability(retire), 'conflict');
     assert.ok(await store.revokeMarketplaceCredential(spokeId, marketplaceCredentialDigest(managed.credential)));
     assert.equal((await send(finalize)).status, 404);
     assert.equal(await store.findApprovedMarketplacePublication({

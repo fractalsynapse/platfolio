@@ -2,13 +2,15 @@ import { validateAgainst, validateRequestBody, validateResponse } from '@platfol
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { projectRelease } from '@platfolio/catalog';
-import { MarketplaceOrderSchema, matchesMarketplaceRelease } from '@platfolio/contracts';
-import type { KernelContext } from '@platfolio/kernel';
+import { MarketplaceOrderSchema, matchesMarketplaceRelease, type Store } from '@platfolio/contracts';
 import { marketplaceAcquisitionPath, verifyMarketplaceAcquisition } from '@platfolio/workspaces/marketplace-enrollment';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath } from './public-operations.ts';
 
-export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { store }: KernelContext,
+type AcquisitionStore = Pick<Store, 'verifyMarketplaceCredential' | 'readMarketplaceCatalogPublications' |
+  'hasMarketplaceAcquisition' | 'getMarketplaceOrder' | 'acquireMarketplacePlatformRelease'>;
+
+export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { store }: { store: AcquisitionStore },
   secret: string, origin: string) {
   const name = 'issueSpokeReceipt';
   const operation = contract.operations.get(name)!;
@@ -32,12 +34,14 @@ export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { st
       if (!grant) return productProblem(401);
       try {
         if (!await store.verifyMarketplaceCredential(grant.spokeId, grant.registryDigest)) return productProblem(404);
-        const publication = (await store.readMarketplaceCatalogPublications()).find(({ releaseId, visibility }) =>
-          releaseId === input.releaseId && visibility !== 'retired');
+        const publication = (await store.readMarketplaceCatalogPublications()).find(({ releaseId }) => releaseId === input.releaseId);
         if (!publication) return productProblem(404);
         const release = projectRelease(publication);
         const { descriptor } = publication;
         const selection = { platformId: descriptor.platformId, version: descriptor.version, descriptorDigest: release.pin.digest.slice(7) };
+        if (publication.visibility === 'retired' && !await store.hasMarketplaceAcquisition(grant.spokeId, grant.registryDigest, selection)) {
+          return productProblem(404);
+        }
         let coverageUntil: string | undefined;
         if (input.orderId) {
           if (!MarketplaceOrderSchema.shape.id.safeParse(input.orderId).success) return productProblem(404);

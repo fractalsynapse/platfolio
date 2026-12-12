@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Pool } from 'pg';
 import { MemoryStore } from '../src/memory-store.ts';
 import { marketplacePlatformDescriptorDigest, type RetainedCatalogRelease } from '../src/marketplace-release.ts';
 import { applyMigrations, dropSchema } from '../src/migrations.ts';
@@ -62,5 +64,44 @@ for (const driver of ['memory', 'postgres'] as const) {
       const retained = (await store.readMarketplaceCatalogPublications()).find(({ platform }) => platform.id === unlistedId);
       assert.equal(retained?.visibility, 'unlisted');
       assert.equal(retained?.descriptor.version, publication.descriptor.version);
+
+      if (postgres) {
+        // Hold the new visibility uncommitted until the purchase reads the locked listing.
+        const buyer = await store.createTeam({ name: 'visibility-racing-buyer' });
+        assert.ok(buyer.ok);
+        const spoke = randomUUID();
+        const enrollment = randomUUID();
+        const registryDigest = 'f'.repeat(64);
+        assert.ok(await store.issueMarketplaceEnrollment(buyer.value.id, spoke, enrollment, '2099-01-01T00:00:00Z'));
+        assert.ok(await store.redeemMarketplaceEnrollment(spoke, enrollment, registryDigest, new Date().toISOString()));
+        const exact = { platformId: id, version: publication.descriptor.version,
+          descriptorDigest: marketplacePlatformDescriptorDigest(publication.descriptor) };
+        const pool = new Pool({ connectionString: postgres.connectionString });
+        const connection = await pool.connect();
+        let committed = false;
+        let admission: ReturnType<typeof store.acquireMarketplacePlatformRelease> | undefined;
+        try {
+          await connection.query('BEGIN');
+          await connection.query(`UPDATE "${schema}".marketplace_listing_metadata SET visibility = 'retired' WHERE platform_id = $1`, [id]);
+          admission = store.acquireMarketplacePlatformRelease(spoke, registryDigest, exact);
+          let waiting = false;
+          for (let attempt = 0; attempt < 80 && !waiting; attempt++) {
+            await connection.query('SELECT pg_stat_clear_snapshot()');
+            const result = await connection.query(`SELECT 1 FROM pg_stat_activity
+              WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND strpos(query, $1) > 0`, [schema]);
+            waiting = result.rowCount === 1;
+            if (!waiting) await delay(25);
+          }
+          assert.ok(waiting, 'fresh admission must wait for the listing change to commit');
+          await connection.query('COMMIT');
+          committed = true;
+          assert.equal(await admission, undefined);
+        } finally {
+          if (!committed) await connection.query('ROLLBACK');
+          connection.release();
+          await admission;
+          await pool.end();
+        }
+      }
     });
 }
