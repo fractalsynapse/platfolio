@@ -194,7 +194,7 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
     const mapped = selected.get(input);
     if (!mapped) {
       if (input === 'DATABASE_URL') continue;
-      if (configured === '' || configured.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
+      if (configured.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
       else service.env[input] = configured;
       continue;
     }

@@ -78,6 +78,7 @@ test('only unresolved Compose inputs need values and credential references go th
   const text = source.replace('      - SITE_NAME=Fixture', [
     '      - SITE_NAME=${SITE_NAME:-Fractal Workspace}',
     '      - SITE_REGION=${SITE_REGION:?Choose a region}',
+    '      - SITE_TAGLINE=',
     '      - APP_CONNECTION=${DB_PASSWORD}',
   ].join('\r\n'));
   const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
@@ -92,7 +93,8 @@ test('only unresolved Compose inputs need values and credential references go th
   const result = compileHostingPlan(app, environment);
   assert.deepEqual(result.issues, []);
   const web = result.plan?.environments[0]?.services[0];
-  assert.deepEqual(web?.env, [{ name: 'SITE_NAME', literal: 'Fractal Workspace' }, { name: 'SITE_REGION', literal: 'us-east' }]);
+  assert.deepEqual(web?.env, [{ name: 'SITE_NAME', literal: 'Fractal Workspace' }, { name: 'SITE_TAGLINE', literal: '' },
+    { name: 'SITE_REGION', literal: 'us-east' }]);
   assert.deepEqual(web?.secrets, [{ name: 'APP_CONNECTION', source: 'customer-held' }]);
 
   const inline = text.replace('${DB_PASSWORD}', '${DB_PASSWORD:-fixture-secret-value}');
