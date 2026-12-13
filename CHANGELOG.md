@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show the actual runtime in app hosting settings (#288)
+
+Acquired app services show their pinned container and release inputs. Source
+imports display the original Compose with YAML highlighting and offer the
+runtime choices supported by Railway.
+
 ### Fixed — Keep Vault setup open when its response is interrupted (#288)
 
 Setup offers a status check when the connection drops during Vault submission.

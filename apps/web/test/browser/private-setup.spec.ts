@@ -386,6 +386,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
   await openAcquiredConfiguration(page, info);
+  const releaseService = page.getByRole('group', { name: 'web', exact: true });
+  await expect(releaseService.getByText('From release')).toBeVisible();
+  await expect(releaseService.getByText(/^sha256:[a-f0-9]{64}$/)).toBeVisible();
+  await expect(releaseService.getByLabel('Runtime')).toHaveCount(0);
+  await expect(releaseService.getByLabel(/^Source for /)).toHaveCount(0);
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
