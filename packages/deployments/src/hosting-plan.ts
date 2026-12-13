@@ -27,7 +27,7 @@ const issue = (message: string, field: string, code: Issue['code'] = 'invalid_re
 
 type Placement = InfraPlan['environments'][number];
 type Definition = components['schemas']['AppDeploymentDefinition'];
-const managedIdentityInputs = new Set<string>([...activeIdentityInputs, ...successorIdentityInputs, 'OIDC_APP_ACCOUNTS']);
+const managedIdentityInputs = new Set<string>([...activeIdentityInputs, ...successorIdentityInputs]);
 
 export function declaredHostingInput(mapping: Mapping, inputs: readonly string[], input: Mapping['inputs'][number]) {
   return inputs.includes(input.input) || (mapping.runtime === 'container' && !mapping.placement &&

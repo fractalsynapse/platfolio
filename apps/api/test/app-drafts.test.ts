@@ -294,7 +294,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mapping: components['schemas']['HostingMappings'] = { definitionDigest: digest, services: [
     { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 8080, volumes: [],
       sharedIdentity: true,
-      inputs: [{ input: 'DATABASE_URL', source: 'resource' as const, service: 'db', output: 'connection_url' as const }] },
+      inputs: [{ input: 'DATABASE_URL', source: 'resource' as const, service: 'db', output: 'connection_url' as const },
+        { input: 'OIDC_APP_ACCOUNTS', source: 'variable' as const, name: 'OIDC_APP_ACCOUNTS' }] },
     { service: 'db', runtime: 'managed_postgres' as const, exposure: 'private' as const, inputs: [],
       volumes: [{ volume: 'data', storage: 'new' as const }] },
   ] };
