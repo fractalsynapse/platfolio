@@ -1,18 +1,16 @@
-import { customerInstallationNames, installationWorkerReadiness, privateInstallationRole, spokeRegistryPort } from '../packages/contracts/src/customer-installation-services.ts';
-import { railwayTemplateDigest } from '../packages/contracts/src/railway-template.ts';
+import { customerInstallationNames, privateInstallationRole } from '../packages/contracts/src/customer-installation-services.ts';
+import { railwayPostgresTemplate, railwayTemplateDigest, readPrivateRailwayDatabase, type RailwayAccess } from '../packages/contracts/src/railway-template.ts';
 import { RAILWAY_AUTHORIZATION_CALLBACK } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { parse as parseYaml } from 'yaml';
 import type { EnvName } from '../packages/manifest/src/environments.ts';
-import { parseCompose, validateManifest } from '../packages/manifest/src/index.ts';
-import { openBaoConfig, openBaoData, openBaoImage, openBaoStart, workerData, workerStart } from './customer-installation-topology.ts';
+import { installationInternalHttp, installationIssuer, installationKeySet, installationManifest, installationPlan } from '../packages/workspaces/src/installation-plan.ts';
+import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
+import { resolveSourceImage } from './customer-source-images.ts';
+import { openBaoConfig } from './customer-installation-topology.ts';
 import { readReleaseCandidate, resolveCheckoutCandidate } from './platform-candidate.ts';
 
-const databaseImage = 'postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f';
-const databaseVolume = '/var/lib/postgresql/data';
 const reference = (service: string, variable: string) => '${{' + service + '.' + variable + '}}';
 const publicOrigin = (service: string) => 'https://' + reference(service, 'RAILWAY_PUBLIC_DOMAIN');
 const privateHost = (service: string) => reference(service, 'RAILWAY_PRIVATE_DOMAIN');
@@ -32,10 +30,10 @@ function resourceId(name: string) {
 }
 
 function service(name: string, image: string, values: Record<string, TemplateVariable>, options: {
-  readonly start?: string;
+  readonly start?: string | undefined;
   readonly port?: number;
-  readonly health?: string;
-  readonly volume?: string;
+  readonly health?: string | undefined;
+  readonly volume?: string | undefined;
 } = {}) {
   if (!/@sha256:[a-f0-9]{64}$/.test(image)) throw new Error('Installer images must be pinned by digest');
   const { start, port, health, volume } = options;
@@ -50,61 +48,76 @@ function service(name: string, image: string, values: Record<string, TemplateVar
   };
 }
 
-async function customerControlPlanePlan(candidateFile: string) {
-  const candidate = readReleaseCandidate(candidateFile);
-  const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
-  const configuration = parseYaml(compose);
-  const { manifest, issues } = parseCompose(compose, {
-    configuration: {
-      platform: configuration['x-platfolio'],
-      omitServices: ['openbao', 'artifact-gateway', 'artifact-backend'],
-    },
-    resolveArtifact(name) {
-      const image = candidate.images[name];
-      if (!image) throw new Error(`Candidate has no pinned image for ${name}`);
-      return `${image.image}@${image.digest}`;
-    },
-  });
-  if (!manifest || issues.length || validateManifest(manifest).length) throw new Error('Candidate did not render the Platfolio platform manifest');
-  const { api, site, identity } = manifest.spec.services;
-  if (api?.port === undefined || site?.port === undefined || identity?.port === undefined || manifest.spec.resources?.database?.kind !== 'postgres') {
-    throw new Error('Platfolio must declare its API, site and identity ports and Postgres');
+type DatabaseTemplate = Awaited<ReturnType<typeof managedInstallerDatabase>>;
+
+export async function managedInstallerDatabase(access: RailwayAccess, resolve = resolveSourceImage) {
+  const template = await readPrivateRailwayDatabase(access, railwayPostgresTemplate, 'main');
+  const source = (template?.service as { source?: { image?: string } } | undefined)?.source?.image;
+  const pinned = source && await resolve(source);
+  const digest = pinned?.split('@')[1];
+  if (!template || !source || !/^sha256:[a-f0-9]{64}$/.test(digest ?? '')) {
+    throw new Error('The Railway PostgreSQL template must resolve to a pinned registry image');
   }
-  const storage = configuration.services['artifact-backend'] as { image: string; environment: Record<string, string>; volumes: string[] };
-  const mount = storage.volumes[0]?.split(':')[1];
-  if (!mount?.startsWith('/') || !Number.isInteger(Number(storage.environment.PORT))) {
-    throw new Error('Platfolio must declare the OCI storage listener and persistent mount');
+  const settings = template.service as {
+    variables?: Record<string, TemplateVariable>;
+    volumeMounts?: Record<string, { mountPath: string }>;
+    deploy?: Record<string, unknown>;
+  };
+  if (!settings.variables || !settings.volumeMounts || !Object.keys(settings.volumeMounts).length ||
+      !['DATABASE_URL', 'PGHOST', 'PGPORT', 'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD'].every((name) =>
+        typeof settings.variables?.[name]?.defaultValue === 'string')) {
+    throw new Error('The Railway PostgreSQL template is missing storage or connection outputs.');
   }
-  return { sourceCommit: candidate.sourceCommit, api: { ...api, port: api.port }, site: { ...site, port: site.port },
-    identity: { ...identity, port: identity.port }, storage: { ...storage, mount } };
+  return { ...settings, variables: settings.variables, volumeMounts: settings.volumeMounts,
+    source: { image: source.split('@')[0]! + '@' + digest } };
 }
 
-export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging',
-  crossSpokeServices?: 'on' | 'off', artifactOrigin?: string) {
+function customerControlPlanePlan(candidateFile: string) {
+  const candidate = readReleaseCandidate(candidateFile);
+  const manifest = installationManifest({ role: 'spoke', environment: 'production', name: 'platfolio', registry: true }, (name) => {
+    const image = candidate.images[name];
+    return image && image.image + '@' + image.digest;
+  });
+  const { environments: [placement] } = installationPlan(manifest, 'production', 'platfolio', true);
+  if (placement!.databases.length !== 1 || placement!.databases[0]?.kind !== 'postgres') {
+    throw new Error('The installation must declare its PostgreSQL database.');
+  }
+  function workload(name: string) {
+    const target = placement!.services.find((entry) => entry.name === name);
+    if (!target?.port) throw new Error('The installation needs a port for ' + name);
+    const volume = placement!.volumes?.find((entry) => entry.service === name)?.mountPath;
+    const env = Object.fromEntries(target.env.map(({ name, literal }) => [name, literal!]));
+    return { ...target, port: target.port, env, volume };
+  }
+  return { sourceCommit: candidate.sourceCommit, database: placement!.databases[0]!.name, api: workload('api'),
+    site: workload('site'), identity: workload('identity'), storage: workload('artifact-backend'),
+    vault: workload('openbao'), worker: workload('installation-worker') };
+}
+
+export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, databaseTemplate: DatabaseTemplate,
+  environment: EnvName = 'staging', crossSpokeServices?: 'on' | 'off', artifactOrigin?: string) {
   const registry = new URL(registryOrigin);
   if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
   if (artifactOrigin && (new URL(artifactOrigin).origin !== artifactOrigin || !artifactOrigin.startsWith('https://'))) {
     throw new Error('Use an exact HTTPS marketplace registry origin');
   }
   const artifactSettings = artifactOrigin ? { PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: artifactOrigin } : {};
-  const plan = await customerControlPlanePlan(candidateFile);
+  const plan = customerControlPlanePlan(candidateFile);
+  if (!plan.worker.volume) throw new Error('The installation worker needs persistent launch state.');
   const { database, identity, site, api, worker, vault, registry: storage } = customerInstallationNames(environment);
-  const issuer = publicOrigin(identity) + '/realms/platfolio';
+  const issuer = installationIssuer(publicOrigin(identity));
   const ownerSubject = reference(identity, 'PLATFOLIO_INSTALL_OWNER_SUBJECT');
-  const apiImage = plan.api.image + '@' + plan.api.digest;
-  const pass = reference(database, 'POSTGRES_PASSWORD');
+  const image = ({ image, digest }: {image: string; digest: string}) => image + '@' + digest;
+  const apiImage = image(plan.api);
   const team = 'team-' + ownerSubject;
   const key = reference(worker, 'PLATFOLIO_LAUNCH_WORKER_KEY');
   const fromManifest = (spec: typeof plan.api) => Object.fromEntries((spec.references ?? []).map(({ database: resource, variable, output }) => {
-    if (resource !== 'main') throw new Error('Unexpected installation database reference');
+    if (resource !== plan.database) throw new Error('Unexpected installation database reference');
     return [variable, reference(database, output ?? 'DATABASE_URL')];
   }));
 
   const serializedConfig = { services: {
-      [resourceId(database)]: service(database, databaseImage, variables({ POSTGRES_DB: 'platfolio', POSTGRES_USER: 'postgres', POSTGRES_PASSWORD: secret,
-        'PGDATA': databaseVolume + '/pgdata',
-        PGHOST: privateHost(database), PGPORT: '5432', DATABASE_URL: 'postgresql://postgres:' + pass + '@' + privateHost(database) + ':5432/platfolio',
-      }), { volume: databaseVolume }),
+      [resourceId(database)]: { ...databaseTemplate, name: database, networking: undefined },
       [resourceId(identity)]: service(identity, plan.identity.image + '@' + plan.identity.digest, {
         ...variables({ ...plan.identity.env, ...fromManifest(plan.identity), PORT: String(plan.identity.port), KC_HOSTNAME: publicOrigin(identity),
           KC_HOSTNAME_STRICT: 'true', PLATFOLIO_SITE_ORIGIN: publicOrigin(site),
@@ -113,43 +126,43 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         }),
         PLATFOLIO_INSTALL_OWNER_EMAIL: { defaultValue: '', description: 'The email address for the first Platfolio owner.' },
         'PLATFOLIO_ACCOUNT_POLICY': { defaultValue: 'managed', description: 'Use managed for administrator-approved users or public for self-service accounts.' },
-      }, { port: plan.identity.port, start: '/opt/keycloak/bin/platfolio-entrypoint.sh start-private', health: '/realms/platfolio' }),
+      }, { port: plan.identity.port, start: plan.identity.command, health: plan.identity.healthPath }),
       [resourceId(api)]: service(api, apiImage, variables({ ...plan.api.env, ...fromManifest(plan.api), PORT: String(plan.api.port), HOST: '::',
         PLATFOLIO_API_ORIGIN: publicOrigin(api), PLATFOLIO_INSTALLATION_ID: '${{RAILWAY_PROJECT_ID}}',
-        PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+        PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: installationKeySet(issuer),
         PLATFOLIO_ALLOWED_ORIGINS: publicOrigin(site), PLATFOLIO_SCM_DRIVER: 'git', [privateInstallationRole.name]: privateInstallationRole.value,
         PLATFOLIO_INSTALL_OWNER_SUBJECT: ownerSubject, PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: key,
         PLATFOLIO_PRIVATE_SETUP_KEY: reference(identity, 'PLATFOLIO_PRIVATE_SETUP_KEY'),
         PLATFOLIO_MAIL_RELAY_KEY: reference(identity, 'PLATFOLIO_MAIL_RELAY_KEY'),
         PLATFOLIO_WEB_SESSION_KEY: reference(site, 'PLATFOLIO_WEB_SESSION_KEY'),
-        PLATFOLIO_LAUNCH_WORKER_URL: 'http://' + privateHost(worker) + ':8080',
+        PLATFOLIO_LAUNCH_WORKER_URL: installationInternalHttp(privateHost(worker), 8080),
         ...artifactSettings,
         ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
-      }), { port: plan.api.port, health: '/readyz' }),
+      }), { port: plan.api.port, health: plan.api.healthPath }),
       [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, ...fromManifest(plan.site), PORT: String(plan.site.port),
         PLATFOLIO_WEB_SESSION_KEY: hex(64),
-        PLATFOLIO_INTERNAL_API_ORIGIN: `http://${privateHost(api)}:${plan.api.port}`,
+        PLATFOLIO_INTERNAL_API_ORIGIN: installationInternalHttp(privateHost(api), plan.api.port),
         PLATFOLIO_SITE_ORIGIN: publicOrigin(site), PLATFOLIO_URL: publicOrigin(api), PLATFOLIO_IDENTITY_ISSUER: issuer,
         [privateInstallationRole.name]: privateInstallationRole.value,
-      }), { port: plan.site.port, health: plan.site.healthPath ?? '/status' }),
-      [resourceId(vault)]: service(vault, openBaoImage, variables({ RAILWAY_RUN_UID: '0',
+      }), { port: plan.site.port, health: plan.site.healthPath }),
+      [resourceId(vault)]: service(vault, image(plan.vault), variables({ ...plan.vault.env, RAILWAY_RUN_UID: '0',
         BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault, 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: hex(64),
       }),
-        { start: openBaoStart, volume: openBaoData }),
-      [resourceId(storage)]: service(storage, plan.storage.image, variables(plan.storage.environment),
-        { health: '/v2/', volume: plan.storage.mount }),
-      [resourceId(worker)]: service(worker, apiImage, {
-        ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: workerData,
+        { start: plan.vault.command, volume: plan.vault.volume }),
+      [resourceId(storage)]: service(storage, image(plan.storage), variables(plan.storage.env),
+        { health: plan.storage.healthPath, volume: plan.storage.volume }),
+      [resourceId(worker)]: service(worker, image(plan.worker), {
+        ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: plan.worker.volume,
           PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: secret, PLATFOLIO_OPENBAO_WORKER_SECRET: secret,
           PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200', PLATFOLIO_REGISTRY_ORIGIN: registryOrigin,
-          PLATFOLIO_RETAINED_REGISTRY: 'http://' + privateHost(storage) + ':' + plan.storage.environment.PORT,
+          PLATFOLIO_RETAINED_REGISTRY: installationInternalHttp(privateHost(storage), plan.storage.port),
           PLATFOLIO_SPOKE_REGISTRY_ORIGIN: publicOrigin(worker),
           ...artifactSettings,
           PLATFOLIO_RAILWAY_OAUTH_CALLBACK: publicOrigin(api) + RAILWAY_AUTHORIZATION_CALLBACK,
         }),
         RAILWAY_WORKSPACE_ID: { defaultValue: '', description: 'The ID of the Railway workspace that owns this project.' },
         PLATFOLIO_LAUNCH_APP_PROJECT: { defaultValue: '', isOptional: true, description: 'Limit Railway authorization to an existing app project.' },
-      }, { start: workerStart, health: installationWorkerReadiness, volume: workerData, port: spokeRegistryPort }),
+      }, { start: plan.worker.command, health: plan.worker.healthPath, volume: plan.worker.volume, port: plan.worker.port }),
     } };
   return { sourceCommit: plan.sourceCommit, serializedConfig, configDigest: railwayTemplateDigest(serializedConfig) };
 }
@@ -160,7 +173,10 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   resolveCheckoutCandidate(values.candidate, fileURLToPath(new URL('..', import.meta.url)));
   const environment = values.environment ?? 'staging';
   if (environment !== 'staging' && environment !== 'production') throw new Error('Choose staging or production');
-  const installer = await renderRailwayInstaller(values.candidate, values.registry, environment);
+  const token = process.env.RAILWAY_TOKEN;
+  if (!token) throw new Error('Supply a Railway workspace grant to resolve the current PostgreSQL template.');
+  const database = await managedInstallerDatabase({ transport: new HttpRailwayTransport(), credential: { kind: 'workspace', token } });
+  const installer = await renderRailwayInstaller(values.candidate, values.registry, database, environment);
   // Railway expands references in its own variables. Preserve the JSON until the hub decodes it.
   process.stdout.write(JSON.stringify(installer, null, 2).replaceAll('$', '\\u0024') + '\n');
 }

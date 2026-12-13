@@ -2158,7 +2158,7 @@ export class MemoryStore implements Store {
 
   async findAppDefinition(teamId: string, appId: string, digest: string) {
     const current = await this.findAppDraft(teamId, { id: appId });
-    if (current?.compose?.digest === digest) return current;
+    if (current && appDraftDefinitionDigest(current) === digest) return current;
     const past = [...this.appDefinitionRevisions.values()].find((entry) => entry.teamId === teamId && entry.id === appId && entry.compose?.digest === digest);
     return past && AppDraftSchema.parse(past);
   }

@@ -94,10 +94,19 @@ export const MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSch
 );
 export type MarketplacePlatformDescriptor = z.infer<typeof MarketplacePlatformDescriptorSchema>;
 
+export function releasedServiceImages(bundle: NonNullable<MarketplacePlatformDescriptor['bundle']>) {
+  return Object.entries(bundle.deployment?.services ?? {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+}
+
+export function retainedRecipeDigest(bundle: NonNullable<MarketplacePlatformDescriptor['bundle']>) {
+  const recipe = [bundle.compose, bundle.inventory, bundle.deployment?.configuration ?? null, releasedServiceImages(bundle)];
+  return 'sha256:' + createHash('sha256').update(JSON.stringify(recipe)).digest('hex');
+}
+
 export function marketplacePlatformDescriptorDigest(descriptor: MarketplacePlatformDescriptor): string {
   const parsed = MarketplacePlatformDescriptorSchema.parse(descriptor);
   const deployment = parsed.bundle?.deployment;
-  if (deployment) deployment.services = Object.fromEntries(Object.entries(deployment.services).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  if (deployment) deployment.services = Object.fromEntries(releasedServiceImages(parsed.bundle!));
   return createHash('sha256').update(JSON.stringify(parsed)).digest('hex');
 }
 

@@ -4,17 +4,16 @@ import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames, workspaceSi
 import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
-import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
+import { customerInstallationNames, customerInstallationServices as services, installationReadiness as healthPaths, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
 import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
 import { configureRailwayService, deployRailwayService, retireRailwayServiceVariable, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
-import { installationRegistryImage as registryImage, isSpokeSupportWorker, readInstallationRemovalInventory, readInstallationServices as readServices } from './railway-installation-inventory.ts';
+import { installationRegistryImage as registryImage, installationWorkloadsReady, isSpokeSupportWorker, readInstallationRemovalInventory, readInstallationServices as readServices } from './railway-installation-inventory.ts';
 import { HttpRailwayTransport } from './railway-transport.ts';
 import { workspaceServiceDomains } from './railway-installation-domains.ts';
 import type { verifyRuntimeAddress } from './railway-workspace-address-change.ts';
 
 const scope = 'workspace:admin';
-const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
 const roles = Object.keys(services) as (keyof typeof services)[];
 
 function identityAdminSettings(input?: InstallationTarget['identityAdministrator']) {
@@ -135,18 +134,20 @@ export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: I
 
 async function readyOrigin(access: RailwayAccess, projectId: string, environmentId: string, environment: InstallationEnvironment,
   config: ReturnType<typeof forEnvironment>, request: typeof fetch, sleep: (ms: number) => Promise<unknown>,
-  revision: string, allowInstalledExtras = false, verifySignIn = false) {
+  revision: string, retainedDatabase?: { serviceId: string; image: string }, verifySignIn = false) {
   const names = customerInstallationNames(environment);
   const expected = Object.values(config.services);
+  const workloads = expected.map(({ name, source }) => name === names.database && retainedDatabase
+    ? { name, image: retainedDatabase.image, id: retainedDatabase.serviceId } : { name, image: source?.image });
   const apiImage = expected.find(({ name }) => name === names.api)?.source?.image;
   for (let attempt = 0; attempt < 84; attempt++) {
     const entries = await readServices(access, projectId, environmentId);
-    const supportWorker = allowInstalledExtras && entries.find((entry) => isSpokeSupportWorker(entry, environment, apiImage));
+    const supportWorker = retainedDatabase && entries.find((entry) => isSpokeSupportWorker(entry, environment, apiImage));
     if (entries.some((entry) => entry !== supportWorker && !expected.some(({ name }) => entry.serviceName === name))) {
       throw new Error('Unexpected service in the installation environment');
     }
-    if (expected.every((service) => entries.some((row) => row.serviceName === service.name && row.source?.image === service.source?.image &&
-        row.activeDeployments.some(({ status }) => status === 'SUCCESS')))) {
+    if (installationWorkloadsReady(workloads, entries.map((row) => ({ name: row.serviceName, id: row.serviceId,
+      image: row.source?.image, ready: row.activeDeployments.some(({ status }) => status === 'SUCCESS') })))) {
       const privateServices = entries.filter(({ serviceName }) => !roles.some((role) => Object.hasOwn(healthPaths, role) && names[role] === serviceName));
       await Promise.all(privateServices.map(async ({ serviceId, serviceName, domains }) => {
         const { tcpProxies } = await access.transport.graphql<{ tcpProxies: { id: string }[] }>({
@@ -334,7 +335,7 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
     if (plan.hostnames && recovery) {
       await verifyWorkspaceRailwayHostnames(access, id, placement.id, plan.hostnames, () => recovery.beforeWrite(), sleep);
     }
-    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, installer.revision, false, Boolean(plan.hostnames));
+    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, installer.revision, undefined, Boolean(plan.hostnames));
     recovery?.observeApiOrigin?.(plan.name, origin.api);
     await environment(plan.name, origin.site);
     await observe.addresses?.(plan.name, origin);
@@ -428,9 +429,13 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     throw new Error('The environment contains a different service layout');
   }
   const upgrade = new Set<string>([names.identity, names.api, names.worker, names.site]);
+  const database = core.find(({ serviceName }) => serviceName === names.database);
+  const databaseImage = database?.source?.image;
+  if (!database || !databaseImage) throw new Error('Could not verify the existing installation database');
   for (const item of desired) {
     const source = existing.find(({ serviceName }) => serviceName === item.name)?.source?.image;
-    if (!source || !/@sha256:[a-f0-9]{64}$/.test(source) || (!upgrade.has(item.name) && source !== item.source?.image)) {
+    if (!source || !/@sha256:[a-f0-9]{64}$/.test(source) ||
+        (item.name !== names.database && !upgrade.has(item.name) && source !== item.source?.image)) {
       throw new Error('Database, secret storage, and registry changes require a separate upgrade procedure');
     }
   }
@@ -483,7 +488,8 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     }
     await observe.step(label, 'READY');
   }
-  const origin = await readyOrigin(access, verified.id, placement.id, action.environment, plan, request, sleep, config.revision, true);
+  const origin = await readyOrigin(access, verified.id, placement.id, action.environment, plan, request, sleep, config.revision,
+    { serviceId: database.serviceId, image: databaseImage });
   await observe.environment(action.environment, origin.site);
   await observe.addresses?.(action.environment, origin);
 }

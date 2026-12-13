@@ -3618,7 +3618,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ### Proposed recipe inspection and shared provisioning
 
-**Status.** Draft for maintainer review. The proposed contract versions are Sitemap `0.1.7`, OpenAPI `0.1.29`, and MCP `0.1.17`. The common installation topology is a separate implementation slice based on the existing provider contract. [Architecture draft](architecture.md#shared-installation-provisioning-draft)
+**Status.** The maintainer approved exact revision `b2ec572d98f2d84881b3b69d139b908c3649708e` for Sitemap `0.1.7`, OpenAPI `0.1.29`, and MCP `0.1.17`. The common installation topology uses the existing provider contract. [Shared provisioning architecture](architecture.md#shared-installation-provisioning-draft)
 
 **Before review.** Configuration pairs the exact definition with the selected environment's hosting settings. An uploaded or linked project opens its unchanged source files. An acquired app opens its retained Compose, any saved overlay, and its inventory in one read-only viewer. Show the full release and image pins in details. Render a row for every resolved workload and managed database. A source database already represented by a managed mapping has one row. A release-declared managed database gets a row even when it has no container entry in Compose. Show the logical input references and current saved settings without showing resolved credential values. [Configuration](#configuration) · [First deployment workflow](#34-review-deploy-and-verify-the-first-environment)
 

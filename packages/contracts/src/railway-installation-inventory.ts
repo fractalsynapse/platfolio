@@ -25,6 +25,17 @@ export type InstallationService = {
 
 export const installationRegistryImage = /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/;
 
+export function installationWorkloadsReady(expected: { name: string; image?: string | undefined; id?: string }[],
+  observed: { name: string; image?: string | undefined; id: string; ready: boolean }[]) {
+  return expected.every((workload) => {
+    const matches = observed.filter(({ name }) => name === workload.name);
+    const [running] = matches;
+    return matches.length === 1 && running?.ready &&
+      (workload.image === undefined || workload.image === running.image) &&
+      (workload.id === undefined || workload.id === running.id);
+  });
+}
+
 export function isSpokeSupportWorker(service: InstallationService, environment: InstallationEnvironment, apiImage: string | undefined) {
   if (service.serviceName !== `support-worker-${environment}` ||
       service.domains.serviceDomains.length || service.domains.customDomains.length) return false;

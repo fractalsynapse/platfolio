@@ -45,6 +45,8 @@ export function bindAppDrafts(contract: ProductContract, context: KernelContext,
       drafts.source(scope(operator.person.id, path.teamId), String(path.appId),
         typeof query.definitionDigest === 'string' ? query.definitionDigest : undefined,
         typeof query.path === 'string' ? query.path : undefined)),
+    bindProtectedOperation(contract, context, 'getAppReleaseRecipe', ({ operator, path, query }) =>
+      drafts.releaseRecipe(scope(operator.person.id, path.teamId), String(path.appId), String(query.definitionDigest))),
   ];
 
   return { readers, routes, readOperation: drafts.readOperation, inspect: drafts.inspect,

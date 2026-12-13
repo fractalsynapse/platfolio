@@ -15,6 +15,10 @@ function hasCredentialLiteral(value: unknown): boolean {
       !variableReference.test(String(item))) || hasCredentialLiteral(item));
 }
 
+export function hasInlineRecipeCredentials(compose: string, configuration?: unknown) {
+  return hasCredentialLiteral(parseYaml(compose, { uniqueKeys: true })) || hasCredentialLiteral(configuration);
+}
+
 export function marketplaceBundleManifest(
   recipe: NonNullable<MarketplacePlatformDescriptor['bundle']>,
   images: readonly string[],
@@ -24,7 +28,7 @@ export function marketplaceBundleManifest(
 ) {
   const deployment = recipe.deployment;
   const configuration = deployment && parseComposeDeploymentConfiguration(deployment.configuration);
-  if (deployment && (hasCredentialLiteral(parseYaml(recipe.compose, { uniqueKeys: true })) || hasCredentialLiteral(configuration))) {
+  if (deployment && hasInlineRecipeCredentials(recipe.compose, configuration)) {
     throw new Error('Remove inline credentials from the publication files. Declare secret names in the companion inventory.');
   }
   // A reviewed release provides the exact pins for built and collected services.

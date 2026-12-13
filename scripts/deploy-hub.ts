@@ -2,16 +2,16 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parse as parseYaml, stringify } from 'yaml';
-import { parseCompose, parseComposeDeploymentConfiguration, validateManifest, buildPlan } from '../packages/manifest/src/index.ts';
+import { installationInternalHttp, installationIssuer, installationKeySet, installationManifest, installationPlan } from '../packages/workspaces/src/installation-plan.ts';
 import { retireRailwayServiceVariable } from '../packages/contracts/src/railway-service.ts';
-import { readInstallationServices } from '../packages/contracts/src/railway-installation-inventory.ts';
+import { installationWorkloadsReady, readInstallationServices } from '../packages/contracts/src/railway-installation-inventory.ts';
 import type { RailwayAccess } from '../packages/contracts/src/railway-template.ts';
 import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult } from '../packages/contracts/src/index.ts';
 import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
-import { renderRailwayInstaller } from './render-railway-installer.ts';
+import { managedInstallerDatabase, renderRailwayInstaller } from './render-railway-installer.ts';
+import { openBaoConfig } from './customer-installation-topology.ts';
 import { bindHubDeployment, hubProjectName } from './hub-railway-project.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
@@ -105,38 +105,11 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   const siteOrigin = 'https://' + site;
   const apiOrigin = 'https://' + api;
   const identityOrigin = 'https://' + identity;
-  const issuer = identityOrigin + '/realms/platfolio';
-  const compose = readFileSync(new URL('compose.yaml', root), 'utf8');
-  const configuration = parseComposeDeploymentConfiguration(stringify(parseYaml(compose)['x-platfolio-hub']));
-  if (artifacts) {
-    configuration.services = { ...configuration.services, 'artifact-gateway': { hosting: { public: true } } };
-  } else {
-    configuration.omitServices = ['artifact-backend', 'artifact-gateway'];
-  }
-  const parsed = parseCompose(compose, {
-    configuration,
-    resolveArtifact: (service) => service === 'artifact-gateway' ? resolveArtifact('api')
-      : ['api', 'site', 'identity'].includes(service) ? resolveArtifact(service) : undefined,
-  });
-  if (!parsed.manifest || parsed.issues.length) {
-    throw new Error('Hub Compose did not render: ' + parsed.issues.map(({ path, code }) => path + ' ' + code).join(', '));
-  }
-  const manifest = parsed.manifest;
-  if (manifest.metadata.name !== hubTargets.staging.project) throw new Error('Use the first-party hub configuration.');
-  manifest.metadata.name = project;
-  if (environment === 'production') manifest.metadata.mode = 'hosted';
-  manifest.spec.environments.production.enabled = environment === 'production';
-  manifest.spec.environments.staging.enabled = environment === 'staging';
-  if (manifest.spec.environments.preview.enabled) throw new Error('This hub plan must select one Railway environment.');
+  const issuer = installationIssuer(identityOrigin);
+  const manifest = installationManifest({ role: 'hub', environment, name: project, registry: Boolean(artifacts) }, resolveArtifact);
   const vault = manifest.spec.services.openbao!;
-  const raft = JSON.parse(vault.env.BAO_LOCAL_CONFIG!) as {
-    api_addr: string; cluster_addr: string; storage: { raft: { node_id: string } };
-  };
   const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
-  raft.api_addr = 'http://' + vaultHost + ':8200';
-  raft.cluster_addr = 'http://' + vaultHost + ':8201';
-  raft.storage.raft.node_id = 'hub-' + environment;
-  vault.env.BAO_LOCAL_CONFIG = JSON.stringify(raft);
+  vault.env.BAO_LOCAL_CONFIG = openBaoConfig(vaultHost, 'hub-' + environment);
   for (const name of ['api', 'identity']) {
     manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_MAIL_RELAY_KEY', source: 'preserve' });
     if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
@@ -185,7 +158,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   const settings = {
     api: { host: api, env: { ...role, ...productStore, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
       PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: installation,
-      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: installationKeySet(issuer),
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
       PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
       PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
@@ -199,7 +172,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
       }) : '',
       ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
     site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer,
-      PLATFOLIO_INTERNAL_API_ORIGIN: `http://${physicalServiceName('api', environment)}.railway.internal:${manifest.spec.services.api!.port}`,
+      PLATFOLIO_INTERNAL_API_ORIGIN: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!),
       ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
     identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
       PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
@@ -212,12 +185,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     service.environmentDomains = environment === 'staging' ? { staging: [host] } : {};
     Object.assign(service.env, env);
   }
-  // Every apply renders only the selected environment, even when both hubs share a Railway project.
-  const problems = validateManifest(manifest).filter(({ code }) => environment === 'production' || code !== 'no-production');
-  if (problems.length) throw new Error('Hub manifest did not validate: ' + problems.map(({ path, code }) => path + ' ' + code).join(', '));
-  const plan = buildPlan(manifest, { environment, teamId: 'platfolio', instanceId: instance });
-  if (plan.environments.length !== 1 || plan.environments[0]?.name !== environment) throw new Error('The hub plan must contain only the selected environment.');
-  return plan;
+  return installationPlan(manifest, environment, instance);
 }
 
 function dnsReport(domains: ApplyResult['domains'], output?: string) {
@@ -253,7 +221,7 @@ export async function retireHubSiteDatabaseReference(access: RailwayAccess, plac
 
 async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string },
   sourceCommit: string, releaseTag: string | null, connectEnabled: boolean, requireRegistration: boolean) {
-  const issuer = 'https://' + hosts.identity + '/realms/platfolio';
+  const issuer = installationIssuer('https://' + hosts.identity);
   const checks = [
     { label: 'site version', url: `https://${hosts.site}/version.json`, fields: { commit: sourceCommit } },
     { label: 'API version', url: `https://${hosts.api}/version`, fields: { commit: sourceCommit, version: releaseTag } },
@@ -377,7 +345,14 @@ async function main() {
   if (target === 'preview' && oauth) throw new Error('Preview does not provision customer spokes.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
-  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api), 'staging', crossSpokeServices, artifacts ? 'https://' + hostname(artifacts) : undefined) : undefined;
+  const token = process.env.RAILWAY_TOKEN;
+  const transport = new HttpRailwayTransport();
+  if (values.apply && !token) throw new Error('Set the selected Railway workspace grant in CI.');
+  const installer = oauth && template && values.apply && token
+    ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api),
+      await managedInstallerDatabase({ transport, credential: { kind: 'workspace', token } }),
+      'staging', crossSpokeServices, artifacts ? 'https://' + hostname(artifacts) : undefined)
+    : undefined;
   const r2 = artifactR2Config(process.env);
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
@@ -400,7 +375,6 @@ async function main() {
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
 
-  const token = process.env.RAILWAY_TOKEN;
   const workspaceId = process.env.RAILWAY_WORKSPACE_ID;
   const ownerPassword = process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD;
   const adminPassword = process.env.KC_BOOTSTRAP_ADMIN_PASSWORD;
@@ -412,7 +386,6 @@ async function main() {
     async workspace() { return credential; },
     async forEnvironment() { return credential; },
   };
-  const transport = new HttpRailwayTransport();
   const relayKey = randomBytes(32).toString('base64url');
   const signInKey = randomBytes(32).toString('base64url');
   const bootstrapKey = randomBytes(32).toString('base64url');
@@ -468,9 +441,12 @@ async function main() {
   const expected = new Map(placement.services.map(({ name, image, digest }) =>
     [physicalServiceName(name, environment), `${image}@${digest}`]));
   const databases = placement.databases.map(({ name }) => physicalServiceName(name, environment));
-  const ready = [...expected.keys(), ...databases].every((name) => snapshot.services.some((service) =>
-    service.name === name && service.environment === environment && service.status === 'live' &&
-    (!expected.has(name) || service.image === expected.get(name))));
+  const ready = installationWorkloadsReady(
+    [...expected.keys(), ...databases].map((name) => ({ name, image: expected.get(name) })),
+    snapshot.services.filter((service) => service.environment === environment).map((service) => ({
+      name: service.name, image: service.image, id: service.externalId, ready: service.status === 'live',
+    })),
+  );
   if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
   await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail));
   if (target !== 'preview') {

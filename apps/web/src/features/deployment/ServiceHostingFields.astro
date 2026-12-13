@@ -1,22 +1,27 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
 import { developmentSettings, inputOutputs, inputValue } from './hosting-form.ts';
+import ManagedDatabaseFacts from './ManagedDatabaseFacts.astro';
 
 interface Props {
   services: components['schemas']['DetectedComposeService'][];
   mappings: components['schemas']['ServiceHostingMapping'][];
   eligibleVolumes: components['schemas']['EligibleHostingVolume'][] | undefined;
   releaseImages: components['schemas']['Artifact'][] | undefined;
+  recipeAvailable?: boolean;
+  databases?: components['schemas']['HostingManagedDatabase'][] | undefined;
   allowSourceSettings: boolean;
   issues: components['schemas']['Issue'][];
 }
-const { services, mappings, eligibleVolumes, releaseImages, allowSourceSettings, issues } = Astro.props;
+const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, databases, allowSourceSettings, issues } = Astro.props;
 ---
 {services.map((service, index) => {
   const saved = mappings.find(({ service: name }) => name === service.name);
   const releaseImage = releaseImages?.find(({ service: name }) => name === service.name);
+  const database = databases?.find(({ name }) => name === service.name);
+  const dependencies = databases?.filter(({ consumers }) => consumers.some(({ service: name }) => name === service.name)) ?? [];
   const extra = saved?.inputs.filter((entry) => 'name' in entry && !service.inputs.includes(entry.input)) ?? [];
-  return <fieldset class="panel hosting-service" data-hosting-service>
+  return <fieldset class="panel hosting-service" id={'hosting-service-' + service.name} data-hosting-service>
     <legend>{service.name}</legend>
     {allowSourceSettings ? <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
       <option value="container" selected={saved?.runtime === 'container' && !saved.placement}>Container</option>
@@ -28,8 +33,10 @@ const { services, mappings, eligibleVolumes, releaseImages, allowSourceSettings,
     </select></label> : <>
       <input type="hidden" name={index + '-runtime'} value="container" data-hosting-runtime />
       <p class="release-runtime">Runtime <strong>Container</strong> · From release</p>
-      {releaseImage && <small>Image digest <code class="workspace-wrap-code">{releaseImage.digest}</code></small>}
+      {releaseImage && <small>Image digest <code class="workspace-wrap-code">{releaseImage.digest}</code>
+        {recipeAvailable && <> · <a href="#recipe-pins">Release pins</a></>}</small>}
     </>}
+    {dependencies.map(({ name }) => <small>Database <a href={'#' + (services.some((item) => item.name === name) ? 'hosting-service-' : 'hosting-db-') + name}>{name}</a></small>)}
     <div class="hosting-options" data-hosting-options hidden={Boolean(saved?.placement)}>
     {allowSourceSettings && <div class="hosting-options" data-hosting-container>
       <label>Image source <select name={index + '-imageSource'}>
@@ -119,6 +126,7 @@ const { services, mappings, eligibleVolumes, releaseImages, allowSourceSettings,
           <option value={'disk:' + entry.resourceId}>Use {entry.displayName ?? entry.resourceId} · {entry.mountPath}</option>)}
       </select>{storage === 'existing' && !current && <small>Confirm the saved volume in Railway before deploying.</small>}</label>;
     })}
+    {database && <div data-managed-database><ManagedDatabaseFacts database={database} showName={false} /></div>}
     </div>
   </fieldset>;
 })}
@@ -135,6 +143,8 @@ for (const service of document.querySelectorAll<HTMLElement>('[data-hosting-serv
     options.hidden = runtime.value === 'omit' || runtime.value.startsWith('pre-deploy:');
     if (readiness) readiness.hidden = runtime.value !== 'container' || exposure?.value !== 'https' || !port?.value;
     for (const container of service.querySelectorAll<HTMLElement>('[data-hosting-container]')) container.hidden = runtime.value !== 'container';
+    const database = service.querySelector<HTMLElement>('[data-managed-database]');
+    if (database) database.hidden = runtime.value !== 'managed_postgres';
   };
   service.addEventListener('change', update);
   update();

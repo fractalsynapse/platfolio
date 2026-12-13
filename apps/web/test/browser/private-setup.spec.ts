@@ -386,6 +386,15 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
   await openAcquiredConfiguration(page, info);
+  const recipe = page.getByRole('region', { name: 'Compose recipe' });
+  await expect(recipe.getByRole('tabpanel')).toContainText('app-db:');
+  await expect(recipe.getByRole('tabpanel').locator('pre.astro-code')).toBeVisible();
+  await recipe.getByRole('tab', { name: 'compose.yaml' }).press('ArrowRight');
+  await expect(recipe.getByRole('tab', { name: 'Hosting overlay', selected: true })).toBeFocused();
+  await expect(recipe.getByRole('tabpanel')).toContainText('managed: postgres');
+  await recipe.getByRole('tab', { name: 'environment.yaml' }).click();
+  await expect(recipe.getByRole('tabpanel')).toContainText('UI_BRAND');
+  await expect(page.getByRole('heading', { name: 'app-db', exact: true })).toBeVisible();
   const releaseService = page.getByRole('group', { name: 'web', exact: true });
   await expect(releaseService.getByText('From release')).toBeVisible();
   await expect(releaseService.getByText(/^sha256:[a-f0-9]{64}$/)).toBeVisible();

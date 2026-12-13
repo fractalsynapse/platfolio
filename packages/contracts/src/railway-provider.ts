@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.ts';
+import { deployRailwayTemplate, railwayPostgresTemplate, readPrivateRailwayDatabase } from './railway-template.ts';
 import {
   HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
   CONTRACT_VERSION,
@@ -254,7 +254,7 @@ export class RailwayInfraProvider implements InfraProvider {
     this.workspaceId = options.workspaceId;
     this.project = options.project;
     this.registryCredentials = options.registryCredentials;
-    this.databaseTemplates = { postgres: 'postgresql', ...options.databaseTemplates };
+    this.databaseTemplates = { postgres: railwayPostgresTemplate, ...options.databaseTemplates };
     this.deployBudget = options.deployBudget ?? 4;
     this.deployTimeoutMs = options.deployTimeoutMs ?? 180_000;
     this.pollIntervalMs = options.pollIntervalMs ?? 5_000;
@@ -2795,28 +2795,14 @@ export class RailwayInfraProvider implements InfraProvider {
       // environment-scoped project token is the grant that gets "Bad Access" on project-level operations.
       const workspaceCredential = await this.credentials.workspace();
       const access = { transport: this.transport, credential: workspaceCredential };
-      const { id: templateId, serializedConfig: config } = await readRailwayTemplate(access, templateCode);
-      if (!templateId) {
-        failures.push({ step, code: 'template-config-unexpected', message: `template code "${templateCode}" returned no id to deploy` });
+      const template = await readPrivateRailwayDatabase(access, templateCode, databaseName);
+      if (!template) {
+        failures.push({ step, code: 'template-config-unexpected', message: `template "${templateCode}" must expose exactly one database service` });
         return;
       }
-      const services = config?.services ?? {};
-      const keys = Object.keys(services);
-      if (keys.length !== 1 || !config) {
-        failures.push({ step, code: 'template-config-unexpected', message: `template "${templateCode}" exposed ${String(keys.length)} services; this provider composes exactly one` });
-        return;
-      }
-      const key = keys[0]!;
-      // The composed name is the PHYSICAL one, and this is the line that decides whether the environment gets
-      // its own database: naming it after the plan alone would put production's service name here, the lookup
-      // above would find production's already-created service, and staging would spend its life writing to a
-      // dataset it does not own (D57, measured as `connect ETIMEDOUT` on the duplicated environment).
-      // Managed databases use private references. Railway's catalog template may add a public TCP proxy.
-      const { networking: _networking, ...privateDatabase } = services[key]!;
-      const composedConfig = { ...config, services: { [key]: { ...privateDatabase, name: databaseName } } };
 
       const deployed = await deployRailwayTemplate(access, {
-        templateId, serializedConfig: composedConfig, projectId, environmentId, workspaceId: this.workspaceId,
+        templateId: template.id, serializedConfig: template.config, projectId, environmentId, workspaceId: this.workspaceId,
       });
       // Template provisioning is a deployment in everything but the call we made, so the budget has to see
       // it, or a second environment would be free to deploy past the tenant's ceiling.

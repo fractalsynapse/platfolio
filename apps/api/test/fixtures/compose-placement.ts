@@ -51,7 +51,10 @@ export async function verifyComposePlacement(client: ReturnType<typeof createPro
   const saved = await mcp.callTool({ name: 'platfolio_set_hosting_mappings',
     arguments: { ...path, requestKey: randomUUID(), revision, input: mapping } });
   assert.ok(!saved.isError, JSON.stringify(saved.structuredContent));
-  assert.deepEqual(saved.structuredContent, { ok: true, result: (await read()).data });
+  const { managedDatabases, ...settings } = (await read()).data!;
+  assert.deepEqual(saved.structuredContent, { ok: true, result: settings });
+  assert.deepEqual(managedDatabases, [{ name: 'db', kind: 'postgres', origin: 'hosting_mapping',
+    consumers: [{ service: 'web', input: 'PGPASSWORD', output: 'POSTGRES_PASSWORD' }] }]);
   const source = await client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { headers, params: { path } });
   assert.deepEqual(source.data, { source: { filename: 'compose.yaml', digest: definitionDigest }, text: placedCompose });
   const planHeaders = key();

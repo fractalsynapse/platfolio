@@ -3,6 +3,7 @@ import type { RailwayCredential, RailwayTransport } from './railway-transport.ts
 
 export type RailwayAccess = { transport: RailwayTransport; credential: RailwayCredential };
 export type RailwayTemplateConfig = { services?: Record<string, Record<string, unknown>> };
+export const railwayPostgresTemplate = 'postgresql';
 
 export async function readRailwayTemplate({ transport, credential }: RailwayAccess, code: string) {
   const data = await transport.graphql<{ template: { id?: string | null; serializedConfig?: RailwayTemplateConfig | null } }>({
@@ -10,6 +11,15 @@ export async function readRailwayTemplate({ transport, credential }: RailwayAcce
     query: 'query ($code: String!) { template(code: $code) { id serializedConfig } }', variables: { code },
   });
   return data.template;
+}
+
+export async function readPrivateRailwayDatabase(access: RailwayAccess, code: string, name: string) {
+  const { id, serializedConfig } = await readRailwayTemplate(access, code);
+  const templates = Object.entries(serializedConfig?.services ?? {});
+  if (!id || !serializedConfig || templates.length !== 1) return;
+  const [key, { networking: _networking, ...settings }] = templates[0]!;
+  const service = { ...settings, name };
+  return { id, service, config: { ...serializedConfig, services: { [key]: service } } };
 }
 
 export async function deployRailwayTemplate({ transport, credential }: RailwayAccess, input: {

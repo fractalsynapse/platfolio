@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import { marketplacePlatformDescriptorDigest, type MarketplaceCatalogPublication } from '@platfolio/contracts';
+import { releasedServiceImages, retainedRecipeDigest } from '../../contracts/src/marketplace-release.ts';
 import { marketplaceSourceMaterialsView } from '../../contracts/src/marketplace-source.ts';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 
@@ -30,10 +30,8 @@ export function projectRelease(record: MarketplaceCatalogPublication): Release {
   if (descriptor.source && baseCompose && delivery === 'source') {
     pin = { kind: 'source', digest, sourceCommit: descriptor.source.revision, composeDigest: baseCompose };
   } else if (descriptor.bundle && delivery !== 'source') {
-    const { compose, inventory, deployment } = descriptor.bundle;
-    const services = Object.entries(deployment?.services ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-    const recipe = [compose, inventory, deployment?.configuration ?? null, services];
-    const recipeDigest = record.recipeDigest ?? 'sha256:' + createHash('sha256').update(JSON.stringify(recipe)).digest('hex');
+    const services = releasedServiceImages(descriptor.bundle);
+    const recipeDigest = record.recipeDigest ?? retainedRecipeDigest(descriptor.bundle);
     const images = services.map(([service, reference]) => ({ service, digest: reference.split('@').at(-1)! }));
     pin = { kind: 'release', digest, releaseId, recipeDigest, ...(images.length ? { images } : {}) };
   } else {

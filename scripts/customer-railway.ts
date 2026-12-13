@@ -10,7 +10,8 @@ import { createRailwayProject, listRailwayProjects, type RailwayProject } from '
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject } from '../packages/contracts/src/railway-removal.ts';
 import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from '../packages/contracts/src/railway-domains.ts';
 
-import { openBaoConfig, openBaoData, openBaoImage, openBaoStart, workerData, workerStart } from './customer-installation-topology.ts';
+import { openBaoConfig, openBaoData, openBaoImage, openBaoStart } from './customer-installation-topology.ts';
+import { workerData, workerStart } from '../packages/contracts/src/customer-installation-services.ts';
 
 const provider = new HttpRailwayTransport();
 const installationNames = customerInstallationNames('staging');

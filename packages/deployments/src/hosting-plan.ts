@@ -13,11 +13,24 @@ import { connectBundledPostgres } from './bundled-postgres.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
 
 type Issue = components['schemas']['Issue'];
-type Compilation = { issues: Issue[]; plan?: InfraPlan };
+type DatabasePreview = components['schemas']['HostingManagedDatabase'];
+type Compilation = { issues: Issue[]; plan?: InfraPlan; managedDatabases?: DatabasePreview[] };
 type Mapping = AppEnvironmentDraft['mappings']['services'][number];
 type ManifestService = Manifest['spec']['services'][string];
 type HostOptions = NonNullable<Parameters<typeof parseCompose>[1]>;
 type HostingConfiguration = NonNullable<HostOptions['configuration']>;
+
+function mappedDatabaseInput(input: Extract<Mapping['inputs'][number], { source: 'resource' }>) {
+  return { variable: input.input, database: input.service, output: outputs[input.output] };
+}
+
+function previewDatabases(placement: Placement, origin: (name: string) => DatabasePreview['origin']): DatabasePreview[] {
+  return placement.databases.flatMap(({ name, kind }) => kind !== 'postgres' ? [] : [{
+    name, kind, origin: origin(name),
+    consumers: placement.services.flatMap((service) => (service.references ?? []).flatMap((reference) =>
+      reference.database === name ? [{ service: service.name, input: reference.variable, output: reference.output ?? 'DATABASE_URL' }] : [])),
+  }]);
+}
 
 const outputs = { connection_url: 'DATABASE_URL', host: 'PGHOST', port: 'PGPORT',
   database: 'POSTGRES_DB', username: 'POSTGRES_USER', password: 'POSTGRES_PASSWORD' };
@@ -110,7 +123,10 @@ function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDr
       environment: draft.name, domains: 'generated-public', existingVolumes, ...(inventory ? { inventory } : {}) });
     const problems = planIssues(plan);
     return problems.length ? { issues: problems.slice(0, 100).map(({ path }) =>
-      issue('Check this provider resource before deployment.', path.join('.'), 'unsupported_capability')) } : { plan, issues: [] };
+      issue('Check this provider resource before deployment.', path.join('.'), 'unsupported_capability')) } : {
+      plan, issues: [], managedDatabases: previewDatabases(plan.environments[0]!, (name) => app.acquisition ? 'release' :
+        draft.mappings.services.some((mapping) => mapping.service === name && mapping.runtime === 'managed_postgres') ? 'hosting_mapping' : 'compose'),
+    };
   } catch {
     return { issues: [issue('Check the supported services and verified image digests for this environment.', 'services', 'artifact_verification_failed')] };
   }
@@ -200,7 +216,7 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
     }
     delete service.env[input];
     if (mapped.source === 'resource') {
-      service.references.push({ variable: input, database: mapped.service, output: outputs[mapped.output] });
+      service.references.push(mappedDatabaseInput(mapped));
     } else if (mapped.source === 'variable') {
       const literal = values.get(mapped.name) ?? configured;
       if (!safeConfigurationValue(input, literal) || literal.startsWith('$')) {
@@ -303,10 +319,25 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   };
   const parsed = parseCompose(source, { configuration,
     ...(sourceImages ? { resolveArtifact: sourceImages, ...(prepared ? { resolvePreparedImage: sourceImages } : {}) } : {}) });
-  if (!parsed.manifest) return { issues: parsed.issues.slice(0, 100).map(({ path, code }) =>
-    code === 'no-artifact' || code === 'compose-image-unpinned'
-      ? issue('Provide the verified image digest for this Compose service.', path, 'artifact_verification_failed')
-      : issue('This Compose setting could not be mapped to the hosted environment.', path, 'unsupported_capability')) };
+  if (!parsed.manifest) {
+    const needsImage = ({ code }: { code: string }) => code === 'no-artifact' || code === 'compose-image-unpinned';
+    const awaitingImages = parsed.issues.length > 0 && parsed.issues.every(needsImage);
+    const database = mappings.services.find(({ runtime, placement }) => runtime === 'managed_postgres' && !placement);
+    // A valid database mapping does not need an application image to describe its references.
+    const managedDatabases: DatabasePreview[] | undefined = awaitingImages ? database ? [{
+      name: database.service, kind: 'postgres', origin: 'hosting_mapping',
+      consumers: mappings.services.filter(({ placement }) => !placement).flatMap(({ service, inputs }) =>
+        inputs.flatMap((input) => {
+          if (input.source !== 'resource' || input.service !== database.service) return [];
+          const { variable, output } = mappedDatabaseInput(input);
+          return [{ service, input: variable, output }];
+        })),
+    }] : [] : undefined;
+    return { issues: parsed.issues.slice(0, 100).map((problem) => needsImage(problem)
+      ? issue('Provide the verified image digest for this Compose service.', problem.path, 'artifact_verification_failed')
+      : issue('This Compose setting could not be mapped to the hosted environment.', problem.path, 'unsupported_capability')),
+      ...(managedDatabases ? { managedDatabases } : {}) };
+  }
   const { manifest } = parsed;
   const values = configuredValues(effective);
   for (const [serviceName, service] of Object.entries(manifest.spec.services)) {
