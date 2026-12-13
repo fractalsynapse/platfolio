@@ -100,10 +100,12 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
       <input type="hidden" name="configurationRevision" value={revision} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Variable name
-        <input name="variableName" spellcheck="false" value={submittedName ?? selected?.name ?? ''} maxlength="128"
-          readonly={Boolean(selected)} list={suggestedNames.length ? 'mapped-variable-names' : undefined} required />
+        {!selected && suggestedNames.length ? <select name="variableName" required>
+          {suggestedNames.length > 1 && <option value="" selected={!submittedName}>Choose a Compose input</option>}
+          {suggestedNames.map((name) => <option value={name} selected={name === submittedName}>{name}</option>)}
+        </select> : <input name="variableName" spellcheck="false" value={submittedName ?? selected?.name ?? ''} maxlength="128"
+          readonly={Boolean(selected)} required />}
       </label>
-      {suggestedNames.length > 0 && <datalist id="mapped-variable-names">{suggestedNames.map((name) => <option value={name} />)}</datalist>}
       <label>Value <input name="variableValue" value={selected?.value ?? ''} maxlength="4096" required
         aria-describedby="variable-custody" /></label>
       <p class="muted" id="variable-custody">Use this field for public or nonsensitive settings. Saved changes take effect on the next approved deployment.</p>

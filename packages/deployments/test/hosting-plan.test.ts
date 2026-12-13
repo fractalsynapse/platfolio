@@ -6,6 +6,7 @@ import { planIssues } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -59,6 +60,49 @@ test('the provider plan uses the selected Compose port, exact image and scoped s
   assert.deepEqual(target?.services[0]?.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
   assert.deepEqual(target?.services[0]?.env, [{ name: 'SITE_NAME', literal: 'Fixture' }]);
   assert.equal(app.compose?.text, source);
+});
+
+test('deployment uses an authored text fallback without asking for the value', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('SITE_NAME=Fixture', 'SITE_NAME=${SITE_NAME:-Fractal Workspace}');
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', text, digest };
+  environment.mappings.definitionDigest = digest;
+  const result = compileHostingPlan(app, environment);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plan?.environments[0]?.services[0]?.env, [{ name: 'SITE_NAME', literal: 'Fractal Workspace' }]);
+});
+
+test('only unresolved Compose inputs need values and credential references go through Vault', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('      - SITE_NAME=Fixture', [
+    '      - SITE_NAME=${SITE_NAME:-Fractal Workspace}',
+    '      - SITE_REGION=${SITE_REGION:?Choose a region}',
+    '      - APP_CONNECTION=${DB_PASSWORD}',
+  ].join('\r\n'));
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', text, digest };
+  environment.mappings.definitionDigest = digest;
+  const inputs = configurationInputs(withDiscoveredInputs(environment, app));
+  assert.deepEqual([...inputs.variables], [['SITE_REGION', new Set(['web'])]]);
+  assert.deepEqual(inputs.secrets, [{ name: 'APP_CONNECTION', service: 'web', kind: 'secret' }]);
+  assert.equal(compileHostingPlan(app, environment).issues[0]?.field, 'services.web.environment.SITE_REGION');
+
+  environment.nonsecretValues = [{ name: 'SITE_REGION', value: 'us-east' }];
+  const result = compileHostingPlan(app, environment);
+  assert.deepEqual(result.issues, []);
+  const web = result.plan?.environments[0]?.services[0];
+  assert.deepEqual(web?.env, [{ name: 'SITE_NAME', literal: 'Fractal Workspace' }, { name: 'SITE_REGION', literal: 'us-east' }]);
+  assert.deepEqual(web?.secrets, [{ name: 'APP_CONNECTION', source: 'customer-held' }]);
+
+  const inline = text.replace('${DB_PASSWORD}', '${DB_PASSWORD:-fixture-secret-value}');
+  const inlineDigest = 'sha256:' + createHash('sha256').update(inline).digest('hex');
+  app.compose = { filename: 'compose.yaml', text: inline, digest: inlineDigest };
+  environment.mappings.definitionDigest = inlineDigest;
+  const rejected = compileHostingPlan(app, environment);
+  assert.equal(rejected.plan, undefined);
+  assert.equal(rejected.issues[0]?.field, 'services.web.environment.APP_CONNECTION');
+  assert.equal(JSON.stringify(rejected).includes('fixture-secret-value'), false);
 });
 
 test('a hosted plan keeps numeric Compose defaults and prefers reviewed input values', () => {

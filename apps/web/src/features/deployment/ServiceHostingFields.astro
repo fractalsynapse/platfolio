@@ -60,7 +60,7 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
       const field = index + '-input-' + item;
       return <div class="hosting-input">
         <label>Source for {input} <select name={field} data-hosting-input>
-          <option value="">{input === 'DATABASE_URL' ? 'From Compose' : 'Choose a source'}</option>
+          <option value="">From Compose</option>
           <option value="variable" selected={value === 'variable'}>Environment variable</option>
           <option value="secret" selected={value === 'secret'}>Secret reference</option>
           {services.filter(({ name }) => name !== service.name).flatMap(({ name }) =>

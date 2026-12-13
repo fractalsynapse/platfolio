@@ -4,7 +4,7 @@ import type { Store } from '@platfolio/contracts';
 import { appDraftDefinitionDigest } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
+import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } from './configuration-inputs.ts';
 import { appSecrets, secretDeclarations, type AppSecretWorker, type SecretStore } from './app-secrets.ts';
 export type { AppSecretWorker } from './app-secrets.ts';
 
@@ -44,7 +44,7 @@ export function appConfiguration(store: ConfigurationStore, worker?: AppSecretWo
       release.definition.releaseId !== app.acquisition.releaseId)) {
       return { status: 503, reason: 'The saved release inventory could not be verified' } as const;
     }
-    return { draft, appName: app.slug, inputs: configurationInputs(draft, release) };
+    return { draft, appName: app.slug, inputs: configurationInputs(withDiscoveredInputs(draft, app), release) };
   }
 
   return {

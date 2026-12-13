@@ -1,10 +1,28 @@
 import { StarterBrandChangeSchema } from '@platfolio/contracts';
-import { enabledEnvironments, inventoryValueLooksSensitive, serviceEnvironments } from '@platfolio/manifest';
+import { enabledEnvironments, inspectComposeSource, inventoryValueLooksSensitive, serviceEnvironments } from '@platfolio/manifest';
+import { appDraftDefinitionDigest, composeRuntimeSource, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
 
 type Release = ReturnType<typeof acquiredDeployment>;
 type Input = { name: string; service: string; kind: 'variable' | 'secret' | 'managed' };
+
+export function withDiscoveredInputs(draft: AppEnvironmentDraft, app: AppDraft,
+  missing?: ReturnType<typeof inspectComposeSource>['missingInputs']): AppEnvironmentDraft {
+  if (!app.compose || app.acquisition || draft.mappings.definitionDigest !== appDraftDefinitionDigest(app)) return draft;
+  const discovered = missing ?? inspectComposeSource(composeRuntimeSource(app.compose)).missingInputs;
+  const services = draft.mappings.services.map((mapping) => {
+    if (mapping.runtime !== 'container' || mapping.placement) return mapping;
+    const assigned = new Set(mapping.inputs.map(({ input }) => input));
+    const inferred = (discovered.get(mapping.service) ?? []).flatMap(({ name, reference }) => {
+      if (name === 'DATABASE_URL' || assigned.has(name)) return [];
+      const credential = inventoryValueLooksSensitive(name) || Boolean(reference && inventoryValueLooksSensitive(reference));
+      return [{ input: name, name, source: credential ? 'secret' as const : 'variable' as const }];
+    });
+    return inferred.length ? { ...mapping, inputs: [...mapping.inputs, ...inferred] } : mapping;
+  });
+  return { ...draft, mappings: { ...draft.mappings, services } };
+}
 
 export function configurationInputs(draft: AppEnvironmentDraft, release?: Release) {
   const inputs: Input[] = [];

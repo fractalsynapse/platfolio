@@ -41,6 +41,10 @@ test('a bundled database gets one Vault password and the app starts with a scope
   assert.equal(initial.verified, false);
   assert.ok(initial.failures.some(({ code }) => code === 'secret-unavailable'));
   assert.deepEqual(deployments, []);
+  assert.ok([...mock.instances.values()].every((instance) => !instance.image), 'secret preparation cannot attach an image that Railway starts automatically');
+  const preparedDatabase = [...mock.services.values()].find(({ name }) => name === 'db-staging')!;
+  assert.equal(mock.writtenVariables.find(({ serviceId, name }) =>
+    serviceId === preparedDatabase.id && name === 'PGDATA')?.value, '/var/lib/postgresql/data/pgdata');
   ready = true;
   const applied = await driver.applyPlan(plan);
   assert.equal(applied.verified, true, JSON.stringify(applied.failures));

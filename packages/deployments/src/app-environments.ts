@@ -11,6 +11,7 @@ import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
 import { declaredHostingInput, readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { withDiscoveredInputs } from './configuration-inputs.ts';
 import { placementMappingIssue } from './compose-placement.ts';
 
 type Environment = components['schemas']['Environment'];
@@ -339,7 +340,8 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
         ? 'Review the mappings against the current Compose source.'
         : mappingIssue(source, draft.mappings) ?? await connectionIssue(address, draft.mappings.connectionId);
       const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, draft.mappings.connectionId) : undefined;
-      return mappingResponse(draft, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible);
+      const app = source.sourceKind !== 'acquisition' && !reason ? await store.findAppDraft(address.teamId, { id: address.appId }) : undefined;
+      return mappingResponse(app ? withDiscoveredInputs(draft, app) : draft, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible);
     },
     async saveMappings(address: Address, input: Mappings, key: string, revision: string) {
       const result = await write(address, input, key, { environment: address.environment, revision });

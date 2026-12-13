@@ -543,7 +543,19 @@ export class RailwayInfraProvider implements InfraProvider {
       }
 
       for (const volume of environment.volumes ?? []) {
-        await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes);
+        const serviceId = serviceIds.get(`${environment.name}/${volume.service}`);
+        const source = serviceId && placed.get(serviceId);
+        const initializePostgres = Boolean(serviceId && postgresServices.has(volume.service) &&
+          volume.mountPath === '/var/lib/postgresql/data' && (!source || !source.image && !source.deploymentId && !source.hasRepository));
+        await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes,
+          initializePostgres && serviceId ? async () => {
+            // The provider's filesystem can contain lost+found at the mount root.
+            // Only a new disk on a service without a running source is eligible.
+            const names = await this.configVariableNames(projectId, environmentId, serviceId);
+            if (!names.includes('PGDATA')) {
+              await this.upsertVariable(projectId, environmentId, serviceId, 'PGDATA', volume.mountPath + '/pgdata', token);
+            }
+          } : undefined);
       }
 
       if (deployAfterResources) {
@@ -2939,7 +2951,9 @@ export class RailwayInfraProvider implements InfraProvider {
     return true;
   }
 
-  private async provisionVolume(projectId: string, environmentId: string, volume: EnvironmentVolumePlan, envName: string, serviceIds: Map<string, string>, credential: RailwayCredential, failures: ApplyResult['failures'], notes: NonNullable<ApplyResult['notes']>): Promise<void> {
+  private async provisionVolume(projectId: string, environmentId: string, volume: EnvironmentVolumePlan, envName: string,
+    serviceIds: Map<string, string>, credential: RailwayCredential, failures: ApplyResult['failures'],
+    notes: NonNullable<ApplyResult['notes']>, prepareNewVolume?: () => Promise<void>): Promise<void> {
     const step = `volumes.${volume.name}`;
     const serviceId = serviceIds.get(`${envName}/${volume.service}`);
     if (!serviceId) {
@@ -2985,6 +2999,7 @@ export class RailwayInfraProvider implements InfraProvider {
         notes.push({ step, code: 'volume-reused', message: `Verified the retained volume at ${volume.mountPath} is attached to "${volume.service}".` });
         return;
       }
+      await prepareNewVolume?.();
       const { volumeCreate } = await this.transport.graphql<{ volumeCreate: { id: string } }>({
         operation: 'volumeCreate',
         credential,
