@@ -16,15 +16,18 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
   const extra = saved?.inputs.filter((entry) => 'name' in entry && !service.inputs.includes(entry.input)) ?? [];
   return <fieldset class="panel hosting-service" data-hosting-service>
     <legend>{service.name}</legend>
-    <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
+    {allowSourceSettings ? <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
       <option value="container" selected={saved?.runtime === 'container' && !saved.placement}>Container</option>
       <option value="managed_postgres" selected={saved?.runtime === 'managed_postgres'}>Managed PostgreSQL</option>
-      <option value="managed_redis" selected={saved?.runtime === 'managed_redis'}>Managed Redis</option>
-      {allowSourceSettings && <option value="omit" selected={saved?.placement?.kind === 'omit'}>Leave out of this deployment</option>}
-      {allowSourceSettings && services.filter(({ name }) => name !== service.name)
+      <option value="omit" selected={saved?.placement?.kind === 'omit'}>Leave out of this deployment</option>
+      {services.filter(({ name }) => name !== service.name)
         .map(({ name }) => <option value={'pre-deploy:' + name}
           selected={saved?.placement?.kind === 'pre_deploy' && saved.placement.consumerService === name}>Run before {name} deploys</option>)}
-    </select></label>
+    </select></label> : <>
+      <input type="hidden" name={index + '-runtime'} value="container" data-hosting-runtime />
+      <p class="release-runtime">Runtime <strong>Container</strong> · From release</p>
+      {service.image && <code class="workspace-wrap-code">{service.image}</code>}
+    </>}
     <div class="hosting-options" data-hosting-options hidden={Boolean(saved?.placement)}>
     {allowSourceSettings && <div class="hosting-options" data-hosting-container>
       <label>Image source <select name={index + '-imageSource'}>
@@ -54,7 +57,11 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
         aria-describedby={'shared-identity-help-' + index} /> Use Shared Identity</label>
       <small id={'shared-identity-help-' + index}>Approve the connection in Dependencies after this service is running.</small>
     </div>}
-    {service.inputs.map((input, item) => {
+    {!allowSourceSettings && service.inputs.length > 0 && <div>
+      <strong>Inputs from the release</strong>
+      <ul>{service.inputs.map((input) => <li><code>{input}</code></li>)}</ul>
+    </div>}
+    {allowSourceSettings && service.inputs.map((input, item) => {
       const entry = saved?.inputs.find((mapping) => mapping.input === input);
       const value = inputValue(entry);
       const field = index + '-input-' + item;
@@ -116,7 +123,7 @@ const { services, mappings, eligibleVolumes, allowSourceSettings, issues } = Ast
 
 <script>
 for (const service of document.querySelectorAll<HTMLElement>('[data-hosting-service]')) {
-  const runtime = service.querySelector<HTMLSelectElement>('[data-hosting-runtime]');
+  const runtime = service.querySelector<HTMLInputElement | HTMLSelectElement>('[data-hosting-runtime]');
   const exposure = service.querySelector<HTMLSelectElement>('[data-hosting-exposure]');
   const port = service.querySelector<HTMLSelectElement>('[data-hosting-port]');
   const readiness = service.querySelector<HTMLElement>('[data-hosting-readiness]');
@@ -159,6 +166,7 @@ for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting
 <style>
 .hosting-service { display: grid; gap: .75rem; margin: 0; min-inline-size: 0; }
 .hosting-service legend { font-weight: 650; padding-inline: .4rem; }
+.release-runtime { margin: 0; }
 .hosting-input, .hosting-options { display: grid; gap: .5rem; }
 .hosting-service [hidden] { display: none; }
 </style>

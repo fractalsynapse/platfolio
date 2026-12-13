@@ -45,6 +45,8 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await expect(page.getByRole('heading', { name: 'Configuration', exact: true })).toBeVisible();
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
   await expect(page.getByLabel('Original Compose source')).toContainText('5353:53/udp');
+  await expect(page.getByLabel('Original Compose source').locator('.line').first()).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Managed Redis' })).toHaveCount(0);
   const settings = page.url();
   const otherTab = await page.context().newPage();
   await otherTab.goto(settings);
