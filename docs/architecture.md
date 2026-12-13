@@ -77,7 +77,7 @@ The deployment package separates a private Platfolio workspace from its apps. Th
 
 ### Shared installation provisioning draft
 
-The hub is the reference topology. A single provisioning capability owns the Platfolio installation definition and reconciles it for either role. The GitHub workflow and the marketplace installer supply the release, approved target, and authority for the job. Both use the same compiler, Railway provider, and result verification. This is a proposed architecture for review. [Associated contract and mockups](design-index.md#proposed-recipe-inspection-and-shared-provisioning)
+The hub is the reference topology. The approved provisioning design gives both roles one installation plan. Hub CI and the spoke installer use the [shared Compose compiler](../packages/workspaces/src/installation-plan.ts), managed PostgreSQL template policy, and pinned service readback. CI reconciles a bound hub environment through the infrastructure adapter. The spoke launch and maintenance flow uses the reviewed Railway installer and the saved workspace operation. [Associated contract and mockups](design-index.md#proposed-recipe-inspection-and-shared-provisioning) · [Acceptance evidence](checklist.md#shared-provisioning-and-recipe-evidence)
 
 | Shared responsibility | Owner |
 | --- | --- |
