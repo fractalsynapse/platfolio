@@ -79,6 +79,10 @@ const appSecretTarget = z.strictObject({
   planHash: z.string().min(1).max(160),
   projectId: z.string().min(1).max(160).optional(),
 });
+const appVaultTarget = z.strictObject({
+  target: HostingTargetSchema,
+  environment: z.enum(['production', 'staging']),
+});
 const appSecretName = z.string().min(1).max(128).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
 const appSecretDeclaration = z.strictObject({
   name: appSecretName,
@@ -315,6 +319,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-app-domains', appDomainTarget),
   command('hosting-secret-presence', appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
   command('hosting-secret-place', appSecretTarget.extend({
+    secret: appSecretDeclaration, requestKey: z.string().min(1).max(160), envelope: AppSecretEnvelopeSchema,
+  })),
+  command('hosting-draft-secret-presence', appVaultTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
+  command('hosting-draft-secret-save', appVaultTarget.extend({
     secret: appSecretDeclaration, requestKey: z.string().min(1).max(160), envelope: AppSecretEnvelopeSchema,
   })),
   command('hosting-staging-release', z.object({

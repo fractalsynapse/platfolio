@@ -7,8 +7,10 @@ import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.t
 
 type Presence = components['schemas']['SecretPresence'];
 type Declaration = { name: string; services: string[] };
-type ReadCommand = Extract<CustomerHostingCommand, { action: 'hosting-secret-presence' }>['body'];
-type PlaceCommand = Extract<CustomerHostingCommand, { action: 'hosting-secret-place' }>['body'];
+type ReadCommand = Extract<CustomerHostingCommand, { action: 'hosting-secret-presence' | 'hosting-draft-secret-presence' }>['body'];
+type PlaceCommand = Extract<CustomerHostingCommand, { action: 'hosting-secret-place' | 'hosting-draft-secret-save' }>['body'];
+type DraftTarget = Omit<Extract<CustomerHostingCommand, { action: 'hosting-draft-secret-presence' }>['body'], 'secrets'>;
+type Destination = { target: AppSecretTarget | DraftTarget; secrets: Declaration[] };
 export type AppSecretWorker = {
   read(input: ReadCommand): Promise<{ name: string; status: Presence['status'] }[] | undefined>;
   place(input: PlaceCommand): Promise<'set' | 'invalid' | 'unverified' | 'unplaced'>;
@@ -33,9 +35,10 @@ export function secretDeclarations(inputs: readonly { name: string; service: str
 }
 
 export function appSecrets(store: SecretStore, worker?: AppSecretWorker) {
-  async function destination(address: DeploymentAddress, appName: string, declared: Declaration[]) {
+  async function destination(address: DeploymentAddress, appName: string, declared: Declaration[]): Promise<Destination | undefined> {
     const { teamId, appId, environment } = address;
     if (environment !== 'production' && environment !== 'staging') return;
+    const draft: Destination = { target: { target: { id: appId, name: appName, teamId, provider: 'railway' }, environment }, secrets: declared };
     let before: Parameters<Store['listAppWork']>[0]['before'];
     while (true) {
       const work = await store.listAppWork({ ...address, limit: 32, ...(before ? { before } : {}) });
@@ -54,10 +57,12 @@ export function appSecrets(store: SecretStore, worker?: AppSecretWorker) {
             item.secrets.some(({ name, source }) => name === secret.name && (source === 'customer-held' || source === 'preserve')))));
         const target: AppSecretTarget = { target: { id: appId, name: appName, teamId, provider: 'railway', workspaceId: review.providerTarget },
           environment, planHash: plan.planHash, ...(evidence.record.projectId ? { projectId: evidence.record.projectId } : {}) };
+        if (evidence.record.reason === 'secret_required' && !evidence.record.projectId &&
+            !await store.latestAppDeployment(address)) return draft;
         return { target, secrets };
       }
       const last = work.at(-1);
-      if (!last || work.length < 32) return;
+      if (!last || work.length < 32) return draft;
       before = { createdAt: last.createdAt, id: last.id };
     }
   }
@@ -79,6 +84,7 @@ export function appSecrets(store: SecretStore, worker?: AppSecretWorker) {
       if (!declared.length) return [];
       const placement = worker && await destination(address, appName, declared).catch(() => undefined);
       const observed = placement?.secrets.length ? await worker?.read({ ...placement.target, secrets: placement.secrets }).catch(() => undefined) : undefined;
+      const vault = placement && !('planHash' in placement.target);
       const running = observed && await store.latestAppDeployment(address);
       const observedAt = new Date().toISOString();
       return declared.map(({ name, services }) => {
@@ -88,8 +94,9 @@ export function appSecrets(store: SecretStore, worker?: AppSecretWorker) {
         const restartRequired = saved?.confirmedAt && saved.previousDeployments.some(({ service, deploymentId }) =>
           running?.observed?.find((entry) => entry.service === service)?.deploymentId === deploymentId);
         return {
-          name, status, destination: services.length === 1 ? 'Railway · ' + services[0] : 'Railway · ' + services.length + ' services',
-          ...(status === 'set' ? { evidence: { source: 'provider', freshness: 'current', result: 'verified', observedAt },
+          name, status, destination: (vault ? 'Vault' : 'Railway') + ' · ' +
+            (services.length === 1 ? services[0] : services.length + ' services'),
+          ...(status === 'set' ? { evidence: { source: vault ? 'worker' : 'provider', freshness: 'current', result: 'verified', observedAt },
             ...(restartRequired ? { restartRequired: true } : {}) } : {}),
         };
       });
@@ -109,7 +116,7 @@ export function appSecrets(store: SecretStore, worker?: AppSecretWorker) {
           { status: 409, reason: 'This request was already used with different input.' } as const;
         if (!worker) return { status: 503, reason: 'The workspace worker is unavailable. Reconnect it and try again.' } as const;
         const placement = await destination(address, appName, [requested]);
-        if (!placement?.secrets.length) return { status: 409, reason: 'Apply the reviewed deployment to prepare the Railway service, then return to Configuration.' } as const;
+        if (!placement?.secrets.length) return { status: 409, reason: 'Check the current deployment and its declared secret names before retrying.' } as const;
         const running = prior ? undefined : await store.latestAppDeployment(address);
         const previousDeployments = (running?.observed ?? []).filter(({ service }) => requested.services.includes(service))
           .map(({ service, deploymentId }) => ({ service, deploymentId }));

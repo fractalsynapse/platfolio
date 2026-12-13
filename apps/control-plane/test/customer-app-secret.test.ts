@@ -61,4 +61,19 @@ test('the spoke worker accepts the secret envelope only for its bound request', 
   assert.equal(await bao.appSecrets.read(address, 'worker'), undefined);
   assert.equal(await bao.appSecrets.read({ ...address, environment: 'staging' }, 'web'), undefined);
   assert.equal(await bao.appSecrets.read({ ...address, appId: randomUUID() }, 'web'), undefined);
+
+  const draft = { ...address, appId: randomUUID(), requestKey: randomUUID() };
+  const draftTarget = { id: draft.appId, name: 'new-starter-web', teamId: draft.teamId, provider: 'railway' as const };
+  const draftEnvelope = await encryptAppSecret(bao.publicKey, draft, value);
+  const draftBody = { target: draftTarget, environment: draft.environment, requestKey: draft.requestKey,
+    secret: body.secret, envelope: draftEnvelope };
+  const presence = () => run({ action: 'hosting-draft-secret-presence',
+    body: { target: draftTarget, environment: draft.environment, secrets: [body.secret] } });
+  assert.deepEqual(await presence(), { status: 200, body: [{ name, status: 'missing' }] });
+  assert.equal((await run({ action: 'hosting-draft-secret-save', body: { ...draftBody, environment: 'staging' } })).status, 422);
+  assert.deepEqual(await run({ action: 'hosting-draft-secret-save', body: draftBody }),
+    { status: 200, body: [{ name, status: 'set' }] });
+  assert.deepEqual(await presence(), { status: 200, body: [{ name, status: 'set' }] });
+  assert.equal(await bao.appSecrets.read(draft, 'web'), value);
+  assert.equal(writes, 1, 'draft operations never place secrets in Railway');
 });

@@ -8,8 +8,7 @@ import type { createProductClient } from '@platfolio/ui/sdk';
 const configPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration';
 type Address = operations['getConfiguration']['parameters']['path'];
 const secretName = 'SESSION_SIGNING_KEY';
-const destination = 'Railway · web';
-const secrets = [{ name: secretName, destination, status: 'unverifiable' }];
+const secrets = [{ name: secretName, destination: 'Vault · web', status: 'missing' }];
 
 export async function verifyConfiguration(client: ReturnType<typeof createProductClient>, mcp: Client, target: Address,
   auth: (subject: string) => { Authorization: string }) {
@@ -42,13 +41,45 @@ export async function verifyConfiguration(client: ReturnType<typeof createProduc
   assert.deepEqual((await read()).data, { nonsecretValues: [{ name: 'UI_BRAND', value: 'Fixture Studio' }], secrets });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_configuration_status', arguments: path })).structuredContent,
     { ok: true, result: saved.data });
+  const secret = 'v1.YQ==.YQ==.Yg==';
+  const secretKey = randomUUID();
+  const place = (headers = owner) => client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/secrets/{name}', {
+    headers, params: { path: { ...path, name: secretName }, header: { 'Idempotency-Key': secretKey } }, body: { value: secret },
+  });
+  assert.equal((await place(other)).response.status, 404);
+  assert.equal((await place()).response.status, 204);
+  assert.equal((await place()).response.status, 204);
+  const prepared = (await read()).data!;
+  assert.equal(prepared.secrets[0]?.status, 'set');
+  assert.equal(prepared.secrets[0]?.evidence?.source, 'worker');
+  assert.equal(prepared.secrets[0]?.restartRequired, undefined);
+  assert.doesNotMatch(JSON.stringify(prepared), /v1\.YQ/);
+  const tool = await mcp.callTool({ name: 'platfolio_get_configuration_status', arguments: path });
+  const observed = (tool.structuredContent as { result: typeof prepared }).result.secrets[0];
+  assert.equal(observed?.name, secretName);
+  assert.equal(observed?.status, 'set');
+  assert.equal(observed?.evidence?.source, 'worker');
+  assert.doesNotMatch(JSON.stringify(tool.structuredContent), /v1\.YQ/);
 }
 
 export function secretWorker(teamId: string) {
   let writes = 0;
+  let draftWrites = 0;
   return {
     writes: () => writes,
     reply(command: CustomerHostingCommand) {
+      if (command.action === 'hosting-draft-secret-save' || command.action === 'hosting-draft-secret-presence') {
+        assert.equal(command.body.target.teamId, teamId);
+        if (command.action === 'hosting-draft-secret-save') {
+          assert.equal(command.body.environment, 'production');
+          assert.deepEqual(command.body.secret, { name: secretName, services: ['web'] });
+          assert.equal(++draftWrites, 1);
+          return Response.json([{ name: secretName, status: 'set' }]);
+        }
+        return Response.json(command.body.secrets.map(({ name }) => ({
+          name, status: name === secretName && command.body.environment === 'production' && draftWrites ? 'set' : 'missing',
+        })));
+      }
       if (command.action !== 'hosting-secret-place' && command.action !== 'hosting-secret-presence') return;
       const { target, environment } = command.body;
       assert.equal(target.teamId, teamId);

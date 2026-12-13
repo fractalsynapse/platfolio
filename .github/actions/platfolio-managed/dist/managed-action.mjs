@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.2.0";
+var CONTRACT_VERSION = "53.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27367,6 +27367,23 @@ var RailwayInfraProvider = class {
     const domains = [];
     const name2 = this.projectName(plan);
     const existing = await this.findProject(name2);
+    if (!existing && this.project && this.appSecret) {
+      for (const { name: environment3, services: services2 } of plan.environments) {
+        for (const { name: service2, secrets } of services2) {
+          for (const { name: name3, source: source2 } of secrets) {
+            if (source2 !== "customer-held" && source2 !== "preserve" || this.secretReferences.some(({ targetService, name: reference }) => targetService === service2 && reference === name3)) continue;
+            const address2 = { environment: environment3, service: service2, name: name3 };
+            if (await this.appSecret(address2).catch(() => void 0) || source2 === "preserve" && this.initialSecret?.(address2)) continue;
+            failures.push({
+              step: `environments.${environment3}.services.${service2}.secrets.${name3}`,
+              code: "secret-unavailable",
+              message: `Save "${name3}" in this workspace\u2019s Vault before deploying.`
+            });
+          }
+        }
+      }
+      if (failures.length) return { instanceId: plan.instanceId, planHash: plan.planHash, verified: false, services, domains, failures, noop: true };
+    }
     const workspaceCredential = await this.credentials.workspace();
     const bound = this.project?.environment;
     if (bound) {
@@ -27506,6 +27523,7 @@ var RailwayInfraProvider = class {
         }
         if (!deployAfterResources) await deployService(service2, name3, serviceId);
       }
+      if (failures.length > previousFailures && deferSource) continue;
       for (const database of environment3.databases) {
         await this.provisionDatabase(projectId, environmentId, environment3.name, database, environment3, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
       }
@@ -31248,6 +31266,10 @@ var appSecretTarget = external_exports.strictObject({
   planHash: external_exports.string().min(1).max(160),
   projectId: external_exports.string().min(1).max(160).optional()
 });
+var appVaultTarget = external_exports.strictObject({
+  target: HostingTargetSchema,
+  environment: external_exports.enum(["production", "staging"])
+});
 var appSecretName = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
 var appSecretDeclaration = external_exports.strictObject({
   name: appSecretName,
@@ -31508,6 +31530,12 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("hosting-app-domains", appDomainTarget),
   command("hosting-secret-presence", appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
   command("hosting-secret-place", appSecretTarget.extend({
+    secret: appSecretDeclaration,
+    requestKey: external_exports.string().min(1).max(160),
+    envelope: AppSecretEnvelopeSchema
+  })),
+  command("hosting-draft-secret-presence", appVaultTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
+  command("hosting-draft-secret-save", appVaultTarget.extend({
     secret: appSecretDeclaration,
     requestKey: external_exports.string().min(1).max(160),
     envelope: AppSecretEnvelopeSchema
