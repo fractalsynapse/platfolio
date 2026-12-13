@@ -747,12 +747,26 @@ export class RailwayInfraProvider implements InfraProvider {
     return MarketplaceRecoveryInventorySchema.parse({ target, backups: await this.recoveryBackups(target.volumeInstanceId, credential) });
   }
 
-  async verifyRestoreVolume(instanceId: string, checkpoint: Omit<MarketplaceRecoveryCheckpoint, 'pin'> & { pin: MarketplaceReleasePin },
+  verifyRestoreVolume(instanceId: string, checkpoint: Omit<MarketplaceRecoveryCheckpoint, 'pin'> & { pin: MarketplaceReleasePin },
     sourceVolumeInstanceId?: string, reviewed = false, safetyBackup?: MarketplaceRecoveryCheckpoint['backup']) {
+    return this.readRestoreMount(instanceId, checkpoint, sourceVolumeInstanceId, reviewed, safetyBackup);
+  }
+
+  verifyStagingRestoreFromReplacement(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint,
+    sourceVolumeInstanceId: string, preparation: boolean) {
+    return this.readRestoreMount(instanceId, checkpoint, preparation ? undefined : sourceVolumeInstanceId, true, undefined, sourceVolumeInstanceId);
+  }
+
+  private async readRestoreMount(instanceId: string, checkpoint: Omit<MarketplaceRecoveryCheckpoint, 'pin'> & { pin: MarketplaceReleasePin },
+    sourceVolumeInstanceId: string | undefined, reviewed: boolean, safetyBackup?: MarketplaceRecoveryCheckpoint['backup'],
+    restoredSource?: string) {
     const before = checkpoint.target;
+    if (restoredSource && (checkpoint.pin.environment !== 'staging' || restoredSource === before.volumeInstanceId)) {
+      throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    }
     const { target, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database, checkpoint.pin.environment);
     if (before.environmentId !== target.environmentId || before.databaseServiceId !== target.databaseServiceId ||
-        before.mountPath !== target.mountPath || (reviewed && sourceVolumeInstanceId && sourceVolumeInstanceId !== before.volumeInstanceId)) {
+        before.mountPath !== target.mountPath || (reviewed && sourceVolumeInstanceId && sourceVolumeInstanceId !== (restoredSource ?? before.volumeInstanceId))) {
       throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
     }
     const now = Date.now();
@@ -769,9 +783,10 @@ export class RailwayInfraProvider implements InfraProvider {
     if (sourceVolumeInstanceId === target.volumeInstanceId) {
       throw new MarketplaceRecoveryBlocked(reviewed ? 'recovery-approval-required' : 'recovery-backup-unavailable');
     }
-    if (reviewed && (sourceVolumeInstanceId ? target.volumeId === before.volumeId : target.volumeId !== before.volumeId)) {
-      throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
-    }
+    const wrongVolume = restoredSource
+      ? target.volumeId === before.volumeId || (!sourceVolumeInstanceId && target.volumeInstanceId !== restoredSource)
+      : sourceVolumeInstanceId ? target.volumeId === before.volumeId : target.volumeId !== before.volumeId;
+    if (reviewed && wrongVolume) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
     const restored = target.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target.volumeInstanceId, credential);
     if (restored.filter((backup) => matches(backup)).length !== 1) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
     return target.volumeInstanceId;

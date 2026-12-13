@@ -100,7 +100,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         return Response.json({ ...scope, volumes: [{ ...placement, backup: { id, createdAt: new Date().toISOString() } }], data });
       }
       if (command.action === 'hosting-recovery-apply') {
-        const { target, plan, previous, reviewStep, checkpoint, replacementVolumeId, fallback } = command.body;
+        const { target, plan, previous, reviewStep, checkpoint, sourceVolumeInstanceId, replacementVolumeId, fallback } = command.body;
         const environment = checkpoint.pin.environment;
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.equal(checkpoint.backup.id, environment === 'staging' ? 'saved-backup' : checkpoint.id);
@@ -114,11 +114,16 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         } else assert.equal(fallback, undefined);
         assert.deepEqual(checkpoint.data, data);
         assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
-        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: checkpoint.target.volumeInstanceId });
+        const repeat = environment === 'staging' && upgradeWrites > 0;
+        if (repeat) assert.deepEqual(previous.recovery, { checkpointId: checkpoint.id, volumeInstanceId: 'replacement-attachment' });
+        const source = repeat ? 'replacement-attachment' : checkpoint.target.volumeInstanceId;
+        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: source });
+        assert.equal(sourceVolumeInstanceId, source);
         if (!swapped.has(environment)) return Response.json({ code: 'recovery-approval-required' }, { status: 409 });
-        if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: 'replacement-attachment' });
-        assert.equal(replacementVolumeId, 'replacement-attachment');
-        if (environment === 'staging' && upgradeWrites) {
+        const nextVolume = repeat ? 'second-replacement-attachment' : 'replacement-attachment';
+        if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: nextVolume });
+        assert.equal(replacementVolumeId, nextVolume);
+        if (repeat) {
           if (restoredAfterUpgrade) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
           restoredAfterUpgrade = true;
         } else if (restored.has(environment)) {

@@ -303,7 +303,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     if (current.action === 'restore' && review.restore) {
       const recovery = review.restore;
-      const sourceVolumeInstanceId = recovery.checkpoint.target.volumeInstanceId;
+      const sourceVolumeInstanceId = recovery.previous.recovery?.volumeInstanceId ?? recovery.checkpoint.target.volumeInstanceId;
       const request = { ...recovery, target, plan, bindingVariables: {}, sourceVolumeInstanceId };
       const inspected = current.restoredVolume ? { volumeInstanceId: current.restoredVolume }
         : await worker.restore({ ...request, reviewStep: 'inspect' });
@@ -384,7 +384,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const result = await worker.restore({ ...review.restore, target: resolved.target, plan: review.providerPlan,
         bindingVariables: {}, reviewStep: 'prepare' });
       if (typeof result === 'string') return issue(result);
-      if (result?.volumeInstanceId !== review.restore.checkpoint.target.volumeInstanceId) return issue('restore_volume');
+      const source = review.restore.previous.recovery?.volumeInstanceId ?? review.restore.checkpoint.target.volumeInstanceId;
+      if (result?.volumeInstanceId !== source) return issue('restore_volume');
     },
     async previewImageChange(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);

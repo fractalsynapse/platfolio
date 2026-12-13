@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.1.0";
+var CONTRACT_VERSION = "53.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27693,10 +27693,19 @@ var RailwayInfraProvider = class {
     })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
   }
-  async verifyRestoreVolume(instanceId, checkpoint, sourceVolumeInstanceId, reviewed = false, safetyBackup) {
+  verifyRestoreVolume(instanceId, checkpoint, sourceVolumeInstanceId, reviewed = false, safetyBackup) {
+    return this.readRestoreMount(instanceId, checkpoint, sourceVolumeInstanceId, reviewed, safetyBackup);
+  }
+  verifyStagingRestoreFromReplacement(instanceId, checkpoint, sourceVolumeInstanceId, preparation2) {
+    return this.readRestoreMount(instanceId, checkpoint, preparation2 ? void 0 : sourceVolumeInstanceId, true, void 0, sourceVolumeInstanceId);
+  }
+  async readRestoreMount(instanceId, checkpoint, sourceVolumeInstanceId, reviewed, safetyBackup, restoredSource) {
     const before = checkpoint.target;
+    if (restoredSource && (checkpoint.pin.environment !== "staging" || restoredSource === before.volumeInstanceId)) {
+      throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    }
     const { target: target2, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database, checkpoint.pin.environment);
-    if (before.environmentId !== target2.environmentId || before.databaseServiceId !== target2.databaseServiceId || before.mountPath !== target2.mountPath || reviewed && sourceVolumeInstanceId && sourceVolumeInstanceId !== before.volumeInstanceId) {
+    if (before.environmentId !== target2.environmentId || before.databaseServiceId !== target2.databaseServiceId || before.mountPath !== target2.mountPath || reviewed && sourceVolumeInstanceId && sourceVolumeInstanceId !== (restoredSource ?? before.volumeInstanceId)) {
       throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
     }
     const now = Date.now();
@@ -27711,9 +27720,8 @@ var RailwayInfraProvider = class {
     if (sourceVolumeInstanceId === target2.volumeInstanceId) {
       throw new MarketplaceRecoveryBlocked(reviewed ? "recovery-approval-required" : "recovery-backup-unavailable");
     }
-    if (reviewed && (sourceVolumeInstanceId ? target2.volumeId === before.volumeId : target2.volumeId !== before.volumeId)) {
-      throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
-    }
+    const wrongVolume = restoredSource ? target2.volumeId === before.volumeId || !sourceVolumeInstanceId && target2.volumeInstanceId !== restoredSource : sourceVolumeInstanceId ? target2.volumeId === before.volumeId : target2.volumeId !== before.volumeId;
+    if (reviewed && wrongVolume) throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
     const restored = target2.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target2.volumeInstanceId, credential);
     if (restored.filter((backup) => matches(backup)).length !== 1) throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
     return target2.volumeInstanceId;
