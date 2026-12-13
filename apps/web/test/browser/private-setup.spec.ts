@@ -110,9 +110,22 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByLabel('Saved owner key').setInputFiles(ownerKey);
   await recoveryInput.setInputFiles(recovery);
   await page.getByLabel('I saved both the owner key and recovery file').check();
+  // Interrupt the browser response after the API has accepted the real Vault operation.
+  await page.route(site + '/dashboard/setup', async (route) => {
+    const response = await route.fetch({ maxRedirects: 0 });
+    expect(response.status()).toBe(202);
+    await route.abort('connectionreset');
+  }, { times: 1 });
   await page.getByRole('button', { name: 'Verify secret storage' }).click();
-  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole('alert')).toHaveText(/could not confirm the Vault request/);
+  await expect(page).toHaveURL(site + '/dashboard/setup');
+  await expect(page.getByRole('button', { name: 'Verify secret storage' })).toBeDisabled();
+  await expect.poll(async () => {
+    const setupPage = await page.request.get(site + '/dashboard/setup');
+    return (await setupPage.text()).includes('>Connect services</h1>');
+  }, { timeout: 45_000 }).toBe(true);
+  await page.getByRole('link', { name: 'Check setup status' }).click();
+  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
   await expect(page.getByText(`The ${external ? 'existing' : 'included'} private registry is configured for this workspace.`)).toBeVisible();
   await expect(page.getByText('Hub team Fixture team')).toBeVisible();
   await page.getByRole('button', { name: 'Finish setup and connect later' }).click();

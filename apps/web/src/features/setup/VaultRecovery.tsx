@@ -50,6 +50,7 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
   const [saved, setSaved] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
+  const [interrupted, setInterrupted] = useState(false);
   const recovering = Boolean(download) || repair;
   const action: Action = recovering ? migration ? 'migrate_seal' : 'unlock' : 'initialize';
 
@@ -67,28 +68,44 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
     setWorking(true);
     setError(undefined);
+    let submitted = false;
     try {
       const key = ownerFile ? await importOwnerKey(ownerFile) : ownerKey;
       if (!key) throw new VaultInputError('Download an owner key or choose one you already saved.');
       const value = recovering ? await readRecovery(recoveryFile, key) : key.publicKey;
       const envelope = await encryptVaultHandoff(workerPublicKey, action, value);
-      const input = form.elements.namedItem('encryptedHandoff') as HTMLInputElement;
-      input.value = envelope;
-      form.submit();
+      submitted = true;
+      const response = await fetch(window.location.pathname + window.location.search, {
+        method: 'POST', mode: 'same-origin', redirect: 'error',
+        headers: { Accept: 'application/json' },
+        body: new URLSearchParams({ setupAction: action, requestKey, encryptedHandoff: envelope }),
+      });
+      const reply = await response.json() as { progress?: string; error?: string };
+      if (response.status === 202 && reply.progress?.startsWith('/dashboard/operations/')) {
+        window.location.assign(reply.progress);
+        return;
+      }
+      if (reply.error) {
+        setError(reply.error);
+        setWorking(false);
+        return;
+      }
+      throw new Error('Missing Vault response');
     } catch (problem) {
-      setError(problem instanceof VaultInputError ? problem.message : 'Platfolio could not prepare the Vault request. Refresh this page and try again.');
+      if (problem instanceof VaultInputError) setError(problem.message);
+      else if (submitted) {
+        setInterrupted(true);
+        setError('Platfolio could not confirm the Vault request. Check setup status before trying again.');
+      } else setError('Platfolio could not prepare the Vault request. Refresh this page and try again.');
       setWorking(false);
     }
   }
 
   return <form className="workspace-form" method="post" onSubmit={submit}>
-    <input type="hidden" name="setupAction" value={action} />
-    <input type="hidden" name="requestKey" value={requestKey} />
-    <input type="hidden" name="encryptedHandoff" />
     {error && <p className="workspace-error" role="alert">{error}</p>}
+    {interrupted && <p><a href="/dashboard/setup">Check setup status</a></p>}
     <p className="workspace-notice">You need both files to verify and recover this vault. Save its encrypted recovery file separately from your owner key.</p>
     <p>Fields marked with an asterisk (*) are required.</p>
     {download && <>
@@ -108,8 +125,8 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
     <label className="workspace-checkbox"><input type="checkbox" required checked={saved} onChange={(event) => setSaved(event.currentTarget.checked)} />
       <span>{recovering ? 'I saved both the owner key and recovery file' : 'I saved the owner key'} <span className="required-mark" aria-hidden="true">*</span></span>
     </label>
-    <div><button className="button primary" type="submit" disabled={working || !saved || (!ownerKey && !ownerFile) || (recovering && !recoveryFile)}>
-      {working ? 'Encrypting…' : repair ? 'Verify Vault access' : action === 'initialize' ? 'Initialize vault' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
+    <div><button className="button primary" type="submit" disabled={working || interrupted || !saved || (!ownerKey && !ownerFile) || (recovering && !recoveryFile)}>
+      {working ? 'Submitting…' : repair ? 'Verify Vault access' : action === 'initialize' ? 'Initialize vault' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
     </button></div>
   </form>;
 }
