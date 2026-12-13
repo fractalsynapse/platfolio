@@ -10,7 +10,7 @@ interface Props {
   scope: 'workspace' | 'environment';
   waitingOnInventory?: boolean;
 }
-const { operation, target, scope, waitingOnInventory } = Astro.props;
+const { operation, target, scope, waitingOnInventory = false } = Astro.props;
 const workspace = scope === 'workspace';
 const ready = operation.state === 'succeeded';
 const started = workspace
