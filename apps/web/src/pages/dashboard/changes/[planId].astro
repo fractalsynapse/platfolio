@@ -50,6 +50,7 @@ const redeploy = plan.action === 'redeploy';
 const configuring = plan.action === 'apply_configuration';
 const headerLabel = configuring && plan.configurationChange?.name === 'UI_BRAND';
 const staging = plan.action === 'stage_release';
+const schemaUpgrade = staging ? plan.stagingSchemaUpgrade : undefined;
 const promotion = plan.action === 'promote_release';
 const rollback = plan.action === 'rollback_images';
 const restore = plan.action === 'restore';
@@ -97,7 +98,7 @@ const disconnect = Boolean(disconnectName);
 const title = appEnrollment ? publicEnrollment ? 'Review public app registration' : 'Review app enrollment' : appAccessRevocation ? 'Review removal of app access' : retiring ? 'Review service retirement' : cutover ? 'Review identity switch' : successor ? 'Review identity replacement' : binding ? revokingBinding ? 'Review identity revocation' : 'Review service connection' : publication ? 'Review service publication' : handover ? 'Review app handover' : removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
   : removingSpoke ? 'Review workspace removal'
   : configuring ? headerLabel ? 'Review header label change' : 'Review configuration change'
-  : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
+  : schemaUpgrade ? 'Review staging schema upgrade' : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const routes = app?.data && appRoutes(team.slug, app.data.slug);
 const environmentPath = plan.scope.environment && routes?.environment(plan.scope.environment);
@@ -237,7 +238,19 @@ if (Astro.request.method === 'POST') {
       </section>
     </div>}
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
-    {staging && <p class="workspace-notice">Deploy the acquired release to staging. Production keeps its current release.</p>}
+    {staging && <p class="workspace-notice">{schemaUpgrade
+      ? 'Stop the staging app workloads in Railway before applying. Platfolio verifies the restored volume, the new schema, and the original record.'
+      : 'Deploy the acquired release to staging. Production keeps its current release.'}</p>}
+    {schemaUpgrade && <section aria-labelledby="stage-schema-details">
+      <h2 id="stage-schema-details">Database schema and checkpoint</h2>
+      <WorkspaceFacts>
+        <div><dt>Current schema</dt><dd>{schemaUpgrade.currentSchema}</dd></div>
+        <div><dt>Requested schema</dt><dd>{schemaUpgrade.candidateSchema}</dd></div>
+        <div><dt>Checkpoint captured</dt><dd><ObservationTime value={schemaUpgrade.checkpointCapturedAt} /></dd></div>
+        {schemaUpgrade.checkpointRetainedUntil && <div><dt>Checkpoint retained until</dt>
+          <dd><ObservationTime value={schemaUpgrade.checkpointRetainedUntil} /></dd></div>}
+      </WorkspaceFacts>
+    </section>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
     {!rollback && !retiring && !appEnrollment && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : binding ? 'Before you can apply this connection change' : 'Before you can deploy'}</h2>
@@ -334,8 +347,8 @@ if (Astro.request.method === 'POST') {
         </button>}
         {appAccessRevocation && !expired && !plan.blockers.length && <button class="button app-access-remove" type="submit">Remove app access</button>}
         {!expired && !needsRailway && !plan.blockers.length && !retiring && !appAccessChange && <button class:list={['button', disconnect || removing || removingSpoke ? 'workspace-destructive' : 'primary']}
-          type="submit">{cutover ? 'Switch sign-in' : successor ? 'Verify successor connection' : binding ? revokingBinding ? 'Approve revocation' : 'Connect and verify' : publication ? 'Publish service contract' : handover ? 'Approve handover' : removingSpoke ? `Permanently remove ${spoke?.data?.name}` : removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : configuring ? `Apply ${headerLabel ? 'header label' : 'setting'} to ${deployment?.environment}` : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
-        {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
+          type="submit">{cutover ? 'Switch sign-in' : successor ? 'Verify successor connection' : binding ? revokingBinding ? 'Approve revocation' : 'Connect and verify' : publication ? 'Publish service contract' : handover ? 'Approve handover' : removingSpoke ? `Permanently remove ${spoke?.data?.name}` : removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? schemaUpgrade ? 'Approve schema upgrade' : 'Approve staging update' : redeploy ? 'Redeploy the current pin' : configuring ? `Apply ${headerLabel ? 'header label' : 'setting'} to ${deployment?.environment}` : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        {(rollback || staging && plan.blockers.some(({ message }) => message.includes('checkpoint'))) && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
         {accessRequestsLink && <a class="button primary" href={new URL(accessRequestsLink.href).pathname + new URL(accessRequestsLink.href).search}>Review consuming environments</a>}
         {appEnrollment && plan.blockers.length && environmentPath ? <>
           <a class="button primary" href={backLink}>Back to app access</a>

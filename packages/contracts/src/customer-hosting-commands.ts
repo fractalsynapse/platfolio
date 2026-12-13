@@ -321,7 +321,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
     recovery: z.object({ probe: MarketplaceRecoveryDeclarationSchema, checkpoint: MarketplaceRecoveryCheckpointSchema }).strict().optional(),
-  }).strict()),
+    readOnly: z.literal('verify').optional(),
+  }).strict().refine(({ recovery, target, readOnly }) => !readOnly || Boolean(recovery && target.workspaceId))),
   command('hosting-promote-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     staged: MarketplaceReleasePinSchema,

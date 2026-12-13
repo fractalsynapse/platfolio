@@ -59,7 +59,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     configureIdentitySuccessor(target: IdentityHostingTarget, environment: string, callback: string, placement: SuccessorPlacement): Promise<string>;
     observeIdentity(target: IdentityHostingTarget, environment: string, callback: string): Promise<string>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
-      bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
+      bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery'], readOnly?: StagingCommand['readOnly']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
       bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>,
       review?: ReviewedPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
@@ -211,7 +211,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   function switchRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
     bindingVariables: Readonly<Record<string, string[]>> = {},
     promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> } & ReviewedPromotion,
-    recovery?: StagingCommand['recovery']) {
+    recovery?: StagingCommand['recovery'], readOnly?: StagingCommand['readOnly']) {
     const artifact = target.artifact;
     const services = plan.environments.find(({ name }) => name === previous.environment)?.services;
     if (target.teamId !== team || target.provider !== 'railway' || plan.instanceId !== target.id ||
@@ -222,10 +222,12 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     return perform(target, async (driver, credentials) => {
       const reviewedStage = Boolean(target.workspaceId && !promotion && !recovery);
       if (!recovery) await requireBoundVolumes(driver, target, promotion?.reviewedStagingPlan ? [plan, promotion.reviewedStagingPlan] : [plan]);
-      const retained = await sources.retained(artifact, reviewedStage || promotion?.reviewedStagingPlan && promotion.readOnly !== 'verify' ? true : undefined);
+      const reviewedRecovery = recovery && target.workspaceId;
+      const retained = await sources.retained(artifact, reviewedStage || reviewedRecovery ||
+        promotion?.reviewedStagingPlan && promotion.readOnly !== 'verify' ? true : undefined);
       if (!retained) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
       const aliases = aliasServices(artifact, retained, services);
-      if (!promotion?.readOnly) await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
+      if (!promotion?.readOnly && !readOnly && !reviewedRecovery) await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
       if (promotion) {
         const { staged, stagedBindingVariables, reviewedStagingPlan, readOnly } = promotion;
         const stagingPlan = reviewedStagingPlan ?? plan;
@@ -236,6 +238,31 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
             artifact.selection.descriptorDigest !== staged.release.descriptorDigest) throw new Error('The staged evidence does not match the acquired release.');
         return driver.switchProductionImages(target.id, previous, aliases, staged, aliasServices(artifact, retained, staging), bindingVariables,
           stagedBindingVariables, { strictPrevious: Boolean(reviewedStagingPlan), ...(readOnly ? { readOnly } : {}) });
+      }
+      if (recovery && reviewedRecovery) {
+        const { checkpoint, probe } = recovery;
+        if (!checkpoint.data || checkpoint.data.schema !== probe.previousSchema || probe.schema === probe.previousSchema ||
+            checkpoint.pin.receiptId !== previous.receiptId || checkpoint.pin.planHash !== previous.planHash ||
+            checkpoint.pin.projectId !== previous.projectId || checkpoint.target.projectId !== previous.projectId ||
+            checkpoint.pin.release.descriptorDigest !== previous.release.descriptorDigest ||
+            checkpoint.backup.expiresAt && Date.parse(checkpoint.backup.expiresAt) <= Date.now()) {
+          throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+        }
+        const verifyVolume = async () => {
+          const volume = await driver.verifyRestoreVolume(target.id, checkpoint, checkpoint.target.volumeInstanceId, true);
+          if (volume !== previous.recovery?.volumeInstanceId || previous.recovery.checkpointId !== checkpoint.id) {
+            throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+          }
+        };
+        await verifyVolume();
+        if (!readOnly) await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
+        const snapshot = await (readOnly ? driver.verifyRecoveredImages(target.id, previous, aliases, bindingVariables)
+          : driver.switchRecoveredImages(target.id, previous, aliases, bindingVariables, { beforeWrite: verifyVolume }));
+        if ((await driver.readStagingRecoveryProbe(snapshot, probe)).recordDigest !== checkpoint.data.recordDigest) {
+          throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
+        }
+        await verifyVolume();
+        return snapshot;
       }
       if (recovery && (!previous.recovery || previous.recovery.checkpointId !== recovery.checkpoint.id ||
           previous.recovery.volumeInstanceId !== await driver.verifyRestoreVolume(target.id, recovery.checkpoint))) {
@@ -293,8 +320,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         return 'submitted';
       }, undefined, Boolean(sources.upstream)).catch(() => 'uncertain');
     },
-    switchStagingRelease(target, plan, previous, variables, recovery) {
-      return switchRelease(target, plan, previous, variables, undefined, recovery);
+    switchStagingRelease(target, plan, previous, variables, recovery, readOnly) {
+      return switchRelease(target, plan, previous, variables, undefined, recovery, readOnly);
     },
     promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review) {
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables, ...review });

@@ -834,6 +834,11 @@ export class RailwayInfraProvider implements InfraProvider {
       mode === 'inspect' ? { recovery: true, readOnly: 'check' } : { recovery: true, beforeRecoveryWrite: mode.beforeWrite });
   }
 
+  async verifyRecoveredImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { recovery: true, readOnly: 'verify' });
+  }
+
   async switchProductionImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
     staged: ImageSwitchPin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>,
     stagedBindingVariables: Readonly<Record<string, string[]>> = {},

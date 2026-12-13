@@ -399,6 +399,7 @@ test('recovery inventory stays on the verified staging deployment and its single
   const restoredApp = restored.services.find(({ name }) => name === observed.name);
   assert.notEqual(restoredApp?.deploymentId, observed.deploymentId);
   const deploys = mock.deploys;
+  await driver.verifyRecoveredImages(target.id, pin, candidate, {});
   await driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded);
   assert.equal(mock.deploys, deploys, 'resuming verification cannot deploy again');
 });

@@ -34,7 +34,8 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
       });
       assert.ok(platform.ok);
       const records: MarketplaceCatalogPublication[] = [];
-      async function publishVersion(version: string, platform: typeof records[number]['platform']) {
+      async function publishVersion(version: string, platform: typeof records[number]['platform'],
+        recovery: Parameters<typeof fixtureOciAcquisition>[0] = { recovery: true }) {
         const repository = artifactNamespace(platform.id, version) + '/web';
         const configType = 'application/vnd.oci.image.config.v1+json';
         const imageType = 'application/vnd.oci.image.manifest.v1+json';
@@ -58,7 +59,7 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
         });
         const image = new URL(origin).host + '/' + repository + ':release@' + pin.digest;
         const { receipt, acquisition } = fixtureOciAcquisition({
-          image, platformId: platform.id, staging: true, requireSecret: true, recovery: true, ...(version === '0.1.0' ? {} : { version }),
+          image, platformId: platform.id, staging: true, requireSecret: true, ...recovery, ...(version === '0.1.0' ? {} : { version }),
         });
         const { descriptorDigest: _, ...descriptor } = acquisition.release;
         assert.equal(await store.publishMarketplacePlatformRelease(publisherTeamId, descriptor), 'created');
@@ -73,7 +74,12 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
       const readPublications = store.readMarketplaceCatalogPublications.bind(store);
       store.readMarketplaceCatalogPublications = async () => [...records, ...await readPublications()];
       let notification: ReturnType<typeof publishVersion> | undefined;
-      return { ...original, candidate, publishNotificationRelease: () => notification ??= publishVersion('0.1.2', platform.value) };
+      let schemaUpgrade: ReturnType<typeof publishVersion> | undefined;
+      return { ...original, candidate,
+        publishNotificationRelease: () => notification ??= publishVersion('0.1.2', platform.value),
+        publishSchemaUpgrade: () => schemaUpgrade ??= publishVersion('0.1.4', platform.value,
+          { recovery: { schema: 'starter-v2', previousSchema: 'starter-v1' } }),
+      };
     },
   };
 }

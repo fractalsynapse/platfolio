@@ -293,7 +293,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, workspaceRecord] = await Promise.all([
-  (disconnect || restore || removingSpoke || update || launch || publication || releasePublication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || stage || restore || removingSpoke || update || launch || publication || releasePublication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -315,6 +315,7 @@ const [workspaceRelease, launchConnection] = await Promise.all([
 const workspacePackage = spokePackageLabel(workspaceRelease ? workspaceRelease.version : undefined, workspacePin?.sourceCommit);
 const removalName = removingSpoke && workspace ? workspace.name : undefined;
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
+const schemaCheckpoint = stage && reviewed && reviewed.data?.stagingSchemaUpgrade ? reviewed.data.restorePointId : undefined;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
 const restoreEnvironment = environmentName(operation.scope.environment ?? '');
 const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
@@ -528,6 +529,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
         <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
       </form>}
       {backupPolicy && <a class="button primary" href={backupsPage}>Back to backups</a>}
+      {schemaCheckpoint && !ready && !working && environmentPage && <a href={environmentPage + '/lifecycle?point=' + encodeURIComponent(schemaCheckpoint)}>Review checkpoint recovery</a>}
       {restoreLink && !ready && operation.state !== 'cancelled' && <a href={restoreLink} target="_blank" rel="noreferrer">Open Railway</a>}
       {lifecyclePage && (!(restore || retained || removing) || !ready) && <a href={lifecyclePage}>Back to Lifecycle</a>}
       {operation.cancellable && (!cutover || team?.role === 'owner') && <form method="post">

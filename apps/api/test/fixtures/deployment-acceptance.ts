@@ -6,6 +6,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deployment-acceptance.ts';
 import type { stagedReleaseWorker } from './staged-release-worker.ts';
+import { verifyStagingSchemaUpgrade } from './staging-schema-acceptance.ts';
 import { verifyStageRelease } from './stage-release-acceptance.ts';
 import { verifyRollback } from './rollback-acceptance.ts';
 import { verifyRegistryHandover } from './registry-handover-acceptance.ts';
@@ -210,7 +211,8 @@ export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth
   assert.deepEqual(stage.data?.applied, staged.proposed);
   await promotion(productionRestore);
   await verifyRollback({ current: staged, production: plan, client, auth, mcp, delivery });
-  await verifyAppRestore({ client, auth, mcp, delivery, original: current, current: staged, point });
+  const restored = await verifyAppRestore({ client, auth, mcp, delivery, original: current, current: staged, point });
+  await verifyStagingSchemaUpgrade({ current: restored, point, foreignPoint: productionPoint, client, auth, mcp, delivery });
   const first = await history('draft-owner', environment, undefined, 1);
   const cursor = first.data?.nextCursor;
   assert.ok(cursor);
