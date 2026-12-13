@@ -1053,7 +1053,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const { project, environment, workspace, credential } = scope;
     const locked = reviewed.placement;
     const check = async () => {
-      let inventory = await this.readEnvironmentRemoval(scope, locked.volumes);
+      let inventory = await this.readEnvironmentRemoval(scope, locked);
       let evidence = scopedRemovalEvidence(reviewed, inventory);
       if ([...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
         const workloads = locked.workloads.flatMap((workload) => {
@@ -1066,7 +1066,7 @@ export class RailwayInfraProvider implements InfraProvider {
           read: () => this.readRemovableDeployments(project.id, environment.id, credential, { ...locked, workloads }, observedIds),
           attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)), intervalMs: this.pollIntervalMs,
         });
-        inventory = await this.readEnvironmentRemoval(scope, locked.volumes);
+        inventory = await this.readEnvironmentRemoval(scope, locked);
         evidence = scopedRemovalEvidence(reviewed, inventory);
         if ([...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
           throw new Error('A reviewed workload is still running');
@@ -1095,7 +1095,7 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async readEnvironmentRemoval(scope: Awaited<ReturnType<RailwayInfraProvider['retainedEnvironmentScope']>>,
-    reviewedVolumes: RailwayRetainedPlacement['volumes'] = []) {
+    reviewed?: RailwayRetainedPlacement) {
     const { project, environment, workspace, credential } = scope;
     const environments = await this.environments(project.id, workspace, true);
     if (!environments.some(({ id, name }) => id === environment.id && name === environment.name)) {
@@ -1110,9 +1110,15 @@ export class RailwayInfraProvider implements InfraProvider {
         return Promise.all([this.environmentInstances(project.id, id, token, true), this.volumeInstances(project.id, id, token)]);
       })),
     ]);
+    for (const { serviceId, image } of reviewed?.workloads ?? []) {
+      const observed = workloads.get(serviceId)?.observedDeployment;
+      if (observed && !image.endsWith('@' + observed.digest)) {
+        throw new Error('The reviewed Railway removal scope changed because the running image changed');
+      }
+    }
     const projectVolumes = new Set(allVolumes.map(({ id }) => id));
     const otherVolumes = new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId)));
-    const detached = await Promise.all(reviewedVolumes.filter(({ volumeId }) =>
+    const detached = await Promise.all((reviewed?.volumes ?? []).filter(({ volumeId }) =>
       projectVolumes.has(volumeId) && !otherVolumes.has(volumeId) && !volumes.some((volume) => volume.volumeId === volumeId),
     ).map(async ({ id, volumeId }) => {
       const data = await this.transport.graphql<{ volumeInstance: (VolumeAttachment & { environmentId: string }) | null }>({

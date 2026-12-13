@@ -27152,7 +27152,7 @@ function scopedRemovalEvidence(saved, inventory) {
   for (const [id10, workload] of inventory.workloads) {
     const expected = placement.workloads.find(({ serviceId }) => serviceId === id10);
     const diskRemovalObserved = placement.volumes.some(({ serviceId, volumeId }) => serviceId === id10 && deletingDisks.has(volumeId));
-    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository || ![expected.sourceImage, expected.image].includes(workload.image) || workload.observedDeployment && !expected.image.endsWith("@" + workload.observedDeployment.digest) || !diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped) || workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
+    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository || ![expected.sourceImage, expected.image].includes(workload.image) || !diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped) || workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
   }
   return RailwayEnvironmentRemovalResultSchema.parse({
     projectId: placement.projectId,
@@ -28010,7 +28010,7 @@ var RailwayInfraProvider = class {
     const { project, environment: environment3, workspace, credential } = scope;
     const locked = reviewed.placement;
     const check3 = async () => {
-      let inventory2 = await this.readEnvironmentRemoval(scope, locked.volumes);
+      let inventory2 = await this.readEnvironmentRemoval(scope, locked);
       let evidence3 = scopedRemovalEvidence(reviewed, inventory2);
       if ([...inventory2.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
         const workloads = locked.workloads.flatMap((workload) => {
@@ -28026,7 +28026,7 @@ var RailwayInfraProvider = class {
           attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
           intervalMs: this.pollIntervalMs
         });
-        inventory2 = await this.readEnvironmentRemoval(scope, locked.volumes);
+        inventory2 = await this.readEnvironmentRemoval(scope, locked);
         evidence3 = scopedRemovalEvidence(reviewed, inventory2);
         if ([...inventory2.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
           throw new Error("A reviewed workload is still running");
@@ -28049,7 +28049,7 @@ var RailwayInfraProvider = class {
     }
     return evidence2;
   }
-  async readEnvironmentRemoval(scope, reviewedVolumes = []) {
+  async readEnvironmentRemoval(scope, reviewed) {
     const { project, environment: environment3, workspace, credential } = scope;
     const environments = await this.environments(project.id, workspace, true);
     if (!environments.some(({ id: id10, name: name2 }) => id10 === environment3.id && name2 === environment3.name)) {
@@ -28064,9 +28064,15 @@ var RailwayInfraProvider = class {
         return Promise.all([this.environmentInstances(project.id, id10, token, true), this.volumeInstances(project.id, id10, token)]);
       }))
     ]);
+    for (const { serviceId, image: image2 } of reviewed?.workloads ?? []) {
+      const observed = workloads.get(serviceId)?.observedDeployment;
+      if (observed && !image2.endsWith("@" + observed.digest)) {
+        throw new Error("The reviewed Railway removal scope changed because the running image changed");
+      }
+    }
     const projectVolumes = new Set(allVolumes.map(({ id: id10 }) => id10));
     const otherVolumes = new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId)));
-    const detached = await Promise.all(reviewedVolumes.filter(
+    const detached = await Promise.all((reviewed?.volumes ?? []).filter(
       ({ volumeId }) => projectVolumes.has(volumeId) && !otherVolumes.has(volumeId) && !volumes.some((volume) => volume.volumeId === volumeId)
     ).map(async ({ id: id10, volumeId }) => {
       const data = await this.transport.graphql({
