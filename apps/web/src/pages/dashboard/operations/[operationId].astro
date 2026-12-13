@@ -10,7 +10,9 @@ import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavig
 import ServiceBindingProgress from '../../../features/deployment/ServiceBindingProgress.astro';
 import ServiceSuccessorProgress from '../../../features/deployment/ServiceSuccessorProgress.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
-import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
+import RemovalProgress from '../../../features/deployment/RemovalProgress.astro';
+import WorkspaceRemovalTarget from '../../../features/setup/WorkspaceRemovalTarget.astro';
+import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import WorkspaceUpdateProgress from '../../../features/setup/WorkspaceUpdateProgress.astro';
 import WorkspaceLaunchProgress from '../../../features/setup/WorkspaceLaunchProgress.astro';
 import FederationProgress from '../../../features/setup/FederationProgress.astro';
@@ -59,6 +61,9 @@ const stop = operation.action === 'stop_keep_data';
 const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
+const waitingOnRemovalInventory = removing && operation.state === 'uncertain' &&
+  operation.evidence.some(({ source, result, reference }) =>
+    source === 'provider' && result === 'pending' && reference?.startsWith('Remaining workloads '));
 const update = operation.action === 'update_private_workspace';
 const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
@@ -445,7 +450,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
     {rollback && <StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'Verifying' : 'Needs attention'}</StatusChip>}
-    {removingSpoke && ready && <StatusChip tone="success">Removed</StatusChip>}
+    {(removingSpoke || removing) && ready && <StatusChip tone="success">Removed</StatusChip>}
     <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
       : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
       : removalName ? removalName + ' · Production'
@@ -466,15 +471,27 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
       </li>)}</ul>
       {imageConfiguration && <a href={imageConfiguration}>Back to Configuration</a>}
     </section>}
-    {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
-    {removing && <h2>{progress}</h2>}
-    {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
+    {retained && <p class="workspace-notice">{description}</p>}
+    {removalName && removalPlan ? <RemovalProgress {operation} target={removalName + ' · Production'} scope="workspace">
+      <WorkspaceRemovalTarget slot="target" plan={removalPlan} name={removalName} heading="Removal target" />
+    </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment"
+      waitingOnInventory={waitingOnRemovalInventory}>
+      <section slot="target" aria-labelledby="app-removal-target">
+        <h2 id="app-removal-target">Removal target</h2>
+        <WorkspaceFacts stacked>
+          {team && <div><dt>Team</dt><dd>{team.displayName}</dd></div>}
+          {app && app.data && <div><dt>App</dt><dd>{app.data.displayName}</dd></div>}
+          <div><dt>Environment</dt><dd>{restoreEnvironment}</dd></div>
+        </WorkspaceFacts>
+      </section>
+    </RemovalProgress>
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
     : successor ? <ServiceSuccessorProgress {operation} {cutover} restoring={restoringBinding} restored={restoredBinding} />
     : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
-    {!restore && !successor && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+    {!restore && !successor && operation.blockers.map(({ code, message }) =>
+      <p class={waitingOnRemovalInventory && code === 'provider_unavailable' ? 'workspace-notice' : 'workspace-error'} role="status">{message}</p>)}
     <div class="workspace-actions">
       {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
       {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">
@@ -524,7 +541,8 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
           promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
           checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing || removingSpoke ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : 'Resume launch'}</button>
       </form>}
-      {canRetry && !build && !retention && !checkpoint && !restore && !successor && <form method="post">
+      {canRetry && !build && !retention && !checkpoint && !restore && !successor &&
+        (!waitingOnRemovalInventory || operation.blockers.some(({ code }) => code === 'provider_authorization_required')) && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
       </form>}
@@ -540,7 +558,3 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     </div>
   </section>
 </Workspace>}
-
-<style>
-  .removal-verified { background: var(--success-bg); color: var(--success); }
-</style>

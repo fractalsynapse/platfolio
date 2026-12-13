@@ -2,6 +2,7 @@
 import type { components } from '@platfolio/api-contract/product-types';
 import WorkspaceFacts from '../account/WorkspaceFacts.astro';
 import StatusChip from '../account/StatusChip.astro';
+import RemovalReviewLayout from './RemovalReviewLayout.astro';
 
 interface Props { plan: components['schemas']['Plan']; team: string; app: string; environment: string }
 const { plan, team, app, environment } = Astro.props;
@@ -19,11 +20,7 @@ const resources = [
     <div><dt>Environment</dt><dd>{environment}</dd></div>
   </WorkspaceFacts>
 </> : <>
-  <div class="workspace-error removal-notice">
-    <strong>This removes {environment.toLowerCase()} and its attached storage</strong>
-    <div>{plan.changes[0]}</div>
-  </div>
-  <div class="workspace-launch-layout removal-layout">
+  <RemovalReviewLayout warning={`This removes ${environment.toLowerCase()} and its attached storage`} detail={plan.changes[0]} danger>
     <section aria-labelledby="remove-resources">
       <h2 id="remove-resources">Remove</h2>
       <ul class="panel workspace-list">
@@ -33,7 +30,7 @@ const resources = [
         </li>)}
       </ul>
     </section>
-    <section aria-labelledby="retain-resources">
+    <section slot="aside" aria-labelledby="retain-resources">
       <h2 id="retain-resources">Retain</h2>
       <WorkspaceFacts stacked>
         <div><dt>Other environments</dt><dd>Outside this removal scope</dd></div>
@@ -41,13 +38,9 @@ const resources = [
         <div><dt>Separate exports</dt><dd>Previously exported copies are outside this removal scope.</dd></div>
       </WorkspaceFacts>
     </section>
-  </div>
+  </RemovalReviewLayout>
 </>}
 
 <style>
   .delete-chip { margin-inline-start: auto; align-self: start; }
-  .removal-notice { border-color: transparent; }
-  @container (min-width: 46rem) {
-    .removal-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .42fr); }
-  }
 </style>

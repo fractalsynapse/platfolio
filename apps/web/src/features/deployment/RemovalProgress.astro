@@ -1,0 +1,55 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import ProgressMilestones from './ProgressMilestones.astro';
+import type { ProgressMilestone } from './progress-milestones.ts';
+import VerificationList from './VerificationList.astro';
+
+interface Props {
+  operation: components['schemas']['Operation'];
+  target: string;
+  scope: 'workspace' | 'environment';
+  waitingOnInventory?: boolean;
+}
+const { operation, target, scope, waitingOnInventory = false } = Astro.props;
+const workspace = scope === 'workspace';
+const ready = operation.state === 'succeeded';
+const started = workspace
+  ? operation.evidence.some(({ reference }) => reference === 'Remove the hosting project and its storage')
+  : waitingOnInventory;
+const notice = workspace ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
+const record = workspace ? 'The hub saved the removal record and retired marketplace access for this workspace.'
+  : 'The removal record and other environments remain in this workspace.';
+const steps: ProgressMilestone[] = [
+  { title: 'Confirm the approved target', description: target, status: 'Confirmed', tone: 'success' },
+  { title: workspace ? 'Submit project removal' : 'Remove reviewed workloads and storage',
+    description: workspace ? 'Check the original Railway project before submitting removal.'
+      : 'Stop the selected workloads and queue their reviewed disks for deletion.',
+    status: ready ? 'Complete' : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' : 'neutral' },
+  { title: workspace ? 'Check original project inventory' : 'Check selected environment inventory',
+    description: workspace ? 'Verify the hosting project is gone from the original Railway workspace.'
+      : 'Disks queued for deletion stay pending until Railway confirms their absence.',
+    status: ready ? 'Absent' : started ? 'Checking' : 'Pending', tone: ready ? 'success' : 'neutral',
+    active: started && !ready },
+  { title: 'Record the result', description: workspace ? 'Save the retired workspace and operation history.'
+    : 'Save the verified removal in the app’s operation history.',
+    status: ready ? 'Recorded' : 'Pending', tone: ready ? 'success' : 'neutral' },
+];
+---
+{ready && <p class="workspace-notice removal-confirmed"><strong>{notice}</strong><br />{record}</p>}
+<div class="workspace-launch-layout">
+  <section aria-labelledby="removal-progress">
+    <h2 id="removal-progress">Removal progress</h2>
+    <ProgressMilestones label="Removal progress" {steps} />
+    {!workspace && operation.evidence.length > 0 && <section class="provider-evidence" aria-labelledby="removal-evidence">
+      <h2 id="removal-evidence">Removal evidence</h2>
+      <VerificationList observations={operation.evidence} label="Removal evidence" showTime />
+    </section>}
+  </section>
+  <slot name="target" />
+</div>
+
+<style>
+  h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
+  .removal-confirmed { background: var(--success-bg); color: var(--success); margin-block-end: 1.1rem; }
+  .provider-evidence { margin-block-start: 1rem; }
+</style>

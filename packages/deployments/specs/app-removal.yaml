@@ -11,6 +11,7 @@ provider:
   scope: Bind the reviewed project, environment, service instances, and volume placements. Verify that their removal cannot affect another environment.
   apply: Check the current binding inventory and provider placement again before executing the approved scope.
   verify: Verify workload placement and storage independently. Track scheduled deletion until the provider confirms absence.
+  replacement: Stop a replacement on the exact reviewed service only when its reviewed disk is verified pending deletion or absent.
   replay: Reconcile an interrupted response against the same reviewed resource IDs. Preserve the journal across retries.
 record:
   retention: Keep the operation and recovery references available after removal.

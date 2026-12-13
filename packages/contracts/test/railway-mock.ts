@@ -475,6 +475,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
             .map(({ id, pendingDeletion }) => ({ node: { volumeId: id, isPendingDeletion: pendingDeletion ?? false } })),
           pageInfo: { hasNextPage: false, endCursor: null },
         } } } as T;
+      case 'volumeInstance': {
+        const volume = this.volumes.find(({ id }) => 'attachment-' + id === v.id);
+        if (!volume) return { volumeInstance: null } as T;
+        return { volumeInstance: { ...volume, id: v.id, volumeId: volume.id, serviceId: volume.serviceId || null,
+          isPendingDeletion: volume.pendingDeletion ?? false } } as T;
+      }
       case 'environment.volumeInstances': {
         // Scoped to the ENVIRONMENT, not to the project: `VolumeInstance.environmentId` is NON_NULL, so asking
         // what is mounted here must not answer with what is mounted somewhere else. The double used to filter

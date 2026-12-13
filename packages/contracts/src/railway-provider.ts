@@ -1051,41 +1051,51 @@ export class RailwayInfraProvider implements InfraProvider {
   async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval) {
     const scope = await this.retainedEnvironmentScope(instanceId, pin);
     const { project, environment, workspace, credential } = scope;
-    const read = () => this.readEnvironmentRemoval(scope);
-    let inventory = await read();
-    let evidence = scopedRemovalEvidence(reviewed, inventory);
     const locked = reviewed.placement;
-    if (evidence.workloadsRemaining.length) {
-      const workloads = locked.workloads.filter(({ serviceId }) => inventory.workloads.has(serviceId));
-      await stopRailwayDeployments({
-        transport: this.transport, credential, sleep: this.sleep,
-        read: () => this.readRemovableDeployments(project.id, environment.id, credential, { ...locked, workloads }),
-        attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)), intervalMs: this.pollIntervalMs,
-      });
-    }
-    for (const volume of locked.volumes) {
-      inventory = await read();
-      evidence = scopedRemovalEvidence(reviewed, inventory);
-      if (evidence.volumesRemaining.includes(volume.volumeId)) {
+    const check = async () => {
+      let inventory = await this.readEnvironmentRemoval(scope, locked);
+      let evidence = scopedRemovalEvidence(reviewed, inventory);
+      if ([...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
+        const workloads = locked.workloads.flatMap((workload) => {
+          const observed = inventory.workloads.get(workload.serviceId);
+          return observed ? [{ ...workload, sourceImage: observed.image }] : [];
+        });
+        const observedIds = new Map([...inventory.workloads].map(([id, workload]) => [id, workload.deploymentId]));
+        await stopRailwayDeployments({
+          transport: this.transport, credential, sleep: this.sleep,
+          read: () => this.readRemovableDeployments(project.id, environment.id, credential, { ...locked, workloads }, observedIds),
+          attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)), intervalMs: this.pollIntervalMs,
+        });
+        inventory = await this.readEnvironmentRemoval(scope, locked);
+        evidence = scopedRemovalEvidence(reviewed, inventory);
         if ([...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
           throw new Error('A reviewed workload is still running');
         }
+      }
+      return { inventory, evidence };
+    };
+
+    let { inventory, evidence } = await check();
+    for (const volume of locked.volumes) {
+      if (evidence.volumesRemaining.includes(volume.volumeId)) {
         await requestRailwayVolumeDeletion(this.transport, workspace, volume.volumeId);
+        ({ inventory, evidence } = await check());
       }
     }
-    // Services with attached disks stay stopped until Railway removes those volumes.
+    // Keep the reviewed service stopped until the disk disappears, including when Railway detaches it.
     for (const workload of [...locked.workloads].reverse()) {
-      inventory = await read();
-      evidence = scopedRemovalEvidence(reviewed, inventory);
       if (!evidence.workloadsRemaining.includes(workload.serviceId) ||
-          inventory.volumes.some(({ serviceId }) => serviceId === workload.serviceId)) continue;
+          locked.volumes.some(({ serviceId, volumeId }) => serviceId === workload.serviceId &&
+            inventory.volumes.some((volume) => volume.volumeId === volumeId))) continue;
       if (!inventory.workloads.get(workload.serviceId)?.deploymentsStopped) throw new Error('The reviewed workload is still running');
       await this.deleteServiceWithRetry(environment, { id: workload.serviceId, name: workload.name }, workspace).catch(() => undefined);
+      ({ inventory, evidence } = await check());
     }
-    return scopedRemovalEvidence(reviewed, await read());
+    return evidence;
   }
 
-  private async readEnvironmentRemoval(scope: Awaited<ReturnType<RailwayInfraProvider['retainedEnvironmentScope']>>) {
+  private async readEnvironmentRemoval(scope: Awaited<ReturnType<RailwayInfraProvider['retainedEnvironmentScope']>>,
+    reviewed?: RailwayRetainedPlacement) {
     const { project, environment, workspace, credential } = scope;
     const environments = await this.environments(project.id, workspace, true);
     if (!environments.some(({ id, name }) => id === environment.id && name === environment.name)) {
@@ -1100,10 +1110,30 @@ export class RailwayInfraProvider implements InfraProvider {
         return Promise.all([this.environmentInstances(project.id, id, token, true), this.volumeInstances(project.id, id, token)]);
       })),
     ]);
-    return { projectId: project.id, environmentId: environment.id, workloads, volumes,
-      projectVolumes: new Set(allVolumes.map(({ id }) => id)),
-      otherWorkloads: new Set(siblings.flatMap(([instances]) => [...instances.keys()])),
-      otherVolumes: new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId))) };
+    for (const { serviceId, image } of reviewed?.workloads ?? []) {
+      const observed = workloads.get(serviceId)?.observedDeployment;
+      if (observed && !image.endsWith('@' + observed.digest)) {
+        throw new Error('The reviewed Railway removal scope changed because the running image changed');
+      }
+    }
+    const projectVolumes = new Set(allVolumes.map(({ id }) => id));
+    const otherVolumes = new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId)));
+    const detached = await Promise.all((reviewed?.volumes ?? []).filter(({ volumeId }) =>
+      projectVolumes.has(volumeId) && !otherVolumes.has(volumeId) && !volumes.some((volume) => volume.volumeId === volumeId),
+    ).map(async ({ id, volumeId }) => {
+      const data = await this.transport.graphql<{ volumeInstance: (VolumeAttachment & { environmentId: string }) | null }>({
+        operation: 'volumeInstance',
+        credential,
+        query: 'query ($id: String!) { volumeInstance(id: $id) { id environmentId volumeId serviceId mountPath isPendingDeletion volume { name } } }',
+        variables: { id },
+      }).catch(() => undefined);
+      const found = data?.volumeInstance;
+      if (found?.id === id && found.environmentId === environment.id && found.volumeId === volumeId &&
+          found.isPendingDeletion === true) return found;
+    }));
+    return { projectId: project.id, environmentId: environment.id, workloads,
+      volumes: [...volumes, ...detached.filter((volume) => volume !== undefined)], projectVolumes,
+      otherWorkloads: new Set(siblings.flatMap(([instances]) => [...instances.keys()])), otherVolumes };
   }
 
   async stopRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
@@ -1395,7 +1425,7 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async readRemovableDeployments(projectId: string, environmentId: string, credential: RailwayCredential,
-    retained?: RailwayRetainedPlacement): Promise<RailwayDeployment[]> {
+    retained?: RailwayRetainedPlacement, observedIds?: ReadonlyMap<string, string | undefined>): Promise<RailwayDeployment[]> {
     type Row = { id: string; serviceId: string; source: { repo?: string; image?: string } | null;
       latestDeployment: RailwayDeployment | null; activeDeployments: RailwayDeployment[] };
     let after: string | null = null;
@@ -1417,7 +1447,8 @@ export class RailwayInfraProvider implements InfraProvider {
         if (retained) {
           const expected = retained.workloads.find(({ serviceId }) => serviceId === node.serviceId);
           if (!expected || checked.has(node.serviceId) || expected.instanceId !== node.id ||
-              expected.sourceImage !== node.source?.image || active.some(({ id }) => id !== expected.deploymentId)) {
+              expected.sourceImage !== node.source?.image ||
+              active.some(({ id }) => id !== expected.deploymentId && id !== observedIds?.get(node.serviceId))) {
             throw new Error('Railway workloads changed after the stop was reviewed');
           }
           checked.add(node.serviceId);

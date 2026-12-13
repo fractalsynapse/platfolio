@@ -48,21 +48,33 @@ export function scopedRemovalEvidence(saved: RailwayEnvironmentRemoval, inventor
       placement.workloads.some(({ serviceId }) => inventory.otherWorkloads.has(serviceId)) ||
       placement.volumes.some(({ volumeId }) => inventory.otherVolumes.has(volumeId))) throw invalid();
 
-  for (const [id, workload] of inventory.workloads) {
-    const expected = placement.workloads.find(({ serviceId }) => serviceId === id);
-    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository ||
-        ![expected.sourceImage, expected.image].includes(workload.image) ||
-        (workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped)) ||
-        workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
-  }
+  const deletingDisks = new Set<string>();
   for (const volume of inventory.volumes) {
     const expected = placement.volumes.find(({ volumeId }) => volumeId === volume.volumeId);
-    if (!expected || expected.id !== volume.id || expected.serviceId !== volume.serviceId ||
-        expected.mountPath !== volume.mountPath || !inventory.projectVolumes.has(volume.volumeId)) throw invalid();
+    const detached = volume.isPendingDeletion && volume.serviceId === null &&
+      (volume.mountPath === null || volume.mountPath === expected?.mountPath);
+    if (!expected || expected.id !== volume.id ||
+        (!detached && (expected.serviceId !== volume.serviceId || expected.mountPath !== volume.mountPath)) ||
+        (!volume.isPendingDeletion && !inventory.projectVolumes.has(volume.volumeId))) throw invalid();
+    if (volume.isPendingDeletion) deletingDisks.add(volume.volumeId);
   }
-  // A disk can remain in the project after its attachment goes away. Loss of placement is never proof of deletion.
-  if (placement.volumes.some(({ volumeId }) => inventory.projectVolumes.has(volumeId) &&
-      !inventory.volumes.some((volume) => volume.volumeId === volumeId))) throw invalid();
+  // An attachment can disappear before the disk. A project-listed disk with no verified placement is ambiguous.
+  for (const { volumeId } of placement.volumes) {
+    if (inventory.volumes.some((volume) => volume.volumeId === volumeId)) continue;
+    if (inventory.projectVolumes.has(volumeId)) throw invalid();
+    deletingDisks.add(volumeId);
+  }
+
+  for (const [id, workload] of inventory.workloads) {
+    const expected = placement.workloads.find(({ serviceId }) => serviceId === id);
+    // Railway can replace a deployment when it detaches that service's disk.
+    const diskRemovalObserved = placement.volumes.some(({ serviceId, volumeId }) =>
+      serviceId === id && deletingDisks.has(volumeId));
+    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository ||
+        ![expected.sourceImage, expected.image].includes(workload.image) ||
+        (!diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped)) ||
+        workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
+  }
   return RailwayEnvironmentRemovalResultSchema.parse({
     projectId: placement.projectId, environmentId: placement.environmentId,
     workloadsRemaining: [...inventory.workloads.keys()],
