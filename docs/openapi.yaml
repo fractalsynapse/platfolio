@@ -1,8 +1,8 @@
-# Checkpoint-backed staging upgrade approved at 312bcb359536c8d113542e8c46247e3a68bc5ce0.
+# Draft for exact maintainer review. The approved staging contract remains authoritative.
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.28
+  version: 0.1.29
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -3271,6 +3271,42 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/deployment-definition/recipe:
+    get:
+      operationId: getAppReleaseRecipe
+      summary: Read the exact acquired recipe saved on this spoke
+      description: Resolve the selected definition through the app's saved acquisition. Return the exact admitted
+        Compose, inventory, optional hosting overlay, and ordered image references after verifying the receipt's
+        recipe digest. This read works from the spoke's retained records, before any hosting review. It excludes
+        live configuration, effective credential values, pull grants, and private provider coordinates.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: app, capability: apps:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - name: definitionDigest
+          in: query
+          required: true
+          description: The exact release recipe digest selected in the app and environment.
+          schema: { $ref: "#/components/schemas/Digest" }
+      responses:
+        "200":
+          description: Exact retained recipe and its release identity
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppReleaseRecipe" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/apps/{appId}/environments:
     get:
       operationId: listEnvironments
@@ -3550,6 +3586,9 @@ paths:
     get:
       operationId: getHostingMappings
       summary: Read the hosting mappings saved for one app environment
+      description: Include the planned managed databases and their consumer input names when the selected
+        definition and saved mappings resolve them. Project these facts from the same interpretation used by the
+        deployment review. This projection requires neither a review record nor provider provisioning.
       tags: [ Apps ]
       x-installation: spoke
       security:
@@ -3557,7 +3596,7 @@ paths:
       x-policy: { actor: member, scope: environment, capability: apps:read, effect: read }
       responses:
         "200":
-          description: Mappings, revision, validation issues, and eligible attached volumes for the owner when the provider inventory is verified.
+          description: Mappings, revision, validation issues, planned databases, and eligible attached volumes when verified.
           headers:
             ETag:
               description: Same revision supplied in the response body for MCP callers
@@ -10524,6 +10563,40 @@ components:
       properties:
         source: { $ref: "#/components/schemas/ComposeSourceReference" }
         text: { type: string, minLength: 1, maxLength: 1048576 }
+    AppReleaseRecipe:
+      type: object
+      additionalProperties: false
+      required: [ definitionDigest, releaseId, version, compose, inventory, images ]
+      properties:
+        definitionDigest: { $ref: "#/components/schemas/Digest" }
+        releaseId: { $ref: "#/components/schemas/Id" }
+        version: { type: string, minLength: 1, maxLength: 80 }
+        compose:
+          type: string
+          minLength: 1
+          maxLength: 131072
+          description: Exact saved UTF-8 Compose text in the acquired recipe.
+        inventory:
+          type: string
+          minLength: 1
+          maxLength: 65536
+          description: Exact saved inventory with input names, portable defaults, and references.
+        configuration:
+          type: string
+          minLength: 1
+          maxLength: 131072
+          description: Exact saved hosting overlay when the recipe contains one.
+        images:
+          type: array
+          maxItems: 100
+          description: Exact published image pins. Preserve source image order for recipes without per-service pins.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ reference ]
+            properties:
+              service: { $ref: "#/components/schemas/ComposeServiceName" }
+              reference: { type: string, minLength: 1, maxLength: 512, pattern: '@sha256:[a-f0-9]{64}$' }
     DetectedComposeService:
       type: object
       additionalProperties: false
@@ -10755,11 +10828,36 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/Issue" }
+        managedDatabases:
+          type: array
+          maxItems: 100
+          description: Planned resources for mappings.definitionDigest and this revision. An empty list confirms
+            no managed database in the resolved draft. Omit if the selected definition cannot resolve resources.
+          items: { $ref: "#/components/schemas/HostingManagedDatabase" }
         eligibleVolumes:
           type: array
           maxItems: 100
           description: Verified options for the owning app and environment. Omitted when inventory is unavailable or the caller is a member without owner access.
           items: { $ref: "#/components/schemas/EligibleHostingVolume" }
+    HostingManagedDatabase:
+      type: object
+      additionalProperties: false
+      required: [ name, kind, origin, consumers ]
+      properties:
+        name: { $ref: "#/components/schemas/ComposeServiceName" }
+        kind: { const: postgres }
+        origin: { type: string, enum: [ release, compose, hosting_mapping ] }
+        consumers:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ service, input, output ]
+            properties:
+              service: { $ref: "#/components/schemas/ComposeServiceName" }
+              input: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$' }
+              output: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$' }
     EligibleHostingVolume:
       type: object
       additionalProperties: false

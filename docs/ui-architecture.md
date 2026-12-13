@@ -2,6 +2,8 @@
 
 Use this guide to assemble new pages from patterns in the reviewed mockups. Start with the route and workflow in the [design index](design-index.md#pages-and-mockups). Open that page’s wide and compact references in both themes, including its normal outcome and its first actionable blocker. The [product design](design.md) defines the visual rules and the [palette](design/platfolio-color-palette.png) shows the color roles. The [application architecture](architecture.md#astro-and-react) defines the gateway and package boundaries.
 
+The [draft Hosting settings view](design-index.md#proposed-recipe-inspection-and-shared-provisioning) reuses the source and settings comparison for both imported Compose and acquired recipes. Use the same read-only code viewer for each exact file and the same service group for a container, job, or managed resource. On compact layouts, keep links to all planned resources above the bounded recipe pane. Show provider credentials and secret inputs by reference or presence.
+
 ## Reuse decisions
 
 | Layer | What belongs there | Reuse decision |

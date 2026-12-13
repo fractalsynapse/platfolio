@@ -1438,6 +1438,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/apps/{appId}/deployment-definition/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the exact acquired recipe saved on this spoke
+         * @description Resolve the selected definition through the app's saved acquisition. Return the exact admitted Compose, inventory, optional hosting overlay, and ordered image references after verifying the receipt's recipe digest. This read works from the spoke's retained records, before any hosting review. It excludes live configuration, effective credential values, pull grants, and private provider coordinates.
+         */
+        get: operations["getAppReleaseRecipe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/apps/{appId}/environments": {
         parameters: {
             query?: never;
@@ -1539,7 +1559,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read the hosting mappings saved for one app environment */
+        /**
+         * Read the hosting mappings saved for one app environment
+         * @description Include the planned managed databases and their consumer input names when the selected definition and saved mappings resolve them. Project these facts from the same interpretation used by the deployment review. This projection requires neither a review record nor provider provisioning.
+         */
         get: operations["getHostingMappings"];
         /**
          * Save separate hosting mappings for one app environment
@@ -4471,6 +4494,22 @@ export interface components {
             source: components["schemas"]["ComposeSourceReference"];
             text: string;
         };
+        AppReleaseRecipe: {
+            definitionDigest: components["schemas"]["Digest"];
+            releaseId: components["schemas"]["Id"];
+            version: string;
+            /** @description Exact saved UTF-8 Compose text in the acquired recipe. */
+            compose: string;
+            /** @description Exact saved inventory with input names, portable defaults, and references. */
+            inventory: string;
+            /** @description Exact saved hosting overlay when the recipe contains one. */
+            configuration?: string;
+            /** @description Exact published image pins. Preserve source image order for recipes without per-service pins. */
+            images: {
+                service?: components["schemas"]["ComposeServiceName"];
+                reference: string;
+            }[];
+        };
         DetectedComposeService: {
             name: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
@@ -4585,8 +4624,22 @@ export interface components {
             revision: components["schemas"]["HostingMappingRevision"];
             mappings: components["schemas"]["HostingMappings"];
             issues: components["schemas"]["Issue"][];
+            /** @description Planned resources for mappings.definitionDigest and this revision. An empty list confirms no managed database in the resolved draft. Omit if the selected definition cannot resolve resources. */
+            managedDatabases?: components["schemas"]["HostingManagedDatabase"][];
             /** @description Verified options for the owning app and environment. Omitted when inventory is unavailable or the caller is a member without owner access. */
             eligibleVolumes?: components["schemas"]["EligibleHostingVolume"][];
+        };
+        HostingManagedDatabase: {
+            name: components["schemas"]["ComposeServiceName"];
+            /** @constant */
+            kind: "postgres";
+            /** @enum {string} */
+            origin: "release" | "compose" | "hosting_mapping";
+            consumers: {
+                service: components["schemas"]["ComposeServiceName"];
+                input: string;
+                output: string;
+            }[];
         };
         EligibleHostingVolume: {
             service: components["schemas"]["ComposeServiceName"];
@@ -9461,6 +9514,40 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getAppReleaseRecipe: {
+        parameters: {
+            query: {
+                /** @description The exact release recipe digest selected in the app and environment. */
+                definitionDigest: components["schemas"]["Digest"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact retained recipe and its release identity */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppReleaseRecipe"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listEnvironments: {
         parameters: {
             query?: {
@@ -9725,7 +9812,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Mappings, revision, validation issues, and eligible attached volumes for the owner when the provider inventory is verified. */
+            /** @description Mappings, revision, validation issues, planned databases, and eligible attached volumes when verified. */
             200: {
                 headers: {
                     /** @description Same revision supplied in the response body for MCP callers */
