@@ -28,6 +28,7 @@ export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecyc
   await waitForHeading('Removal awaiting verification');
   await expect(page.getByRole('list', { name: 'Removal progress' })).toContainText('Awaiting verification');
   await expect(page.getByRole('region', { name: 'Removal target' })).toContainText('Staging');
+  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Removal evidence' })).toContainText('Volumes pending deletion 1');
   await captureLayout(page, info, 'app-removal-pending');
 

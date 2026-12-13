@@ -8,13 +8,14 @@ interface Props {
   operation: components['schemas']['Operation'];
   target: string;
   scope: 'workspace' | 'environment';
+  waitingOnInventory?: boolean;
 }
-const { operation, target, scope } = Astro.props;
+const { operation, target, scope, waitingOnInventory } = Astro.props;
 const workspace = scope === 'workspace';
 const ready = operation.state === 'succeeded';
-const started = operation.evidence.some(({ reference }) => workspace
-  ? reference === 'Remove the hosting project and its storage'
-  : reference?.startsWith('Remaining workloads '));
+const started = workspace
+  ? operation.evidence.some(({ reference }) => reference === 'Remove the hosting project and its storage')
+  : waitingOnInventory;
 const notice = workspace ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
 const record = workspace ? 'The hub saved the removal record and retired marketplace access for this workspace.'
   : 'The removal record and other environments remain in this workspace.';

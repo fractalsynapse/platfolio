@@ -61,6 +61,9 @@ const stop = operation.action === 'stop_keep_data';
 const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
+const waitingOnRemovalInventory = removing && operation.state === 'uncertain' &&
+  operation.evidence.some(({ source, result, reference }) =>
+    source === 'provider' && result === 'pending' && reference?.startsWith('Remaining workloads '));
 const update = operation.action === 'update_private_workspace';
 const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
@@ -471,7 +474,8 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     {retained && <p class="workspace-notice">{description}</p>}
     {removalName && removalPlan ? <RemovalProgress {operation} target={removalName + ' · Production'} scope="workspace">
       <WorkspaceRemovalTarget slot="target" plan={removalPlan} name={removalName} heading="Removal target" />
-    </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment">
+    </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment"
+      waitingOnInventory={waitingOnRemovalInventory}>
       <section slot="target" aria-labelledby="app-removal-target">
         <h2 id="app-removal-target">Removal target</h2>
         <WorkspaceFacts stacked>
@@ -486,7 +490,8 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     : successor ? <ServiceSuccessorProgress {operation} {cutover} restoring={restoringBinding} restored={restoredBinding} />
     : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
-    {!restore && !successor && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+    {!restore && !successor && operation.blockers.map(({ code, message }) =>
+      <p class={waitingOnRemovalInventory && code === 'provider_unavailable' ? 'workspace-notice' : 'workspace-error'} role="status">{message}</p>)}
     <div class="workspace-actions">
       {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
       {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">
@@ -536,7 +541,8 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
           promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
           checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing || removingSpoke ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : 'Resume launch'}</button>
       </form>}
-      {canRetry && !build && !retention && !checkpoint && !restore && !successor && <form method="post">
+      {canRetry && !build && !retention && !checkpoint && !restore && !successor &&
+        (!waitingOnRemovalInventory || operation.blockers.some(({ code }) => code === 'provider_authorization_required')) && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
       </form>}
