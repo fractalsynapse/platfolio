@@ -18,7 +18,8 @@ export async function verifyVaultOwnerKeyPair(publicKey: string, privateKey: str
     crypto.subtle.importKey('spki', decode(publicKey), rsa, false, ['encrypt']),
     importOwnerPrivateKey(privateKey),
   ]);
-  if ((publicPart.algorithm as RsaHashedKeyAlgorithm).modulusLength !== 3072) throw new Error('Invalid Vault owner key');
+  const algorithm = publicPart.algorithm;
+  if (!('modulusLength' in algorithm) || algorithm.modulusLength !== 3072) throw new Error('Invalid Vault owner key');
   const challenge = crypto.getRandomValues(new Uint8Array(32));
   const sealed = await crypto.subtle.encrypt(rsa.name, publicPart, challenge);
   const opened = new Uint8Array(await crypto.subtle.decrypt(rsa.name, privatePart, sealed));

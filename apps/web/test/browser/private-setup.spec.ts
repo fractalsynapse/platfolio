@@ -91,8 +91,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await existingOwnerKey.setInputFiles(ownerKey);
   const initialization = page.waitForRequest((request) => request.method() === 'POST' && request.url() === site + '/dashboard/setup');
   await page.getByRole('button', { name: 'Initialize vault' }).click();
-  const fields = new URLSearchParams((await initialization).postData() ?? '');
-  expect([...fields.keys()].sort()).toEqual(['encryptedHandoff', 'requestKey', 'setupAction']);
+  const vaultFields = new URLSearchParams((await initialization).postData() ?? '');
+  expect([...vaultFields.keys()].sort()).toEqual(['encryptedHandoff', 'requestKey', 'setupAction']);
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   await expect(page.getByRole('heading', { name: 'Save the vault recovery file' })).toBeVisible({ timeout: 45_000 });
   await page.setViewportSize({ width: 360, height: 800 });
