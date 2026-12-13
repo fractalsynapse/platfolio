@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Finish reviewed app removal inside Platfolio (#288)
+
+App and workspace removal share the confirmation and progress components. When
+Railway replaces a reviewed deployment during disk removal, Platfolio stops the
+replacement and checks that the approved resources are gone from the selected
+environment.
+
 ### Added — Inspect acquired recipes and databases before deploying (#288)
 
 The Configuration editor shows the verified Compose, hosting overlay, and environment

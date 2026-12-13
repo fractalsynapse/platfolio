@@ -10,7 +10,9 @@ import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavig
 import ServiceBindingProgress from '../../../features/deployment/ServiceBindingProgress.astro';
 import ServiceSuccessorProgress from '../../../features/deployment/ServiceSuccessorProgress.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
-import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
+import RemovalProgress from '../../../features/deployment/RemovalProgress.astro';
+import WorkspaceRemovalTarget from '../../../features/setup/WorkspaceRemovalTarget.astro';
+import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import WorkspaceUpdateProgress from '../../../features/setup/WorkspaceUpdateProgress.astro';
 import WorkspaceLaunchProgress from '../../../features/setup/WorkspaceLaunchProgress.astro';
 import FederationProgress from '../../../features/setup/FederationProgress.astro';
@@ -445,7 +447,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
     {rollback && <StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'Verifying' : 'Needs attention'}</StatusChip>}
-    {removingSpoke && ready && <StatusChip tone="success">Removed</StatusChip>}
+    {(removingSpoke || removing) && ready && <StatusChip tone="success">Removed</StatusChip>}
     <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
       : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
       : removalName ? removalName + ' · Production'
@@ -466,9 +468,19 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
       </li>)}</ul>
       {imageConfiguration && <a href={imageConfiguration}>Back to Configuration</a>}
     </section>}
-    {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
-    {removing && <h2>{progress}</h2>}
-    {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
+    {retained && <p class="workspace-notice">{description}</p>}
+    {removalName && removalPlan ? <RemovalProgress {operation} target={removalName + ' · Production'} scope="workspace">
+      <WorkspaceRemovalTarget slot="target" plan={removalPlan} name={removalName} heading="Removal target" />
+    </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment">
+      <section slot="target" aria-labelledby="app-removal-target">
+        <h2 id="app-removal-target">Removal target</h2>
+        <WorkspaceFacts stacked>
+          {team && <div><dt>Team</dt><dd>{team.displayName}</dd></div>}
+          {app && app.data && <div><dt>App</dt><dd>{app.data.displayName}</dd></div>}
+          <div><dt>Environment</dt><dd>{restoreEnvironment}</dd></div>
+        </WorkspaceFacts>
+      </section>
+    </RemovalProgress>
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
     : successor ? <ServiceSuccessorProgress {operation} {cutover} restoring={restoringBinding} restored={restoredBinding} />
@@ -540,7 +552,3 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     </div>
   </section>
 </Workspace>}
-
-<style>
-  .removal-verified { background: var(--success-bg); color: var(--success); }
-</style>

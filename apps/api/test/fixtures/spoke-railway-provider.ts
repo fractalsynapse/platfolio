@@ -15,6 +15,7 @@ const records = new Map<string, string>();
 const snapshotRecords = new Map<string, string>();
 const record = (environment: string) => records.get(environment) ?? 'original Starter Web fixture record';
 let lastEvent = '';
+let detachedWorkload: string | undefined;
 
 async function publishVolumeFixture() {
   const path = process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE;
@@ -37,7 +38,10 @@ async function applyRecoveryEvent() {
     assert.equal(environment.name, 'staging');
     const pending = provider.volumes.filter((volume) => volume.environmentId === environmentId && volume.pendingDeletion);
     assert.equal(pending.length, 1);
+    assert.ok(detachedWorkload);
+    assert.equal(provider.instances.get(detachedWorkload)?.status, 'REMOVED');
     provider.volumes = provider.volumes.filter((volume) => volume.id !== pending[0]?.id);
+    await publishVolumeFixture();
   }
   else if (event.action === 'stop') {
     for (const [key, instance] of provider.instances) {
@@ -141,6 +145,12 @@ globalThis.fetch = async (input, init) => {
       const volume = provider.volumes.find(({ id }) => id === variables.volumeId);
       assert.ok(volume);
       assert.equal(provider.environments.get(volume.environmentId)?.name, 'staging');
+      detachedWorkload = volume.environmentId + ':' + volume.serviceId;
+      const instance = provider.instances.get(detachedWorkload);
+      assert.equal(instance?.status, 'REMOVED');
+      instance.deploymentId = 'fixture-volume-detach-' + volume.id;
+      instance.status = 'SUCCESS';
+      volume.serviceId = '';
       volume.pendingDeletion = true;
       await publishVolumeFixture();
       return Response.json({ data: { volumeDelete: true } });

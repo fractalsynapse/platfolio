@@ -16,6 +16,7 @@ export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecyc
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Remove', exact: true })).toContainText('/var/lib/postgresql/data');
   await expect(page.getByRole('region', { name: 'Retain' })).toContainText('Other environments');
+  await expect(page.getByRole('heading', { name: 'Confirm permanent removal' })).toBeVisible();
   await captureLayout(page, info, 'app-removal-review');
   const confirmation = page.getByLabel('Type starter-web-oci/staging to confirm');
   await confirmation.fill('starter-web-oci/production');
@@ -25,6 +26,8 @@ export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecyc
   await confirmation.fill('starter-web-oci/staging');
   await remove.click();
   await waitForHeading('Removal awaiting verification');
+  await expect(page.getByRole('list', { name: 'Removal progress' })).toContainText('Awaiting verification');
+  await expect(page.getByRole('region', { name: 'Removal target' })).toContainText('Staging');
   await expect(page.getByRole('list', { name: 'Removal evidence' })).toContainText('Volumes pending deletion 1');
   await captureLayout(page, info, 'app-removal-pending');
 
@@ -37,7 +40,10 @@ export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecyc
   }), { mode: 0o600 });
   await page.getByRole('button', { name: 'Check removal again' }).click();
   await waitForHeading('Staging removed');
+  await expect(page.getByRole('list', { name: 'Removal progress' })).toContainText('Recorded');
   await expect(page.getByRole('list', { name: 'Removal evidence' })).toContainText('Railway verified the reviewed workloads and volumes are gone');
+  const remaining = JSON.parse(await readFile(process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE!, 'utf8'));
+  expect(remaining).toEqual(volumes.filter(({ pendingDeletion }) => !pendingDeletion));
   await captureLayout(page, info, 'app-removal-verified');
   await page.goto(lifecycle);
   await expect(page.getByRole('link', { name: 'View removal evidence' })).toBeVisible();

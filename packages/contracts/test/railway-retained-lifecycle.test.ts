@@ -154,3 +154,54 @@ test('scoped removal refuses a sibling attachment, an unplaced disk, or missing 
   assert.deepEqual((await provider.readState(instanceId)).services, snapshot.services);
   assert.equal(mock.volumes.length, 2);
 });
+
+test('scoped removal stops a replacement after Railway detaches the reviewed pending disk', async () => {
+  const { provider, mock, snapshot, instanceId, pin, recipe, retained } = await applied();
+  const production = snapshot.services.filter(({ environment }) => environment === 'production');
+  const plan = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  const disk = retained.volumes[0]!;
+  const originalVolume = mock.volumes.find(({ id }) => id === disk.volumeId)!;
+  const instanceKey = retained.environmentId + ':' + disk.serviceId;
+  const instance = mock.instances.get(instanceKey)!;
+  const replacement = 'railway-volume-detach-replacement';
+  const originalDeployment = instance.deploymentId;
+  const originalImage = instance.image;
+  instance.deploymentId = replacement;
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /removal scope changed/);
+  assert.equal(instance.status, 'SUCCESS');
+  assert.ok(originalDeployment);
+  instance.deploymentId = originalDeployment;
+  const request = mock.graphql.bind(mock);
+  const stopped: unknown[] = [];
+  mock.graphql = async (call) => {
+    if (call.operation === 'deploymentRemove') stopped.push(call.variables?.id);
+    if (call.operation === 'volumeDelete') {
+      assert.equal(call.variables?.volumeId, disk.volumeId);
+      assert.equal(instance.status, 'REMOVED');
+      originalVolume.pendingDeletion = true;
+      originalVolume.serviceId = '';
+      instance.deploymentId = replacement;
+      instance.status = 'SUCCESS';
+      return { volumeDelete: true } as never;
+    }
+    const result = await request<{ environment: { volumeInstances: { edges: { node: { volumeId: string } }[] } } }>(call);
+    if (call.operation === 'environment.volumeInstances' && originalVolume.pendingDeletion) {
+      const page = result.environment.volumeInstances;
+      page.edges = page.edges.filter(({ node }) => node.volumeId !== disk.volumeId);
+    }
+    return result as never;
+  };
+  const pending = await provider.removeAppEnvironment(instanceId, pin, plan);
+  assert.deepEqual(pending.volumesPendingDeletion, [disk.volumeId]);
+  assert.ok(stopped.includes(replacement));
+  assert.equal(instance.status, 'REMOVED');
+  assert.equal(instance.image, originalImage);
+  assert.deepEqual(await provider.removeAppEnvironment(instanceId, pin, plan), pending);
+  mock.volumes = mock.volumes.filter(({ id }) => id !== disk.volumeId);
+  const complete = await provider.removeAppEnvironment(instanceId, pin, plan);
+  assert.deepEqual(complete, { projectId: pin.projectId, environmentId: retained.environmentId,
+    workloadsRemaining: [], volumesRemaining: [], volumesPendingDeletion: [] });
+  assert.deepEqual((await provider.readState(instanceId)).services, production);
+  assert.equal(mock.volumes.length, 1);
+  assert.notEqual(mock.volumes[0]!.environmentId, retained.environmentId);
+});

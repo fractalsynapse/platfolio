@@ -308,6 +308,8 @@ Gather the reviewed Compose recipe, platform settings, source revision or exact 
 
 Identify the exact hosting target, environment scope, dependencies, and loss of storage. Review any backup or export before the owner confirms permanent removal. The spoke manages app projects individually. Removing the spoke through the hub is a whole-installation operation that includes the workspace’s data and services. Review separate app projects before removing the management workspace that operates them. Reauthorize the recorded provider target when necessary and use provider inventory to confirm absence. Retain the operation record until removal is verified, then let the owner forget the retired installation record where appropriate. **Done when** the named resources are confirmed gone and an interrupted or refused removal still has a recoverable journal. [Spoke maintenance](design/18-hub-and-private-installations.md#update-or-remove-a-private-installation) · [Provider verification](design/18-hub-and-private-installations.md#verified-removal)
 
+Use the same confirmation and progress pattern for both scopes. An environment removal can continue if Railway starts a replacement on a reviewed service after its reviewed disk is scheduled for deletion or gone. Verify that the replacement is stopped, the reviewed workloads and disks are absent, and other environments remain outside the removal scope.
+
 ## 8. Publish platforms and manage marketplace access
 
 ### Deliver Platfolio first, then onboard Compose projects

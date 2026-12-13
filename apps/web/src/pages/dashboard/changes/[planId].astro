@@ -7,6 +7,7 @@ import StagingReleaseReview from '../../../features/deployment/StagingReleaseRev
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
 import ConfigurationReview from '../../../features/deployment/ConfigurationReview.astro';
 import AppRemovalReview from '../../../features/deployment/AppRemovalReview.astro';
+import RemovalConfirmation from '../../../features/deployment/RemovalConfirmation.astro';
 import WorkspaceRemovalReview from '../../../features/setup/WorkspaceRemovalReview.astro';
 import { appRoutes, environmentName } from '../../../features/deployment/app-overview.ts';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
@@ -313,19 +314,15 @@ if (Astro.request.method === 'POST') {
     <form method="post" class:list={['workspace-form', rollback && 'rollback-approval', (removalTarget || removingSpoke) && !plan.blockers.length && 'panel remove-confirmation']}>
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      {removalTarget && !expired && !plan.blockers.length && <>
-        <h2>Confirm the target</h2>
-        <label for="remove-target"><span>Type <code>{removalTarget}</code> to confirm</span></label>
-        <input id="remove-target" name="removeTarget" required autocomplete="off" spellcheck="false" />
+      {removalTarget && !expired && !plan.blockers.length && <RemovalConfirmation target={removalTarget}>
         <p>Export a newer copy first if you need to keep more recent data.</p>
-      </>}
-      {removingSpoke && !expired && !needsRailway && <>
-        <h2>Confirm permanent removal</h2>
-        <label class="workspace-checkbox"><input type="checkbox" name="outsideApps" required /> I reviewed the separate app projects.</label>
-        <label class="workspace-checkbox"><input type="checkbox" name="outsideBackups" required /> I reviewed the backup and handover choices.</label>
-        <label for="remove-workspace-target"><span>Type <code>{spoke?.data?.name}</code> to confirm</span></label>
-        <input id="remove-workspace-target" name="removeTarget" required autocomplete="off" spellcheck="false" />
-      </>}
+      </RemovalConfirmation>}
+      {removingSpoke && spoke?.data && !expired && !needsRailway && !plan.blockers.length && <RemovalConfirmation target={spoke.data.name}>
+        <Fragment slot="checks">
+          <label class="workspace-checkbox"><input type="checkbox" name="outsideApps" required /> I reviewed the separate app projects.</label>
+          <label class="workspace-checkbox"><input type="checkbox" name="outsideBackups" required /> I reviewed the backup and handover choices.</label>
+        </Fragment>
+      </RemovalConfirmation>}
       <div class="workspace-actions">
         {!expired && needsRailway && <button class="button primary" type="submit" name="action" value="reconnect">Reconnect Railway</button>}
         {!expired && !needsRailway && !plan.blockers.length && retiring && <button class="button workspace-destructive" type="submit">Retire {retiringName ?? 'service'}</button>}
@@ -354,6 +351,6 @@ if (Astro.request.method === 'POST') {
   .launch-review-panels .workspace-highlight > p { margin-bottom: .35rem; }
   .rollback-approval { margin-top: 1rem; }
   .remove-confirmation { max-width: none; padding: 1rem; margin-block-start: 1.25rem; gap: .65rem; }
-  .remove-confirmation input { max-width: 42rem; }
-  .remove-confirmation h2, .remove-confirmation p { margin: 0; }
+  .remove-confirmation :global(input[name="removeTarget"]) { max-width: 42rem; }
+  .remove-confirmation :global(h2), .remove-confirmation :global(p) { margin: 0; }
 </style>
