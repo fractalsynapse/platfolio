@@ -69,6 +69,18 @@ export async function restoreSelection(store: RestoreStore, address: DeploymentA
       databaseServiceId: volume.serviceId, volumeId: volume.volumeId, volumeInstanceId: volume.volumeInstanceId, mountPath: volume.mountPath },
   }).data;
   if (!previous || !checkpoint) return { status: 422, reason: 'The checkpoint lacks a verified deployment or volume reference.' } as const;
+
+  if (environment === 'staging' && installed.review.stagingRecovery?.checkpoint.id === point.id) {
+    // The upgrade verified the replacement volume attached by its reviewed predecessor.
+    const earlier = installed.record.previous && await rollbackDeployment(store, address, installed.record.previous);
+    if (!earlier || earlier.record.action !== 'restore' || !earlier.record.restoredVolume ||
+        earlier.review.restore?.checkpoint.id !== point.id || earlier.pin.digest !== selected.pin.digest ||
+        earlier.record.projectId !== installed.record.projectId || earlier.review.providerTarget !== installed.review.providerTarget) {
+      return { status: 422, reason: 'The upgrade is missing evidence of the previously restored staging volume.' } as const;
+    }
+    previous.recovery = { checkpointId: point.id, volumeInstanceId: earlier.record.restoredVolume };
+  }
+
   let fallback: AppRestore['fallback'];
   if (environment === 'production') {
     const fallbackOn = (row: AppCheckpointJob | undefined) => {

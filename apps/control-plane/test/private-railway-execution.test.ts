@@ -296,7 +296,7 @@ test('recovery inventory stays on the verified staging deployment and its single
       if (input.variables?.volumeInstanceId === 'mount-staging') {
         return { volumeInstanceBackupList: safetyAvailable ? [backup, safetyBackup] : [backup] } as never;
       }
-      assert.deepEqual(input.variables, { volumeInstanceId: 'mount-restored' });
+      assert.ok(input.variables?.volumeInstanceId === 'mount-restored' || input.variables?.volumeInstanceId === 'mount-restored-again');
       return { volumeInstanceBackupList: copyAvailable ? [{ ...backup, id: 'copied-backup' }] : [] } as never;
     }
     return await dispatch(input) as never;
@@ -402,6 +402,15 @@ test('recovery inventory stays on the verified staging deployment and its single
   await driver.verifyRecoveredImages(target.id, pin, candidate, {});
   await driver.switchRecoveredImages(target.id, pin, candidate, {}, guarded);
   assert.equal(mock.deploys, deploys, 'resuming verification cannot deploy again');
+  assert.equal(await driver.verifyStagingRestoreFromReplacement(target.id, checkpoint, 'mount-restored', true), 'mount-restored');
+  await assert.rejects(driver.verifyStagingRestoreFromReplacement(target.id, checkpoint, 'mount-restored', false),
+    { code: 'recovery-approval-required' });
+  attachment.id = 'mount-restored-again';
+  attachment.volumeId = 'volume-restored-again';
+  await assert.rejects(driver.verifyStagingRestoreFromReplacement(target.id, checkpoint, 'mount-restored', true),
+    { code: 'recovery-backup-unavailable' });
+  assert.equal(await driver.verifyStagingRestoreFromReplacement(target.id, checkpoint, 'mount-restored', false), 'mount-restored-again');
+  assert.equal(mock.deploys, deploys, 'recovery placement inspection must leave workloads untouched');
 });
 
 test('production promotion rechecks live staging and production, and reconciles a lost deploy response', async () => {

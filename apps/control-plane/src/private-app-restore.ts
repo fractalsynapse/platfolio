@@ -21,6 +21,7 @@ export function privateAppRestore(team: string, { sources, perform, aliasService
     const environment = previous.environment;
     const recipe = plan.environments[0];
     const { pin, data } = checkpoint;
+    const restoredSource = previous.recovery;
     if (target.teamId !== team || target.provider !== 'railway' || plan.teamId !== team || plan.instanceId !== target.id ||
         plan.provider !== 'railway' || !artifact || plan.environments.length !== 1 || recipe?.name !== environment || !data || data.schema !== probe.schema ||
         plan.planHash !== pin.planHash || artifact.receiptId !== pin.receiptId || artifact.selection.descriptorDigest !== pin.release.descriptorDigest ||
@@ -28,7 +29,10 @@ export function privateAppRestore(team: string, { sources, perform, aliasService
         (environment === 'production' && (!reviewStep || !fallback || fallback.id === checkpoint.id || fallback.backup.id === checkpoint.backup.id ||
           Date.parse(fallback.backup.createdAt) <= Date.parse(checkpoint.backup.createdAt) ||
           fallback.artifact.receiptId !== previous.receiptId || fallback.artifact.selection.descriptorDigest !== previous.release.descriptorDigest)) ||
-        (environment === 'staging' && fallback) || !recipe.services.some(({ name }) => name === probe.service) ||
+        (environment === 'staging' && fallback) ||
+        (restoredSource && (environment !== 'staging' || !reviewStep || restoredSource.checkpointId !== checkpoint.id ||
+          (sourceVolumeInstanceId && sourceVolumeInstanceId !== restoredSource.volumeInstanceId))) ||
+        !recipe.services.some(({ name }) => name === probe.service) ||
         (reviewStep === 'prepare' && Boolean(sourceVolumeInstanceId || replacementVolumeId)) ||
         (reviewStep === 'inspect' && (!sourceVolumeInstanceId || Boolean(replacementVolumeId))) ||
         (reviewStep === 'apply' && (!sourceVolumeInstanceId || !replacementVolumeId)) ||
@@ -40,7 +44,10 @@ export function privateAppRestore(team: string, { sources, perform, aliasService
       if (!retained || !await verifyRetained(artifact).catch(() => false) ||
           fallback && !await verifyRetained(fallback.artifact).catch(() => false)) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
       const aliases = aliasServices(artifact, retained, recipe.services);
-      const readVolume = () => driver.verifyRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep), fallback?.backup);
+      const readVolume = () => restoredSource && checkpoint.pin.environment === 'staging'
+        ? driver.verifyStagingRestoreFromReplacement(target.id, { ...checkpoint, pin: { ...checkpoint.pin, environment: 'staging' } },
+          restoredSource.volumeInstanceId, reviewStep === 'prepare')
+        : driver.verifyRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep), fallback?.backup);
       const volumeInstanceId = await readVolume();
       if (!sourceVolumeInstanceId) {
         const current = await driver.readState(target.id);

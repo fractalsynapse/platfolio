@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "53.1.0",
-  "bump": "MINOR 53.0.0 -> 53.1.0 (surface diff: 0 removed, 0 widened, 2 added, 0 reordered)",
-  "digest": "3b62ea630b7aef99",
+  "version": "53.2.0",
+  "bump": "MINOR 53.1.0 -> 53.2.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "d6550172fad9f558",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -20049,6 +20049,7 @@
     "railway-provider.d.ts: verifyOnly?: never;",
     "railway-provider.d.ts: verifyRecoveredImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot>;",
     "railway-provider.d.ts: verifyRestoreVolume(instanceId: string, checkpoint: Omit<MarketplaceRecoveryCheckpoint, 'pin'> & {",
+    "railway-provider.d.ts: verifyStagingRestoreFromReplacement(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint, sourceVolumeInstanceId: string, preparation: boolean): Promise<string>;",
     "railway-provider.d.ts: volumeId: string;",
     "railway-provider.d.ts: volumeId: string;",
     "railway-provider.d.ts: volumeId: string;",
