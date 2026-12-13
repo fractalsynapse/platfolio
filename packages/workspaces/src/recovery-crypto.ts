@@ -10,8 +10,26 @@ export async function makeVaultOwnerKey() {
     privateKey: encode(await crypto.subtle.exportKey('pkcs8', key.privateKey)) };
 }
 
+const importOwnerPrivateKey = (privateKey: string) =>
+  crypto.subtle.importKey('pkcs8', decode(privateKey), rsa, false, ['decrypt']);
+
+export async function verifyVaultOwnerKeyPair(publicKey: string, privateKey: string) {
+  const [publicPart, privatePart] = await Promise.all([
+    crypto.subtle.importKey('spki', decode(publicKey), rsa, false, ['encrypt']),
+    importOwnerPrivateKey(privateKey),
+  ]);
+  const algorithm = publicPart.algorithm;
+  if (!('modulusLength' in algorithm) || algorithm.modulusLength !== 3072) throw new Error('Invalid Vault owner key');
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const sealed = await crypto.subtle.encrypt(rsa.name, publicPart, challenge);
+  const opened = new Uint8Array(await crypto.subtle.decrypt(rsa.name, privatePart, sealed));
+  if (opened.length !== challenge.length || !opened.every((byte, index) => byte === challenge[index])) {
+    throw new Error('Invalid Vault owner key pair');
+  }
+}
+
 export async function decryptVaultRecovery(privateKey: string, encrypted: string) {
-  const key = await crypto.subtle.importKey('pkcs8', decode(privateKey), rsa, false, ['decrypt']);
+  const key = await importOwnerPrivateKey(privateKey);
   return new TextDecoder().decode(await crypto.subtle.decrypt('RSA-OAEP', key, decode(encrypted)));
 }
 
