@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./spoke-pin": "./src/spoke-pin.ts",
+    "./installation-plan": "./src/installation-plan.ts",
     "./runner": "./src/runner.ts",
     "./connections": "./src/connections.ts",
     "./plan-review": "./src/plan-review.ts",
@@ -21,6 +22,8 @@
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
-    "@platfolio/contracts": "workspace:*"
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/manifest": "workspace:*",
+    "yaml": "^2.7.0"
   }
 }

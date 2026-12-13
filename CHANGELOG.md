@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Inspect acquired recipes and databases before deploying (#288)
+
+The Configuration editor shows the verified Compose, hosting overlay, and environment
+inventory alongside each workload and managed PostgreSQL resource. The database view
+lists connection field names. Hub CI and spoke launch share the first-party Compose
+plan and Railway PostgreSQL template. Spoke updates preserve the existing database.
+
 ### Fixed — Show the actual runtime in app hosting settings (#288)
 
 Acquired app services show their pinned container and release inputs. Source

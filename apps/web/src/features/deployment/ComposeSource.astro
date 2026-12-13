@@ -1,6 +1,6 @@
 ---
-import { Code } from 'astro:components';
 import type { components } from '@platfolio/api-contract/product-types';
+import ComposeCode from './ComposeCode.astro';
 
 interface Props {
   definition: components['schemas']['AppDeploymentDefinition'];
@@ -17,10 +17,7 @@ const { definition, source, expanded = false } = Astro.props;
   <p class="workspace-wrap-code"><code>{definition.definitionDigest}</code></p>
   {source && <details open={expanded}>
     <summary>View supplied Compose</summary>
-    {source.text.length <= 131072
-      ? <Code code={source.text} lang="yaml" themes={{ light: 'github-light', dark: 'github-dark' }}
-          defaultColor={false} aria-label="Original Compose source" tabindex="0" />
-      : <pre aria-label="Original Compose source" tabindex="0">{source.text}</pre>}
+    <ComposeCode text={source.text} label="Original Compose source" />
   </details>}
 </section>
 
@@ -28,7 +25,4 @@ const { definition, source, expanded = false } = Astro.props;
 .compose-source { padding: 1rem; min-width: 0; }
 .compose-source summary { cursor: pointer; }
 .compose-source h2 { margin-block: 0 .45rem; }
-.compose-source :global(pre) { background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: .8rem; max-block-size: 32rem; overflow: auto; font-size: .85rem; }
-.compose-source :global(.astro-code span) { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
 </style>

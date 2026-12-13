@@ -6,6 +6,7 @@ import { GithubComposePathSchema, GithubTaggedComposeSourceSchema, type GithubCo
 import { appDraftDefinitionDigest, composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { acquiredDeployment } from './acquired-release.ts';
+import { exactAcquiredRecipe } from './acquired-recipe.ts';
 import { composeDefinition, inspectComposeSource, type ComposeIssue } from '@platfolio/manifest';
 
 type App = components['schemas']['App'];
@@ -238,6 +239,23 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       if (path && path !== source.filename && !file) return { status: 404 } as const;
       return { status: 200, body: file ? { source: { ...source, filename: file.filename, digest: file.digest }, text: file.text }
         : { source, text: draft.compose.text } } as const;
+    },
+    async releaseRecipe(scope: AppDraftScope, appId: string, digest: string) {
+      const member = await store.getTeamMember(scope.teamId, scope.personId);
+      if (!member.ok) return { status: 404 } as const;
+      if (member.value.role !== 'owner') return { status: 403 } as const;
+      const draft = await store.findAppDefinition(scope.teamId, appId, digest);
+      if (!draft?.acquisition || draft.acquisition.recipeDigest !== digest) return { status: 404 } as const;
+      const saved = await store.readSpokeAcquisition(scope.teamId, draft.acquisition.receiptId);
+      if (!saved) return { status: 503, reason: 'The retained recipe is unavailable. Open the acquisition and check its saved release.' } as const;
+      const body = (() => {
+        try { return exactAcquiredRecipe(saved); }
+        catch { return undefined; }
+      })();
+      if (body?.definitionDigest !== digest || body.releaseId !== draft.acquisition.releaseId) {
+        return { status: 409, reason: 'The retained recipe no longer matches the saved release.' } as const;
+      }
+      return { status: 200, body } as const;
     },
     async readOperation(personId: string, operationId: string) {
       const draft = await store.findAppDraftByOperation(operationId);

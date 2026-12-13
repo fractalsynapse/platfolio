@@ -322,7 +322,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await running.stop();
   running = undefined;
   running = await start();
-  assert.deepEqual((await readMappings()).data, success.data);
+  const reopenedMappings = (await readMappings()).data!;
+  assert.deepEqual(reopenedMappings, { ...success.data, managedDatabases: [
+    { name: 'db', kind: 'postgres', origin: 'hosting_mapping', consumers: [
+      { service: 'web', input: 'DATABASE_URL', output: 'DATABASE_URL' },
+    ] },
+  ] });
   assert.deepEqual((await saveMappings(revision, winningKey)).data, success.data);
   assert.equal((await saveMappings(revision, winningKey, { ...mapping, services: [] })).response.status, 409);
   assert.equal((await readMappings(environment, 'outside-team')).response.status, 404);
@@ -360,6 +365,19 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const ociSource = await client().GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose',
     { headers: auth('draft-owner'), params: { path: ociPath } });
   assert.equal(ociSource.response.status, 404);
+  assert.equal(oci.receipt.pin.kind, 'release');
+  const recipePath = '/teams/{teamId}/apps/{appId}/deployment-definition/recipe';
+  const params = { path: ociPath, query: { definitionDigest: oci.receipt.pin.recipeDigest } };
+  const recipe = await client().GET(recipePath, { headers: auth('draft-owner'), params });
+  const bundle = oci.acquisition.release.bundle!;
+  assert.equal(recipe.response.status, 200, JSON.stringify(recipe.error));
+  assert.equal(recipe.response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(recipe.data, { releaseId: oci.receipt.releaseId, version: oci.acquisition.release.version,
+    definitionDigest: oci.receipt.pin.recipeDigest, compose: bundle.compose, inventory: bundle.inventory,
+    configuration: bundle.deployment!.configuration, images: [{ service: 'web', reference: oci.acquisition.release.images[0] }] });
+  assert.equal((await client().GET(recipePath, { headers: auth('draft-owner', 'not-web'), params })).response.status, 403);
+  assert.equal((await client().GET(recipePath, { headers: auth('draft-owner'),
+    params: { ...params, query: { definitionDigest: 'sha256:' + 'c'.repeat(64) } } })).response.status, 404);
   const ociApp = await client().GET('/teams/{teamId}/apps/{appId}', { headers: auth('draft-owner'), params: { path: ociPath } });
   assert.equal(ociApp.data?.kind, 'hosted_application');
   assert.deepEqual(ociApp.data?.source, oci.receipt.pin);
@@ -372,7 +390,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   }));
   const tools = (await mcp.listTools()).tools;
   await verifyComposePlacement(client(), mcp, teamId, auth('draft-owner'));
-  assert.ok(tools.every(({ name }) => name !== 'platfolio_get_app_compose_source' && !name.includes('registry_key')));
+  assert.ok(tools.every(({ name }) => name !== 'platfolio_get_app_compose_source' &&
+    name !== 'platfolio_get_app_release_recipe' && !name.includes('registry_key')));
   const keyPath = { teamId };
   const issueRequest = { params: { path: keyPath, header: { 'Idempotency-Key': randomUUID() } },
     body: { repository: 'starter-web/ci', access: 'pull' as const, expiresAt: new Date(Date.now() + 60_000).toISOString() } };
@@ -384,7 +403,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     { ok: true, result: first.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
     { ok: true, result: definition.data });
-  await verifyComposeMappingMcp(mcp, environment, success.data!);
+  await verifyComposeMappingMcp(mcp, environment, reopenedMappings);
   await verifyComposeInclude(client(), mcp, teamId, auth('draft-owner'));
   const previewPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
   const previewKey = randomUUID();
@@ -415,6 +434,13 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: auth('draft-owner'), params: { path: ociPath, header: { 'Idempotency-Key': randomUUID() } }, body: { name: 'production' },
   })).response.status, 201);
+  const ociEnvironment = { ...ociPath, environment: 'production' };
+  const ociMappings = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', {
+    headers: auth('draft-owner'), params: { path: ociEnvironment },
+  });
+  assert.deepEqual(ociMappings.data?.managedDatabases, [{ name: 'app-db', kind: 'postgres', origin: 'release', consumers: [] }]);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: ociEnvironment })).structuredContent,
+    { ok: true, result: ociMappings.data });
   await verifyConfiguration(client(), mcp, { ...ociPath, environment: 'production' }, auth);
   const ociPreview = await preview({ ...ociPath, environment: 'production' }, 'draft-owner', randomUUID());
   assert.equal(ociPreview.response.status, 201);

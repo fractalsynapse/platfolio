@@ -1,0 +1,31 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  database: components['schemas']['HostingManagedDatabase'];
+  showName?: boolean;
+}
+const { database, showName = true } = Astro.props;
+---
+<div class="database-facts" id={'hosting-db-' + database.name}>
+  {showName && <h3>{database.name}</h3>}
+  <dl>
+    <dt>Runtime</dt><dd>Managed PostgreSQL</dd>
+    <dt>Access</dt><dd>Private · Persistent storage</dd>
+    <dt>Source</dt><dd>{database.origin === 'release' ? 'From release' : database.origin === 'compose' ? 'From Compose' : 'Hosting settings'}</dd>
+  </dl>
+  {database.consumers.length > 0 && <details>
+    <summary>View connection inputs ({database.consumers.length})</summary>
+    <ul>{database.consumers.map(({ service, input, output }) => <li class="workspace-wrap-code">
+      <a href={'#hosting-service-' + service}>{service}</a> · <code>{input}</code> from <code>{output}</code>
+    </li>)}</ul>
+  </details>}
+</div>
+
+<style>
+.database-facts { border-inline-start: 3px solid var(--primary); padding-inline-start: .65rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .65rem; margin-block: .4rem; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+h3 { margin: 0; }
+</style>

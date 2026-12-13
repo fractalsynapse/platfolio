@@ -82,22 +82,43 @@ test('the release candidate refuses a tag, a mismatched checkout, and a missing 
   assert.throws(() => candidateArtifactResolver(record, commit)('worker'), /no published image for service "worker"/);
 });
 
-test('the shared composition renders the pinned private installer with its own readiness checks', async (t) => {
-  const { renderRailwayInstaller } = await import('../../../scripts/render-railway-installer.ts');
+test('the shared composition renders the pinned installer from Railway’s database template', async (t) => {
+  const { managedInstallerDatabase, renderRailwayInstaller } = await import('../../../scripts/render-railway-installer.ts');
   const cwd = mkdtempSync(join(tmpdir(), 'platfolio-private-package-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const file = join(cwd, 'release-candidate.json');
   writeFileSync(file, JSON.stringify(candidate(digestA)));
 
-  const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'production');
+  const databaseImage = 'ghcr.io/example/postgres:18';
+  const database = await managedInstallerDatabase({
+    credential: { kind: 'workspace', token: 'fixture' },
+    transport: { async graphql<T>({ operation, variables }: { operation: string; variables?: Record<string, unknown> }) {
+      assert.equal(operation, 'template');
+      assert.deepEqual(variables, { code: 'postgresql' });
+      return { template: { id: 'postgres-template', serializedConfig: { services: { postgres: {
+        source: { image: databaseImage }, networking: { tcpProxies: { public: { port: 5432 } } },
+        volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } },
+        variables: Object.fromEntries(['DATABASE_URL', 'PGHOST', 'PGPORT', 'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD']
+          .map((name) => [name, { defaultValue: 'fixture' }])),
+      } } } } } as T;
+    } },
+  }, async (source) => {
+    assert.equal(source, databaseImage);
+    return source + '@' + digestA;
+  });
+  const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'production');
   const services = Object.values(installer.serializedConfig.services);
   const api = services.find(({ name }) => name === 'private-api-production');
   const site = services.find(({ name }) => name === 'private-site-production');
   const vault = services.find(({ name }) => name === 'openbao-production');
   const storage = services.find(({ name }) => name === 'spoke-registry-backend-production');
   const worker = services.find(({ name }) => name === 'installation-worker-production');
+  const postgres = services.find(({ name }) => name === 'private-db-production');
   assert.equal(installer.sourceCommit, commit);
   assert.equal(services.length, 7, 'the spoke package includes its private registry storage');
+  assert.equal(postgres?.source.image, databaseImage + '@' + digestA);
+  assert.equal(postgres?.networking, undefined);
+  assert.ok(postgres?.volumeMounts?.data);
   assert.ok(storage);
   assert.ok(storage.source.image.startsWith('registry:3@sha256:'));
   assert.equal(storage.networking, undefined);
@@ -106,7 +127,7 @@ test('the shared composition renders the pinned private installer with its own r
   assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
   assert.equal(api?.source.image, image + '@' + digestA);
   assert.equal(api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES, undefined);
-  const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'staging', 'on');
+  const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging', 'on');
   const optedIn = Object.values(rehearsal.serializedConfig.services).filter(({ variables }) =>
     variables.PLATFOLIO_CROSS_SPOKE_SERVICES?.defaultValue === 'on');
   assert.deepEqual(optedIn.map(({ name }) => name), ['private-api-staging']);
@@ -118,6 +139,7 @@ test('the shared composition renders the pinned private installer with its own r
   assert.equal(api?.variables.PLATFOLIO_DB_URL?.defaultValue, '${{private-db-production.DATABASE_URL}}');
   assert.equal(api?.variables.PLATFOLIO_WEB_SESSION_KEY?.defaultValue, '${{private-site-production.PLATFOLIO_WEB_SESSION_KEY}}');
   assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
+  assert.equal(vault.source.image, 'quay.io/openbao/openbao@sha256:71156a1c6623a5fa3f5e61b0c6a8ead0faf0df29a778339188443551995d1315');
   assert.equal(vault.variables.PLATFOLIO_OPENBAO_SEAL_KEY.defaultValue, '${{secret(64, "0123456789abcdef")}}');
   assert.deepEqual(JSON.parse(vault.variables.BAO_LOCAL_CONFIG.defaultValue).seal, {
     static: { current_key_id: 'railway-initial', current_key: 'env://PLATFOLIO_OPENBAO_SEAL_KEY' },

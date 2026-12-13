@@ -1,6 +1,6 @@
-# Workspace domain sign-in verification design candidate. The approved staging revision remains authoritative pending review.
+# Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.6
+version: 0.1.7
 governance:
   state: locked
   approval:
@@ -663,14 +663,15 @@ routes:
     role: spoke
     access: team_member
     operations:
-      [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource,
+      [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource, getAppReleaseRecipe,
         listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
         requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
         getEnvironment, setOpenAppDestination ]
     mutationAccess: team_owner
-    description: Deployment definition shows the selected source and hosting settings side by side. Change
-      source saves a candidate on the same app. Prepare images uses the saved definition and returns to the
-      same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
+    description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
+      each service. Include separate planned managed databases and their consumers before the deployment review.
+      Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
+      to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
       Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer

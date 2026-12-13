@@ -75,6 +75,45 @@ Use one product build with explicit installation profiles. Filter registration w
 
 The deployment package separates a private Platfolio workspace from its apps. The workspace has a single production environment. Its apps can have staging and production, with deployment history and pins scoped to each environment. The hub obtains access through explicit revocable grants. A spoke's local identity, retained artifacts, and recovery remain usable with the hub offline. Private source, user feedback, and provider secrets remain under their configured custody in the spoke. [Workspace and release workflows](workflows.md) · [Hub and spoke architecture](design/02-architecture.md)
 
+### Shared installation provisioning draft
+
+The hub is the reference topology. A single provisioning capability owns the Platfolio installation definition and reconciles it for either role. The GitHub workflow and the marketplace installer supply the release, approved target, and authority for the job. Both use the same compiler, Railway provider, and result verification. This is a proposed architecture for review. [Associated contract and mockups](design-index.md#proposed-recipe-inspection-and-shared-provisioning)
+
+| Shared responsibility | Owner |
+| --- | --- |
+| Interpret the pinned release, compose the installation profile, and build the desired service graph | Reuse `packages/manifest`, its Compose parser, and `buildPlan`. The installation capability in `packages/workspaces` supplies the shared product definition, role configuration, and expected readiness. Each common service, database, dependency, and persistent mount has one logical definition. |
+| Record the target, approve the plan, resume an attempt, and check the result | Reuse the installation lifecycle and operation records in `packages/workspaces`. Bind approval to the release, role, target, and a digest of the resolved plan. Verify the same settings at execution. Register the capability through the Cordis kernel for each caller that needs it. |
+| Place and reconcile Railway resources | Reuse the existing `infra.provider` adapter and plan schema. The adapter owns Railway naming, resource IDs, managed templates, variable references, mounts, and placement order. Where initial launch still needs a Railway template, the adapter renders it from that same resolved placement. The shared reconciler reads back and verifies template results and handles subsequent changes. |
+| Bind credentials and grants | The wrapper proves its authority for the exact target. The adapter receives scoped runtime access and resolves named references at execution. The plan and operation evidence carry names, state, and digests. Spoke Vault material and local provider credentials stay within the spoke's trust boundary. |
+
+```mermaid
+flowchart LR
+    CI[Hub CI] --> Input[Pinned release and approved target]
+    Launch[Hub launch and resume] --> Input
+    Input --> Provision[Shared installation provisioning]
+    Provision --> Plan[Role profile and InfraPlan]
+    Plan --> Railway[Railway adapter]
+    Railway --> Readback[Shared reconciliation and verification]
+```
+
+| Wrapper input | Hub CI/CD | Deploy Platfolio from the Hub |
+| --- | --- | --- |
+| Target | Resolve the existing `platfolio-hub` project and exact staging or production environment ID from CI configuration. Production releases use the approved tag. | Resolve the selected Railway workspace and the saved launch intent. Create the authorized target once. Record its IDs and resume against them. A spoke installation has one production environment. |
+| Authority | Use CI environment protection and the scoped deployment credential for the selected hub environment. | Use the verified team owner's approval and the scoped Railway grant for the selected workspace. Initial owner, Vault, and enrollment setup continue through their existing steps. |
+| Profile settings | Hub account and marketplace capabilities, registry gateway with central artifact storage, commerce gates, and hub public origins. | Local app management, the private registry and its storage, the installation worker, local identity policy, and the workspace's own origins. |
+| Result | Record the deployed build, readiness, and release evidence in CI. | Record the same evidence in the launch operation and route the owner back to the next setup step. |
+
+The common foundation has Site, API, Identity, PostgreSQL, and Vault with consistent logical names. Site reads application data through API. API and Identity reference the database through the shared PostgreSQL provisioning rule. Registry storage, exposure, and custody select a role-specific adapter configuration. Worker-only services are composed into the spoke profile. Reuse role-specific execution entry points where they already exist. The product's logical dependency graph is independent of Railway's canvas position and physical service names. [Local Compose](../compose.yaml) · [Provider port](../packages/contracts/src/) · [Cordis composition](design/10-cordis-kernel-and-extension-seams.md) · [Railway PostgreSQL](https://docs.railway.com/databases/postgresql) · [Railway templates](https://docs.railway.com/templates/create)
+
+**Cutover sequence**
+
+1. Characterize both current wrappers with the same pinned candidate. Compare common service roles, inputs, dependency edges, image pins, persisted mounts, readiness, and access. Record actual role differences as profile settings. Start with local Compose and the existing Railway double.
+2. Move common decisions out of `scripts/deploy-hub.ts` and `scripts/render-railway-installer.ts`. Feed both wrappers from the shared installation plan. Compare serialized installer placement and CI placement against that plan. Exercise normal launch, retry after a lost response, resume with expired authorization, and repeated apply without duplicate services. Retire the duplicate topology assembly when both wrappers use the shared path.
+3. Adopt existing targets by verified project, environment, service, and volume IDs. Map their current physical names before planning a rename or reference rewrite. A live PostgreSQL service retains its existing image, credentials, volume and data until an explicit reviewed migration has a verified backup and restore path. Fresh installations use the shared PostgreSQL template policy. Treat image upgrades and topology migration as separate reviews.
+4. Verify the same build through CI on the existing staging hub and through launch or update on an approved staging spoke. Read back the exact service graph, domains, image pins, Vault usability, registry pulls, first sign-in, and storage. Compare project and volume inventory before and after. Retain the previous approved plan and deployment evidence for rollback.
+
+[Current hub wrapper](../scripts/deploy-hub.ts) · [Current installer renderer](../scripts/render-railway-installer.ts) · [Release policy](MAINTAINING.md#official-hub-and-private-spoke-release)
+
 ## Astro and React
 
 Use shared Astro layouts for document structure, top-level navigation, and slots for page content. Use shared React components for reusable interaction and rendering, including forms, menus, tables, alerts, status and activity, approval and recovery views, and the feedback embed. Share design tokens, labels, and accessibility behavior across light and dark. Use container-based layout rules for compact states and review them against the approved mockups. Keep a single feedback iframe app and mount it in the shared web shell for Platfolio. The shell owns the dock sizing, application focus and pause behavior, and capture boundary. [Product design](design.md) · [UI implementation constraints](ui-architecture.md) · [Pages and mockups](design-index.md#pages-and-mockups)

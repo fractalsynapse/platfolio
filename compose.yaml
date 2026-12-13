@@ -177,7 +177,7 @@ x-platfolio:
     tagPattern: "{branch}"
 
 
-# CI-only hub settings. Docker Compose ignores this extension.
+# Shared installation plan overrides for the hub and spoke renderers.
 x-platfolio-hub:
   platform:
     metadata:

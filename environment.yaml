@@ -1239,6 +1239,12 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Custom PostgreSQL port disqualifies automatic wiring on the default port."
+  - name: PGHOST
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Private host output from the Railway PostgreSQL template."
   - name: POSTGRES_HOST_AUTH_METHOD
     kind: value
     secret: false

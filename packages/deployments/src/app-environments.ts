@@ -10,7 +10,8 @@ import { reportableWorkerServices } from '../../contracts/src/worker-report-gran
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
-import { declaredHostingInput, readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, declaredHostingInput, readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { acquiredDeployment } from './acquired-release.ts';
 import { withDiscoveredInputs } from './configuration-inputs.ts';
 import { placementMappingIssue } from './compose-placement.ts';
 
@@ -21,7 +22,8 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'withAppDeploymentExecution' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox' | 'workerProcessingReports'>;
+  'latestAppDeployment' | 'withAppDeploymentExecution' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' |
+  'findAppDefinition' | 'readSpokeAcquisition' | 'notificationInbox' | 'workerProcessingReports'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
@@ -50,9 +52,11 @@ function describe(draft: AppEnvironmentDraft): Environment {
     ...(draft.mappings.connectionId ? { hostingConnectionId: draft.mappings.connectionId } : {}) };
 }
 
-function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = [], eligibleVolumes?: MappingView['eligibleVolumes']) {
+function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = [], eligibleVolumes?: MappingView['eligibleVolumes'],
+  managedDatabases?: MappingView['managedDatabases']) {
   return { status: 200, etag: draft.revision,
-    body: { revision: draft.revision, mappings: draft.mappings, issues, ...(eligibleVolumes ? { eligibleVolumes } : {}) } } as const;
+    body: { revision: draft.revision, mappings: draft.mappings, issues, ...(eligibleVolumes ? { eligibleVolumes } : {}),
+      ...(managedDatabases ? { managedDatabases } : {}) } } as const;
 }
 
 function failure(result: Exclude<AppEnvironmentWriteResult, { status: 'saved' }>) {
@@ -336,12 +340,17 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       if (!draft) return { status: 404 } as const;
       const source = await inspect(address, address.appId);
       if (!source) return { status: 404 } as const;
-      const reason = source.definitionDigest !== draft.mappings.definitionDigest
+      const mappingProblem = source.definitionDigest !== draft.mappings.definitionDigest
         ? 'Review the mappings against the current Compose source.'
-        : mappingIssue(source, draft.mappings) ?? await connectionIssue(address, draft.mappings.connectionId);
+        : mappingIssue(source, draft.mappings);
+      const reason = mappingProblem ?? await connectionIssue(address, draft.mappings.connectionId);
       const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, draft.mappings.connectionId) : undefined;
-      const app = source.sourceKind !== 'acquisition' && !reason ? await store.findAppDraft(address.teamId, { id: address.appId }) : undefined;
-      return mappingResponse(app ? withDiscoveredInputs(draft, app) : draft, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible);
+      const app = !mappingProblem && await store.findAppDefinition(address.teamId, address.appId, draft.mappings.definitionDigest);
+      const effective = app && app.compose && !reason ? withDiscoveredInputs(draft, app) : draft;
+      const saved = app && app.acquisition && await store.readSpokeAcquisition(address.teamId, app.acquisition.receiptId);
+      const managedDatabases = app && app.compose ? compileHostingPlan(app, effective).managedDatabases
+        : app && saved ? compileAcquiredPlan(app, effective, acquiredDeployment(saved)).managedDatabases : undefined;
+      return mappingResponse(effective, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible, managedDatabases);
     },
     async saveMappings(address: Address, input: Mappings, key: string, revision: string) {
       const result = await write(address, input, key, { environment: address.environment, revision });

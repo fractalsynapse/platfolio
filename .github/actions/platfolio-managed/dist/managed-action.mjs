@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.3.0";
+var CONTRACT_VERSION = "53.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25787,6 +25787,7 @@ import { createHash as createHash2 } from "node:crypto";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
 // packages/contracts/src/railway-template.ts
+var railwayPostgresTemplate = "postgresql";
 async function readRailwayTemplate({ transport, credential }, code) {
   const data = await transport.graphql({
     operation: "template",
@@ -25795,6 +25796,14 @@ async function readRailwayTemplate({ transport, credential }, code) {
     variables: { code }
   });
   return data.template;
+}
+async function readPrivateRailwayDatabase(access, code, name2) {
+  const { id: id10, serializedConfig } = await readRailwayTemplate(access, code);
+  const templates = Object.entries(serializedConfig?.services ?? {});
+  if (!id10 || !serializedConfig || templates.length !== 1) return;
+  const [key, { networking: _networking, ...settings }] = templates[0];
+  const service2 = { ...settings, name: name2 };
+  return { id: id10, service: service2, config: { ...serializedConfig, services: { [key]: service2 } } };
 }
 async function deployRailwayTemplate({ transport, credential }, input2) {
   const data = await transport.graphql({
@@ -26501,10 +26510,13 @@ var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit(
   ({ source: source2, bundle }) => Boolean(source2) !== Boolean(bundle),
   "Use one pinned source or one release bundle"
 );
+function releasedServiceImages(bundle) {
+  return Object.entries(bundle.deployment?.services ?? {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+}
 function marketplacePlatformDescriptorDigest(descriptor) {
   const parsed = MarketplacePlatformDescriptorSchema.parse(descriptor);
   const deployment = parsed.bundle?.deployment;
-  if (deployment) deployment.services = Object.fromEntries(Object.entries(deployment.services).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  if (deployment) deployment.services = Object.fromEntries(releasedServiceImages(parsed.bundle));
   return createHash("sha256").update(JSON.stringify(parsed)).digest("hex");
 }
 var MarketplacePlatformSchema = external_exports.object({
@@ -27289,7 +27301,7 @@ var RailwayInfraProvider = class {
     this.workspaceId = options.workspaceId;
     this.project = options.project;
     this.registryCredentials = options.registryCredentials;
-    this.databaseTemplates = { postgres: "postgresql", ...options.databaseTemplates };
+    this.databaseTemplates = { postgres: railwayPostgresTemplate, ...options.databaseTemplates };
     this.deployBudget = options.deployBudget ?? 4;
     this.deployTimeoutMs = options.deployTimeoutMs ?? 18e4;
     this.pollIntervalMs = options.pollIntervalMs ?? 5e3;
@@ -29498,23 +29510,14 @@ var RailwayInfraProvider = class {
     try {
       const workspaceCredential2 = await this.credentials.workspace();
       const access = { transport: this.transport, credential: workspaceCredential2 };
-      const { id: templateId, serializedConfig: config2 } = await readRailwayTemplate(access, templateCode);
-      if (!templateId) {
-        failures.push({ step: step2, code: "template-config-unexpected", message: `template code "${templateCode}" returned no id to deploy` });
+      const template = await readPrivateRailwayDatabase(access, templateCode, databaseName);
+      if (!template) {
+        failures.push({ step: step2, code: "template-config-unexpected", message: `template "${templateCode}" must expose exactly one database service` });
         return;
       }
-      const services = config2?.services ?? {};
-      const keys = Object.keys(services);
-      if (keys.length !== 1 || !config2) {
-        failures.push({ step: step2, code: "template-config-unexpected", message: `template "${templateCode}" exposed ${String(keys.length)} services; this provider composes exactly one` });
-        return;
-      }
-      const key = keys[0];
-      const { networking: _networking, ...privateDatabase } = services[key];
-      const composedConfig = { ...config2, services: { [key]: { ...privateDatabase, name: databaseName } } };
       const deployed = await deployRailwayTemplate(access, {
-        templateId,
-        serializedConfig: composedConfig,
+        templateId: template.id,
+        serializedConfig: template.config,
         projectId,
         environmentId,
         workspaceId: this.workspaceId

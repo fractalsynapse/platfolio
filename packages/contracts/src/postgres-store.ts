@@ -7,7 +7,7 @@ import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionReq
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
-import { AppDraftSchema, type AppDraft } from './app-draft.ts';
+import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import { postgresAppCheckpoints } from './postgres-app-checkpoints.ts';
 import { postgresRegistryHandovers } from './postgres-registry-handovers.ts';
@@ -2476,7 +2476,7 @@ export class PostgresStore implements Store {
 
   async findAppDefinition(teamId: string, appId: string, digest: string) {
     const current = await this.findAppDraft(teamId, { id: appId });
-    if (current?.compose?.digest === digest) return current;
+    if (current && appDraftDefinitionDigest(current) === digest) return current;
     if (!current) return;
     const { rows } = await this.pool.query(
       `SELECT document FROM ${this.q('app_definition_revisions')} WHERE team_id = $1 AND app_id = $2 AND definition_digest = $3 LIMIT 1`,

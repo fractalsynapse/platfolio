@@ -531,6 +531,10 @@ test('maintenance updates the installed environment in place and wipes only the 
   await assert.rejects(grant.maintain({ ...target, id: 'another-launch' }, { action: 'wipe' }, observe, async () => {}), /not be verified/);
   assert.ok(staging?.services);
   const stagingServices: NonNullable<RailwayTemplateConfig['services']> = staging.services;
+  const legacyDatabase = Object.values(stagingServices).find(({ name }) => name === 'private-db-staging');
+  assert.ok(legacyDatabase);
+  legacyDatabase.source = { image: 'postgres:17@sha256:' + 'a'.repeat(64) };
+  const preservedDatabase = structuredClone(legacyDatabase);
   stagingServices.unmanaged = { name: 'unmanaged', source: { image } };
   await assert.rejects(grant.maintain(target, { action: 'wipe' }, observe, async () => {}), /unexpected service/);
   delete stagingServices.unmanaged;
@@ -557,6 +561,7 @@ test('maintenance updates the installed environment in place and wipes only the 
   delete apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   delete workerVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
+  assert.deepEqual(legacyDatabase, preservedDatabase);
   assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);
   assert.equal(installedSource.image, image);
