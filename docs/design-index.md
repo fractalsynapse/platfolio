@@ -2610,6 +2610,12 @@ Show the first recorded blocker and its next action when the viewer can read the
 
 **MCP tools pointing to this surface** [`platfolio_get_configuration_status`](mcp.yaml#L1082) · [`platfolio_get_hosting_mappings`](mcp.yaml#L1006) · [`platfolio_set_hosting_mappings`](mcp.yaml#L1037)
 
+In the hosting editor, show the supplied Compose as read-only YAML and keep
+settings grouped by service. For an acquired release, show the pinned runtime
+and input names without offering edits that would change the release recipe.
+The deployment review remains the place to confirm the planned resources.
+[Acquired deployment review](#review-plan)
+
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
 | Acquired Shared Identity recipe and planned PostgreSQL · Draft | `/dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration?hosting=edit` | [Light](design/mockups/dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/light.webp) · [Dark](design/mockups/dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-light.webp) · [Dark](design/mockups/dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-dark.webp) |

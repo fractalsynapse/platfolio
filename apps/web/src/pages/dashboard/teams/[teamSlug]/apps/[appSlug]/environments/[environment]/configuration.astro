@@ -299,7 +299,8 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
   {editHosting && <div class="workspace-launch-layout hosting-layout" id="hosting-settings">
     {definition.sourceKind === 'acquisition' ? <section class="panel panel-body">
       <h2>Acquired release</h2><p>{definition.releaseId}</p>
-      <p class="workspace-wrap-code"><code>{app.source?.digest}</code></p>
+      <p class="workspace-wrap-code">Recipe <code>{definition.definitionDigest}</code></p>
+      <p>The release supplies the images, input sources, and any declared databases. Review deployment to see the planned resources.</p>
     </section> : <ComposeSource definition={definition} source={original?.data} expanded />}
     {owner ? <form class="workspace-form hosting-editor" method="post">
       <h2>Platfolio hosting settings</h2>
@@ -316,7 +317,10 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
         {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
       </select></label>
       {!verifiedHosting.length && <p><a href={railwayConnection}>Connect Railway</a> to choose it as the deployment target.</p>}
+      {definition.sourceKind !== 'acquisition' &&
+        <p>Configure each service below. Container runs an image. Choose Managed PostgreSQL for a database service you want Railway to provision.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
+        releaseImages={app.source?.kind === 'release' ? app.source.images : undefined}
         allowSourceSettings={definition.sourceKind !== 'acquisition'} issues={definition.issues} />
       <div class="workspace-actions">
         {definition.sourceKind !== 'acquisition' && !imagesReady && <button type="submit" class="button primary"
