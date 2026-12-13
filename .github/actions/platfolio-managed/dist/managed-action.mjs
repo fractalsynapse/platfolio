@@ -27510,7 +27510,25 @@ var RailwayInfraProvider = class {
         await this.provisionDatabase(projectId, environmentId, environment3.name, database, environment3, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
       }
       for (const volume of environment3.volumes ?? []) {
-        await this.provisionVolume(projectId, environmentId, volume, environment3.name, serviceIds, workspaceCredential, failures, notes);
+        const serviceId = serviceIds.get(`${environment3.name}/${volume.service}`);
+        const source2 = serviceId && placed.get(serviceId);
+        const initializePostgres = Boolean(serviceId && postgresServices.has(volume.service) && volume.mountPath === "/var/lib/postgresql/data" && (!source2 || !source2.image && !source2.deploymentId && !source2.hasRepository));
+        await this.provisionVolume(
+          projectId,
+          environmentId,
+          volume,
+          environment3.name,
+          serviceIds,
+          workspaceCredential,
+          failures,
+          notes,
+          initializePostgres && serviceId ? async () => {
+            const names = await this.configVariableNames(projectId, environmentId, serviceId);
+            if (!names.includes("PGDATA")) {
+              await this.upsertVariable(projectId, environmentId, serviceId, "PGDATA", volume.mountPath + "/pgdata", token);
+            }
+          } : void 0
+        );
       }
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
@@ -29600,7 +29618,7 @@ var RailwayInfraProvider = class {
     }
     return true;
   }
-  async provisionVolume(projectId, environmentId, volume, envName, serviceIds, credential, failures, notes) {
+  async provisionVolume(projectId, environmentId, volume, envName, serviceIds, credential, failures, notes, prepareNewVolume) {
     const step2 = `volumes.${volume.name}`;
     const serviceId = serviceIds.get(`${envName}/${volume.service}`);
     if (!serviceId) {
@@ -29644,6 +29662,7 @@ var RailwayInfraProvider = class {
         notes.push({ step: step2, code: "volume-reused", message: `Verified the retained volume at ${volume.mountPath} is attached to "${volume.service}".` });
         return;
       }
+      await prepareNewVolume?.();
       const { volumeCreate } = await this.transport.graphql({
         operation: "volumeCreate",
         credential,

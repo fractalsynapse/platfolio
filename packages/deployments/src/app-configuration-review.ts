@@ -5,7 +5,7 @@ import { appDraftDefinitionDigest } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { checkpointSubject } from './checkpoint-subject.ts';
-import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
+import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } from './configuration-inputs.ts';
 import type { DeploymentAddress, DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 
 type Intent = components['schemas']['LifecyclePlanInput'];
@@ -22,8 +22,9 @@ export function configurationChange(subject: Subject, draft: AppEnvironmentDraft
       value === undefined || !safeConfigurationValue(name, value)) return;
   const release = subject.acquired && acquiredDeployment(subject.acquired);
   if (subject.acquired && !release) return;
-  if (!configurationInputs(draft, release).variables.get(name)?.has(service)) return;
-  const mapping = draft.mappings.services.find((item) => item.service === service);
+  const effective = withDiscoveredInputs(draft, app);
+  if (!configurationInputs(effective, release).variables.get(name)?.has(service)) return;
+  const mapping = effective.mappings.services.find((item) => item.service === service);
   const targets = mapping?.inputs.flatMap((input) => input.source === 'variable' && input.name === name ? [input.input] : []) ?? [];
   if (!release && (matched.pin.composeDigest !== app.compose?.digest ||
     draft.mappings.definitionDigest !== appDraftDefinitionDigest(app) || targets.length !== 1)) return;

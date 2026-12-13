@@ -8,7 +8,7 @@ import { composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../.
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
-import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
+import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } from './configuration-inputs.ts';
 import { connectBundledPostgres } from './bundled-postgres.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
 
@@ -189,12 +189,12 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
   for (const { input } of mapping.inputs) if (!inputs.has(input)) inputs.set(input, '');
   for (const [input, value] of inputs) {
     const fallback = literalComposeDefault(value);
-    const configured = fallback !== undefined && /^\d+(?:\.\d+)?$/.test(fallback) && safeConfigurationValue(input, fallback)
+    const configured = fallback !== undefined && safeConfigurationValue(input, fallback)
       ? fallback : value;
     const mapped = selected.get(input);
     if (!mapped) {
       if (input === 'DATABASE_URL') continue;
-      if (configured === '' || configured.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
+      if (configured.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
       else service.env[input] = configured;
       continue;
     }
@@ -217,19 +217,21 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
 
 export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact'], prepared = false): Compilation {
   const { compose } = app;
-  const { mappings, name } = environment;
+  const { name } = environment;
   if (!compose || environment.appId !== app.id || environment.teamId !== app.teamId ||
-    mappings.definitionDigest !== compose.digest ||
+    environment.mappings.definitionDigest !== compose.digest ||
     hashComposeDefinition(compose) !== compose.digest) {
     return { issues: [issue('Open the current app and review its Compose definition again.', 'definitionDigest', 'precondition_failed')] };
   }
   if (name !== 'production' && name !== 'staging') {
     return { issues: [issue('Railway supports the production and staging targets here.', 'environment', 'unsupported_capability')] };
   }
-  const transformed = composeHostMounts(composeRuntimeSource(compose), mappings.services);
+  const transformed = composeHostMounts(composeRuntimeSource(compose), environment.mappings.services);
   if (transformed.issues.length) return { issues: transformed.issues.map(({ path, message }) => issue(message, path)) };
   const source = transformed.text;
   const inspected = inspectComposeSource(source);
+  const effective = withDiscoveredInputs(environment, app, inspected.missingInputs);
+  const { mappings } = effective;
   const selected = new Map(mappings.services.map((mapping) => [mapping.service, mapping]));
   const ignored = new Set(mappings.services.flatMap(({ service, omitDevelopmentSettings }) =>
     (omitDevelopmentSettings ?? []).map((setting) => `services.${service}.${setting}`)));
@@ -306,7 +308,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
       ? issue('Provide the verified image digest for this Compose service.', path, 'artifact_verification_failed')
       : issue('This Compose setting could not be mapped to the hosted environment.', path, 'unsupported_capability')) };
   const { manifest } = parsed;
-  const values = configuredValues(environment);
+  const values = configuredValues(effective);
   for (const [serviceName, service] of Object.entries(manifest.spec.services)) {
     const database = manifest.spec.resources.database?.name;
     if (database && service.dependencyConditions?.[database] === 'service_completed_successfully') {

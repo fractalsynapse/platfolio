@@ -5,6 +5,7 @@ import { ManifestSchema, PublishedManifestSchema, type Manifest } from './schema
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
 import { looksLikeCredential } from './validate.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
+import { environmentEntries, missingComposeInputs, type MissingComposeInput } from './compose-inputs.ts';
 import { composeResourceLimits, literalComposeDefault } from './compose-resources.ts';
 
 export { literalComposeDefault } from './compose-resources.ts';
@@ -97,15 +98,6 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const asArr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const asNum = (v: unknown): number | undefined => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
-
-function environmentEntries(value: unknown): [string, unknown][] {
-  if (isRec(value)) return Object.entries(value);
-  return asArr(value).flatMap((entry): [string, unknown][] => {
-    if (typeof entry !== 'string') return [];
-    const equals = entry.indexOf('=');
-    return equals < 0 ? [[entry, undefined]] : [[entry.slice(0, equals), entry.slice(equals + 1)]];
-  });
-}
 
 /** `registry/repo:tag@sha256:<hex>` -> { image, digest }. */
 function splitImage(value: string): { image: string; digest?: string } {
@@ -219,6 +211,7 @@ export function inspectComposeSource(texts: string | string[]) {
   const issues = model.issues.map((issue) => issue.code === 'compose-yaml'
     ? { ...issue, message: 'Fix the YAML syntax before inspecting this file.' } : issue);
   const services: DetectedComposeService[] = [];
+  const missingInputs = new Map<string, readonly MissingComposeInput[]>();
   for (const [name, svc] of Object.entries(model.services ?? {})) {
     if (!composeName.test(name)) {
       issues.push({ path: 'services', code: 'compose-service-name', message: 'A service name has unsupported characters.' });
@@ -228,6 +221,7 @@ export function inspectComposeSource(texts: string | string[]) {
     const image = typeof svc.image === 'string' && svc.image.length <= 512 && imageReference.test(svc.image) ? svc.image : undefined;
     const source = svc.build !== undefined && svc.build !== null ? 'build' : image ? 'image' : 'unresolved';
     const environment = environmentEntries(svc.environment);
+    missingInputs.set(name, missingComposeInputs(environment));
     const secretName = /(?:^|_)(?:password|passwd|passphrase|secret|token|api_key|private_key)(?:$|_)/i;
     const reference = /^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*(?::?\?[^}]*)?\})$/;
     for (const [key, value] of environment) {
@@ -237,7 +231,9 @@ export function inspectComposeSource(texts: string | string[]) {
       // A numeric token cache lifetime configures caching and never supplies a token.
       const tokenCacheLifetime = /(?:^|_)TOKEN_CACHE_TTL_(?:MS|SECONDS)$/.test(key) &&
         /^\d+$/.test(literalComposeDefault(literal) ?? literal);
-      const credentialName = !tokenCacheLifetime && (looksLikeCredential(key) || secretName.test(key));
+      const referencedName = /^\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?-)/.exec(literal)?.[1];
+      const credentialName = (!tokenCacheLifetime && (looksLikeCredential(key) || secretName.test(key))) ||
+        Boolean(referencedName && referencedName !== key && (looksLikeCredential(referencedName) || secretName.test(referencedName)));
       if (!(credentialName && !reference.test(literal)) && !(uriPassword && !reference.test(uriPassword))) continue;
       issues.push({ path: `services.${name}.environment.${key}`, code: 'compose-inline-credential',
         message: 'Use an environment reference for this credential and enter its value in secret storage.' });
@@ -253,7 +249,7 @@ export function inspectComposeSource(texts: string | string[]) {
       service, dependency, required: !isRec(options) || options.required !== false,
       condition: isRec(options) && typeof options.condition === 'string' ? options.condition : 'service_started',
     })));
-  return { services, issues, dependencies };
+  return { services, issues, dependencies, missingInputs };
 }
 
 /** Read a Compose document and its overlays into a hosted manifest. */

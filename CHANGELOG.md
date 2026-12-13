@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resolve declared Compose inputs before starting apps (#288)
+
+Use safe Compose defaults automatically and offer missing input names in Configuration.
+Prepare the data subdirectory on a fresh bundled PostgreSQL volume and check
+required secrets before attaching the images.
+
 ### Fixed — Copy retained OCI releases using their pinned blob reads (#288)
 
 Buyer copies use the approved manifest graph and fetch required blobs directly.
