@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Copy retained OCI releases using their pinned blob reads (#288)
+
+Buyer copies use the approved manifest graph and fetch required blobs directly.
+The spoke still checks exact sizes and digests before marking the copy ready.
+
 ### Fixed — Verify larger retained OCI graphs within the registry deadline (#288)
 
 Platfolio checks blob metadata in small batches and reuses a complete upload on
