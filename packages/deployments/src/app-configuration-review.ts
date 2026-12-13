@@ -32,7 +32,8 @@ export function configurationChange(subject: Subject, draft: AppEnvironmentDraft
   if (!safeConfigurationValue(variable, value) || container.secrets.some(({ name }) => name === variable) ||
       container.references?.some(({ variable: name }) => name === variable)) return;
   const previous = container.env.filter(({ name }) => name === variable);
-  if (previous.length > 1 || (!release && !previous.length) || previous[0]?.literal === value) return;
+  const appAccountMapping = variable === 'OIDC_APP_ACCOUNTS' && container.sharedIdentity === true && mapping?.sharedIdentity === true;
+  if (previous.length > 1 || (!release && !appAccountMapping && !previous.length) || previous[0]?.literal === value) return;
   const previousValue = previous[0]?.literal;
   if (previousValue !== undefined && !safeConfigurationValue(variable, previousValue)) return;
   const literal = { name: variable, literal: value };

@@ -7,6 +7,7 @@ import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
+import { configurationChange } from '../src/app-configuration-review.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -241,6 +242,52 @@ test('a saved variable flows through the mapped Compose input while the pin and 
   assert.equal(service!.digest, imageDigest);
   assert.deepEqual(service!.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
   assert.equal(app.compose?.text, source);
+});
+
+test('Shared Identity accepts the app-owned account mapping and reserves worker-written inputs', () => {
+  const { app, environment } = fixture();
+  const web = environment.mappings.services[0]!;
+  const name = 'OIDC_APP_ACCOUNTS';
+  const value = JSON.stringify({ role: 'app-member', verificationAccount: 'fixture-member', accounts: [
+    { id: 'fixture-member', identities: [{ issuer: 'https://identity.fixture.test/realms/apps', subject: 'fixture-subject' }] },
+  ] });
+  web.sharedIdentity = true;
+  const applied = compileHostingPlan(app, environment).plan!;
+  web.inputs.push({ input: name, source: 'variable', name });
+  environment.nonsecretValues = [{ name, value }];
+
+  const compiled = compileHostingPlan(app, environment);
+  assert.deepEqual(compiled.issues, []);
+  const service = compiled.plan!.environments[0]!.services[0]!;
+  assert.equal(service.sharedIdentity, true);
+  assert.equal(service.digest, imageDigest);
+  assert.deepEqual(service.env.find((input) => input.name === name), { name, literal: value });
+  assert.equal(app.compose?.text, source);
+
+  const id = randomUUID();
+  const scope = { teamId: app.teamId, appId: app.id, environment: 'production' } as const;
+  const pin = { kind: 'source', digest: imageDigest, composeDigest: definitionDigest } as const;
+  const target = { id: app.id, teamId: app.teamId, name: app.slug, provider: 'railway', workspaceId: 'fixture-workspace' } as const;
+  const now = new Date().toISOString();
+  const subject: Parameters<typeof configurationChange>[0] = { app, target, plan: applied, probe: undefined,
+    pin: { environment: scope.environment, planHash: applied.planHash, projectId: 'fixture-project', verifiedAt: now,
+      services: [{ name: 'web', digest: imageDigest, deploymentId: 'fixture-deployment' }] },
+    matched: { pin,
+      record: { ...scope, id, actorId: app.authorId, action: 'deploy', state: 'succeeded', revision: 1, attempts: 1, createdAt: now, updatedAt: now },
+      review: { kind: 'deployment', mappingRevision: environment.revision, providerPlan: applied,
+        plan: { id, digest: definitionDigest, approval: 'human', blockers: [], changes: [], expiresAt: now,
+          action: 'deploy', scope: { ...scope, installationId: app.id } } } } };
+  const change = configurationChange(subject, environment, name, 'web');
+  assert.deepEqual(change?.planned, { name, value });
+  assert.deepEqual(change?.providerPlan.environments[0]?.volumes, applied.environments[0]?.volumes);
+  assert.equal(change?.container.digest, imageDigest);
+  assert.equal(configurationChange(subject, environment, name, 'db'), undefined);
+
+  for (const reserved of ['OIDC_CLIENT_SECRET', 'OIDC_SUCCESSOR_CHECK']) {
+    web.inputs.push({ input: reserved, source: 'secret', name: reserved });
+    assert.equal(compileHostingPlan(app, environment).plan, undefined);
+    web.inputs.pop();
+  }
 });
 
 test('a portless worker keeps its mount and exact built image without HTTP ingress or a probe', () => {

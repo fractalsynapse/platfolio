@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Save the app account mapping for an identity replacement (#288)
+
+The app owner can declare and save the account mapping with Shared Identity on
+the selected web service. The worker still owns the binding credentials and
+successor verification inputs.
+
 ### Fixed — Review changed settings after a failed first deployment (#288)
 
 A new owner-approved review can deploy after a terminal failure while preserving
