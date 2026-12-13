@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { EnvName } from '../packages/manifest/src/environments.ts';
 import { installationInternalHttp, installationIssuer, installationKeySet, installationManifest, installationPlan } from '../packages/workspaces/src/installation-plan.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
-import { resolveSourceImage } from './customer-source-images.ts';
+import { parseSourceImage, resolveSourceImage } from './customer-source-images.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
 import { readReleaseCandidate, resolveCheckoutCandidate } from './platform-candidate.ts';
 
@@ -109,6 +109,9 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
   const ownerSubject = reference(identity, 'PLATFOLIO_INSTALL_OWNER_SUBJECT');
   const image = ({ image, digest }: {image: string; digest: string}) => image + '@' + digest;
   const apiImage = image(plan.api);
+  // Installed spokes already use the digest-only Vault reference. Preserve it during an update.
+  const vaultImage = parseSourceImage(image(plan.vault));
+  if (!vaultImage?.digest) throw new Error('The installation Vault needs a verified image.');
   const team = 'team-' + ownerSubject;
   const key = reference(worker, 'PLATFOLIO_LAUNCH_WORKER_KEY');
   const fromManifest = (spec: typeof plan.api) => Object.fromEntries((spec.references ?? []).map(({ database: resource, variable, output }) => {
@@ -145,7 +148,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_SITE_ORIGIN: publicOrigin(site), PLATFOLIO_URL: publicOrigin(api), PLATFOLIO_IDENTITY_ISSUER: issuer,
         [privateInstallationRole.name]: privateInstallationRole.value,
       }), { port: plan.site.port, health: plan.site.healthPath }),
-      [resourceId(vault)]: service(vault, image(plan.vault), variables({ ...plan.vault.env, RAILWAY_RUN_UID: '0',
+      [resourceId(vault)]: service(vault, vaultImage.repository + '@' + vaultImage.digest, variables({ ...plan.vault.env, RAILWAY_RUN_UID: '0',
         BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault, 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: hex(64),
       }),
         { start: plan.vault.command, volume: plan.vault.volume }),

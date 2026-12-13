@@ -139,6 +139,7 @@ test('the shared composition renders the pinned installer from Railway’s datab
   assert.equal(api?.variables.PLATFOLIO_DB_URL?.defaultValue, '${{private-db-production.DATABASE_URL}}');
   assert.equal(api?.variables.PLATFOLIO_WEB_SESSION_KEY?.defaultValue, '${{private-site-production.PLATFOLIO_WEB_SESSION_KEY}}');
   assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
+  assert.equal(vault.source.image, 'quay.io/openbao/openbao@sha256:71156a1c6623a5fa3f5e61b0c6a8ead0faf0df29a778339188443551995d1315');
   assert.equal(vault.variables.PLATFOLIO_OPENBAO_SEAL_KEY.defaultValue, '${{secret(64, "0123456789abcdef")}}');
   assert.deepEqual(JSON.parse(vault.variables.BAO_LOCAL_CONFIG.defaultValue).seal, {
     static: { current_key_id: 'railway-initial', current_key: 'env://PLATFOLIO_OPENBAO_SEAL_KEY' },
