@@ -1,0 +1,31 @@
+---
+interface Props {
+  heading: string;
+  currentLabel: string;
+  current: string;
+  candidateLabel: string;
+  candidate: string;
+}
+const { heading, currentLabel, current, candidateLabel, candidate } = Astro.props;
+---
+<div class="workspace-launch-layout release-review">
+  <section>
+    <h2>{heading}</h2>
+    <div class="release-pins">
+      <div class="panel"><small>{currentLabel}</small><strong>{current}</strong></div>
+      <div class="panel"><small>{candidateLabel}</small><strong>{candidate}</strong></div>
+    </div>
+    <slot />
+  </section>
+  <section><slot name="target" /></section>
+</div>
+
+<style>
+  .release-review { margin-top: 1rem; }
+  .release-review :global(h2) { margin: .85rem 0 .4rem; font-size: 1.1rem; }
+  .release-pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .release-pins > div { padding: .65rem; background: var(--subtle); }
+  .release-pins > div + div { background: var(--selected); }
+  .release-pins strong { display: block; margin: .2rem 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+  .release-pins small { color: var(--muted); font-weight: 650; }
+</style>

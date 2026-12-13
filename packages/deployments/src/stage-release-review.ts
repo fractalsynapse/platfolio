@@ -62,5 +62,5 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   if (!current.projectId) {
     blockers.push({ code: 'precondition_failed', message: 'Reverify the current deployment to record its Railway project before upgrading.' });
   }
-  return { acquisition, release, blockers, previousProbe: before.dataRecovery, ...(providerPlan ? { providerPlan } : {}) };
+  return { acquisition, release, blockers, previousProbe: before.dataRecovery, previousVersion: prior.manifest.metadata.version, ...(providerPlan ? { providerPlan } : {}) };
 }

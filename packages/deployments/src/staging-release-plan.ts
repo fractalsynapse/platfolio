@@ -91,13 +91,17 @@ export async function planStagingRelease(address: Address, input: Intent, reques
         ...(stagingRecovery.checkpoint.backup.expiresAt ? { checkpointRetainedUntil: stagingRecovery.checkpoint.backup.expiresAt } : {}),
       } } : {}),
     review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
-    evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id },
+    evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id,
+      link: { rel: 'current-deployment', label: candidate.previousVersion, href: new URL(
+        ['/dashboard/teams', team.value.name, 'apps', app.slug, 'environments', environment, 'deployments', current.id]
+          .map((segment, index) => index ? encodeURIComponent(segment) : segment).join('/'), siteOrigin).href } },
       { source: 'registry', freshness: retained ? 'current' : 'unknown', result: retained ? 'verified' : 'pending',
+      reference: release.manifest.metadata.version,
         link: receiptEvidenceLink(siteOrigin, team.value.name, acquisition.receiptId,
           'Open release ' + release.manifest.metadata.version + ' acquisition') }],
     changes: ['Switch the staging containers to the acquired ' + release.manifest.metadata.version + ' image digests.',
       'Keep the staging settings, bindings, domains, and attached data.',
-      ...(changesSchema ? ['Stop the staging app workloads in Railway before applying. Platfolio checks the stopped writers, restored volume, new schema and original record.'] : []),
+      ...(changesSchema ? ['Pause staging writes before applying. Verification checks the restored volume, new schema, and original record.'] : []),
       'Production keeps its current release.'],
     ...(providerPlan ? { services: projection(providerPlan, 'update').slice(0, 100) } : {}),
   };

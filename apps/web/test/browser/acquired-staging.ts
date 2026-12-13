@@ -149,6 +149,7 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await expect(page.getByRole('heading', { level: 1, name: 'Release available offline', exact: true })).toBeVisible({ timeout: 20_000 });
   await requestReview();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await page.getByText('Show exact release pins').click();
   await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
