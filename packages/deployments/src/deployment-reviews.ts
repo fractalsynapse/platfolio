@@ -6,11 +6,12 @@ import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import { reviewAppConfiguration } from './app-configuration-review.ts';
-import { receiptEvidenceLink } from './deployment-evidence.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
+import { planStagingRelease, type ReviewReservation } from './staging-release-plan.ts';
+import type { StagingRecovery } from './staging-schema-recovery.ts';
 import { reviewAppRestore, type AppRestore, type CheckRestore } from './app-restore.ts';
 import { retainedLifecycleAction, retainedLifecycleReviews, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import type { RailwayEnvironmentRemoval } from '@platfolio/contracts';
@@ -20,7 +21,7 @@ type Connection = components['schemas']['Connection'];
 type Intent = components['schemas']['LifecyclePlanInput'];
 export type DeploymentAddress = AppDraftScope & { appId: string; environment: string };
 type Address = DeploymentAddress;
-type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
+export type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
   'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'readAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
   'latestAppDeployment' | 'readAppDeploymentEvidence' | 'appCheckpoints'>;
 export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
@@ -38,6 +39,7 @@ export type DeploymentReview = {
   rollbackProbe?: ReviewedImageRollback['probe'];
   rollbackWitness?: ImageRollbackResult['witness'];
   restore?: AppRestore;
+  stagingRecovery?: StagingRecovery;
   retainedPlacement?: RailwayRetainedPlacement;
   removal?: RailwayEnvironmentRemoval;
   stagingMappingRevision?: string;
@@ -80,12 +82,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       environment, selections,
     })) blockers.push({ code: 'precondition_failed', message: 'Check that each selected disk still belongs to its app and mount before deploying.' });
   }
-  async function reserve(review: DeploymentReview, address: Address, requestKey: string, intentDigest: string) {
+  const reserve: ReviewReservation = async (review, address, requestKey, intentDigest) => {
     const { id, digest, expiresAt } = review.plan;
     const { teamId, personId: actorId } = address;
     const saved = await store.reserveWorkspaceReview({ id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document: review });
     return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
-  }
+  };
   const retained = retainedLifecycleReviews(store, siteOrigin, readConnection, reserve, inspectRetainedLifecycle);
   async function redeploy(address: Address, input: Intent, requestKey: string, mappingRevision: string) {
     const current = await store.latestAppDeployment(address);
@@ -129,63 +131,6 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       if (blocker) review.plan.blockers.push(blocker);
     }
     return reserve(review, address, requestKey, intentDigest);
-  }
-
-  async function stage(address: Address, input: Intent, requestKey: string,
-    app: NonNullable<Awaited<ReturnType<Store['findAppDraft']>>>, settings: Awaited<ReturnType<Store['listAppEnvironments']>>[number]) {
-    const { teamId, personId, appId, environment } = address;
-    if (environment !== 'staging' || !input.candidateReleaseId || !input.expectedAppliedDigest || !app.acquisition ||
-      input.stagingDeploymentId || input.previousDeploymentId || input.restorePointId || input.service) {
-      return { status: 422, reason: 'Choose an acquired OCI release for this app’s staging environment.' } as const;
-    }
-    const intentDigest = hash(['stage_release', address, settings.revision, input.candidateReleaseId, input.expectedAppliedDigest, input.hostingConnectionId]);
-    const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
-    if (previous) return previous.intentDigest === intentDigest ? response(previous.document as DeploymentReview)
-      : { status: 409, reason: 'This request key already identifies another release review.' } as const;
-    const current = await store.latestAppDeployment(address);
-    const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
-    const applied = found?.review as DeploymentReview | undefined;
-    if (!current?.observed?.length || applied?.kind !== 'deployment' || !applied.plan.proposed) {
-      return { status: 422, reason: 'Deploy the acquired app into staging and verify its initial release first.' } as const;
-    }
-    if (applied.plan.proposed.digest !== input.expectedAppliedDigest) {
-      return { status: 412, reason: 'The staging pin changed. Open the current deployment and review it again.' } as const;
-    }
-    const candidate = await imageReleaseCandidate(store, address, app, settings, applied, current, { releaseId: input.candidateReleaseId });
-    if (candidate.status !== undefined) return candidate;
-    const { acquisition, blockers, providerPlan, release } = candidate;
-    const connection = await readConnection(address);
-    const target = applied.providerTarget;
-    if (!target || connection?.id !== applied.plan.targetConnection || connection?.status !== 'verified' ||
-      !connection.allowedResources?.includes(target) || (input.hostingConnectionId ?? settings.mappings.connectionId ?? connection.id) !== connection.id) {
-      blockers.unshift({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by the staging deployment.' });
-    }
-    if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
-    const retained = !blockers.length && await checkRetained?.(address, acquisition.receiptId);
-    if (!blockers.length && !retained) {
-      blockers.push({ code: 'artifact_verification_failed', message: 'Sync the acquired release to your spoke registry before staging it.' });
-    }
-    const id = randomUUID();
-    const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
-    const team = await store.getTeam(teamId);
-    if (!team.ok) return { status: 404 } as const;
-    const plan: Plan = {
-      id, expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, current.id, release.source.digest, providerPlan?.planHash]),
-      action: 'stage_release', approval: 'human', scope: { installationId, teamId, appId, environment },
-      ...(applied.plan.targetConnection ? { targetConnection: applied.plan.targetConnection } : {}),
-      expected: applied.plan.proposed, proposed: release.source, blockers: blockers.slice(0, 100),
-      review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
-      evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id },
-        { source: 'registry', freshness: retained ? 'current' : 'unknown', result: retained ? 'verified' : 'pending',
-          link: receiptEvidenceLink(siteOrigin, team.value.name, acquisition.receiptId,
-            'Open release ' + release.manifest.metadata.version + ' acquisition') }],
-      changes: ['Switch the staging containers to the acquired ' + release.manifest.metadata.version + ' image digests.',
-        'Keep the staging settings, bindings, domains, and attached data.', 'Production keeps its current release.'],
-      ...(providerPlan ? { services: projection(providerPlan, 'update').slice(0, 100) } : {}),
-    };
-    return reserve({ kind: 'deployment', plan, mappingRevision: settings.revision, previousDeploymentId: current.id,
-      artifactReceiptId: acquisition.receiptId, ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) },
-    address, requestKey, intentDigest);
   }
 
   async function promote(address: Address, input: Intent, requestKey: string,
@@ -389,7 +334,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return reviewAppConfiguration(store, siteOrigin, installationId, readConnection, address, input, settings, hash(key), checkRedeploy);
     }
     if (input.action === 'rollback_images') return rollback(address, input, hash(key), app, settings.revision);
-    if (input.action === 'stage_release') return stage(address, input, hash(key), app, settings);
+    if (input.action === 'stage_release') return planStagingRelease(address, input, hash(key), app, settings,
+      { store, siteOrigin, installationId, readConnection, checkRetained, verifyVolumePins, hash, projection, reserve, response });
     if (input.action === 'promote_release') return promote(address, input, hash(key), app, settings, environments.find(({ name }) => name === 'staging'));
     if (input.action === 'redeploy' && !input.candidateReleaseId && !input.stagingDeploymentId &&
       !input.previousDeploymentId && !input.restorePointId) {

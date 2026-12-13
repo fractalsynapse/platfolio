@@ -1719,7 +1719,7 @@ export interface paths {
         put?: never;
         /**
          * Review deployment, configuration, release, or app lifecycle changes
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval.
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -4885,6 +4885,7 @@ export interface components {
             candidateReleaseId?: components["schemas"]["Id"];
             stagingDeploymentId?: components["schemas"]["Id"];
             expectedAppliedDigest?: components["schemas"]["Digest"];
+            /** @description Required for restore. For stage_release, supply only for a schema transition in staging. Use a verified checkpoint of the currently applied release in the same app environment. */
             restorePointId?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
             previousDeploymentId?: components["schemas"]["Id"];
@@ -4985,6 +4986,12 @@ export interface components {
             canRecordVerification: boolean;
             verification?: components["schemas"]["AppHandoverVerification"];
         };
+        PlannedStagingSchemaUpgrade: {
+            currentSchema: string;
+            candidateSchema: string;
+            checkpointCapturedAt: components["schemas"]["Timestamp"];
+            checkpointRetainedUntil?: components["schemas"]["Timestamp"];
+        };
         Plan: {
             id: components["schemas"]["Id"];
             digest: components["schemas"]["Digest"];
@@ -4998,6 +5005,8 @@ export interface components {
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            /** @description Present on a reviewed staging schema transition. The same plan binds its restorePointId, original pin, and proposed pin. The worker also verifies the saved provider placement and data. */
+            stagingSchemaUpgrade?: components["schemas"]["PlannedStagingSchemaUpgrade"];
             publication?: components["schemas"]["ReleasePublicationProjection"];
             handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
@@ -5005,7 +5014,7 @@ export interface components {
             restorePointId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"][];
             review?: components["schemas"]["Link"];
-        };
+        } & unknown;
         ApprovalWrite: {
             digest: components["schemas"]["Digest"];
             intendedExecutorGrantId?: components["schemas"]["Id"];

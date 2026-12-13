@@ -17,7 +17,7 @@ export function deploymentRead(deployment: Deployment, record: Pick<Record, 'act
     ...(needsAttention && blocker ? { blocker } : {}) } };
 }
 
-export function deploymentEvidence(record: Record): Operation['evidence'] {
+export function deploymentEvidence(record: Record, review?: DeploymentReview): Operation['evidence'] {
   const { action, state, updatedAt: observedAt } = record;
   const verified = { source: 'provider', freshness: 'current', result: 'verified', observedAt } as const;
   if (action === 'stop_keep_data' && state === 'succeeded') return [{ ...verified, reference: 'Workloads stopped and storage retained' }];
@@ -29,6 +29,7 @@ export function deploymentEvidence(record: Record): Operation['evidence'] {
   }
   const evidence = (record.observed ?? []).map(({ service, digest }) => ({ ...verified, reference: service + ' · ' + digest }));
   if (state === 'succeeded' && action === 'restore') evidence.push({ ...verified, reference: 'Replacement volume, application data and health' });
+  if (state === 'succeeded' && review?.stagingRecovery) evidence.unshift({ ...verified, reference: 'Restored checkpoint, new schema and original application record' });
   if (state === 'succeeded' && action === 'resume') evidence.unshift({ ...verified, reference: 'Same storage and release verified after resume' });
   return evidence.slice(0, 100);
 }

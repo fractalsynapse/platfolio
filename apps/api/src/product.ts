@@ -248,13 +248,19 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             return 'pin_changed';
           }
         },
-        async stage(target, plan, previous) {
-          const response = await worker.call('hosting-staging-release', { target, plan, previous });
+        async stage(target, plan, previous, recovery, readOnly) {
+          const response = await worker.call('hosting-staging-release', { target, plan, previous,
+            ...(recovery ? { recovery } : {}), ...(readOnly ? { readOnly } : {}) });
           if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
           const code = (response.detail as { code?: unknown } | undefined)?.code;
           if (response.status === 409 && code === 'staging-changed') return 'stale';
           if (response.status === 409 && code === 'existing-volume-changed') return 'volume_changed';
           if (response.status === 409 && code === 'recovery-image-unavailable') return 'registry';
+          if (response.status === 409 && code === 'staging-unhealthy') return 'staging_unhealthy';
+          if (response.status === 409 && code === 'recovery-writers-running') return 'restore_writers';
+          if (response.status === 409 && code === 'recovery-data-mismatch') return 'restore_data';
+          if (response.status === 409 && code === 'recovery-placement-changed') return 'stale';
+          if (response.status === 409 && code === 'recovery-backup-unavailable') return 'restore_volume';
         },
         async stageBuild(target, plan, previous, readOnly) {
           const response = await worker.call('hosting-stage-build', { target, plan, previous, ...(readOnly ? { readOnly } : {}) });

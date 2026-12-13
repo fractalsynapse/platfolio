@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.0.0";
+var CONTRACT_VERSION = "53.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27779,6 +27779,9 @@ var RailwayInfraProvider = class {
       void 0,
       mode === "inspect" ? { recovery: true, readOnly: "check" } : { recovery: true, beforeRecoveryWrite: mode.beforeWrite }
     );
+  }
+  async verifyRecoveredImages(instanceId, previous, candidate, bindingVariables) {
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, { recovery: true, readOnly: "verify" });
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}, options = {}) {
     if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest6 }) => staged.services.some((service2) => service2.name === name2 && service2.digest === digest6))) {
@@ -31506,8 +31509,9 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     plan: InfraPlanSchema,
     previous: MarketplaceReleasePinSchema,
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))).optional(),
-    recovery: external_exports.object({ probe: MarketplaceRecoveryDeclarationSchema, checkpoint: MarketplaceRecoveryCheckpointSchema }).strict().optional()
-  }).strict()),
+    recovery: external_exports.object({ probe: MarketplaceRecoveryDeclarationSchema, checkpoint: MarketplaceRecoveryCheckpointSchema }).strict().optional(),
+    readOnly: external_exports.literal("verify").optional()
+  }).strict().refine(({ recovery, target: target2, readOnly }) => !readOnly || Boolean(recovery && target2.workspaceId))),
   command("hosting-promote-release", external_exports.object({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,

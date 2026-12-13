@@ -209,7 +209,7 @@ async function rehearse() {
   const hubPortInternal = hub.address.port;
   const controls = marketplaceFixtureControls({ identity: hubIdentity, hubOrigin,
     internalOrigin: origin(hubPortInternal), workerConfig, online: marketplaceOci.online,
-    publishNotificationRelease: published.publishNotificationRelease });
+    publishNotificationRelease: published.publishNotificationRelease, publishSchemaUpgrade: published.publishSchemaUpgrade });
   let interruptEnrollment = true;
   let interruptPublication = true;
   const server = createHttpServer((incoming, outgoing) => {

@@ -7,7 +7,7 @@ import { issue, needsReview } from './deployment-problems.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 
 export function canCancelBeforeDispatch(record: AppDeploymentRecord) {
-  return record.attempts === 0 && (record.action === 'promote_release' && record.state === 'queued' ||
+  return record.attempts === 0 && ((record.action === 'promote_release' || record.action === 'stage_release') && record.state === 'queued' ||
     record.action === 'restore' && (record.state === 'queued' || record.state === 'uncertain'));
 }
 
@@ -47,7 +47,7 @@ export function deploymentOperation(siteOrigin: string, record: AppDeploymentRec
     id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
     link: { rel: 'operation', href },
     blockers: reason ? [issue(reason)] : [],
-    evidence: deploymentEvidence(record),
+    evidence: deploymentEvidence(record, review),
     ...(review.plan.expected ? { before: review.plan.expected } : {}),
     cancellable: canCancelBeforeDispatch(record) || canCheckPreparedCancellation(record, review),
     retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),

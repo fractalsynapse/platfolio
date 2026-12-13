@@ -3,7 +3,7 @@ import { marketplacePlatformDescriptorDigest } from '@platfolio/contracts';
 import type { SpokeAcquiredRelease } from '../../../../packages/contracts/src/spoke-acquisition.ts';
 
 export function fixtureOciAcquisition(options: { image?: string; platformId?: string; version?: string; port?: number;
-  shared?: boolean; staging?: boolean; requireSecret?: boolean; recovery?: boolean } = {}): SpokeAcquiredRelease {
+  shared?: boolean; staging?: boolean; requireSecret?: boolean; recovery?: boolean | { schema: string; previousSchema: string } } = {}): SpokeAcquiredRelease {
   const name = options.shared ? 'shared-identity' : 'starter-web';
   const title = options.shared ? 'Shared Identity' : 'Starter Web';
   const version = options.version ?? '0.1.0';
@@ -21,13 +21,16 @@ ${options.shared ? `    volumes:\n      - { type: volume, source: state, target:
   app-db:
     image: postgres:17
 ` : ''}`;
+  const recovery = options.recovery && {
+    service: 'web', path: '/recoveryz', ...(options.recovery === true ? { schema: 'starter-v1' } : options.recovery),
+  };
   const configuration = `platform:
   metadata: { name: ${name}, version: ${version}, title: ${title}, summary: Fixture app, kind: web, mode: ${options.staging ? 'development' : 'hosted'} }
   environments:
     production: { enabled: true }
     staging: ${options.staging ? '{ enabled: true, branch: staging }' : '{ enabled: false }'}
     preview: { enabled: false }
-${options.recovery ? '  dataRecovery: { service: web, schema: starter-v1, path: /recoveryz }\n' : ''}services:
+${recovery ? '  dataRecovery: ' + JSON.stringify(recovery) + '\n' : ''}services:
   web:
     hosting: { public: true${options.staging ? ', environments: [production, staging]' : ''} }
 ${options.recovery ? '  app-db:\n    hosting: { managed: postgres }\n' : ''}`;

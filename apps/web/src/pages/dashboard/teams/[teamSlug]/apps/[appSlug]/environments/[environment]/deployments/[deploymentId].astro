@@ -105,6 +105,12 @@ const receiptHref = deploymentVerified && applied?.kind === 'release' ? receipt?
 const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
 }).catch(() => null);
+const stageLifecycle = routes.environment(environment) + '/lifecycle';
+const restorePoints = canStage && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points', {
+  params: { path: { teamId: team.id, appId: app.id, environment } },
+}).catch(() => null);
+const checkpoints = (restorePoints && restorePoints.data?.items || []).filter(({ status, pin, schemaVersion }) =>
+  status === 'verified' && Boolean(schemaVersion) && pin?.digest === applied?.digest);
 const candidates = (acquisitions && acquisitions.data?.items || []).filter(({ pin }) => pin.kind === 'release' && pin.digest !== applied?.digest);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
@@ -115,12 +121,13 @@ if (Astro.request.method === 'POST') {
   const rollback = form?.get('action') === 'rollback_images';
   if (staging && !canStage || promote && !mayPromote || rollback && !supportedRollback) return Astro.rewrite('/404');
   const candidateReleaseId = String(form?.get('releaseId') ?? '');
+  const restorePointId = String(form?.get('restorePointId') ?? '');
   const body: components['schemas']['LifecyclePlanInput'] = rollback
     ? { action: 'rollback_images', previousDeploymentId: String(form?.get('previousDeploymentId') ?? ''),
       expectedAppliedDigest: String(form?.get('currentDigest') ?? '') }
     : promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
     expectedAppliedDigest: String(form?.get('productionDigest') ?? '') }
-    : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId } : { action: 'redeploy' as const }) };
+    : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId, ...(restorePointId ? { restorePointId } : {}) } : { action: 'redeploy' as const }) };
   const planner = rollback && Astro.locals.identity.state === 'authenticated'
     ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
   const reviewed = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
@@ -195,9 +202,17 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Candidate release
         <select name="releaseId" required><option value="">Select an acquired release</option>
-          {candidates.map(({ releaseId }) => <option value={releaseId}>{releaseId}</option>)}
+          {candidates.map(({ releaseId, platformTitle, version }) =>
+            <option value={releaseId}>{[platformTitle, version].filter(Boolean).join(' ') || releaseId}</option>)}
         </select>
       </label>
+      {checkpoints.length > 0 && <label>Checkpoint for a schema upgrade
+        <select name="restorePointId" aria-describedby="stage-checkpoint-help"><option value="">Select only if the release changes the schema</option>
+          {checkpoints.map(({ id, capturedAt, schemaVersion }) =>
+            <option value={id}>{schemaVersion} · {new Date(capturedAt).toISOString().replace('T', ' ').slice(0, 16)} UTC</option>)}
+        </select>
+      </label>}
+      <p id="stage-checkpoint-help">For a schema upgrade, restore and verify the current release’s checkpoint in <a href={stageLifecycle}>Lifecycle</a> first.</p>
       <button name="action" value="stage_release" type="submit" class="button primary">Review staging update</button>
     </form> : <p>Acquire a newer release to prepare a staging update.</p>}
     <a href={acquisitionPath}>Open acquisitions</a>

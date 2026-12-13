@@ -1,6 +1,6 @@
-# Source starter publication design candidate. The locked staging revision remains authoritative pending approval.
+# Checkpoint-backed staging upgrade approved at 312bcb359536c8d113542e8c46247e3a68bc5ce0.
 contract: platfolio.mcp
-version: 0.1.15
+version: 0.1.16
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -1893,7 +1893,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: new-spoke
   platfolio_plan_deployment:
-    description: Review deployment, saved configuration, release, or app lifecycle changes
+    description: Review deployment, saved configuration, release, or app lifecycle changes. For a staging
+      schema upgrade, pass the original applied digest, exact candidate release, and scoped restore point.
     audience: product
     operationId: planEnvironmentChange
     installation: spoke
@@ -2461,7 +2462,8 @@ tools:
       capability: plan:apply
       effect: apply
       confirmation: Requires human approval for the immutable plan digest. Applies only the operation class and
-        target allowed for this principal.
+        target allowed for this principal. A staging schema upgrade verifies the reviewed checkpoint and
+        migration outcome. Recovery requires its own approved restore plan.
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
     inputSchema:
       type: object

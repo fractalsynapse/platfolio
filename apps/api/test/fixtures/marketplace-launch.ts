@@ -11,9 +11,10 @@ export const fixtureSpokeOrigin = 'https://fixture-spoke.up.railway.app';
 export function marketplaceFixtureControls(options: {
   hubOrigin: string; internalOrigin: string; workerConfig: string;
   identity: Parameters<typeof signToken>[0]; online(value: boolean): Promise<void>;
+  publishSchemaUpgrade(): Promise<{ version: string }>;
   publishNotificationRelease(): Promise<{ version: string }>;
 }) {
-  const { hubOrigin, internalOrigin, workerConfig, identity, online, publishNotificationRelease } = options;
+  const { hubOrigin, internalOrigin, workerConfig, identity, online, publishNotificationRelease, publishSchemaUpgrade } = options;
   const enrollment = spokeMarketplaceEnrollment(workerConfig, hubOrigin);
   let reachable = true;
 
@@ -28,9 +29,10 @@ export function marketplaceFixtureControls(options: {
     } else if (!reachable) {
       incoming.resume();
       fail();
-    } else if (post && path === '/fixture/publish-release-notification') {
+    } else if (post && (path === '/fixture/publish-release-notification' || path === '/fixture/publish-schema-upgrade')) {
       incoming.resume();
-      void publishNotificationRelease().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
+      const publish = path.endsWith('schema-upgrade') ? publishSchemaUpgrade : publishNotificationRelease;
+      void publish().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
         .end(JSON.stringify({ version }))).catch(fail);
     } else if (post && path === '/fixture/marketplace-reauthorization') {
       incoming.resume();

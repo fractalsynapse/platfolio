@@ -425,8 +425,8 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         else reply(400, null);
         return;
       case 'hosting-staging-release': {
-        const { target, plan, previous, bindingVariables, recovery } = command.body;
-        try { reply(200, await hosting.switchStagingRelease(target, plan, previous, bindingVariables, recovery)); }
+        const { target, plan, previous, bindingVariables, recovery, readOnly } = command.body;
+        try { reply(200, await hosting.switchStagingRelease(target, plan, previous, bindingVariables, recovery, readOnly)); }
         catch (error) {
           if (!(error instanceof MarketplaceRecoveryBlocked || error instanceof ReleaseSwitchBlocked)) throw error;
           reply(409, { code: error.code });

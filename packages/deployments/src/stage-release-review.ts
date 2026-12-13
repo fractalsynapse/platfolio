@@ -21,7 +21,7 @@ function isNewer(candidate: string, installed: string): boolean {
 }
 
 export async function imageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
-  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string }) {
+  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string; reviewSchemaChange?: boolean }) {
   const { releaseId, receiptId } = selected;
   const sourceReceipt = applied.artifactReceiptId ?? app.acquisition?.receiptId;
   const original = sourceReceipt && await store.readSpokeAcquisition(address.teamId, sourceReceipt);
@@ -56,11 +56,11 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
     [after.capabilities, after.provides, dependencies(after)]) || after.capabilities.some(({ required }) => required)) {
     blockers.push({ code: 'unsupported_capability', message: 'Review shared service and dependency requirements before upgrading.' });
   }
-  if (before.dataRecovery?.schema !== after.dataRecovery?.schema) {
+  if (!selected.reviewSchemaChange && before.dataRecovery?.schema !== after.dataRecovery?.schema) {
     blockers.push({ code: 'precondition_failed', message: 'This release changes the data schema. Review a recovery checkpoint before upgrading.' });
   }
   if (!current.projectId) {
     blockers.push({ code: 'precondition_failed', message: 'Reverify the current deployment to record its Railway project before upgrading.' });
   }
-  return { acquisition, release, blockers, ...(providerPlan ? { providerPlan } : {}) };
+  return { acquisition, release, blockers, previousProbe: before.dataRecovery, previousVersion: prior.manifest.metadata.version, ...(providerPlan ? { providerPlan } : {}) };
 }

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "53.0.0",
-  "bump": "MAJOR 52.1.0 -> 53.0.0 (surface diff: 0 removed, 1 widened, 5 added, 0 reordered); acknowledged: Extend the internal AppBuilds lookup with exact prepared-image criteria. Queries that omit them keep their existing behavior.",
-  "digest": "9a646361a92c0a0c",
+  "version": "53.1.0",
+  "bump": "MINOR 53.0.0 -> 53.1.0 (surface diff: 0 removed, 0 widened, 2 added, 0 reordered)",
+  "digest": "3b62ea630b7aef99",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -5467,6 +5467,7 @@
     "customer-hosting-commands.d.ts: readOnly: z.ZodOptional<z.ZodEnum<{",
     "customer-hosting-commands.d.ts: readOnly: z.ZodOptional<z.ZodEnum<{",
     "customer-hosting-commands.d.ts: readOnly: z.ZodOptional<z.ZodEnum<{",
+    "customer-hosting-commands.d.ts: readOnly: z.ZodOptional<z.ZodLiteral<\"verify\">>;",
     "customer-hosting-commands.d.ts: ready: \"ready\";",
     "customer-hosting-commands.d.ts: realm: z.ZodString;",
     "customer-hosting-commands.d.ts: receipt: z.ZodObject<{",
@@ -20046,6 +20047,7 @@
     "railway-provider.d.ts: verifyOnly?: never;",
     "railway-provider.d.ts: verifyOnly?: never;",
     "railway-provider.d.ts: verifyOnly?: never;",
+    "railway-provider.d.ts: verifyRecoveredImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot>;",
     "railway-provider.d.ts: verifyRestoreVolume(instanceId: string, checkpoint: Omit<MarketplaceRecoveryCheckpoint, 'pin'> & {",
     "railway-provider.d.ts: volumeId: string;",
     "railway-provider.d.ts: volumeId: string;",
