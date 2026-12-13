@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Review changed settings after a failed first deployment (#288)
+
+A new owner-approved review can deploy after a terminal failure while preserving
+the earlier attempt and preventing competing deployments.
+
 ### Fixed — Resolve declared Compose inputs before starting apps (#288)
 
 Use safe Compose defaults automatically and offer missing input names in Configuration.
