@@ -29635,7 +29635,7 @@ var RailwayInfraProvider = class {
       failures.push({ step: step2, code: "existing-volume-changed", message: "The selected volume no longer owns this mount. Check it before retrying." });
       return;
     }
-    const atMount = instances.filter(({ mountPath }) => mountPath === volume.mountPath);
+    const atMount = instances.filter((entry) => entry.mountPath === volume.mountPath && !(prepareNewVolume && entry.serviceId === null && entry.isPendingDeletion));
     const attached = atMount.filter((entry) => entry.serviceId === serviceId);
     if (attached.length) {
       failures.push({ step: step2, code: "volume-attachment-conflict", message: "The mount has multiple volumes or a pending deletion. Resolve it in Railway before applying." });

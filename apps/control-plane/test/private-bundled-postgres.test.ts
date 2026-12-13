@@ -10,6 +10,11 @@ test('a bundled database gets one Vault password and the app starts with a scope
   const dispatch = mock.graphql.bind(mock);
   mock.graphql = async (call) => {
     if (call.operation === 'serviceInstanceDeploy') deployments.push(call.variables?.serviceId);
+    if (call.operation === 'environment.volumeInstances' && !mock.volumes.length) {
+      mock.volumes.push({ id: 'detached-deleting-disk', projectId: String(call.variables?.projectId),
+        environmentId: String(call.variables?.environmentId), name: 'db-staging-volume', serviceId: '',
+        mountPath: '/var/lib/postgresql/data', pendingDeletion: true });
+    }
     return dispatch(call);
   };
   const plan = samplePlan({ provider: 'railway' });
@@ -49,9 +54,13 @@ test('a bundled database gets one Vault password and the app starts with a scope
   const applied = await driver.applyPlan(plan);
   assert.equal(applied.verified, true, JSON.stringify(applied.failures));
   assert.equal(mock.projects.size, 1);
-  assert.equal(mock.volumes.length, 1);
+  assert.equal(mock.volumes.length, 2);
+  const detached = mock.volumes.find(({ id }) => id === 'detached-deleting-disk');
+  assert.equal(detached?.serviceId, '');
+  assert.equal(detached?.pendingDeletion, true);
   const environmentId = [...mock.environments.values()].find(({ name }) => name === 'staging')!.id;
   const dbId = [...mock.services.values()].find(({ name }) => name === 'db-staging')!.id;
+  assert.equal(mock.volumes.filter(({ serviceId }) => serviceId === dbId).length, 1);
   const webId = [...mock.services.values()].find(({ name }) => name === physicalServiceName(web.name, 'staging'))!.id;
   const app = mock.instances.get(`${environmentId}:${webId}`)!;
   assert.equal(mock.writtenVariables.find(({ serviceId, name }) => serviceId === dbId && name === 'POSTGRES_PASSWORD')?.value, password);

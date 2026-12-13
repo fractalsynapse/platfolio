@@ -8,7 +8,8 @@ change; entries describe merged intent, not aspirations.
 ### Fixed — Review changed settings after a failed first deployment (#288)
 
 A new owner-approved review can deploy after a terminal failure while preserving
-the earlier attempt and preventing competing deployments.
+the earlier attempt and preventing competing deployments. A fresh bundled
+PostgreSQL service can prepare a disk while a detached disk awaits deletion.
 
 ### Fixed — Resolve declared Compose inputs before starting apps (#288)
 

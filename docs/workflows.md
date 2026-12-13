@@ -138,6 +138,8 @@ Use literal values and safe interpolation defaults declared by the selected Comp
 
 After a failed first deployment, retry the saved review while its settings and approval still apply. If the settings changed, approve a fresh review for the same app and environment. Keep the failed attempt in deployment history. An in-progress, unconfirmed, or applied first deployment continues to reserve that environment.
 
+When a fresh bundled PostgreSQL service needs a new disk, leave detached storage already scheduled for deletion with the provider. Verify the newly attached disk before starting PostgreSQL. Resolve pending deletion explicitly if it affects an attached or selected disk.
+
 When an app declares `DATABASE_URL` and depends on exactly one supported private PostgreSQL container in the same environment, leave the URL source set to **From Compose**. The review names the database service. Supply its `POSTGRES_PASSWORD` in Vault and the spoke supplies the connection URL to the app during deployment. Choose a separate secret reference when the app connects to an external database. [Bundled PostgreSQL](design-index.md#bundled-postgresql-connection)
 
 For a public HTTP container, the owner can set an optional **HTTP readiness path** under **Edit hosting settings**. Leave it blank to use the path from Compose or the acquired release. The override belongs to the selected environment and appears beside the service in the review. [Configuration and deployment review](design-index.md#hosting-readiness-path-proposal)
