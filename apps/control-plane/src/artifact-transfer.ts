@@ -15,9 +15,9 @@ function readGraph(registry: Registry, image: ArtifactImage, request = fetch) {
 }
 
 export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage, timeout?: AbortSignal, request = fetch) {
-  const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
-  const graph = await loadArtifactManifestGraph(registry.origin, image, request, headers, timeout);
+  const graph = await readGraph(registry, image, request);
   for (const [digest, size] of graph.blobs) {
+    const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
     const response = await requestArtifactBlob(registry.origin, image, digest, {
       ...(headers ? { headers } : {}), signal: timeout ?? AbortSignal.timeout(120_000),
     }, request);
