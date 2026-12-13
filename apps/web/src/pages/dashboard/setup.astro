@@ -77,9 +77,16 @@ if (setup.currentStep === 'prepare_vault' || repairVault) {
           const returnTo = safeDestination(Astro.url.searchParams.get('returnTo'), '');
           if (returnTo) progress.set('returnTo', returnTo);
         }
-        return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?' + progress);
+        const next = '/dashboard/operations/' + encodeURIComponent(result.data.id) + '?' + progress;
+        if (Astro.request.headers.get('Accept') === 'application/json') {
+          return Response.json({ progress: next }, { status: 202, headers: { 'Cache-Control': 'no-store' } });
+        }
+        return redirect(next);
       }
       error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t start the vault operation.';
+      if (Astro.request.headers.get('Accept') === 'application/json') {
+        return Response.json({ error }, { status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store' } });
+      }
     }
   }
   vault = (await client.GET('/setup/vault').catch(() => null))?.data;

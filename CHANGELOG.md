@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep Vault setup open when its response is interrupted (#288)
+
+Setup offers a status check when the connection drops during Vault submission.
+The encrypted handoff still goes through the private workspace’s existing setup
+operation.
+
 ### Fixed — Save the app account mapping for an identity replacement (#288)
 
 The app owner can declare and save the account mapping with Shared Identity on
