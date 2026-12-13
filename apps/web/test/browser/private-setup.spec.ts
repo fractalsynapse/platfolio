@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { makeVaultOwnerKey } from '@platfolio/workspaces/recovery-crypto';
 import { githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
@@ -79,13 +80,19 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   expect((await readFile(await repeatDownload.path())).equals(await readFile(ownerKey))).toBe(true);
   await page.getByLabel('I saved the owner key').check();
   const existingOwnerKey = page.getByLabel(/Use an existing owner key/);
-  await existingOwnerKey.setInputFiles({ name: 'other-workspace.json', mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ installationId: 'other-workspace', publicKey: 'fixture', privateKey: 'fixture' })) });
+  const generated = JSON.parse(await readFile(ownerKey, 'utf8')) as Awaited<ReturnType<typeof makeVaultOwnerKey>>;
+  const reusable = { installationId: 'another-workspace', ...await makeVaultOwnerKey() };
+  await existingOwnerKey.setInputFiles({ name: 'mismatched-owner-key.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...reusable, privateKey: generated.privateKey })) });
   await page.getByRole('button', { name: 'Initialize vault' }).click();
-  await expect(page.getByRole('alert')).toHaveText(/This owner key belongs to a different workspace/);
+  await expect(page.getByRole('alert')).toHaveText('Choose an intact owner key file downloaded from Platfolio.');
   await expect(page).toHaveURL(site + '/dashboard/setup');
-  await existingOwnerKey.setInputFiles([]);
+  await writeFile(ownerKey, JSON.stringify(reusable));
+  await existingOwnerKey.setInputFiles(ownerKey);
+  const initialization = page.waitForRequest((request) => request.method() === 'POST' && request.url() === site + '/dashboard/setup');
   await page.getByRole('button', { name: 'Initialize vault' }).click();
+  const fields = new URLSearchParams((await initialization).postData() ?? '');
+  expect([...fields.keys()].sort()).toEqual(['encryptedHandoff', 'requestKey', 'setupAction']);
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   await expect(page.getByRole('heading', { name: 'Save the vault recovery file' })).toBeVisible({ timeout: 45_000 });
   await page.setViewportSize({ width: 360, height: 800 });

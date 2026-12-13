@@ -92,7 +92,7 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Product MCP** [`platfolio_get_operation`](mcp.yaml#L1785)
 
-**Accept when** The temporary password has been replaced. The workspace relay and local vault readiness each have evidence.
+**Accept when** The temporary password has been replaced. The workspace relay and local vault readiness each have evidence. An existing Platfolio owner key works for a new vault. The worker verifies the saved recovery file against the selected workspace’s vault.
 
 #### 2.3 Connect the marketplace during guided setup
 

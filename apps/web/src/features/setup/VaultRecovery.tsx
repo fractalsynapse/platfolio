@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
-import { decryptVaultRecovery, encryptVaultHandoff, makeVaultOwnerKey } from '@platfolio/workspaces/recovery-crypto';
+import { decryptVaultRecovery, encryptVaultHandoff, makeVaultOwnerKey, verifyVaultOwnerKeyPair } from '@platfolio/workspaces/recovery-crypto';
 
 type Credentials = Awaited<ReturnType<typeof makeVaultOwnerKey>>;
 interface OwnerKey extends Credentials { installationId: string }
@@ -23,22 +23,24 @@ async function readFile(file: File | undefined, problem: string): Promise<unknow
   catch { throw new VaultInputError(problem); }
 }
 
-async function importOwnerKey(file: File, installationId: string): Promise<OwnerKey> {
-  const invalid = 'Choose the owner key file downloaded from Platfolio.';
-  const value = await readFile(file, invalid) as Partial<OwnerKey> | null;
-  if (typeof value?.installationId !== 'string' || typeof value.publicKey !== 'string' || typeof value.privateKey !== 'string') {
+async function importOwnerKey(file: File): Promise<Credentials> {
+  const invalid = 'Choose an intact owner key file downloaded from Platfolio.';
+  const value = await readFile(file, invalid) as Partial<Credentials> | null;
+  if (typeof value?.publicKey !== 'string' || typeof value.privateKey !== 'string') {
     throw new VaultInputError(invalid);
   }
-  if (value.installationId !== installationId) throw new VaultInputError('This owner key belongs to a different workspace. Choose the key saved for this workspace.');
-  return { installationId, publicKey: value.publicKey, privateKey: value.privateKey };
+  // The original workspace in a downloaded owner key is provenance. Only the recovery file is workspace-specific.
+  try { await verifyVaultOwnerKeyPair(value.publicKey, value.privateKey); }
+  catch { throw new VaultInputError(invalid); }
+  return { publicKey: value.publicKey, privateKey: value.privateKey };
 }
 
-async function readRecovery(file: File | undefined, ownerKey: OwnerKey) {
+async function readRecovery(file: File | undefined, ownerKey: Credentials) {
   const invalid = 'Choose the encrypted recovery file downloaded from this workspace.';
   const recovery = await readFile(file, invalid) as { encryptedRecovery?: unknown } | null;
   if (typeof recovery?.encryptedRecovery !== 'string') throw new VaultInputError(invalid);
   try { return await decryptVaultRecovery(ownerKey.privateKey, recovery.encryptedRecovery); }
-  catch { throw new VaultInputError('This owner key could not unlock the recovery file. Choose the two files saved together for this vault.'); }
+  catch { throw new VaultInputError('This key could not open the recovery file. Use this workspace’s recovery file and the owner key that encrypted it.'); }
 }
 
 export function VaultRecovery({ installationId, workerPublicKey, download, requestKey, migration = false, repair = false }: Props) {
@@ -69,8 +71,8 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
     setWorking(true);
     setError(undefined);
     try {
-      const key = ownerFile ? await importOwnerKey(ownerFile, installationId) : ownerKey;
-      if (!key) throw new VaultInputError('Choose the owner key for this workspace.');
+      const key = ownerFile ? await importOwnerKey(ownerFile) : ownerKey;
+      if (!key) throw new VaultInputError('Download an owner key or choose one you already saved.');
       const value = recovering ? await readRecovery(recoveryFile, key) : key.publicKey;
       const envelope = await encryptVaultHandoff(workerPublicKey, action, value);
       const input = form.elements.namedItem('encryptedHandoff') as HTMLInputElement;
@@ -87,13 +89,13 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
     <input type="hidden" name="requestKey" value={requestKey} />
     <input type="hidden" name="encryptedHandoff" />
     {error && <p className="workspace-error" role="alert">{error}</p>}
-    <p className="workspace-notice">You need both files to verify and recover this vault. Save the owner key and the encrypted recovery file separately.</p>
+    <p className="workspace-notice">You need both files to verify and recover this vault. Save its encrypted recovery file separately from your owner key.</p>
     <p>Fields marked with an asterisk (*) are required.</p>
     {download && <>
       <div><a className="button secondary" href={download} download="platfolio-vault-recovery.json">Download recovery file</a></div>
     </>}
     {!recovering && <>
-      <p>Download the owner key first or select the one you already saved. Initializing the vault creates the encrypted recovery file.</p>
+      <p>Download a new owner key or reuse one from another workspace. Initializing the vault creates a recovery file for this workspace.</p>
       <div><button className="button secondary" type="button" onClick={() => void createKey()} disabled={working}>
         {ownerKey ? 'Download owner key again' : 'Download owner key'}
       </button></div>

@@ -64,6 +64,15 @@ function recoverySecret(first: string, second: string) {
   return createHash('sha256').update('platfolio-openbao-owner-recovery\0').update([first, second].sort().join('\0')).digest('base64url');
 }
 
+async function ownerRecoveryToken(request: ReturnType<typeof privateOpenBaoRequest>, first: string, second: string) {
+  const login = await request<{ auth?: { client_token?: string } }>('auth/approle/login', {
+    role_id: recoveryRole, secret_id: recoverySecret(first, second),
+  });
+  const ownerToken = login.data?.auth?.client_token;
+  if (!login.ok || !ownerToken) throw new Error('OpenBao did not accept owner recovery. Use the recovery file for this workspace.');
+  return ownerToken;
+}
+
 export function customerOpenBao(origin: string, secretId: string, directory: string, fetchImpl: typeof fetch = fetch) {
   const request = privateOpenBaoRequest(origin, fetchImpl);
   const keys = generateKeyPairSync('rsa', { modulusLength: 3072 });
@@ -213,14 +222,18 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       }
       await waitForActiveStorage();
       if (seal.migration && (await sealStatus()).migration) throw new Error('OpenBao did not finish migrating its seal');
-      if (!await serviceToken()) await configure(data.bootstrap, [data.shares[0]!, data.shares[1]!, data.shares[2]!]);
+      const [first, second, third] = data.shares as [string, string, string];
+      if (!await serviceToken()) await configure(data.bootstrap, [first, second, third]);
       const token = await serviceToken();
       if (!token) throw new Error('OpenBao did not authorize the worker');
       if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token)) {
-        await restoreOpenBaoLauncherPolicy(origin, [data.shares[0]!, data.shares[1]!]);
+        await restoreOpenBaoLauncherPolicy(origin, [first, second]);
         if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token)) {
           throw new Error('OpenBao did not authorize the worker’s credential paths');
         }
+      } else {
+        // A healthy worker alone does not prove these shares belong to its Vault.
+        await ownerRecoveryToken(request, first, second);
       }
       const root = await request('auth/token/lookup-self', undefined, data.bootstrap);
       if (root.ok && !(await request('auth/token/revoke-self', {}, data.bootstrap)).ok) throw new Error('OpenBao did not retire the bootstrap credential');
@@ -313,11 +326,7 @@ export async function restoreOpenBaoLauncherPolicy(origin: string, shares: reado
     throw new Error('Use two distinct OpenBao shares');
   }
   const request = privateOpenBaoRequest(origin);
-  const login = await request<{ auth?: { client_token?: string } }>('auth/approle/login', {
-    role_id: recoveryRole, secret_id: recoverySecret(first, second),
-  });
-  const ownerToken = login.data?.auth?.client_token;
-  if (!login.ok || !ownerToken) throw new Error('OpenBao did not accept owner recovery. Use an existing vault administrator if it was initialized before this feature.');
+  const ownerToken = await ownerRecoveryToken(request, first, second);
   const attempt = await request<{ data?: { nonce?: string; otp?: string } }>(recoveryAttempt, {}, ownerToken);
   const nonce = attempt.data?.data?.nonce;
   const otp = attempt.data?.data?.otp;
