@@ -339,6 +339,21 @@ export class RailwayInfraProvider implements InfraProvider {
 
     const name = this.projectName(plan);
     const existing = await this.findProject(name);
+    if (!existing && this.project && this.appSecret) {
+      for (const { name: environment, services } of plan.environments) {
+        for (const { name: service, secrets } of services) {
+          for (const { name, source } of secrets) {
+            if (source !== 'customer-held' && source !== 'preserve' ||
+                this.secretReferences.some(({ targetService, name: reference }) => targetService === service && reference === name)) continue;
+            const address = { environment, service, name };
+            if (await this.appSecret(address).catch(() => undefined) || source === 'preserve' && this.initialSecret?.(address)) continue;
+            failures.push({ step: `environments.${environment}.services.${service}.secrets.${name}`,
+              code: 'secret-unavailable', message: `Save "${name}" in this workspace’s Vault before deploying.` });
+          }
+        }
+      }
+      if (failures.length) return { instanceId: plan.instanceId, planHash: plan.planHash, verified: false, services, domains, failures, noop: true };
+    }
     const workspaceCredential = await this.credentials.workspace();
     const bound = this.project?.environment;
     if (bound) {
@@ -538,6 +553,8 @@ export class RailwayInfraProvider implements InfraProvider {
         if (!deployAfterResources) await deployService(service, name, serviceId);
       }
 
+      // Managed database templates can start automatically. Verify the app's inputs before provisioning one.
+      if (failures.length > previousFailures && deferSource) continue;
       for (const database of environment.databases) {
         await this.provisionDatabase(projectId, environmentId, environment.name, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
       }

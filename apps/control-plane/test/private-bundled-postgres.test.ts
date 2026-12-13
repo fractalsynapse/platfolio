@@ -4,6 +4,25 @@ import { physicalServiceName, samplePlan } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 
+test('the Shared Identity bootstrap secret gates provisioning of its managed database', async () => {
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
+  const plan = samplePlan({ provider: 'railway' });
+  const production = plan.environments.find(({ name }) => name === 'production')!;
+  plan.environments = [production];
+  const [service] = production.services;
+  service!.secrets = [{ name: 'KC_BOOTSTRAP_ADMIN_PASSWORD', source: 'preserve' }];
+  assert.ok(production.databases.length);
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'ws-1' }),
+    { appSecret: async () => undefined, retained: async () => undefined,
+      published: async () => assert.fail('No published artifacts requested') }, mock);
+  const driver = execution.bindInstance!({ id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'shared-identity' })!;
+  const result = await driver.applyPlan(plan);
+  assert.equal(result.verified, false);
+  assert.match(result.failures[0]?.message ?? '', /KC_BOOTSTRAP_ADMIN_PASSWORD/);
+  assert.equal(mock.projects.size, 0);
+  assert.equal(mock.services.size, 0);
+});
+
 test('a bundled database gets one Vault password and the app starts with a scoped URL', async () => {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
   const deployments: unknown[] = [];
@@ -46,10 +65,7 @@ test('a bundled database gets one Vault password and the app starts with a scope
   assert.equal(initial.verified, false);
   assert.ok(initial.failures.some(({ code }) => code === 'secret-unavailable'));
   assert.deepEqual(deployments, []);
-  assert.ok([...mock.instances.values()].every((instance) => !instance.image), 'secret preparation cannot attach an image that Railway starts automatically');
-  const preparedDatabase = [...mock.services.values()].find(({ name }) => name === 'db-staging')!;
-  assert.equal(mock.writtenVariables.find(({ serviceId, name }) =>
-    serviceId === preparedDatabase.id && name === 'PGDATA')?.value, '/var/lib/postgresql/data/pgdata');
+  assert.equal(mock.projects.size, 0, 'missing Vault input must block before provisioning');
   ready = true;
   const applied = await driver.applyPlan(plan);
   assert.equal(applied.verified, true, JSON.stringify(applied.failures));
@@ -60,6 +76,8 @@ test('a bundled database gets one Vault password and the app starts with a scope
   assert.equal(detached?.pendingDeletion, true);
   const environmentId = [...mock.environments.values()].find(({ name }) => name === 'staging')!.id;
   const dbId = [...mock.services.values()].find(({ name }) => name === 'db-staging')!.id;
+  assert.equal(mock.writtenVariables.find(({ serviceId, name }) =>
+    serviceId === dbId && name === 'PGDATA')?.value, '/var/lib/postgresql/data/pgdata');
   assert.equal(mock.volumes.filter(({ serviceId }) => serviceId === dbId).length, 1);
   const webId = [...mock.services.values()].find(({ name }) => name === physicalServiceName(web.name, 'staging'))!.id;
   const app = mock.instances.get(`${environmentId}:${webId}`)!;

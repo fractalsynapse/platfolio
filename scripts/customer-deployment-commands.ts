@@ -6,7 +6,8 @@ import type { customerOpenBao } from './customer-openbao.ts';
 
 type AppCommand = Extract<CustomerHostingCommand, {
   action: 'hosting-apply' | 'hosting-observe' | 'hosting-remove' | 'hosting-redeploy' |
-    'hosting-secret-presence' | 'hosting-secret-place' | 'hosting-app-domains';
+    'hosting-secret-presence' | 'hosting-secret-place' | 'hosting-draft-secret-presence' |
+    'hosting-draft-secret-save' | 'hosting-app-domains';
 }>;
 
 export function customerDeploymentCommands(team: string,
@@ -25,6 +26,17 @@ export function customerDeploymentCommands(team: string,
         const body = await hosting.appSecretConfiguration(command.body, command.body.secrets);
         return body ? { status: 200, body } : { status: 404 };
       }
+      case 'hosting-draft-secret-presence': {
+        const { environment, secrets } = command.body;
+        const body = await Promise.all(secrets.map(async ({ name, services }) => {
+          const values = await Promise.all(services.map((service) => bao.appSecrets.read({
+            appId: target.id, environment, name,
+          }, service)));
+          return { name, status: values.every(Boolean) ? 'set' : 'missing' };
+        })).catch(() => undefined);
+        return body ? { status: 200, body } : { status: 503 };
+      }
+      case 'hosting-draft-secret-save':
       case 'hosting-secret-place': {
         const { envelope, secret, requestKey, environment } = command.body;
         let value: string;
@@ -32,10 +44,17 @@ export function customerDeploymentCommands(team: string,
           value = bao.decryptHandoff(appSecretPurpose({ teamId: team, appId: target.id, environment, name: secret.name, requestKey }), envelope);
         } catch { return { status: 422 }; }
         if (!value.trim() || value.includes('${{') || value.includes('\0')) return { status: 422 };
-        if (!await hosting.appSecretConfiguration(command.body, [secret])) return { status: 404 };
+        if (command.action === 'hosting-secret-place' &&
+            !await hosting.appSecretConfiguration(command.body, [secret])) return { status: 404 };
         try {
           await bao.appSecrets.save({ appId: target.id, environment, name: secret.name }, { services: secret.services, value });
         } catch { return { status: 503 }; }
+        if (command.action === 'hosting-draft-secret-save') {
+          const address = { appId: target.id, environment, name: secret.name };
+          const values = await Promise.all(secret.services.map((service) => bao.appSecrets.read(address, service))).catch(() => undefined);
+          return values?.every((saved) => saved === value)
+            ? { status: 200, body: [{ name: secret.name, status: 'set' }] } : { status: 503 };
+        }
         const body = await hosting.appSecretConfiguration(command.body, [secret], value);
         return body ? { status: 200, body } : { status: 404 };
       }

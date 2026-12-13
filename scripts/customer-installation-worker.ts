@@ -499,6 +499,8 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'hosting-remove':
       case 'hosting-redeploy':
       case 'hosting-secret-presence':
+      case 'hosting-draft-secret-presence':
+      case 'hosting-draft-secret-save':
       case 'hosting-secret-place': {
         const outcome = await deploy(command);
         reply(outcome.status, outcome.body);
