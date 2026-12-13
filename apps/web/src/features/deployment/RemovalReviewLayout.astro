@@ -1,5 +1,5 @@
 ---
-interface Props { warning: string; detail?: string; danger?: boolean }
+interface Props { warning: string; detail: string | undefined; danger?: boolean }
 const { warning, detail, danger } = Astro.props;
 ---
 <div class:list={['workspace-notice', 'removal-notice', danger ? 'danger' : 'attention']}>

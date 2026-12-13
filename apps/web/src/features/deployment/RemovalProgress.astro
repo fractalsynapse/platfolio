@@ -12,7 +12,7 @@ interface Props {
 const { operation, target, scope } = Astro.props;
 const workspace = scope === 'workspace';
 const ready = operation.state === 'succeeded';
-const submitted = ready || operation.evidence.some(({ reference }) => workspace
+const started = operation.evidence.some(({ reference }) => workspace
   ? reference === 'Remove the hosting project and its storage'
   : reference?.startsWith('Remaining workloads '));
 const notice = workspace ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
@@ -23,12 +23,12 @@ const steps: ProgressMilestone[] = [
   { title: workspace ? 'Submit project removal' : 'Remove reviewed workloads and storage',
     description: workspace ? 'Check the original Railway project before submitting removal.'
       : 'Stop the selected workloads and queue their reviewed disks for deletion.',
-    status: ready ? 'Complete' : submitted ? 'Submitted' : 'Pending', tone: submitted ? 'success' : 'neutral' },
+    status: ready ? 'Complete' : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' : 'neutral' },
   { title: workspace ? 'Check original project inventory' : 'Check selected environment inventory',
-    description: workspace ? 'Verify the original project is gone from the Railway workspace.'
+    description: workspace ? 'Verify the hosting project is gone from the original Railway workspace.'
       : 'Disks queued for deletion stay pending until Railway confirms their absence.',
-    status: ready ? 'Absent' : submitted ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' : 'neutral',
-    active: submitted && !ready },
+    status: ready ? 'Absent' : started ? 'Checking' : 'Pending', tone: ready ? 'success' : 'neutral',
+    active: started && !ready },
   { title: 'Record the result', description: workspace ? 'Save the retired workspace and operation history.'
     : 'Save the verified removal in the app’s operation history.',
     status: ready ? 'Recorded' : 'Pending', tone: ready ? 'success' : 'neutral' },
