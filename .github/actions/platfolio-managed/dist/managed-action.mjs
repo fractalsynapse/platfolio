@@ -27152,7 +27152,7 @@ function scopedRemovalEvidence(saved, inventory) {
   for (const [id10, workload] of inventory.workloads) {
     const expected = placement.workloads.find(({ serviceId }) => serviceId === id10);
     const diskRemovalObserved = placement.volumes.some(({ serviceId, volumeId }) => serviceId === id10 && deletingDisks.has(volumeId));
-    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository || ![expected.sourceImage, expected.image].includes(workload.image) || !diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped) || workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
+    if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository || ![expected.sourceImage, expected.image].includes(workload.image) || workload.observedDeployment && !expected.image.endsWith("@" + workload.observedDeployment.digest) || !diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped) || workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
   }
   return RailwayEnvironmentRemovalResultSchema.parse({
     projectId: placement.projectId,

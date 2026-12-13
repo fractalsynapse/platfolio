@@ -21,6 +21,7 @@ type Workload = {
   deploymentId?: string;
   deploymentsStopped: boolean;
   image: string;
+  observedDeployment?: { digest: string };
   hasRepository: boolean;
   domainHosts: readonly string[];
 };
@@ -72,6 +73,7 @@ export function scopedRemovalEvidence(saved: RailwayEnvironmentRemoval, inventor
       serviceId === id && deletingDisks.has(volumeId));
     if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository ||
         ![expected.sourceImage, expected.image].includes(workload.image) ||
+        (workload.observedDeployment && !expected.image.endsWith('@' + workload.observedDeployment.digest)) ||
         (!diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped)) ||
         workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
   }

@@ -166,6 +166,7 @@ test('scoped removal stops a replacement after Railway detaches the reviewed pen
   const replacement = 'railway-volume-detach-replacement';
   const originalDeployment = instance.deploymentId;
   const originalImage = instance.image;
+  const originalDigest = instance.deployedDigest;
   instance.deploymentId = replacement;
   await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /removal scope changed/);
   assert.equal(instance.status, 'SUCCESS');
@@ -181,6 +182,7 @@ test('scoped removal stops a replacement after Railway detaches the reviewed pen
       originalVolume.pendingDeletion = true;
       originalVolume.serviceId = '';
       instance.deploymentId = replacement;
+      instance.deployedDigest = 'sha256:' + 'e'.repeat(64);
       instance.status = 'SUCCESS';
       return { volumeDelete: true } as never;
     }
@@ -191,6 +193,10 @@ test('scoped removal stops a replacement after Railway detaches the reviewed pen
     }
     return result as never;
   };
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /removal scope changed/);
+  assert.equal(instance.status, 'SUCCESS', 'a replacement on an unexpected digest still requires review');
+  assert.ok(!stopped.includes(replacement));
+  instance.deployedDigest = originalDigest;
   const pending = await provider.removeAppEnvironment(instanceId, pin, plan);
   assert.deepEqual(pending.volumesPendingDeletion, [disk.volumeId]);
   assert.ok(stopped.includes(replacement));
