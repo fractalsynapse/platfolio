@@ -11,7 +11,7 @@ export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const definition: components['schemas']['AppDeploymentDefinition'] = {
     sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, issues: [],
     services: Object.entries(manifest.spec.services).map(([name, service]) => ({
-      name, source: 'release', image: `${service.image}@${service.digest}`, containerPorts: service.port ? [service.port] : [],
+      name, source: 'release', containerPorts: service.port ? [service.port] : [],
       volumes: manifest.spec.resources?.volumes.filter((volume) => volume.service === name).map(({ name: volume }) => volume) ?? [],
       inputs: [...new Set([...Object.keys(service.env), ...(publicUpstream ? inventory.filter((entry) => !entry.service || entry.service === name).map((entry) => entry.name) : []),
         ...service.secrets.map(({ name: secret }) => secret),

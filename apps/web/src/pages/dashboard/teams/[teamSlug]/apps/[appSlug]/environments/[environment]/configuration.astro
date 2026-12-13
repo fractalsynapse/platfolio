@@ -320,6 +320,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       {definition.sourceKind !== 'acquisition' &&
         <p>Configure each service below. Container runs an image. Choose Managed PostgreSQL for a database service you want Railway to provision.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
+        releaseImages={app.source?.kind === 'release' ? app.source.images : undefined}
         allowSourceSettings={definition.sourceKind !== 'acquisition'} issues={definition.issues} />
       <div class="workspace-actions">
         {definition.sourceKind !== 'acquisition' && !imagesReady && <button type="submit" class="button primary"
