@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
 import { inspectComposeSource, parseCompose, renderProdOverlay } from '../src/compose.ts';
+import { marketplaceBundleManifest } from '../src/marketplace-bundle.ts';
 import { validateManifest } from '../src/validate.ts';
 
 // Digests that look like registry output. buildPlan refuses a single repeated character as a template
@@ -48,6 +49,28 @@ const overlay = (name = 'web', image = 'ghcr.io/acme/demo') =>
   renderProdOverlay(BASE, { [name]: { image, tag: '1.0.0', digest: `sha256:${DIGEST_PIN}` } });
 
 const codes = (docs: string[]) => parseCompose(docs).issues.map((i) => i.code);
+
+test('a marketplace recipe pairs an archived third-party image tag with its approved digest', () => {
+  const metadata = '{name: demo, version: 1.0.0, title: Demo, summary: A hosted service, kind: web, mode: hosted}';
+  const compose = `
+services:
+  web:
+    image: ghcr.io/acme/demo:1.0.0
+    expose: ["8080"]
+    x-platfolio: {public: true}
+x-platfolio:
+  metadata: ${metadata}
+`;
+  const image = `registry.example.test/demo/web:release@sha256:${DIGEST_PIN}`;
+  const bundle = { compose, inventory: '[]', offer: 'free' as const,
+    deployment: { services: { web: image }, configuration: `platform: {metadata: ${metadata}}` } };
+  assert.deepEqual(codes([compose]), ['compose-image-unpinned']);
+  const { manifest } = marketplaceBundleManifest(bundle, [image], 'shared-service', '1.0.0');
+  assert.equal(manifest.spec.services.web?.image, 'registry.example.test/demo/web:release');
+  assert.equal(manifest.spec.services.web?.digest, `sha256:${DIGEST_PIN}`);
+  const different = `registry.example.test/demo/web:release@sha256:${DIGEST_OTHER}`;
+  assert.throws(() => marketplaceBundleManifest(bundle, [different], 'shared-service', '1.0.0'), /exactly the released image pins/);
+});
 
 test('the authored file alone refuses, and now says which half is missing (D54)', () => {
   // The label changed from `compose-image-unpinned` to `no-artifact` for a BUILT service, because the two cases

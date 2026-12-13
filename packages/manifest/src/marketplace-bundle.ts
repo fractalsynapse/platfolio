@@ -27,9 +27,12 @@ export function marketplaceBundleManifest(
   if (deployment && (hasCredentialLiteral(parseYaml(recipe.compose, { uniqueKeys: true })) || hasCredentialLiteral(configuration))) {
     throw new Error('Remove inline credentials from the publication files. Declare secret names in the companion inventory.');
   }
+  // A reviewed release provides the exact pins for built and collected services.
+  const releaseImage = (name: string) =>
+    deployment && Object.hasOwn(deployment.services, name) ? deployment.services[name] : undefined;
   const parsed = parseCompose(recipe.compose, deployment ? {
     configuration: configuration!, publishedRecipe: portable,
-    resolveArtifact: (name) => Object.hasOwn(deployment.services, name) ? deployment.services[name] : undefined,
+    resolveArtifact: releaseImage, resolvePreparedImage: releaseImage,
   } : {});
   const inventory = parseInventory(recipe.inventory);
   // In the portable source these are Compose substitutions. Provider plans take the
