@@ -487,7 +487,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           environment: {
             volumeInstances: {
               edges: attachments.slice(offset, end).map((x) => ({
-                node: { id: 'attachment-' + x.id, volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
+                node: { id: 'attachment-' + x.id, volumeId: x.id, serviceId: x.serviceId || null, mountPath: x.mountPath,
                   volume: { name: x.name }, isPendingDeletion: x.pendingDeletion ?? false },
               })),
               pageInfo: { hasNextPage: end < attachments.length, endCursor: end < attachments.length ? String(end) : null },

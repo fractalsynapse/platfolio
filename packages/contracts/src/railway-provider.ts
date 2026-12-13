@@ -2970,7 +2970,10 @@ export class RailwayInfraProvider implements InfraProvider {
       failures.push({ step, code: 'existing-volume-changed', message: 'The selected volume no longer owns this mount. Check it before retrying.' });
       return;
     }
-    const atMount = instances.filter(({ mountPath }) => mountPath === volume.mountPath);
+    // A fresh bundled database can create its reviewed disk while Railway retains
+    // a detached disk for deletion. Keep attached and recoverable disks in the checks.
+    const atMount = instances.filter((entry) => entry.mountPath === volume.mountPath &&
+      !(prepareNewVolume && entry.serviceId === null && entry.isPendingDeletion));
     const attached = atMount.filter((entry) => entry.serviceId === serviceId);
     if (attached.length) {
       failures.push({ step, code: 'volume-attachment-conflict', message: 'The mount has multiple volumes or a pending deletion. Resolve it in Railway before applying.' });

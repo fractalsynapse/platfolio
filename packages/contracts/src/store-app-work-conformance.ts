@@ -44,7 +44,8 @@ export async function proveAppWorkHistory(store: Store, draft: AppDraft, outside
   assert.ok(queued);
   assert.deepEqual((await store.listAppWork({ ...scope, limit: 10, reviews })).filter(({ id }) => id === deployment.id)
     .map(({ kind }) => kind), ['deployment']);
-  assert.ok(await store.writeAppDeployment({ ...queued, state: 'failed', revision: 1 }));
+  const failedDeployment = await store.writeAppDeployment({ ...queued, state: 'failed', reason: 'runtime', attempts: 1, revision: 1 });
+  assert.ok(failedDeployment);
   const failed = { ...scope, states: ['failed'] as const };
   const [latestFailed] = await store.listAppWork(failed);
   assert.equal(latestFailed?.kind, 'deployment');
@@ -59,4 +60,28 @@ export async function proveAppWorkHistory(store: Store, draft: AppDraft, outside
   assert.deepEqual((await store.listTeamActivity({ ...activity, types: ['build_blocked'], before: events[1]!.id })).map(({ id }) => id), []);
   assert.deepEqual((await store.listTeamActivity({ ...activity, before: events[0]!.id })).map(({ id }) => id), events.slice(1).map(({ id }) => id));
   assert.deepEqual(await store.listTeamActivity({ ...activity, teamId: outsiderTeam }), []);
+
+  const reserveReviewedReplacement = async () => {
+    const replacement = { ...deployment, id: randomUUID(), createdAt: '2026-01-01T00:00:03.000Z' };
+    assert.ok(await store.reserveWorkspaceReview({ id: replacement.id, teamId, actorId: personId, requestKey: randomUUID(),
+      intentDigest: 'c'.repeat(64), digest: 'd'.repeat(64), expiresAt,
+      document: { kind: 'deployment', mappingRevision: environment.revision,
+        plan: { action: replacement.action, scope: { installationId: reviews.installationId, teamId, appId, environment: environment.name } } } }));
+    const approvalId = randomUUID();
+    assert.ok(await store.approveWorkspaceReview(replacement.id, personId, 'd'.repeat(64), approvalId, replacement.createdAt));
+    return store.reserveAppDeployment({ ...replacement, approvalId });
+  };
+  const competing = await Promise.all([reserveReviewedReplacement(), reserveReviewedReplacement()]);
+  assert.equal(competing.filter(Boolean).length, 1);
+  const replacement = competing.find(Boolean);
+  assert.ok(replacement);
+  const retry = { ...failedDeployment, state: 'queued' as const, revision: 2 };
+  assert.equal(await store.writeAppDeployment(retry), undefined);
+  const unconfirmed = await store.writeAppDeployment({ ...replacement, state: 'uncertain', attempts: 1, revision: 1 });
+  assert.ok(unconfirmed);
+  assert.equal(await reserveReviewedReplacement(), undefined);
+  assert.ok(await store.writeAppDeployment({ ...unconfirmed, state: 'succeeded', revision: 2 }));
+  assert.equal(await reserveReviewedReplacement(), undefined);
+  assert.equal(await store.writeAppDeployment(retry), undefined);
+  assert.deepEqual(await store.readAppDeployment(deployment.id), failedDeployment);
 }

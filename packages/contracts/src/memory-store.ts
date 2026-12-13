@@ -85,6 +85,18 @@ const ok = <T>(value: T): StoreResult<T> => ({ ok: true, value });
 const err = (e: StoreError): StoreResult<never> => ({ ok: false, ...e });
 const copy = <T>(value: T): T => structuredClone(value);
 
+function holdsFirstDeployment(record: AppDeploymentRecord) {
+  return record.action === 'deploy' && !record.previous &&
+    (appDeploymentInProgress(record) || record.state === 'succeeded');
+}
+
+function deploymentConflicts(candidate: AppDeploymentRecord, records: Iterable<AppDeploymentRecord>) {
+  return [...records].some((record) => record.id !== candidate.id && record.appId === candidate.appId &&
+    record.environment === candidate.environment &&
+    (appDeploymentInProgress(candidate) && appDeploymentInProgress(record) ||
+      holdsFirstDeployment(candidate) && holdsFirstDeployment(record)));
+}
+
 /** Validate and copy in one step; a rejected write comes back as a typed refusal. */
 function admit<T>(schema: z.ZodType<T>, value: unknown, label: string): { accepted: true; value: T } | { accepted: false; reason: string } {
   const parsed = schema.safeParse(value);
@@ -194,10 +206,8 @@ export class MemoryStore implements Store {
     const existing = this.appDeployments.get(id);
     if (existing) return copy(existing);
     if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
-    if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment &&
-      (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous &&
-        entry.state !== 'cancelled' && !(entry.state === 'failed' && entry.reason === 'secret_required')))) return;
     const record = queuedAppDeployment(intent);
+    if (deploymentConflicts(record, this.appDeployments.values())) return;
     this.appDeployments.set(id, record);
     this.recordTeamWork(deploymentTeamActivity(record));
     return copy(record);
@@ -262,8 +272,7 @@ export class MemoryStore implements Store {
     const current = this.appDeployments.get(record.id);
     if (!current || current.teamId !== record.teamId || current.appId !== record.appId || current.action !== record.action ||
       current.environment !== record.environment || record.revision !== current.revision + 1) return;
-    if (appDeploymentInProgress(record) && [...this.appDeployments.values()].some((entry) => entry.id !== record.id &&
-      entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
+    if (deploymentConflicts(record, this.appDeployments.values())) return;
     this.appDeployments.set(record.id, record);
     this.recordTeamWork(deploymentTeamActivity(record, current.state));
     const app = this.appDrafts.get(record.appId);
