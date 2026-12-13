@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { loadArtifactGraph, requestArtifactBlob, type ArtifactImage } from './marketplace-artifacts.ts';
+import { loadArtifactGraph, loadArtifactManifestGraph, requestArtifactBlob, type ArtifactImage } from './marketplace-artifacts.ts';
 
 export type Registry = { origin: string; authorization?: string };
 
@@ -15,9 +15,9 @@ function readGraph(registry: Registry, image: ArtifactImage, request = fetch) {
 }
 
 export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage, timeout?: AbortSignal, request = fetch) {
-  const graph = await readGraph(registry, image, request);
+  const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
+  const graph = await loadArtifactManifestGraph(registry.origin, image, request, headers, timeout);
   for (const [digest, size] of graph.blobs) {
-    const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
     const response = await requestArtifactBlob(registry.origin, image, digest, {
       ...(headers ? { headers } : {}), signal: timeout ?? AbortSignal.timeout(120_000),
     }, request);
@@ -94,7 +94,8 @@ async function copyPinnedImage(source: Registry, destination: Registry, from: Ar
   const destinationPath = `/v2/${to.repo}`;
   const headers = source.authorization ? new Headers({ authorization: source.authorization }) : undefined;
   const destinationHeaders = destination.authorization ? new Headers({ authorization: destination.authorization }) : undefined;
-  const graph = await loadArtifactGraph(source.origin, from, request, headers);
+  // Each missing blob is read by digest and checked when the destination commits it.
+  const graph = await loadArtifactManifestGraph(source.origin, from, request, headers);
   if (mode === 'upload-intake') {
     // The graph reader inserts each parent before the descendants it discovers.
     for (const [digest, manifest] of graph.manifests) {

@@ -35,6 +35,47 @@ test('an OCI copy rejects a destination pin that differs from the source pin bef
     source, destination, request), /The destination image digest must match the source image digest/);
 });
 
+test('an OCI copy uses pinned blob reads when source metadata probes time out', async (t) => {
+  const config = '{}';
+  const blob = 'sha256:' + hex(config);
+  const manifest = JSON.stringify({ schemaVersion: 2, mediaType,
+    config: { mediaType: configType, digest: blob, size: config.length }, layers: [] });
+  const digest = 'sha256:' + hex(manifest);
+  const from = { repo: 'source-fixture/web', digest, tag: 'release' };
+  const to = { ...from, repo: 'buyer-fixture/web' };
+  const destinationPath = '/v2/' + to.repo;
+  const backend = createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://local');
+    if (req.method === 'HEAD') return res.writeHead(404).end();
+    if (req.method === 'POST') return res.writeHead(202, { location: destinationPath + '/blobs/uploads/copy' }).end();
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const bytes = Buffer.concat(chunks);
+    const pin = 'sha256:' + hex(bytes);
+    if (url.pathname.endsWith('/blobs/uploads/copy')) {
+      assert.equal(pin, blob);
+      assert.equal(url.searchParams.get('digest'), blob);
+    } else {
+      assert.equal(url.pathname, destinationPath + '/manifests/release');
+      assert.equal(pin, digest);
+    }
+    res.writeHead(201, { 'docker-content-digest': pin }).end();
+  });
+  t.after(() => { backend.closeAllConnections(); backend.close(); });
+  const origin = await listen(backend);
+  const source = 'https://registry.fixture.test';
+  const request: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.origin === origin) return fetch(input, init);
+    assert.equal(url.origin, source);
+    if (init?.method === 'HEAD') return new Response(null, { status: 504 });
+    if (url.pathname.endsWith('/manifests/' + digest)) return new Response(manifest, { headers: { 'content-type': mediaType } });
+    assert.ok(url.pathname.endsWith('/blobs/' + blob));
+    return new Response(config);
+  };
+  await copyImage({ origin: source }, { origin }, from, to, request);
+});
+
 test('retained intake retries check every blob with bounded concurrency and reuse a complete graph', async () => {
   const layers = Array.from({ length: 24 }, (_, index) => ({
     mediaType: 'application/vnd.oci.image.layer.v1.tar+gzip', size: 7, digest: 'sha256:' + hex('layer-' + index),
