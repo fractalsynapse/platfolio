@@ -55,7 +55,10 @@ async function materialize(draft: Draft[], previous: PluginLock) {
       if (!name) throw new Error('Each package can have only one source in a profile lock');
       names.set(source, name);
     }
-    pnpm(['install', '--frozen-lockfile', '--ignore-scripts']);
+    // Adding a source writes the lock. An empty profile still needs its own
+    // lock when the last plugin is removed in CI.
+    if (sources.size) pnpm(['install', '--frozen-lockfile', '--ignore-scripts']);
+    else pnpm(['install', '--lockfile-only', '--no-frozen-lockfile', '--ignore-scripts']);
     const lockBytes = readFileSync(resolve(repositories, 'pnpm-lock.yaml'));
     const modules = new Map<string, Uint8Array>();
     const plugins: PluginLock['plugins'] = [];
