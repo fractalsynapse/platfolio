@@ -114,6 +114,14 @@ pnpm run spoke-package -- admit --artifact spoke-package.json --team "$team_id" 
 pnpm run spoke-package -- withdraw --team "$team_id" --release "$package_id" --operator "$operator_name"
 ```
 
+The hub API image includes the operator command at
+`/app/scripts/spoke-package-admission.ts`. An operator with access to the
+hub's private network can run it with Node and a GitHub CLI that supports
+attestations. To use an offline verification bundle, supply both
+`--attestation-bundle` and `--trusted-root`. Obtain the root from the GitHub CLI
+outside the hub. The CLI still verifies the expected repository, workflow, tag,
+commit and runner before making any catalog write.
+
 Choose the custom installer from the existing team launch or update form. The review shows its release, plugins, image pins, and recipe. The saved operation retains the verified installer, even after withdrawal. The provider checks the running API's source commit, release tag, and profile digest before marking it ready. Existing project and service identity checks still apply during upgrade. [GitHub CLI attestation verification](https://cli.github.com/manual/gh_attestation_verify)
 
 ### Sign a staging rehearsal package

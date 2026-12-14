@@ -14,6 +14,7 @@ import { admittedSpokePackage } from '../packages/workspaces/src/spoke-packages.
 const { positionals, values } = parseArgs({ args: process.argv.slice(2).filter((arg) => arg !== '--'), allowPositionals: true, options: {
   artifact: { type: 'string' }, installer: { type: 'string' }, candidate: { type: 'string' },
   repository: { type: 'string' }, workflow: { type: 'string' }, tag: { type: 'string' },
+  'attestation-bundle': { type: 'string' }, 'trusted-root': { type: 'string' },
   team: { type: 'string' }, operator: { type: 'string' }, name: { type: 'string' }, release: { type: 'string' },
 } });
 const [command] = positionals;
@@ -68,13 +69,17 @@ async function admit(store: PostgresStore, teamId: string, actor: string) {
   });
   const { release, recipe } = admittedSpokePackage(admission);
   const { releaseTag, sourceCommit } = admission.artifact;
+  const bundle = values['attestation-bundle'];
+  const trustedRoot = values['trusted-root'];
+  if (Boolean(bundle) !== Boolean(trustedRoot)) throw new Error('Supply both the attestation bundle and the trusted root for offline verification');
+  const verification = bundle && trustedRoot ? ['--bundle', bundle, '--custom-trusted-root', trustedRoot] : [];
   const directory = mkdtempSync(join(tmpdir(), 'platfolio-spoke-package-'));
   try {
     const artifact = join(directory, 'spoke-package.json');
     writeFileSync(artifact, bytes, { mode: 0o600 });
     const verified = execFileSync('gh', ['attestation', 'verify', artifact, '--repo', admission.repository,
       '--signer-workflow', admission.signerWorkflow, '--source-ref', 'refs/tags/' + releaseTag,
-      '--source-digest', sourceCommit, '--deny-self-hosted-runners', '--format', 'json'],
+      '--source-digest', sourceCommit, '--deny-self-hosted-runners', '--format', 'json', ...verification],
     { stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 });
     const result: unknown = JSON.parse(verified.toString('utf8'));
     if (!Array.isArray(result) || !result.length) throw new Error('No matching build attestation was verified');
