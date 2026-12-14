@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { encryptRegistryHandoff, encryptVaultHandoff } from '../../../packages/workspaces/src/recovery-crypto.ts';
-import { customerOpenBao } from '../../../scripts/customer-openbao.ts';
-import { customerRegistryUpstream, upstreamRegistryRequest } from '../../../scripts/customer-registry-upstream.ts';
-import { publicHttpsRequest } from '../../../scripts/public-https.ts';
+import { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerRegistryUpstream, upstreamRegistryRequest } from '../../../packages/deployments/src/artifacts/customer-registry-upstream.ts';
+import { publicHttpsRequest } from '../../../packages/deployments/src/hosting/public-https.ts';
 
 const digest = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 

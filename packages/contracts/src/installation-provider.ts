@@ -31,7 +31,7 @@ export interface InstallationTarget {
 }
 export type InstallationMaintenance =
   | { action: 'update'; environment: InstallationEnvironment; addServices?: readonly string[];
-      additionsSubmitted?: boolean; checkpointAddition?(): Promise<void> }
+      additionsSubmitted?: boolean; recipe?: InstallationRecipePin; checkpointAddition?(): Promise<void> }
   | { action: 'wipe'; inventoryDigest?: string };
 export interface InstallationRemovalInventory {
   digest: string;
@@ -70,6 +70,9 @@ export type InstallationCheckpointObserver = {
   [K in keyof InstallationObserver]: (...args: Parameters<NonNullable<InstallationObserver[K]>>) => Promise<void>;
 };
 export interface InstallationRecipePin {
+  installer?: import('./railway-template.ts').RailwayTemplateConfig;
+  profileDigest?: string;
+  releaseTag?: string;
   revision: string;
   templateDigest: string;
   images: readonly { service: string; repository?: string; digest: string }[];

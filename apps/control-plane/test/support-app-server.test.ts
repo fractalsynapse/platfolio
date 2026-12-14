@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { agentTool } from '../src/support-worker/tools.ts';
-import { CodexAppServer } from '../src/support-worker/app-server.ts';
+import { agentTool } from '../../support-worker/src/tools.ts';
+import { CodexAppServer } from '../../support-worker/src/app-server.ts';
 
 test('App Server retry notifications do not discard the support turn', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'platfolio-support-protocol-'));

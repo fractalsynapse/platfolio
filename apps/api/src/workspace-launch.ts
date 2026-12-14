@@ -45,6 +45,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       action: domain ? domainAction(review.command) : 'target' in review ? 'update_private_workspace' : 'launch_private_workspace',
       state, createdAt: review.createdAt, ...(!domain || review.command.action !== 'probe' ? { planId: review.id } : {}),
       evidence: status.evidence ?? [],
+      ...(!domain && review.release.buildEvidence ? { spokePackage: review.release.buildEvidence } : {}),
       blockers: domain && review.command.action === 'probe' && row.events.some(({ step }) => step === railwayDomainAuthorization)
         ? [{ code: 'provider_authorization_required', message: railwayDomainAuthorization }] : [],
       link: { rel: 'operation', href },
@@ -85,7 +86,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     };
     const reviewed = { ...maintenance, addServices: reviewedWorkspaceAdditions(review) };
     runInstallation(store, next, active, (observer, beforeWrite, checkpoint) => run(placement, {
-      ...reviewed, checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
+      ...reviewed, ...(review.recipe ? { recipe: review.recipe } : {}), checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
     }, observer, beforeWrite));
     return reply(review, next);
   }
@@ -103,16 +104,23 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       const result = await domains.run(review, owner, Boolean(existing));
       return 'row' in result ? reply(review, result.row) : result;
     }
-    if (!release) return { status: 503 } as const;
-    const currentPackage = review.release.id === release.id && review.release.pin.recipeDigest === release.pin.recipeDigest;
+    if (!release && !review.recipe) return { status: 503 } as const;
+    const currentPackage = review.release.id === release?.id && review.release.pin.recipeDigest === release.pin.recipeDigest;
+    const savedRecipe = review.release.buildEvidence && review.recipe &&
+      review.release.buildEvidence.digest === review.intent.packageEvidenceDigest &&
+      review.recipe.profileDigest === review.release.buildEvidence.profileDigest &&
+      'sha256:' + review.recipe.templateDigest === review.release.buildEvidence.recipeDigest &&
+      review.recipe.revision === review.release.buildEvidence.sourceCommit && review.recipe.releaseTag === review.release.buildEvidence.releaseTag &&
+      config.installation && replayRailwayInstaller(config.installation.configuration, review.recipe) ? review.recipe : undefined;
     if ('target' in review) {
-      return currentPackage ? update(review, owner, Boolean(existing))
+      return currentPackage || savedRecipe ? update(review, owner, Boolean(existing))
         : { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }
     const { sourceCommit, recipeDigest, images } = review.release.pin;
-    const recipe = !currentPackage && existing?.packageReleaseId === review.release.id && existing.revision === sourceCommit &&
+    const priorRecipe = !currentPackage && existing?.packageReleaseId === review.release.id && existing.revision === sourceCommit &&
       sourceCommit && recipeDigest && images
       ? { revision: sourceCommit, templateDigest: recipeDigest.slice('sha256:'.length), images } : undefined;
+    const recipe = savedRecipe ?? priorRecipe;
     if (!currentPackage && (!recipe || !config.installation || !replayRailwayInstaller(config.installation.configuration, recipe))) {
       return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }

@@ -1,21 +1,11 @@
 import { z } from 'zod';
 
 /**
- * The write path for the install pull request (D30, runbook step 3).
+ * Scoped GitHub repository writes.
  *
- * This is the only moment platfolio writes to a tenant repository, and the design says so on purpose: after
- * this PR is merged (or refused) platfolio dispatches workflows and never edits the repo again. Everything
- * here exists to make that single write reviewable -- one branch, one commit, one pull request -- and to make
- * the alternative (force-pushing files into someone's main) impossible by omission.
- *
- * Three deliberate properties:
- *
- * - **Commit via the Git data API, not the contents API.** The contents endpoint commits one file at a time,
- *   so a four-file install would land as four commits with four chances to be half-applied. A tree is atomic.
- * - **The base is read, never assumed.** A stale cached sha produces a PR against a moving target; refetching
- *   means the commit's parent is what GitHub currently believes.
- * - **No secret values enter these payloads.** Only file content and names; the secrets the install needs are
- *   written by the write-once path, into the repository's own environment, and never through a commit.
+ * Read the current base before creating a commit. Use one Git tree to apply
+ * the file changes atomically, then offer the change on a review branch.
+ * Keep repository credentials in the environment secret write path.
  */
 
 const Repo = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'owner/repo');
@@ -76,7 +66,7 @@ export class GithubRepositoryWrites {
   async commitFiles(input: { repo: string; baseBranch: string; branch: string; message: string; files: Record<string, string>; deletePaths?: string[] }): Promise<{ headSha: string; baseSha: string; retired: string[]; alreadyAbsent: string[] }> {
     Repo.parse(input.repo);
     const paths = Object.keys(input.files).sort();
-    if (paths.length === 0) throw new Error('github: refusing to open an install PR with no files');
+    if (paths.length === 0) throw new Error('github: refusing to open a pull request with no files');
     const baseSha = await this.branchSha(input.repo, input.baseBranch);
 
     // A tree built on `base_tree` only ADDS and REPLACES. Without an explicit null-sha entry, a file the
@@ -220,7 +210,7 @@ export class GithubRepositoryWrites {
       if (!/A pull request already exists/i.test((error as Error).message)) throw error;
       const existing = await this.call<{ number?: number }[]>(`/repos/${input.repo}/pulls?state=open&head=${encodeURIComponent(`${input.repo.split('/')[0]}:${input.head}`)}`);
       const number = Array.isArray(existing) ? existing[0]?.number : undefined;
-      if (typeof number !== 'number') throw new Error('github: an install PR already exists for this branch but it could not be found');
+      if (typeof number !== 'number') throw new Error('github: a pull request already exists for this branch but it could not be found');
       pr = await this.call<typeof pr>(`/repos/${input.repo}/pulls/${String(number)}`, { method: 'PATCH', body: { title: input.title, body: input.body } });
       if (typeof pr?.number !== 'number') pr = { number, head: { sha: '' }, base: { sha: '' } };
     }

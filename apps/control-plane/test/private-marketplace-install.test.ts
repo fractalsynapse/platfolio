@@ -11,10 +11,10 @@ import {
   GitScm, marketplacePlatformDescriptorDigest, signToken, type MarketplacePlatformAcquisition,
 } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
-import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
-import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
-import { verifyMarketplaceImage } from '../../../scripts/marketplace-image-verification.ts';
-import { customerRegistryOrigin } from '../../../scripts/customer-marketplace-retention.ts';
+import { verifyMarketplaceInstall } from '../../../packages/deployments/src/hosting/customer-marketplace-install.ts';
+import { customerMarketplaceConnection } from '../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import { verifyMarketplaceImage } from '../../../packages/deployments/src/artifacts/marketplace-image-verification.ts';
+import { customerRegistryOrigin } from '../../../packages/deployments/src/artifacts/customer-marketplace-retention.ts';
 
 test('only the configured backend may use Railway private-network HTTP', () => {
   const backend = 'http://spoke-registry-backend-staging.railway.internal:5000';

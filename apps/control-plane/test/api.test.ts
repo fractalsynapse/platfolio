@@ -447,10 +447,10 @@ test('installation roles register only the allowed provisioning routes', async (
   }
 });
 
-test('explicit role overrides the legacy marketplace switch and rejects a hub with a private worker', () => {
+test('the gateway profile enables the hub marketplace and rejects a hub with a private worker', () => {
   const env = { PLATFOLIO_IDENTITY_ISSUER: fixture.issuer, PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api' };
-  assert.ok(configFromEnv({ ...env, PLATFOLIO_INSTALLATION_ROLE: 'hub' }).marketplaceEnabled);
-  assert.equal(configFromEnv({ ...env, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_MARKETPLACE_ENABLED: 'true' }).marketplaceEnabled, false);
-  assert.throws(() => configFromEnv({ ...env, PLATFOLIO_INSTALLATION_ROLE: 'spoke' }), /must be hub or private/);
-  assert.throws(() => configFromEnv({ ...env, PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_LAUNCH_WORKER_URL: 'http://worker:8080' }), /cannot use a private deployment worker/);
+  assert.ok(configFromEnv({ ...env, PLATFOLIO_DEPLOY_PROFILE: 'hub' }).marketplaceEnabled);
+  assert.equal(configFromEnv({ ...env, PLATFOLIO_DEPLOY_PROFILE: 'spoke' }).marketplaceEnabled, false);
+  assert.throws(() => configFromEnv({ ...env, PLATFOLIO_DEPLOY_PROFILE: 'private' }), /must be hub or spoke/);
+  assert.throws(() => configFromEnv({ ...env, PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_LAUNCH_WORKER_URL: 'http://worker:8080' }), /cannot use a private deployment worker/);
 });

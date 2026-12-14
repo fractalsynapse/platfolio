@@ -41,7 +41,7 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   if (!prior || !release || !applied.providerPlan) return { status: 422, reason: 'Verify this app’s OCI recipes before staging.' } as const;
   const acquisition = { receiptId: candidate.receipt.id, releaseId, recipeDigest: release.definition.definitionDigest };
   const compiled = compileAcquiredPlan({ ...app, acquisition },
-    { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release);
+    { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release, applied.providerPlan.provider);
   const blockers: Issue[] = [...compiled.issues];
   const originalPlan = applied.providerPlan.environments.find(({ name }) => name === address.environment);
   const providerPlan = originalPlan && nameDeploymentDomains(compiled.plan, '', app.slug, originalPlan);

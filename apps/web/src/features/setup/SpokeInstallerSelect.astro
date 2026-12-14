@@ -1,0 +1,21 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import { installerChoice, installerLabel } from '../../server/installation.ts';
+
+interface Props {
+  packages: components['schemas']['SpokePackage'][];
+  selected?: string;
+}
+const { packages, selected } = Astro.props;
+---
+{packages.length === 1 && packages[0] && !packages[0].buildEvidence
+  ? <input type="hidden" name="installer" value={installerChoice(packages[0])} />
+  : <label>
+    <span>Installer <span class="required-mark" aria-hidden="true">*</span></span>
+    <select name="installer" required>
+      {packages.map((installer) => <option value={installerChoice(installer)} selected={selected === installerChoice(installer)}>
+        {installerLabel(installer)}
+      </option>)}
+    </select>
+    <small>Review the exact release and included plugins before continuing.</small>
+  </label>}

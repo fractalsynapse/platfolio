@@ -91,7 +91,8 @@ Two consequences that are enforced rather than hoped for:
 ## Repository layout and interfaces
 
 - `apps/control-plane` owns backend operations, machine ingress and composition.
-  `apps/installation-worker` and `apps/managed-action` own distinct execution entry points.
+  `apps/installation-worker` and `apps/support-worker` run independently with the shared kernel lifecycle and separate credentials.
+  `apps/managed-action` owns the managed CI entry point.
 - `apps/identity` owns Keycloak setup, providers and authentication resources.
   `apps/web` provides the Astro web gateway, including site health and build identity endpoints.
 - `packages/contracts` owns service seams and conformance tests.

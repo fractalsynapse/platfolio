@@ -15,7 +15,7 @@ type Attempt = { state: string; actorId: string; account: GithubConnectionOwner;
 
 export function bindSpokeGithubConnection(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, apiOrigin: string, request: typeof fetch) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   if (!customer) return;
   const { teamId } = customer;
   const { store } = context;

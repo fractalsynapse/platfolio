@@ -6,7 +6,8 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { recordedSpokePin, spokePackage } from '@platfolio/workspaces';
+import { recordedSpokePin } from '@platfolio/workspaces';
+import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/domains';
@@ -40,7 +41,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
   removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
-  const release = spokePackage(config.installation?.configuration, config.build);
+  const packages = workspacePackages(store, config.installation?.configuration, config.build);
   const plan = bindProtectedOperation(contract, context, 'planSpokeChange', async ({ operator, path, body, headers }) => {
     const owner = { teamId: String(path.teamId), personId: operator.person.id };
     const member = await store.getTeamMember(owner.teamId, owner.personId);
@@ -48,9 +49,16 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (member.value.role !== 'owner') return { status: 403 };
     const intent = body as components['schemas']['SpokePlanInput'];
     if (intent.action === 'remove') return await removal?.preview(owner, intent, headers.get('Idempotency-Key')!) ?? { status: 503 };
-    if (!release) return { status: 503, reason: 'This hub has no verified private workspace installer' };
-    if (release.id !== intent.packageReleaseId) return { status: 409, reason: 'The offered package changed. Review the current release.' };
-    const base = { id: randomUUID(), actorId: owner.personId, teamId: owner.teamId, installationId, release, createdAt: new Date().toISOString() };
+    const selected = await packages.get(owner, intent.packageReleaseId);
+    if (!selected) return intent.packageReleaseId.startsWith('spoke-custom-') ? { status: 404 }
+      : packages.standard ? { status: 409, reason: 'The offered package changed. Review the current release.' }
+        : { status: 503, reason: 'This hub has no verified private workspace installer' };
+    const { release, recipe } = selected;
+    if (release.buildEvidence?.digest !== intent.packageEvidenceDigest) {
+      return { status: 409, reason: 'The selected package evidence changed. Review the current release.' };
+    }
+    const base = { id: randomUUID(), actorId: owner.personId, teamId: owner.teamId, installationId, release,
+      ...(recipe ? { recipe } : {}), createdAt: new Date().toISOString() };
     let record: WorkspaceReview;
     if (intent.action === 'launch') {
       const email = operator.claims.emailVerified ? operator.claims.email : undefined;
@@ -71,7 +79,9 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     } else {
       const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === intent.spokeId);
       if (!row) return { status: 404 };
-      const recorded = recordedSpokePin(row.packageReleaseId);
+      const installed = row.packageReleaseId?.startsWith('spoke-custom-')
+        ? await packages.get(owner, row.packageReleaseId, true) : undefined;
+      const recorded = installed?.release.pin ?? recordedSpokePin(row.packageReleaseId);
       if (!row.projectId || row.state !== 'ready' || !recorded || recorded.releaseId !== intent.expectedReleaseId ||
           recorded.releaseId === release.id || !row.environments.some(({ name, revision }) => name === 'production' && revision === recorded.sourceCommit)) {
         return { status: 409, reason: 'Reload the workspace and check the installed release before reviewing an update' };
@@ -170,8 +180,15 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (!deploymentAvailable) return { status: 503, reason: 'Deployment execution is unavailable' };
     }
     if ('kind' in review && review.kind === 'domain' && review.command.action === 'probe') return { status: 404 };
-    if (!('kind' in review) && (!release || release.id !== review.intent.packageReleaseId)) {
-      return { status: 409, reason: 'The offered package changed. Request a new review.' };
+    if (!('kind' in review)) {
+      const owner = { teamId: stored.teamId, personId: operator.person.id };
+      const member = await store.getTeamMember(owner.teamId, owner.personId);
+      if (!member.ok) return { status: 404 };
+      if (member.value.role !== 'owner') return { status: 403 };
+      const selected = await packages.get(owner, review.release.id, Boolean(stored.approvalId));
+      if (selected?.release.pin.digest !== review.release.pin.digest) {
+        return { status: 409, reason: 'The offered package changed. Request a new review.' };
+      }
     }
     const approved = await store.approveWorkspaceReview(stored.id, operator.person.id, input.digest, randomUUID(), new Date().toISOString());
     if (!approved?.approvalId) return { status: 409, reason: 'The reviewed package changed or the review expired' };
@@ -183,5 +200,5 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (intent.action !== 'remove') return { status: 422, reason: 'Review launch and update in the hub.' };
     return removal.preview({ teamId: String(args.teamId), personId }, intent, String(args.requestKey));
   }, 'preview');
-  return { routes: config.role === 'hub' ? [plan, approve] : [approve], reader, removalTool };
+  return { plan, approve, reader, removalTool };
 }

@@ -5,7 +5,7 @@ import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { parseComposeDeploymentConfiguration } from '@platfolio/manifest';
 import { stringify } from 'yaml';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
-import { artifactImages, artifactNamespace, readArtifactGraph, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactImages, artifactNamespace, readArtifactGraph, type ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import { readCatalogRecipe } from './catalog-recipe-source.ts';
 import { stageSharedIdentityCatalog } from './staging-shared-identity-catalog.ts';
 
@@ -95,13 +95,13 @@ export async function restoreStarterWebCatalog(store: Pick<Store, 'recoverMarket
 }
 
 /** Opt-in staging reconciliation. Storage can become ready after the hub process starts. */
-export function stagingCatalogRecovery(role: string | undefined, artifacts: ArtifactConfig | undefined,
+export function stagingCatalogRecovery(publishesCatalog: boolean | undefined, artifacts: ArtifactConfig | undefined,
   env: NodeJS.ProcessEnv, request = fetch): ExtensionDescriptor[] {
   const spokeId = env.PLATFOLIO_STAGING_RECOVERY_SPOKE;
   const sharedIdentity = env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
   if (sharedIdentity && !spokeId) throw new Error('Shared Identity publication requires the approved staging spoke');
   if (!spokeId) return [];
-  if (role !== 'hub' || env.PLATFOLIO_INSTALLATION_ID !== 'platfolio-hub' || env.PLATFOLIO_DB_SCHEMA !== 'platfolio_product' ||
+  if (!publishesCatalog || env.PLATFOLIO_INSTALLATION_ID !== 'platfolio-hub' || env.PLATFOLIO_DB_SCHEMA !== 'platfolio_product' ||
     !artifacts?.r2 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(spokeId)) {
     throw new Error('Catalog recovery requires the named publisher and the existing staging hub registry');
   }

@@ -1,0 +1,4 @@
+- id: accounts
+  name: accounts
+- id: notifications
+  name: notifications

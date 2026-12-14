@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { stringify } from 'yaml';
-import { artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { artifactNamespace } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { MarketplaceArtifactGrantSchema, MarketplaceArtifactVersionSchema, MarketplaceBundlePublicationSchema, MarketplacePlatformAcquisitionInputSchema, marketplacePlatformDescriptorDigest } from '../packages/contracts/src/marketplace-release.ts';
 import { marketplaceBundleManifest } from '../packages/manifest/src/marketplace-bundle.ts';
 import { parseComposeDeploymentConfiguration } from '../packages/manifest/src/compose.ts';
-import { copyImage, customerRegistryOrigin } from './customer-marketplace-retention.ts';
+import { copyImage, customerRegistryOrigin } from '../packages/deployments/src/artifacts/customer-marketplace-retention.ts';
 
 type Publication = {
   api: string; teamId: string; platformId: string; version: string; token: string | (() => Promise<string>); intentId?: string;

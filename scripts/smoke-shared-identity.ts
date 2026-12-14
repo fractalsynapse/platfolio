@@ -9,14 +9,14 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createIdentityFixture, signToken } from '../packages/contracts/src/index.ts';
 import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manifest/src/index.ts';
-import { openBaoConfig, openBaoData, openBaoImage } from './customer-installation-topology.ts';
+import { openBaoConfig, openBaoData, openBaoImage } from '../packages/workspaces/src/installation-topology.ts';
 import { createServiceRelayKey, openServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
 import { verifyStarterWebIdentity } from './shared-identity-app-smoke.ts';
-import { realmManagerSlot } from './customer-identity-provider.ts';
-import { verifyRealmManager } from './keycloak-application-realm.ts';
+import { realmManagerSlot } from '../packages/deployments/src/hosting/customer-identity-provider.ts';
+import { verifyRealmManager } from '../packages/deployments/src/hosting/keycloak-application-realm.ts';
 import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '../packages/contracts/src/service-binding-peer.ts';
 import { AppAccessWorkerCommandSchema } from '../packages/contracts/src/customer-hosting-commands.ts';
-import { customerOpenBao } from './customer-openbao.ts';
+import { customerOpenBao } from '../packages/deployments/src/hosting/customer-openbao.ts';
 import { verifyAppAccessWorker } from './smoke-app-access-worker.ts';
 import { seedKeycloakServiceAccount } from '../apps/api/test/fixtures/keycloak-service-account.ts';
 
@@ -154,7 +154,7 @@ async function runSmoke() {
   await requireStatus(await vault('customer-launch/data/marketplace', { data: { hub: marketplaceOrigin,
     installationId: '00000000-0000-4000-8000-000000000001', credential: secret(), claimed: true } }), 200, 'save fixture hub connection');
   async function startWorker() {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/customer-installation-worker.ts'], {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'apps/installation-worker/src/index.ts'], {
       stdio: 'ignore',
       env: { ...process.env, PORT: String(workerPort), HOST: '127.0.0.1', PLATFOLIO_LAUNCH_TEAM: teamId,
         PLATFOLIO_LAUNCH_WORKER_KEY: workerKey, PLATFOLIO_LAUNCH_STATE_DIR: workDir, PLATFOLIO_OPENBAO_WORKER_SECRET: baoWorkerSecret,

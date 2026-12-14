@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { boot, configFromEnv } from '@platfolio/control-plane';
-import { createIdentityFixture, defaultIdentityConfig, signToken } from '@platfolio/contracts';
+import { CONTRACT_VERSION, createIdentityFixture, defaultIdentityConfig, signToken } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { buildCapabilities } from '../../../control-plane/src/capabilities.ts';
 import { managedSignInRegistration, signInRegistrationPath } from '../../../control-plane/src/hub-sign-in-registration.ts';
@@ -21,10 +21,12 @@ export async function verifyManagedRegistration(database: string, issuer: string
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(hubIdentity), identityKeys: [hubIdentity.jwk],
     store: { driver: 'memory' }, server: { host: '127.0.0.1', port: 0 },
     requiredServices: ['identity', 'server', 'store', 'extensions'],
+    installationDeployment: { providers: [() => ({ id: 'railway', contract: CONTRACT_VERSION,
+      workspace: { id: 'railway', revision: '0'.repeat(40), authorize() { throw new Error('No hosting calls in this rehearsal'); } },
+    })] },
     extensions: buildCapabilities({ build: { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() },
       marketplaceEnabled: true, hubSignInRegistrar: registrar,
-      installation: { provider: { id: 'railway', revision: '0'.repeat(40), authorize() { throw new Error('No hosting calls in this rehearsal'); } },
-        returnTo: hubApi },
+      installation: { providerId: 'railway', returnTo: hubApi },
     }),
   });
   try {
@@ -33,7 +35,7 @@ export async function verifyManagedRegistration(database: string, issuer: string
     const clientId = 'platfolio-spoke-' + scope.id + '-production';
     const owner = createIdentityFixture();
     const teamId = 'team-managed-fixture';
-    const env = { PLATFOLIO_INSTALLATION_ID: placement.spokeId, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_SITE_ORIGIN: fixtureSpokeOrigin,
+    const env = { PLATFOLIO_INSTALLATION_ID: placement.spokeId, PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_SITE_ORIGIN: fixtureSpokeOrigin,
       PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_IDENTITY_ISSUER: owner.issuer,
       PLATFOLIO_IDENTITY_AUDIENCE: owner.audience, PLATFOLIO_IDENTITY_JWKS_URI: owner.issuer + '/certs', HOST: '127.0.0.1', PORT: '0' };
     const config = { ...configFromEnv(env), customerLaunch: { teamId, siteOrigin: fixtureSpokeOrigin, workerUrl: loopback(1),

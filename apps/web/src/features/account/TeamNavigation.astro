@@ -1,5 +1,4 @@
 ---
-import { installationRole } from '../../server/installation.ts';
 import type { LineIconName } from '@platfolio/ui/components/LineIcon.tsx';
 import MenuLinks from './MenuLinks.astro';
 import SectionNavigation from './SectionNavigation.astro';
@@ -16,7 +15,7 @@ interface Props {
 const { slug, name, owner, backups, path, menu } = Astro.props;
 const base = '/dashboard/teams/' + encodeURIComponent(slug);
 const pathname = path ?? Astro.url.pathname;
-const spoke = installationRole() === 'spoke';
+const gateway = Astro.locals.gateway;
 function destination(name: string, suffix: string, icon: LineIconName, group = 'Workspace') {
   const href = base + suffix;
   const match = pathname === href || (suffix ? pathname.startsWith(href + '/') : pathname.startsWith(base + '/spokes/'));
@@ -24,8 +23,8 @@ function destination(name: string, suffix: string, icon: LineIconName, group = '
 }
 const destinations = [
   destination('Overview', '', 'workspace'),
-  ...(spoke ? [destination('Apps', '/apps', 'apps'), destination('Deployments', '/deployments', 'activity'),
-    destination('Marketplace', '/marketplace', 'marketplace')] : []),
+  ...(gateway.has('app-hosting') ? [destination('Apps', '/apps', 'apps'), destination('Deployments', '/deployments', 'activity')] : []),
+  ...(gateway.has('marketplace-spoke') ? [destination('Marketplace', '/marketplace', 'marketplace')] : []),
   destination('Publishing', '/publishing', 'publish'),
   destination('Members', '/members', 'person', 'Team'),
   destination('Activity', '/activity', 'activity', 'Team'),

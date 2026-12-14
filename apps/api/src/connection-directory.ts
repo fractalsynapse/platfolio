@@ -1,7 +1,6 @@
 import { InvalidCursor, paginateById, scopedCursor } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import type { bindPrivateSetup } from './private-setup.ts';
@@ -11,23 +10,22 @@ import { bindOperatorReader } from './operator-reader.ts';
 
 type Connection = components['schemas']['Connection'];
 
-export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, config: BootConfig, installationId: string,
-  hub: ReturnType<typeof workspaceConnections> | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
+export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, installationId: string,
+  workspace: { connections: ReturnType<typeof workspaceConnections> | undefined } | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
   railway: ReturnType<typeof bindSpokeRailwayConnection>, github: ReturnType<typeof bindSpokeGithubConnection>) {
   const { store } = context;
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
 
   async function visible(teamId: string, personId: string, id?: string): Promise<Connection[] | undefined> {
     if (!(await store.getTeamMember(teamId, personId)).ok) return;
-    if (config.role === 'hub') {
-      const connections = hub?.list({ teamId, personId }) ?? [];
+    if (workspace) {
+      const connections = workspace.connections?.list({ teamId, personId }) ?? [];
       if (!connections.length) return connections;
       const launches = await store.readTeamSpokeJournals(teamId, personId) ?? [];
       return connections.map((item) => ({ ...item, usedBy: launches
         .filter(({ workspaceId, removedAt }) => !removedAt && item.allowedResources?.includes(workspaceId))
         .slice(0, 100).map((launch) => ({ installationId, teamId, spokeId: launch.id, environment: 'production' })) }));
     }
-    if (!customer || customer.teamId !== teamId || !railway) return [];
+    if (railway?.teamId !== teamId) return [];
     const [marketplace, hosting, source] = await Promise.all([
       !id || id === 'marketplace' ? spoke?.readMarketplace() : undefined,
       !id || id === 'railway' ? railway.status() : undefined,

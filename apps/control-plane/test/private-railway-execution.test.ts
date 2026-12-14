@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type MarketplaceReleasePin,
   type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
 
 test('a reviewed workspace must match the grant at execution time', async (t) => {

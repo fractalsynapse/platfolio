@@ -59,7 +59,7 @@ public final class HubSignInResource implements RealmResourceProviderFactory {
         @Consumes(MediaType.APPLICATION_JSON)
         @Produces(MediaType.APPLICATION_JSON)
         public Response register(@HeaderParam("Authorization") String credential, Registration input) {
-            if (!"hub".equals(System.getenv("PLATFOLIO_INSTALLATION_ROLE")) ||
+            if (!"hub".equals(System.getenv("PLATFOLIO_DEPLOY_PROFILE")) ||
                     !"platfolio".equals(realm.getName()) || !authorized(credential)) return status(404);
             if (input == null || input.clientId() == null || !input.clientId().matches(ID_PATTERN) ||
                     input.origin() == null || !input.origin().matches(ORIGIN_PATTERN)) return status(400);

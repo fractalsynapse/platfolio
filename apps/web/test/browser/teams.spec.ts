@@ -1,25 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { openSection } from './section-link.ts';
-import { origin, signIn } from './team-fixture-sign-in.ts';
+import { createTeam, origin, signIn } from './team-fixture-sign-in.ts';
 
 const mailpit = new URL(process.env.PLAYWRIGHT_MAILPIT_ORIGIN ?? 'http://localhost:8025').origin;
 test.use({ ignoreHTTPSErrors: Boolean(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE) });
 test.skip(!['localhost', '127.0.0.1'].includes(new URL(origin).hostname), 'Uses local Compose operator fixtures.');
-
-async function createTeam(page: Page, slug = 'workspace-' + randomUUID().slice(0, 12)) {
-  const displayName = 'Local studio ' + slug.slice(-8);
-  await page.getByRole('link', { name: 'Create team', exact: true }).first().click();
-  await page.getByLabel('Team name', { exact: true }).fill(displayName);
-  await page.getByLabel('Team address', { exact: true }).fill(slug);
-  await page.getByRole('button', { name: 'Create team', exact: true }).click();
-  const destination = origin + '/dashboard/teams/' + slug;
-  await expect(page).toHaveURL(destination);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
-  await expect(page.getByRole('link', { name: displayName + ' workspace home', exact: true })).toHaveAttribute('href', new URL(destination).pathname);
-  await expect(page.getByRole('navigation', { name: 'Team path' })).toHaveCount(0);
-  return { destination, displayName };
-}
 
 test('the hub menu links to invitations, integrations, and owner-only mail administration', async ({ page, browser }) => {
   await signIn(page, 'adrian');
@@ -229,7 +215,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
   const workspace = page.url();
   const previous = await page.locator('input[name=expected]').inputValue();
-  const proposed = await page.locator('input[name=proposed]').inputValue();
+  const proposed = await page.locator('input[name=installer]').inputValue();
   await page.getByRole('button', { name: 'Review update' }).click();
   await page.getByRole('button', { name: 'Reconnect Railway' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();

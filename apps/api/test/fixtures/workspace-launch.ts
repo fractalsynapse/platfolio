@@ -1,3 +1,4 @@
+import { customSpokePackageFixture } from './custom-spoke-package.ts';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
@@ -19,7 +20,7 @@ const provider = 'https://127.0.0.1:37883';
 const issuer = 'http://localhost:8081/realms/platfolio';
 const environment = {
   PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_API_ORIGIN: api,
-  PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_DEPLOY_PROFILE: 'hub',
   PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api',
   PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
   PLATFOLIO_DB_URL: process.env.PLATFOLIO_DB_URL,
@@ -57,6 +58,9 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
       async launch() { throw new Error('The fixture requires a journal checkpoint'); },
       async recover(input, observe, recovery) {
         if (input.environments.join(',') !== 'production' || !recovery.firstSignIn) throw new Error('Unreviewed fixture input');
+        if (candidate === 'custom' && recovery.recipe?.profileDigest !== customSpokePackageFixture(1).recipe.profileDigest) {
+          throw new Error('The reviewed custom profile changed');
+        }
         await recovery.beforeWrite();
         if (!recovery.projectId) {
           await observe.step('Create the hosting project', 'WORKING');
@@ -90,8 +94,11 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
           await observe.step('Verify the hosting project is gone', 'READY');
           return;
         }
-        if (candidate !== 'next' || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
+        if (!['next', 'custom'].includes(candidate ?? '') || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
             target.workspaceId !== 'local-workspace' || target.requested.join(',') !== 'production') throw new Error('Wrong update placement');
+        if (candidate === 'custom' && action.recipe?.profileDigest !== customSpokePackageFixture(2).recipe.profileDigest) {
+          throw new Error('The reviewed successor profile changed');
+        }
         await beforeWrite();
         await observe.step('Update private-identity-production', 'WORKING');
         if (!interruptedUpdates.has(target.projectId)) {

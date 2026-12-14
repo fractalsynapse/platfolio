@@ -1,19 +1,16 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { installationOwnerHash } from '../apps/identity/src/installation-owner-policy.ts';
-import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
-import { CONTRACT_VERSION } from '../packages/contracts/src/index.ts';
+import { loadCandidatePlugins } from '../packages/kernel/src/plugin-loader.ts';
+import { withHosting } from '../packages/kernel/src/hosting.ts';
 import { InstallationLaunchInputSchema } from '../packages/contracts/src/installation-provider.ts';
-import { inspectRailwayInstaller, railwayInstallationAccess } from '../packages/contracts/src/railway-installation.ts';
-import { readRailwayTemplate } from '../packages/contracts/src/railway-template.ts';
-import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
-import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
-import { workspaceRailwayHostnames } from '../packages/contracts/src/railway-installation-addresses.ts';
-import { readReleaseCandidate, resolveCheckoutCandidate } from './platform-candidate.ts';
-import { managedInstallerDatabase, renderRailwayInstaller } from './render-railway-installer.ts';
-import { githubInstallationJournal, readCiSpokeInputs } from './github-installation-journal.ts';
-import { readCiInstallationSnapshot, runCiSpokeOperation } from './ci-spoke-operation.ts';
+import { readReleaseCandidate, resolveCheckoutCandidate } from '../packages/manifest/src/platform-candidate.ts';
+import { githubInstallationJournal, installationReviewDigest, readCiSpokeInputs } from '../packages/workspaces/src/github-installation-journal.ts';
+import { readCiInstallationSnapshot, runCiSpokeOperation } from '../packages/workspaces/src/ci-spoke-operation.ts';
+
+import { railwaySpokeCiProvider } from '../packages/deployments/src/hosting/railway-spoke-ci.ts';
+import { verifyDeployedInstallation } from '../packages/workspaces/src/verify-deployed-installation.ts';
 
 const env = (name: string) => {
   const value = process.env[name];
@@ -29,93 +26,95 @@ function bootstrapVerifier(password: string) {
 }
 
 async function run() {
-  const [command, tag, candidatePath, releasePath, settingsPath, reviewId] = process.argv.slice(2);
-  if ((command !== 'plan' && command !== 'apply' && command !== 'resume') ||
-      !tag || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) ||
-      !candidatePath || !releasePath || !settingsPath) {
-    throw new Error('Choose Plan, Apply, or Resume and an exact stable release tag.');
+  const [environment, candidatePath, tag] = process.argv.slice(2);
+  if (!candidatePath || (environment !== 'staging' && environment !== 'production') ||
+      (environment === 'production' && !tag) || (environment === 'staging' && tag)) {
+    throw new Error('Select staging or an exact stable production release.');
   }
-  if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || !env('GITHUB_REF').startsWith('refs/heads/') ||
-      env('GITHUB_REF_PROTECTED') !== 'true') {
-    throw new Error('Dispatch the spoke installation from a protected GitHub branch.');
-  }
-  const release = resolve(releasePath);
   const candidateFile = resolve(candidatePath);
-  const { sourceCommit } = resolveCheckoutCandidate(candidateFile, release, tag);
-  const candidate = readReleaseCandidate(candidateFile);
-  if (Object.values(candidate.images).some(({ image }) => !image.startsWith('ghcr.io/fractalsynapse/'))) {
-    throw new Error('Use the official Platfolio release images.');
+  const { sourceCommit, releaseTag, pluginProfileDigest } = resolveCheckoutCandidate(candidateFile, process.cwd(), tag);
+  const plugins = await loadCandidatePlugins('spoke', pluginProfileDigest);
+  const ref = environment === 'staging' ? 'refs/heads/staging' : 'refs/tags/' + tag;
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_EVENT_NAME !== 'push' ||
+      env('GITHUB_REF') !== ref || env('GITHUB_SHA') !== sourceCommit ||
+      (tag && !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag))) {
+    throw new Error('Use the exact GitHub Actions staging checkout or an approved stable release tag.');
   }
-  const selected = readCiSpokeInputs(readFileSync(settingsPath, 'utf8'));
-  const named = workspaceRailwayHostnames(selected.team, selected.name, 'production');
-  if (!named) throw new Error('Choose shorter team and project slugs for the generated Railway addresses.');
+  const repository = env('GITHUB_REPOSITORY');
+  const candidate = readReleaseCandidate(candidateFile);
+  if (Object.entries(candidate.images).some(([service, { image }]) =>
+      image !== 'ghcr.io/' + repository.toLowerCase() + '-' + (service === 'api' ? 'control-plane' : service) + ':sha-' + sourceCommit)) {
+    throw new Error('Use the image candidate built by this repository.');
+  }
+  const selected = readCiSpokeInputs(process.env);
   const { workspaceId } = selected;
-  const token = env('RAILWAY_TOKEN');
-  const transport = new HttpRailwayTransport();
-  const access = { transport, credential: { kind: 'workspace' as const, token } };
-  const templateCode = env('PLATFOLIO_RAILWAY_INSTALL_TEMPLATE');
-  const [database, template] = await Promise.all([managedInstallerDatabase(access), readRailwayTemplate(access, templateCode)]);
-  if (!template.id) throw new Error('Railway did not verify the installation template.');
-  const { serializedConfig, configDigest } = await renderRailwayInstaller(candidateFile, selected.marketplace?.api, database, 'staging',
-    undefined, selected.marketplace?.registry, { compose: readFileSync(join(release, 'compose.yaml'), 'utf8'),
-      hosting: readFileSync(join(release, '.platfolio', 'hosting.yaml'), 'utf8') },
-    { releaseTag: tag, ...(selected.marketplace ? { pairing: { site: selected.marketplace.site, workspaceName: selected.name } } : {}) });
-  const config = { revision: sourceCommit, templateDigest: configDigest, installer: serializedConfig,
-    templateCode, templateId: template.id, clientId: '', callback: '' };
-  const images = inspectRailwayInstaller(config);
-  if (!images) throw new Error('Could not verify the pinned spoke images.');
-  const mounts = Object.values(serializedConfig.services).flatMap(({ name, volumeMounts }) =>
-    Object.values((volumeMounts ?? {}) as Record<string, { mountPath: string }>).map(({ mountPath }) => ({ service: String(name), path: mountPath })));
-  const kernel = await createKernel({ requiredServices: ['installationDeployment'], installationDeployment: {
-    providers: [(reconciler) => {
-      const bind = railwayInstallationAccess(config, fetch, transport, undefined, reconciler);
-      return { id: 'railway', contract: CONTRACT_VERSION, bindWorkspace: (token, scope) => bind(token, undefined, scope) };
-    }],
-  } });
-  try {
+  const provider = await railwaySpokeCiProvider({
+    workspaceId, name: selected.name, team: selected.team, environment, candidateFile, revision: sourceCommit, releaseTag,
+    marketplace: selected.marketplace, token: env('RAILWAY_TOKEN'), templateCode: env('PLATFOLIO_RAILWAY_INSTALL_TEMPLATE'),
+  });
+  const { placement } = provider;
+  await withHosting({ provider: provider.id, infrastructure: [], installationDeployment: { providers: [provider.plugin, ...plugins.installation] } },
+    async ({ infra }) => {
     const commit = env('GITHUB_SHA');
-    const authorization = await kernel.installationDeployment.forProvider('railway')!.bindWorkspace!(token, workspaceId);
-    const journal = githubInstallationJournal({ repository: env('GITHUB_REPOSITORY'), commit, token: env('GH_TOKEN'),
-      target: workspaceId + '/' + selected.name, validate: readCiInstallationSnapshot });
-    const result = await runCiSpokeOperation({ command, ...(reviewId ? { expectedReview: reviewId } : {}), commit,
-      review: { ...selected, tag, githubEnvironment: env('SPOKE_GITHUB_ENVIRONMENT'), workflowRevision: env('PLATFOLIO_WORKFLOW_REVISION'), recipeDigest: configDigest,
-        templateId: template.id, images, mounts },
-      journal, authorization,
-      async step(label, state) { process.stdout.write(state + ' ' + label + '\n'); },
-      async verifyProjectAbsent() {
-        if ((await listRailwayProjects(access, workspaceId)).some(({ name }) => name === selected.name)) {
-          throw new Error('A project with this name already exists. Choose its original CI repository or a different name.');
-        }
-      },
+    const installation = infra.installation(provider.id);
+    if (!installation?.bindWorkspace) throw new Error('The selected provider cannot bind this workspace');
+    const authorization = await installation.bindWorkspace(env('RAILWAY_TOKEN'), workspaceId);
+    const journalFor = (placement: 'staging' | 'production') => githubInstallationJournal({
+      repository, commit, token: env('GH_TOKEN'),
+      target: workspaceId + '/' + selected.name + (placement === 'staging' ? '/staging' : ''),
+      validate: readCiInstallationSnapshot,
+    });
+    const journal = journalFor(environment);
+    const sibling = (await journalFor(environment === 'staging' ? 'production' : 'staging').latest())?.payload;
+    const review: Parameters<typeof runCiSpokeOperation>[0]['review'] = { ...selected, environment, tag: releaseTag,
+      githubEnvironment: env('PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT'),
+      workflowRevision: commit, ...placement };
+    const current = await journal.latest();
+    const matches = current?.sha === commit &&
+      installationReviewDigest(current.payload.review) === installationReviewDigest(review);
+    if (current?.payload.state === 'applying' && !matches) {
+      throw new Error('Rerun the originally submitted deployment with its exact image candidate before applying another revision.');
+    }
+    const operation = {
+      commit, review, journal, authorization, ...(sibling ? { sibling } : {}),
+      async step(label: string, state: string) { process.stdout.write(state + ' ' + label + '\n'); },
+      verifyProjectAbsent: provider.verifyProjectAbsent,
       async launchCredentials() {
         const owner = InstallationLaunchInputSchema.parse({ workspaceId, name: selected.name,
-          environments: ['production'], ownerEmail: env('PLATFOLIO_INSTALL_OWNER_EMAIL'),
+          environments: [environment], ownerEmail: env('PLATFOLIO_INSTALL_OWNER_EMAIL'),
           ...bootstrapVerifier(env('PLATFOLIO_INSTALL_OWNER_PASSWORD')) });
         return { ...owner, identityAdministrator: bootstrapVerifier(env('KC_BOOTSTRAP_ADMIN_PASSWORD')) };
       },
-    });
+    };
+    const planned = matches && current ? current.payload : await runCiSpokeOperation({ ...operation, command: 'plan' });
     const lines = [
-      '## Platfolio spoke · production', '', 'Project: ' + result.review.name,
-      'Railway workspace: ' + result.review.workspaceId, 'GitHub environment: ' + result.review.githubEnvironment,
-      'Release: ' + result.review.tag,
+      '## Platfolio spoke · ' + environment, '', 'Project: ' + planned.review.name,
+      'Railway workspace: ' + planned.review.workspaceId, 'GitHub environment: ' + planned.review.githubEnvironment,
+      'Candidate: ' + (releaseTag ?? sourceCommit.slice(0, 8)),
       selected.marketplace ? 'Marketplace: optional pairing with ' + selected.marketplace.site : 'Marketplace: isolated',
-      'Review ID: `' + result.reviewId + '`', 'Recipe digest: `' + result.review.recipeDigest + '`', '',
-      result.action === 'launch' ? 'Create one project with one production environment.' :
-        'Update the existing project in place, retaining its services, domains and storage.',
-      '', '### Exact images', '',
-      ...images.map(({ service, repository, digest }) => '- ' + service + ' · `' + repository + '@' + digest + '`'),
-      '', '### Persistent storage', '', ...mounts.map(({ service, path }) => '- ' + service + ' · `' + path + '`'),
-      '', ...(result.origins ? ['Private workspace: ' + result.origins.site,
-        'Sign in with the CI owner email and initial password, then finish guided setup.'] :
-        ['Dispatch Apply with this review ID. If the provider already received a submission, dispatch Resume.']), '',
+      'Review ID: `' + planned.reviewId + '`', 'Recipe digest: `' + planned.review.recipeDigest + '`', '',
+      planned.action === 'update' ? 'Update this environment in place and verify retained resources.' :
+        planned.siblingEnvironment ? 'Add the selected environment to the existing project.' :
+          'Create one project with the selected environment.', '',
+      '### Exact images', '',
+      ...placement.images.map(({ service, repository, digest }) => '- ' + service + ' · `' + repository + '@' + digest + '`'),
+      '', '### Persistent storage', '', ...placement.mounts.map(({ service, path }) => '- ' + service + ' · `' + path + '`'), '',
     ];
-    appendFileSync(env('GITHUB_STEP_SUMMARY'), lines.join('\n'));
-  } finally {
-    await disposeKernel(kernel);
-  }
+    const summary = env('GITHUB_STEP_SUMMARY');
+    appendFileSync(summary, lines.join('\n') + '\n');
+    const result = await runCiSpokeOperation({ ...operation,
+      command: planned.state === 'applying' ? 'resume' : 'apply', expectedReview: planned.reviewId });
+    if (!result.origins) throw new Error('The installation has no verified service addresses.');
+    await verifyDeployedInstallation({ origins: result.origins, commit: sourceCommit, pluginProfileDigest: plugins.digest, role: 'private', releaseTag });
+    appendFileSync(summary, 'Private workspace: ' + result.origins.site +
+      '\nSign in with the installation owner to continue setup.\n');
+  });
 }
 
 run().catch((error: unknown) => {
-  process.stderr.write((error instanceof Error ? error.message : 'The spoke installation could not finish.') + '\n');
+  const failure = error instanceof Error ? error.message : 'The spoke installation could not finish.';
+  const sanitized = [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD,
+    process.env.KC_BOOTSTRAP_ADMIN_PASSWORD].reduce<string>((detail, value) => value ? detail.replaceAll(value, '[redacted]') : detail, failure);
+  process.stderr.write(sanitized + '\n');
   process.exitCode = 1;
 });

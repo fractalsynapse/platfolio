@@ -9,11 +9,11 @@ import { approvedInstallBundle, marketplaceBundleManifest } from '../../../packa
 import { verifyReleaseSubmission } from '@platfolio/workspaces/marketplace-enrollment';
 import { approvedArtifactNamespace, publicArtifactRepository, publicPublicationInstaller, retainedPublicationInstaller,
   marketplacePublicationDigest as digest, marketplacePublicationPath, type ApprovedMarketplaceResult } from '../../../packages/contracts/src/marketplace-publication.ts';
-import { promoteIntakeImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
-import { issueArtifactIntakeGrant } from '../../control-plane/src/artifact-intake-grant.ts';
-import type { ArtifactConfig } from '../../control-plane/src/marketplace-artifacts.ts';
+import { promoteIntakeImage, verifyCustomerCopy } from '@platfolio/deployments/artifacts/artifact-transfer';
+import { issueArtifactIntakeGrant } from '@platfolio/deployments/artifacts/artifact-intake-grant';
+import type { ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import { readPublicSourceRelease } from '../../../packages/deployments/src/github-source-release.ts';
-import { checkPublicSourceImage } from '../../../scripts/customer-source-images.ts';
+import { checkPublicSourceImage } from '@platfolio/deployments/artifacts/customer-source-images';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath } from './public-operations.ts';
 

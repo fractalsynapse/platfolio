@@ -4,8 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CustomerHostingCommandSchema } from '@platfolio/contracts';
 import { AppAccessWorkerReadSchema } from '../../../../packages/contracts/src/app-access-authority.ts';
 import { ServiceBindingSuccessorResultSchema } from '../../../../packages/contracts/src/service-binding-peer.ts';
-import { customerIdentityProvider } from '../../../../scripts/customer-identity-provider.ts';
-import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
+import { customerIdentityProvider } from '../../../../packages/deployments/src/hosting/customer-identity-provider.ts';
+import { customerOpenBao } from '../../../../packages/deployments/src/hosting/customer-openbao.ts';
 import { fixtureAppAccessGrants } from './app-access-grants.ts';
 import { sharedIdentityOrigin } from './shared-identity-realm.ts';
 

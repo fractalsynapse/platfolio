@@ -7,11 +7,9 @@ import StatusChip from '../../../../features/account/StatusChip.astro';
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
 import { appRoutes, backupCadence, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
 import { readProductCollection } from '../../../../server/collection.ts';
-import { installationRole } from '../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
 import { readTeamPage } from '../../../../server/team.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();

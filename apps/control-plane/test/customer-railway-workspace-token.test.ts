@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { customerOpenBao, type RailwayGrantRecord } from '../../../scripts/customer-openbao.ts';
-import { customerRailwayOAuth } from '../../../scripts/customer-railway-oauth.ts';
+import { customerOpenBao, type RailwayGrantRecord } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerRailwayOAuth } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
 import { encryptRailwayWorkspaceToken } from '../../../packages/workspaces/src/recovery-crypto.ts';
 
 const workspaceId = 'fixture-hosting-workspace';

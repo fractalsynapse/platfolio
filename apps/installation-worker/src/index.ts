@@ -1,40 +1,42 @@
-import { lookup } from 'node:dns/promises';
-import { setTimeout as delay } from 'node:timers/promises';
+import { runWorker, type KernelOptions } from '@platfolio/kernel';
+import { loadPlugins } from '../../../packages/kernel/src/plugin-loader.ts';
+import { installationCommands } from './commands.ts';
+import { registerHosting } from './commands/hosting.ts';
+import { registerIdentity } from './commands/identity.ts';
+import { registerMarketplace } from './commands/marketplace.ts';
+import { registerRegistry } from './commands/registry.ts';
+import { registerSetup } from './commands/setup.ts';
+import { registerSource } from './commands/source.ts';
+import { registerWorkspace } from './commands/workspace.ts';
+import { installationRuntime, spokeHosting } from './runtime.ts';
+import { installationRegistry, installationTransport } from './transport.ts';
 
-function serviceUrl(raw: string, path: string) {
-  const url = new URL(raw);
-  if (!['http:', 'https:'].includes(url.protocol) || !/^[a-z0-9-]+\.railway\.internal$/.test(url.hostname) ||
-      url.username || url.password || url.pathname !== path || url.search || url.hash) {
-    throw new Error('The worker only probes private Railway service addresses');
-  }
-  return url;
+async function configureInstallationWorker(env: NodeJS.ProcessEnv): Promise<KernelOptions> {
+  const plugins = await loadPlugins('spoke', 'installation-worker');
+  const runtime = installationRuntime(env);
+  const { provider } = runtime;
+  const commands = installationCommands();
+  return {
+    provider: provider.hosting.describe().provider,
+    infrastructure: [{ ...provider.hosting, capabilities: new Map([spokeHosting.bind(provider)]) }, ...plugins.hosting],
+    requiredServices: ['infra', 'server', 'extensions'],
+    server: { host: runtime.listenHost, port: runtime.port, requestTimeoutMs: 10_000, socketTimeoutMs: 0 },
+    extensions: [
+      ...plugins.extensions,
+      commands.group('spoke-source', (register) => registerSource(register, runtime)),
+      commands.group('spoke-registry', (register) => registerRegistry(register, runtime)),
+      commands.group('spoke-marketplace', (register) => registerMarketplace(register, runtime)),
+      commands.group('spoke-identity', (register, { infra }) =>
+        registerIdentity(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
+      commands.group('spoke-setup', (register, { infra }) =>
+        registerSetup(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
+      commands.group('spoke-workspace', (register, { infra }) =>
+        registerWorkspace(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
+      commands.group('spoke-hosting', (register, context) => registerHosting(register, { ...runtime, ...spokeHosting.require(context.infra) }, context), ['infra']),
+      ...installationRegistry(runtime),
+      installationTransport(runtime, commands, plugins.digest),
+    ],
+  };
 }
-const config = serviceUrl(process.env.PLATFOLIO_OPENBAO_URL ?? '', '/');
-const health = new URL('/v1/sys/health', config);
-const starterUrl = process.env.PLATFOLIO_STARTER_HEALTH_URL;
-const starter = starterUrl ? serviceUrl(starterUrl, '/healthz') : undefined;
-let lastStarterCheck = 0;
-let previous: string | undefined;
-for (;;) {
-  let result: string;
-  try {
-    const addresses = await lookup(config.hostname, { all: true });
-    if (!addresses.length) throw new Error('No private addresses');
-    const response = await fetch(health, { redirect: 'error', signal: AbortSignal.timeout(3500) });
-    const state = await response.json() as { initialized?: boolean; sealed?: boolean };
-    if (![200, 429, 472, 473, 501, 503].includes(response.status) ||
-        typeof state.initialized !== 'boolean' || typeof state.sealed !== 'boolean') throw new Error('Invalid OpenBao health response');
-    result = `reachable=true http=${response.status} initialized=${state.initialized} sealed=${state.sealed}`;
-  } catch {
-    result = 'reachable=false';
-  }
-  if (result !== previous) console.log(`PLATFOLIO_OPENBAO_NETWORK ${result}`);
-  previous = result;
-  if (starter && Date.now() - lastStarterCheck >= 30_000) {
-    lastStarterCheck = Date.now();
-    const response = await fetch(starter, { redirect: 'error', signal: AbortSignal.timeout(3500) }).catch(() => undefined);
-    const state = await response?.json().catch(() => undefined) as { ok?: boolean; database?: string } | undefined;
-    console.log(`PLATFOLIO_STARTER_RUNTIME healthy=${response?.status === 200 && state?.ok === true && state.database === 'configured'}`);
-  }
-  await delay(5000);
-}
+
+runWorker('installation worker', () => configureInstallationWorker(process.env));

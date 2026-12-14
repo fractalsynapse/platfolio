@@ -72,13 +72,15 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 #### 2.1 Launch or resume a spoke from the hub
 
+[Approved custom package selection and locked plugin profiles](design/29-locked-plugin-profiles.md#proposed-hub-launcher-contract) describe the team catalog and the evidence carried through launch, resume, and update.
+
 **Workflow** [Launch or resume a spoke from the hub](workflows.md#launch-or-resume-a-spoke-from-the-hub)
 
 **Pages and handoffs** [Run private Platfolio](#run-spoke) · [Your workspaces](#workspace) · [Team overview](#team) · [Launch private Platfolio](#new-spoke) · [Connections](#connections) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [Private Platfolio](#spoke) · [Workspace domains](#spoke-domains) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in)
 
-**Relevant OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1732) · [`beginConnection`](openapi.yaml#L2547) · [`completeIntegration`](openapi.yaml#L2657) · [`planSpokeChange`](openapi.yaml#L1816) · [`applyPlan`](openapi.yaml#L5097) · [`getOperation`](openapi.yaml#L5141) · [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976)
+**Relevant OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1739) · [`beginConnection`](openapi.yaml#L2547) · [`completeIntegration`](openapi.yaml#L2657) · [`planSpokeChange`](openapi.yaml#L1830) · [`applyPlan`](openapi.yaml#L5097) · [`getOperation`](openapi.yaml#L5141) · [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`planSpokeDomain`](openapi.yaml#L1928) · [`probeSpokeDomain`](openapi.yaml#L1976)
 
-**Product MCP** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872) · [`platfolio_apply_approved_change`](mcp.yaml#L2410)
+**Product MCP** [`platfolio_list_spoke_packages`](mcp.yaml#L543) · [`platfolio_get_spoke_package`](mcp.yaml#L574) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_spoke_change`](mcp.yaml#L1863) · [`platfolio_plan_spoke_domain`](mcp.yaml#L1872) · [`platfolio_apply_approved_change`](mcp.yaml#L2410)
 
 **Implementation** [Shared installation template, plan, and reconciliation](architecture.md#installation-template-plan-and-reconciliation)
 
@@ -138,9 +140,9 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Pages and handoffs** [Team overview](#team) · [Private Platfolio](#spoke) · [Connections](#connections) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [Sign in](#sign-in) · [Finish private workspace setup](#owner-setup) · [Administration](#installation-admin)
 
-**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`getSpokePackage`](openapi.yaml#L1732) · [`reauthorizeConnection`](openapi.yaml#L2616) · [`planSpokeChange`](openapi.yaml#L1816) · [`applyPlan`](openapi.yaml#L5097) · [`getOperation`](openapi.yaml#L5141)
+**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1800) · [`getSpokePackage`](openapi.yaml#L1739) · [`reauthorizeConnection`](openapi.yaml#L2616) · [`planSpokeChange`](openapi.yaml#L1830) · [`applyPlan`](openapi.yaml#L5097) · [`getOperation`](openapi.yaml#L5141)
 
-**Product MCP** [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_apply_approved_change`](mcp.yaml#L2410)
+**Product MCP** [`platfolio_get_spoke_package`](mcp.yaml#L574) · [`platfolio_get_spoke`](mcp.yaml#L636) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_spoke_change`](mcp.yaml#L1863) · [`platfolio_apply_approved_change`](mcp.yaml#L2410)
 
 **Accept when** The same workspace runs the intended pinned update. Local access, data, and existing app pins remain usable.
 
@@ -447,7 +449,7 @@ The maintainer approved exact revision `312bcb359536c8d113542e8c46247e3a68bc5ce0
 - Plan `stage_release` with the exact candidate release ID, expected applied digest, and `restorePointId`. The response uses the existing expected and proposed pins, the checkpoint ID, and `stagingSchemaUpgrade` for the data shown in the review. A missing or ineligible checkpoint blocks a schema change. Same-schema staging keeps its existing review and never consumes a checkpoint. The existing MCP planning tool uses the same input and projects the same review.
 - Eligibility binds the acquired release, data proof, prior deployment, app, staging environment, Railway project and database placement. The retained worker path already requires a verified restore to the recorded staging volume before moving across schemas. Keep that prerequisite. An expired checkpoint, changed mount, missing image graph, incompatible recipe, unrelated acquisition, or different predecessor schema blocks execution before changing the application. The owner pauses writes through the verified application or provider procedure and reviews the data cutoff before apply. If the workspace cannot establish the pause, stop at the blocker.
 - After exact human approval, reconcile the same saved operation, switch to the retained candidate images, and verify their provider read-back, health, candidate schema and original record digest. Keep the previously verified pin in history. A partial or uncertain response requires read-back of the same target before any retry. If the schema or data checks fail, show the recovery path. Restoring the previous release requires the separate scoped restore approval. Production schema changes and image-only rollbacks across schemas stay blocked.
-- Verify the same guard and review in browser, live HTTP, and MCP. Include a moved deployment, expired and foreign checkpoints, cancelled review, provider reply loss and staged data mismatch. Then use the original Starter Web `0.1.4` and `0.1.5` recovery pins to verify the schema change and explicitly restore `0.1.4` with the same data. Preserve the existing `0.1.0` pin and the running TreeDX project. [Retained staging worker](../apps/control-plane/src/private-railway-execution.ts) · [Current image-only boundary](../packages/deployments/src/stage-release-review.ts)
+- Verify the same guard and review in browser, live HTTP, and MCP. Include a moved deployment, expired and foreign checkpoints, cancelled review, provider reply loss and staged data mismatch. Then use the original Starter Web `0.1.4` and `0.1.5` recovery pins to verify the schema change and explicitly restore `0.1.4` with the same data. Preserve the existing `0.1.0` pin and the running TreeDX project. [Retained staging worker](../packages/deployments/src/hosting/private-railway-execution.ts) · [Current image-only boundary](../packages/deployments/src/stage-release-review.ts)
 
 #### 6.5 Promote the verified candidate to production
 
@@ -533,9 +535,9 @@ The maintainer approved exact revision `312bcb359536c8d113542e8c46247e3a68bc5ce0
 
 **Pages and handoffs** [Private Platfolio](#spoke) · [Team overview](#team) · [Environment overview](#environment) · [Lifecycle](#lifecycle) · [Environment dependencies](#dependencies) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`listBindings`](openapi.yaml#L4338) · [`planSpokeChange`](openapi.yaml#L1816) · [`planEnvironmentChange`](openapi.yaml#L3922) · [`approvePlan`](openapi.yaml#L5057) · [`applyPlan`](openapi.yaml#L5097) · [`getOperation`](openapi.yaml#L5141)
+**Relevant OpenAPI operations** [`getSpoke`](openapi.yaml#L1800) · [`listBindings`](openapi.yaml#L4338) · [`planSpokeChange`](openapi.yaml#L1830) · [`planEnvironmentChange`](openapi.yaml#L3922) · [`approvePlan`](openapi.yaml#L5057) · [`applyPlan`](openapi.yaml#L5097) · [`getOperation`](openapi.yaml#L5141)
 
-**Product MCP** [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_deployment`](mcp.yaml#L1852) · [`platfolio_apply_approved_change`](mcp.yaml#L2410)
+**Product MCP** [`platfolio_get_spoke`](mcp.yaml#L636) · [`platfolio_list_service_bindings`](mcp.yaml#L1080) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_spoke_change`](mcp.yaml#L1863) · [`platfolio_plan_deployment`](mcp.yaml#L1852) · [`platfolio_apply_approved_change`](mcp.yaml#L2410)
 
 **Accept when** Provider inventory confirms targeted removal. Dependants, retained data, and interrupted work remain explicit.
 
@@ -547,9 +549,9 @@ The maintainer approved exact revision `312bcb359536c8d113542e8c46247e3a68bc5ce0
 
 **Pages and handoffs** [Home](#home) · [Run private Platfolio](#run-spoke) · [Team overview](#team) · [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) · [Finish private workspace setup](#owner-setup) · [Explore platforms](#marketplace) · [Spoke marketplace](#team-marketplace) · [Add app](#app-new) · [Review change](#review-plan) · [Operation](#operation) · [Environment overview](#environment) · [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Hub publishing](#hub-publishing) · [Platform](#marketplace-listing)
 
-**Relevant OpenAPI operations** [`getSpokePackage`](openapi.yaml#L1732) · [`planSpokeChange`](openapi.yaml#L1816) · [`prepareApp`](openapi.yaml#L3076) · [`planPublication`](openapi.yaml#L5785) · [`acceptPublication`](openapi.yaml#L5962) · [`getPlatform`](openapi.yaml#L5166)
+**Relevant OpenAPI operations** [`getSpokePackage`](openapi.yaml#L1739) · [`planSpokeChange`](openapi.yaml#L1830) · [`prepareApp`](openapi.yaml#L3076) · [`planPublication`](openapi.yaml#L5785) · [`acceptPublication`](openapi.yaml#L5962) · [`getPlatform`](openapi.yaml#L5166)
 
-**Product MCP** [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741) · [`platfolio_plan_release_publication`](mcp.yaml#L2113) · [`platfolio_prepare_app_draft`](mcp.yaml#L2302)
+**Product MCP** [`platfolio_get_platform`](mcp.yaml#L268) · [`platfolio_get_spoke_package`](mcp.yaml#L574) · [`platfolio_plan_spoke_change`](mcp.yaml#L1863) · [`platfolio_plan_release_publication`](mcp.yaml#L2113) · [`platfolio_prepare_app_draft`](mcp.yaml#L2302)
 
 **Accept when** The supported hub-to-spoke path is exercised before onboarding an external Compose project through the same release and verification process.
 
@@ -819,9 +821,9 @@ progress return, and buyer's previous receipt through the UI. [Visibility review
 
 **Pages and handoffs** [Home](#home) · [Explore platforms](#marketplace) · [Sign in](#sign-in) · [Keycloak Sign in](#keycloak-sign-in) · [Team overview](#team) · [Private Platfolio](#spoke) · [Launch private Platfolio](#new-spoke) · [Finish private workspace setup](#owner-setup) · [Administration](#installation-admin) · [Private workspace recovery](#installation-recovery) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`getInstallation`](openapi.yaml#L122) · [`getSession`](openapi.yaml#L140) · [`getSpoke`](openapi.yaml#L1786) · [`getSpokeBackupStatus`](openapi.yaml#L4641) · [`getPlatformRelease`](openapi.yaml#L5339) · [`getOperation`](openapi.yaml#L5141)
+**Relevant OpenAPI operations** [`getInstallation`](openapi.yaml#L122) · [`getSession`](openapi.yaml#L140) · [`getSpoke`](openapi.yaml#L1800) · [`getSpokeBackupStatus`](openapi.yaml#L4641) · [`getPlatformRelease`](openapi.yaml#L5339) · [`getOperation`](openapi.yaml#L5141)
 
-**Product MCP** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_get_platform_release`](mcp.yaml#L331) · [`platfolio_get_spoke`](mcp.yaml#L629) · [`platfolio_get_operation`](mcp.yaml#L1785)
+**Product MCP** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_get_platform_release`](mcp.yaml#L331) · [`platfolio_get_spoke`](mcp.yaml#L636) · [`platfolio_get_operation`](mcp.yaml#L1785)
 
 The official hub release uses the [CI runbook](MAINTAINING.md#official-hub-and-private-spoke-release). The linked UI and operations are rehearsal and read-back surfaces.
 
@@ -2174,7 +2176,7 @@ Reconcile before retry. Distinguish requested, applied, verified, blocked, and u
 
 #### new-spoke
 
-**Launch private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/new` · [Sitemap route](sitemap.yaml#L468)
+**Launch private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/new` · [Sitemap route](sitemap.yaml#L494)
 
 **Placement and access** `hub` · `team_owner`
 
@@ -2184,11 +2186,11 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1732) · [`listConnections`](openapi.yaml#L2516) · [`beginConnection`](openapi.yaml#L2547) · [`planSpokeChange`](openapi.yaml#L1816)
+**OpenAPI operations** [`listSpokePackages`](openapi.yaml#L1708) · [`getSpokePackage`](openapi.yaml#L1739) · [`listConnections`](openapi.yaml#L2516) · [`beginConnection`](openapi.yaml#L2547) · [`planSpokeChange`](openapi.yaml#L1830)
 
-**MCP tools pointing to this surface** [`platfolio_list_spoke_packages`](mcp.yaml#L540) · [`platfolio_plan_spoke_change`](mcp.yaml#L1741)
+**MCP tools pointing to this surface** [`platfolio_list_spoke_packages`](mcp.yaml#L543) · [`platfolio_plan_spoke_change`](mcp.yaml#L1863)
 
-**MCP tools bound to the same operation** [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_spoke_package`](mcp.yaml#L569)
+**MCP tools bound to the same operation** [`platfolio_list_connections`](mcp.yaml#L420) · [`platfolio_get_spoke_package`](mcp.yaml#L574)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -2197,7 +2199,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 #### spoke
 
-**Private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}` · [Sitemap route](sitemap.yaml#L477)
+**Private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}` · [Sitemap route](sitemap.yaml#L504)
 
 **Placement and access** `hub` · `team_member` · changes `team_owner`
 
@@ -2205,11 +2207,11 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 **Parent** [Team overview](#team)
 
-**OpenAPI operations** [`getSpoke`](openapi.yaml#L1786) · [`getSpokePackage`](openapi.yaml#L1732) · [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`planSpokeChange`](openapi.yaml#L1816)
+**OpenAPI operations** [`getSpoke`](openapi.yaml#L1800) · [`getSpokePackage`](openapi.yaml#L1739) · [`revealSpokeBootstrap`](openapi.yaml#L1857) · [`planSpokeChange`](openapi.yaml#L1830)
 
-**MCP tools pointing to this surface** [`platfolio_get_spoke_package`](mcp.yaml#L569) · [`platfolio_get_spoke`](mcp.yaml#L629)
+**MCP tools pointing to this surface** [`platfolio_get_spoke_package`](mcp.yaml#L574) · [`platfolio_get_spoke`](mcp.yaml#L636)
 
-**MCP tools bound to the same operation** [`platfolio_plan_spoke_change`](mcp.yaml#L1741)
+**MCP tools bound to the same operation** [`platfolio_plan_spoke_change`](mcp.yaml#L1863)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -3332,11 +3334,11 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`listSpokePackages`](openapi.yaml#L1708) | `GET /spoke-packages` | `hub` · `session` · `read` | [Launch private Platfolio](#new-spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) | [`platfolio_list_spoke_packages`](mcp.yaml#L540) |
-| [`getSpokePackage`](openapi.yaml#L1732) | `GET /spoke-packages/{releaseId}` | `hub` · `session` · `read` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_get_spoke_package`](mcp.yaml#L569) |
+| [`listSpokePackages`](openapi.yaml#L1708) | `GET /spoke-packages` | `hub` · `session` · `read` | [Launch private Platfolio](#new-spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) | [`platfolio_list_spoke_packages`](mcp.yaml#L543) |
+| [`getSpokePackage`](openapi.yaml#L1739) | `GET /spoke-packages/{releaseId}` | `hub` · `session` · `read` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_get_spoke_package`](mcp.yaml#L574) |
 | [`listSpokes`](openapi.yaml#L1758) | `GET /teams/{teamId}/spokes` | `hub` · `member` · `read` | [Team overview](#team) | [1.4](#14-create-join-and-switch-teams) | [`platfolio_list_spokes`](mcp.yaml#L598) |
-| [`getSpoke`](openapi.yaml#L1786) | `GET /teams/{teamId}/spokes/{spokeId}` | `hub` · `member` · `read` | [Private Platfolio](#spoke) | [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_spoke`](mcp.yaml#L629) |
-| [`planSpokeChange`](openapi.yaml#L1816) | `POST /teams/{teamId}/spoke-plans` | `hub` · `owner` · `preview` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_plan_spoke_change`](mcp.yaml#L1741) |
+| [`getSpoke`](openapi.yaml#L1800) | `GET /teams/{teamId}/spokes/{spokeId}` | `hub` · `member` · `read` | [Private Platfolio](#spoke) | [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | [`platfolio_get_spoke`](mcp.yaml#L636) |
+| [`planSpokeChange`](openapi.yaml#L1830) | `POST /teams/{teamId}/spoke-plans` | `hub` · `owner` · `preview` | [Launch private Platfolio](#new-spoke) · [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.6](#26-update-the-spoke-itself) · [7.6](#76-permanently-remove-an-app-or-private-installation) · [8.1](#81-deliver-platfolio-first-then-onboard-compose-projects) | [`platfolio_plan_spoke_change`](mcp.yaml#L1863) |
 | [`revealSpokeBootstrap`](openapi.yaml#L1857) | `POST /teams/{teamId}/spokes/{spokeId}/first-sign-in` | `hub` · `interactive_team_owner` · `handoff` | [Private Platfolio](#spoke) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [2.2](#22-complete-first-sign-in-mail-and-vault-readiness) | — |
 | [`listSpokeDomains`](openapi.yaml#L1896) | `GET /teams/{teamId}/spokes/{spokeId}/domains` | `hub` · `member` · `read` | [Workspace domains](#spoke-domains) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [4.3](#43-configure-secrets-and-domains) (via page) | [`platfolio_list_spoke_domains`](mcp.yaml#L659) |
 | [`planSpokeDomain`](openapi.yaml#L1928) | `POST /teams/{teamId}/spokes/{spokeId}/domain-plans` | `hub` · `owner` · `preview` | [Workspace domains](#spoke-domains) | [2.1](#21-launch-or-resume-a-spoke-from-the-hub) · [4.3](#43-configure-secrets-and-domains) | [`platfolio_plan_spoke_domain`](mcp.yaml#L1872) |
@@ -3804,7 +3806,7 @@ The outer envelope carries the message and request IDs, purpose (`request` or `d
 
 The hub accepts messages with an expiry of at most 24 hours. Acknowledgment and expiry remove ciphertext from the live queue and preserve the receipt and its payload digest. A new enrollment grant requires a new relay key. Revoking or replacing either grant removes its queued messages from delivery. Rotating a key under the same enrollment preserves messages addressed to earlier keys. Decisions use the consumer key recorded with the original request. Each request can receive one decision. PostgreSQL locks the relevant enrollment rows in a consistent order during writes so rotation and revocation are checked against the same state as the queue update. [Hub relay storage](../packages/contracts/src/postgres-service-relay.ts) · [PostgreSQL row locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
 
-The provider worker stores its key pair in the existing marketplace grant in its own Vault and registers the public key before advertising a running service. The spoke request workflow must persist the reviewed consumer environment and the outgoing encrypted envelope before posting it. The receiver must verify that the envelope matches the sender identified by the hub, retain the decision or request in the matching environment, and acknowledge only after that commit. The UI and MCP project their existing access states from the spoke’s durable records. [Worker registration](../scripts/customer-marketplace-connection.ts) · [Sealed message scope](../packages/contracts/src/service-relay-crypto.ts)
+The provider worker stores its key pair in the existing marketplace grant in its own Vault and registers the public key before advertising a running service. The spoke request workflow must persist the reviewed consumer environment and the outgoing encrypted envelope before posting it. The receiver must verify that the envelope matches the sender identified by the hub, retain the decision or request in the matching environment, and acknowledge only after that commit. The UI and MCP project their existing access states from the spoke’s durable records. [Worker registration](../packages/deployments/src/hosting/customer-marketplace-connection.ts) · [Sealed message scope](../packages/contracts/src/service-relay-crypto.ts)
 
 The spoke API reconciles its local request journal through the private installation worker. It resumes dispatch from the saved envelope and retains the hub receipt on acceptance. It decrypts received messages in the worker and acknowledges them after the matching request or decision is durable. The provider can decide a request only from its published service environment. The consumer sees an approved decision on its original Dependencies scope and through `platfolio_list_service_bindings`. Connectivity and credential placement still need their own verification. [Spoke request contract](../packages/deployments/specs/service-requests.yaml) · [Dependencies mockups](#dependencies) · [Two-spoke acceptance](../apps/api/test/fixtures/spoke-service-request-acceptance.ts)
 
@@ -3822,9 +3824,9 @@ Begin with the supported Shared Identity and Starter Web input contract. Reuse t
 
 Separate receipt of approval, credential placement, and live verification in the operation timeline. Test a real application sign-in, loss and retry of the placement response, incorrect environment rejection, preservation of the existing image pin, and provider retirement blocked by an active dependency. Confirm the previous client fails after revocation. Keep the Dependencies views for those outcomes linked in the design index. [Dependencies mockups](#dependencies) · [Replacement workflow](#54-replace-revoke-or-retire-a-shared-service)
 
-The consumer review checks the retained artifact or verified build, the exact applied image and callback, and the live provider and consumer targets. Apply journals the approved operation before dispatch and uses the app deployment lock so a second identity connection cannot take over the same environment. The worker verifies issuer discovery, stores the named inputs in the consumer Vault, and places them in the approved web service. Dependencies shows the verified app redirect, a retryable operation, or confirmed revocation. The redirect establishes readiness for user sign-in. A browser session with an app user verifies the rest of the flow. [Consumer review](../packages/deployments/src/service-binding-changes.ts) · [Worker placement](../scripts/customer-service-binding-consumer.ts) · [Consumer acceptance](../apps/api/test/fixtures/service-binding-consumer-acceptance.ts)
+The consumer review checks the retained artifact or verified build, the exact applied image and callback, and the live provider and consumer targets. Apply journals the approved operation before dispatch and uses the app deployment lock so a second identity connection cannot take over the same environment. The worker verifies issuer discovery, stores the named inputs in the consumer Vault, and places them in the approved web service. Dependencies shows the verified app redirect, a retryable operation, or confirmed revocation. The redirect establishes readiness for user sign-in. A browser session with an app user verifies the rest of the flow. [Consumer review](../packages/deployments/src/service-binding-changes.ts) · [Worker placement](../packages/deployments/src/hosting/customer-service-binding-consumer.ts) · [Consumer acceptance](../apps/api/test/fixtures/service-binding-consumer-acceptance.ts)
 
-Provider setup verifies the application-realm manager before the owner can approve access. For replacement, review both bindings and their exact environments, verify the successor before revoking the previous client, and keep the provider-removal fence until all dependent environments are accounted for. Use the existing review operations to expose approval and progress. [Provider setup contract](#approved-provider-setup-contract) · [Replacement review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Provider worker](../scripts/customer-service-binding-provider.ts)
+Provider setup verifies the application-realm manager before the owner can approve access. For replacement, review both bindings and their exact environments, verify the successor before revoking the previous client, and keep the provider-removal fence until all dependent environments are accounted for. Use the existing review operations to expose approval and progress. [Provider setup contract](#approved-provider-setup-contract) · [Replacement review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Provider worker](../packages/deployments/src/hosting/customer-service-binding-provider.ts)
 
 #### Approved hub withdrawal contract
 
@@ -3852,9 +3854,9 @@ The private worker journals the approved preparation before registering a client
 
 Dependencies uses the existing `replace` binding plan to review preparation with the current service, one approved successor, and the exact deployed image and callback. The owner approves in the spoke. The spoke saves the work before asking the worker to stage the candidate. The operation opens the app’s test sign-in, reports an account or role mismatch, and displays verified evidence on success. An expired preparation requires a fresh review for the same successor. Sign-in stays on the original service during preparation. [Review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Verification](design/mockups/dashboard/operations/verify-workbench-identity-next/light.webp) · [HTTP and MCP evidence](../apps/api/test/fixtures/service-successor-acceptance.ts) · [Browser evidence](../apps/web/test/browser/service-successor.ts)
 
-The verified preparation offers a separate owner-approved switch using the existing binding plan. The worker changes only the selected web service and redeploys its pinned image with the successor as the active client. The app verifies a fresh sign-in with that client and creates the normal app session after confirming the selected account and role. The worker compares a privately keyed policy tag from both checks to detect changes to the account or role. The previous client remains available until the exact active deployment and sign-in have been confirmed. The worker then verifies revocation, rechecks the new sign-in route, and removes only the predecessor’s Vault credential. The spoke records both binding states in one transaction. [Worker flow](../scripts/customer-service-binding-activation.ts) · [Proof contract](../packages/workspaces/specs/identity-successor.yaml) · [OpenID Connect authentication request](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)
+The verified preparation offers a separate owner-approved switch using the existing binding plan. The worker changes only the selected web service and redeploys its pinned image with the successor as the active client. The app verifies a fresh sign-in with that client and creates the normal app session after confirming the selected account and role. The worker compares a privately keyed policy tag from both checks to detect changes to the account or role. The previous client remains available until the exact active deployment and sign-in have been confirmed. The worker then verifies revocation, rechecks the new sign-in route, and removes only the predecessor’s Vault credential. The spoke records both binding states in one transaction. [Worker flow](../packages/deployments/src/hosting/customer-service-binding-activation.ts) · [Proof contract](../packages/workspaces/specs/identity-successor.yaml) · [OpenID Connect authentication request](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)
 
-While the switched sign-in still needs verification, the owner who approved the switch can choose **Restore previous sign-in** from the operation. The existing cancellation operation also accepts an authorized MCP request. The worker verifies that the previous client is still active at its provider, restores the reviewed identity inputs on the same image, and checks the app's original sign-in redirect and its new deployment challenge. A changed deployment blocks the restore. The spoke marks cancellation complete once these checks pass and keeps the candidate credential for a fresh reviewed attempt. After the worker journals the start of revocation, it can only reconcile that revocation. [Cancel an operation](openapi.yaml#L5087) · [MCP cancellation](mcp.yaml#L2347) · [Restoration worker](../scripts/customer-service-binding-restoration.ts)
+While the switched sign-in still needs verification, the owner who approved the switch can choose **Restore previous sign-in** from the operation. The existing cancellation operation also accepts an authorized MCP request. The worker verifies that the previous client is still active at its provider, restores the reviewed identity inputs on the same image, and checks the app's original sign-in redirect and its new deployment challenge. A changed deployment blocks the restore. The spoke marks cancellation complete once these checks pass and keeps the candidate credential for a fresh reviewed attempt. After the worker journals the start of revocation, it can only reconcile that revocation. [Cancel an operation](openapi.yaml#L5087) · [MCP cancellation](mcp.yaml#L2347) · [Restoration worker](../packages/deployments/src/hosting/customer-service-binding-restoration.ts)
 
 #### Approved provider setup contract
 
@@ -4014,10 +4016,13 @@ reviewed First sign-in dialog pattern on the existing workspace record.
 ### Independently deployed spoke marketplace pairing
 
 The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments
-use the shared installation provisioning capability. A customer CI deployment
+use the shared installation provisioning capability. A repository CI deployment
 keeps its hosting authority after optional marketplace enrollment. The hub
 never receives a Railway credential, a CI token, or permission to update or
 remove the spoke.
+The shared gateway loads the hub or spoke plugin bundle at startup and provides
+capabilities to the browser, REST and MCP paths in this workflow.
+[Gateway profile and route boundaries](design/28-installation-ci-role-audit.md#runtime-role-audit)
 
 | Step | Route or operation | Authority |
 | --- | --- | --- |
@@ -4048,7 +4053,7 @@ and [Connections entry](design/mockups/dashboard/teams/fractalsynapse/connection
 The hub confirmation uses the shared review layout. Playwright checks the round
 trip across wide and compact light and dark views. Live local API checks cover
 lost replies, revocation and team access. MCP reports the same connection state.
-Hosted acceptance includes an update from customer CI after enrollment.
+Hosted acceptance includes an update from repository CI after enrollment. The pending-approval mockups label deployment control **Repository CI**. [Repository CI setup](MAINTAINING.md#deploy-your-spoke-from-github-actions)
 
 | Route and state | Desktop · 1440 px | Compact · 360 px |
 | --- | --- | --- |

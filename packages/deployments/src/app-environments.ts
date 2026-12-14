@@ -200,7 +200,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
 
   async function boundVolumePlacement(scope: Address, source: Definition, connectionId: Mappings['connectionId']) {
     const { teamId, appId, environment } = scope;
-    if ((connectionId && connectionId !== 'railway') || (environment !== 'production' && environment !== 'staging')) return;
+    if (environment !== 'production' && environment !== 'staging') return;
     const active = await store.latestAppDeployment(scope);
     if (!active?.observed?.length) return;
     const [app, evidence] = await Promise.all([store.findAppDraft(teamId, { id: appId }),
@@ -208,9 +208,9 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const applied = evidence?.review as DeploymentReview | undefined;
     const plan = applied?.providerPlan;
     const placement = plan?.environments.find(({ name }) => name === environment);
-    if (!app || !applied?.providerTarget || plan?.instanceId !== appId || plan.teamId !== teamId ||
+    if (!app || !applied?.providerTarget || (connectionId && connectionId !== applied.plan.targetConnection) || plan?.instanceId !== appId || plan.teamId !== teamId ||
       source.definitionDigest !== (app.compose?.digest ?? app.acquisition?.recipeDigest) || !placement) return;
-    return { target: { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: applied.providerTarget },
+    return { target: { id: app.id, name: app.slug, teamId, provider: plan.provider, workspaceId: applied.providerTarget },
       environment, volumes: placement.volumes ?? [] } as const;
   }
 
@@ -219,7 +219,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       volume.storage === 'existing' ? [{ service, volume: volume.volume, resourceId: volume.resourceId }] : []));
     if (!selected.length) return;
     const message = 'Select a disk already attached to this app, environment, service, and mount.';
-    if (!checkVolumes || mappings.connectionId !== 'railway' || new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
+    if (!checkVolumes || new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
     const binding = await boundVolumePlacement(scope, source, mappings.connectionId);
     if (!binding) return message;
     const selections = selected.flatMap(({ service, volume, resourceId }) => {

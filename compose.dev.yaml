@@ -32,8 +32,7 @@ services:
       PLATFOLIO_ALLOWED_ORIGINS: &development-site-origin http://localhost:5173
       PLATFOLIO_API_ORIGIN: http://localhost:8082
       PLATFOLIO_INSTALLATION_ID: ${COMPOSE_PROJECT_NAME}
-      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
-      PLATFOLIO_MARKETPLACE_ENABLED:
+      PLATFOLIO_DEPLOY_PROFILE: &development-deploy-profile ${PLATFOLIO_DEPLOY_PROFILE:-hub}
       PLATFOLIO_CUSTOM_DOMAINS:
       PLATFOLIO_CROSS_SPOKE_SERVICES:
       PLATFOLIO_ARTIFACT_ORIGIN:
@@ -90,7 +89,7 @@ services:
       dockerfile: apps/control-plane/Dockerfile
       target: support-worker
     environment:
-      PLATFOLIO_INSTALLATION_ROLE: private
+      PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_SUPPORT_PROJECT:
       PLATFOLIO_SUPPORT_PUBLISHER:
@@ -123,7 +122,7 @@ services:
     environment:
       PORT: '4321'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
-      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
+      PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
       PLATFOLIO_URL: http://localhost:8082
       PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
       PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
@@ -141,7 +140,7 @@ services:
       KC_DB_SCHEMA: keycloak
       KC_BOOTSTRAP_ADMIN_USERNAME: platfolio-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: platfolio-dev-only
-      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
+      PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
       KC_HTTP_PORT: '8080'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       KC_HOSTNAME_STRICT: 'false'

@@ -1,13 +1,9 @@
 name: Development
-# Feature branches and pull requests targeting staging.
 on:
   push:
-    branches-ignore:
-      - main
-      - staging
+    branches-ignore: [staging, main]
   pull_request:
-    branches:
-      - staging
+    branches: [staging]
 
 permissions:
   contents: read
@@ -17,100 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  project-checks:
-    name: Project checks
+  checks:
+    name: Development checks
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
         with:
-          node-version-file: '.nvmrc'
-
-      - name: Enable pnpm (version pinned by packageManager)
-        run: corepack enable
-
-      - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Verify the repository
-        run: pnpm run verify
-
-  # The persistence seam is only a claim if the second implementation runs in CI too. A conformance suite that
-  # skips itself for want of a database is how a driver drifts from its interface without anyone noticing --
-  # which is the exact class of gap this project keeps finding and closing.
-  store-conformance:
-    name: Store conformance (Postgres)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_PASSWORD: ci-only-not-a-secret
-          POSTGRES_DB: platfolio
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d platfolio"
-          --health-interval 5s --health-timeout 5s --health-retries 12
-    env:
-      PLATFOLIO_DB_URL: postgresql://postgres:ci-only-not-a-secret@localhost:5432/platfolio
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: ./.github/actions/platfolio-tests
         with:
-          node-version-file: '.nvmrc'
-
-      - name: Enable pnpm (version pinned by packageManager)
-        run: corepack enable
-
-      - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Migrate the schema the way a deployment does
-        run: pnpm run db:migrate
-
-      - name: Run the suite with the database present (nothing may skip silently)
-        run: pnpm run test
-
-  local-product-acceptance:
-    name: Product acceptance (Compose)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      COMPOSE_PROJECT_NAME: platfolio-ci-product
-      PLATFOLIO_STRIPE_MODE: 'off'
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-
-      - name: Install workspace dependencies and Chromium
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium
-
-      # The host-side Astro process needs to write its generated files before the catalog container uses the checkout.
-      - name: Verify spoke setup, hub sign-in, shared services, and offline recovery
-        run: pnpm exec tsx apps/api/test/fixtures/private-setup.ts --with-hub-federation
-
-      - name: Start the product and prepare the local catalog
-        run: |
-          docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml up --build --wait --wait-timeout 240
-          pnpm run identity:seed
-          pnpm run identity:theme --enable-self-service --enable-account-profile --local-mailpit
-          pnpm exec tsx scripts/seed-local-catalog.ts "$COMPOSE_PROJECT_NAME"
-
-      - name: Verify the browser, HTTP, and MCP flows
-        run: |
-          pnpm exec tsx scripts/check-local-gateways.ts
-          pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
-          pnpm run test:browser
-
-      - name: Remove the catalog rehearsal stack
-        if: always()
-        run: docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml down --volumes
+          suite: development

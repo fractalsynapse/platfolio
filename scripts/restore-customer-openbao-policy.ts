@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { restoreOpenBaoLauncherPolicy } from './customer-openbao.ts';
+import { restoreOpenBaoLauncherPolicy } from '../packages/deployments/src/hosting/customer-openbao.ts';
 
 const { values } = parseArgs({ options: { origin: { type: 'string' }, 'recovery-file': { type: 'string' } } });
 const origin = values.origin;

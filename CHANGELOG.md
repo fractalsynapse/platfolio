@@ -5,6 +5,22 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Team-scoped custom private workspace installers
+
+Installation operators can admit attested, tagged spoke packages to a team. Owners select the exact package in the existing launch and update forms. Resuming an interrupted launch reuses the saved package, and readiness checks the running profile digest. Staging rehearsal tags build and attest a package in Integration without deploying or publishing a production release.
+
+
+### Removed — Retire the experimental install PR command
+
+The `install:pr` command and its workflow generator served the GitHub onboarding
+rehearsal. Repository workflows can still invoke the Platfolio managed action.
+
+### Changed — Select the installation profile in GitHub Actions
+
+Development, Integration, Production and Release share the build and deployment
+steps. Select an installation profile in the GitHub environment. Repository CI
+can deploy separate staging and production services to one Railway spoke project.
+
 ### Changed — Reuse installation wiring and readiness across hub and spoke (#288)
 
 Hub CI uses the same Cordis hosting registry as the private worker. Hub and

@@ -16,7 +16,7 @@ const consentLifetime = 5 * 60_000;
 /** Only the installation worker sees PKCE verifiers and Railway tokens. */
 export function bindSpokeRailwayConnection(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, request: typeof fetch) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   if (!customer) return;
   const { store } = context;
   const { teamId } = customer;

@@ -1,5 +1,7 @@
 # platfolio writes to a tenant repository (2026-11-10) — runbook step 3
 
+> Historical rehearsal. The prototype command and its workflow generator have been retired.
+
 **Outcome:** platfolio opened its first install pull request against a tenant repository —
 [#122](https://github.com/fractalsynapse/platfolio/pull/122), draft, one commit, two files, base `staging`:
 `.github/workflows/platfolio-managed.yml` and `PLATFOLIO.md`, 84 additions, no deletions, no secret values.
@@ -19,8 +21,7 @@ was separated by experiment, because the message doesn't distinguish them:
 
 The workflow-path finding is the one that mattered: an install PR *is* a workflow file, so a token without
 `workflows: write` cannot open one, and the error text is identical to a permissions gap in the app's
-configuration. `open-install-pr.ts` now requests `contents · workflows · pull_requests` — narrowed, and revoked
-immediately after.
+configuration. The rehearsal requested `contents · workflows · pull_requests` and revoked the token after use.
 
 ## A design decision that came out of the environments 403
 
@@ -29,8 +30,8 @@ permission that would allow creation (`administration: write`) also allows editi
 protection, so requesting it would trade D25's claim for a convenience. And the alternative is better anyway:
 either the tenant creates `production` with required reviewers — so **the human who owns the production gate
 configures it** — or the environment appears implicitly on the workflow's first run and the gate is added
-after. `app:check`/`install:pr` print `environment production: ABSENT — create it, with required reviewers,
-before merging` rather than silently making one.
+after. During the rehearsal, the tools reported absent production environments and directed the repository owner
+to configure required reviewers before merging.
 
 ## What was left behind
 

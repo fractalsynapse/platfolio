@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { customerGithubBuilds } from '../src/customer-github-builds.ts';
+import { customerGithubBuilds } from '../../../packages/deployments/src/hosting/customer-github-builds.ts';
 import { githubConnectionFixture, githubFixtureCommit, githubFixtureTag, githubFixtureRepo } from './fixtures-github-connection.ts';
 
 test('source builds scope GitHub tokens, reject a moved tag, and recover a lost dispatch by exact run identity', async () => {

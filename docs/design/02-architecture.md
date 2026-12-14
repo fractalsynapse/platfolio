@@ -52,7 +52,7 @@ same authorization and approval policy as the HTTP interface.
 | Existing handler and validation behavior | The [capability registry](../../apps/control-plane/src/capabilities.ts) groups the implementation. [Route binding](../../apps/control-plane/src/routes.ts) exposes machine ingress and supplies an operation adapter to tests. The [internal operation schemas](../../apps/control-plane/backend-operation-schemas.yaml) support that implementation. |
 | Compose import or deployment preview | The [Compose adapter](../../packages/manifest/src/compose.ts) handles input and hosted settings. [The plan builder](../../packages/manifest/src/build-plan.ts) produces the provider contract. |
 | Provider or durable state | [Contracts](../../packages/contracts/src/) is the home of provider seams and the persistence interface. [Kernel](../../packages/kernel/src/) owns Cordis wiring. Postgres starts from the [migration ledger](../../db/migrations/). |
-| Existing worker tools and jobs | The [installation worker](../../apps/installation-worker/src/) and [support worker](../../apps/control-plane/src/support-worker/) own execution. Reuse their contracts when adding product controls. |
+| Existing worker tools and jobs | The [installation worker](../../apps/installation-worker/src/) and [support worker](../../apps/support-worker/src/) own execution. Reuse their contracts when adding product controls. |
 
 ## Failure and trust boundaries
 

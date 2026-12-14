@@ -12,7 +12,8 @@ type SearchStore = Pick<Store, 'readTeamDirectory' | 'listAppDrafts' | 'listAppE
 type Options = {
   installationId: string;
   siteOrigin: string;
-  role: 'hub' | 'spoke';
+  includeApps: boolean;
+  requireMarketplaceTeam: boolean;
   marketplaceTeamId?: string | undefined;
   marketplaceOrigin: () => Promise<string>;
   listPlatforms: (query: NonNullable<operations['listPlatforms']['parameters']['query']>) => Promise<ListingPage>;
@@ -33,7 +34,7 @@ export function installationSearch(store: SearchStore, options: Options) {
       const path = teamPath(team);
       if (includes(q, name, displayName)) hits.push({ kind: 'team', id: teamId, title: displayName,
         scope, teamId, link: link('team', path) });
-      if (options.role === 'hub') continue;
+      if (!options.includeApps) continue;
       for (const app of await store.listAppDrafts(teamId)) {
         const appPath = path + '/apps/' + encodeURIComponent(app.slug);
         const appMatches = includes(q, app.displayName, app.slug, app.id);
@@ -73,9 +74,9 @@ export function installationSearch(store: SearchStore, options: Options) {
     const q = query.q.trim().toLowerCase();
     if (!q || (scope === 'team') !== Boolean(teamId)) return { status: 400, reason: 'Enter a search term and select the search scope' };
     const context = ['search', options.installationId, personId, scope, teamId, q];
-    const teams = scope !== 'marketplace' || options.role === 'spoke' ? await store.readTeamDirectory(personId) : [];
+    const teams = scope !== 'marketplace' || options.requireMarketplaceTeam ? await store.readTeamDirectory(personId) : [];
     if (scope === 'marketplace') {
-      if (options.role === 'spoke' && !teams.some(({ team }) => team.id === options.marketplaceTeamId)) return { status: 404 };
+      if (options.requireMarketplaceTeam && !teams.some(({ team }) => team.id === options.marketplaceTeamId)) return { status: 404 };
       return { status: 200, body: await marketplace(q, limit, cursor, context) };
     }
     const selected = teamId ? teams.filter(({ team }) => team.id === teamId) : teams;

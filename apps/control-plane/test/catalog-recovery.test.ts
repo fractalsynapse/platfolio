@@ -4,7 +4,7 @@ import { parseComposeDeploymentConfiguration } from '@platfolio/manifest';
 import {
   stagingCatalogRecovery, starterWebRecoveryConfiguration, starterWebStagingRecovery, starterWebStagingRecoveryProbes, restoreStarterWebCatalog,
 } from '../src/catalog-recovery.ts';
-import type { ArtifactConfig } from '../src/marketplace-artifacts.ts';
+import type { ArtifactConfig } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 
 const artifacts: ArtifactConfig = {
   backend: 'http://registry.fixture.test', origin: 'https://oci.fixture.test', key: 'fixture-key',
@@ -14,17 +14,17 @@ const artifacts: ArtifactConfig = {
 test('catalog recovery is disabled unless explicitly enabled for the staging hub and its configured registry', () => {
   const config = { PLATFOLIO_STAGING_RECOVERY_SPOKE: '22222222-2222-4222-8222-222222222222',
     PLATFOLIO_INSTALLATION_ID: 'platfolio-hub', PLATFOLIO_DB_SCHEMA: 'platfolio_product' };
-  assert.deepEqual(stagingCatalogRecovery('hub', artifacts, {}), []);
-  assert.throws(() => stagingCatalogRecovery('private', artifacts, config), /existing staging hub/);
-  assert.throws(() => stagingCatalogRecovery('hub', artifacts, { ...config, PLATFOLIO_INSTALLATION_ID: 'platfolio-hub-production' }),
+  assert.deepEqual(stagingCatalogRecovery(true, artifacts, {}), []);
+  assert.throws(() => stagingCatalogRecovery(false, artifacts, config), /existing staging hub/);
+  assert.throws(() => stagingCatalogRecovery(true, artifacts, { ...config, PLATFOLIO_INSTALLATION_ID: 'platfolio-hub-production' }),
     /existing staging hub/);
-  assert.throws(() => stagingCatalogRecovery('hub', undefined, config), /existing staging hub/);
+  assert.throws(() => stagingCatalogRecovery(true, undefined, config), /existing staging hub/);
   const identity = { PLATFOLIO_STAGING_SHARED_IDENTITY: 'on' };
-  assert.throws(() => stagingCatalogRecovery('hub', artifacts, identity), /approved staging spoke/);
-  assert.throws(() => stagingCatalogRecovery('hub', artifacts, { ...config, ...identity, PLATFOLIO_DB_SCHEMA: 'platfolio' }),
+  assert.throws(() => stagingCatalogRecovery(true, artifacts, identity), /approved staging spoke/);
+  assert.throws(() => stagingCatalogRecovery(true, artifacts, { ...config, ...identity, PLATFOLIO_DB_SCHEMA: 'platfolio' }),
     /existing staging hub/);
-  assert.equal(stagingCatalogRecovery('hub', artifacts, config)[0]?.id, 'staging-catalog-recovery');
-  assert.equal(stagingCatalogRecovery('hub', artifacts, { ...config, ...identity })[0]?.id, 'staging-catalog-recovery');
+  assert.equal(stagingCatalogRecovery(true, artifacts, config)[0]?.id, 'staging-catalog-recovery');
+  assert.equal(stagingCatalogRecovery(true, artifacts, { ...config, ...identity })[0]?.id, 'staging-catalog-recovery');
 });
 
 test('a changed recipe cannot make a catalog entry available', async () => {

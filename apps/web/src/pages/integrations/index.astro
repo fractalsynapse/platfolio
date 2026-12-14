@@ -3,11 +3,10 @@ import Public from '../../layouts/Public.astro';
 import IntegrationMark from '../../features/public/IntegrationMark.astro';
 import { integrationCategories, integrationQuery, integrationsHref, readinessLabels } from '../../features/public/integrations.ts';
 import { productClient } from '../../server/product.ts';
-import { installationRole } from '../../server/installation.ts';
 import '../../features/public/catalog.css';
 import '../../features/public/integrations.css';
 
-const role = installationRole();
+const offerWorkspaceLaunch = Astro.locals.gateway.has('workspace-launch');
 const query = integrationQuery(Astro.url.searchParams);
 const result = await productClient(Astro.request).GET('/integrations', { params: { query } }).catch(() => null);
 if (result?.response.status === 400 && query.cursor) return Astro.redirect(integrationsHref({ category: query.category, q: query.q }));
@@ -53,7 +52,7 @@ const categories = Object.entries(integrationCategories) as [keyof typeof integr
         {result.data.nextCursor && <p class="catalog-next"><a class="button secondary"
           href={integrationsHref({ ...query, cursor: result.data.nextCursor })}>Next page</a></p>}
       </> : <p class="panel panel-body" role="status">Platfolio couldn’t load integrations. <a href={integrationsHref(query)}>Try again</a></p>}
-      {role === 'hub' && <aside class="catalog-import panel panel-body">
+      {offerWorkspaceLaunch && <aside class="catalog-import panel panel-body">
         <p>Looking for an app or shared service to deploy?</p><a href="/marketplace">Explore the marketplace <span aria-hidden="true">→</span></a>
       </aside>}
     </section>

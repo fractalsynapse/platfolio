@@ -1,108 +1,163 @@
 name: Integration
-# Pushes to staging (integration results) and pull requests targeting main (pre-production review).
-# Exercise the kernel as part of the shared suite and test real Postgres and SMTP independently.
 on:
   push:
-    branches:
-      - staging
-  pull_request:
-    branches:
-      - main
+    branches: [staging]
+    tags: ['0.0.0-staging-rehearsal.*']
 
 permissions:
   contents: read
 
 concurrency:
   group: integration-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
-  project-checks:
-    name: Project checks
+  checks:
+    name: Integration checks
+    if: github.ref == 'refs/heads/staging' || (github.repository == 'fractalsynapse/platfolio' && github.event.created && !github.event.deleted)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
         with:
-          node-version-file: '.nvmrc'
-
-      - name: Enable pnpm (version pinned by packageManager)
-        run: corepack enable
-
-      - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Verify the repository
-        run: pnpm run verify
-
-  # The persistence seam is only a claim if the second implementation runs in CI too. A conformance suite that
-  # skips itself for want of a database is how a driver drifts from its interface without anyone noticing --
-  # which is the exact class of gap this project keeps finding and closing.
-  store-conformance:
-    name: Store conformance (Postgres)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_PASSWORD: ci-only-not-a-secret
-          POSTGRES_DB: platfolio
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d platfolio"
-          --health-interval 5s --health-timeout 5s --health-retries 12
-    env:
-      PLATFOLIO_DB_URL: postgresql://postgres:ci-only-not-a-secret@localhost:5432/platfolio
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-
-      - name: Enable pnpm (version pinned by packageManager)
-        run: corepack enable
-
-      - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Migrate the schema the way a deployment does
-        run: pnpm run db:migrate
-
-      - name: Run the suite with the database present (nothing may skip silently)
-        run: pnpm run test
-
-  email:
-    name: Email transport against Mailpit
-    # The SMTP client is hand-written, so the only honest proof is a real server. Unit tests cover framing and
-    # typed failures against a scripted socket; this covers the dialogue against Mailpit itself, including the
-    # `SIZE 0` and header-visibility behaviours that the scripted server had no idea about.
-    runs-on: ubuntu-latest
-    services:
-      mailpit:
-        image: axllent/mailpit:v1.24.0
-        ports: ['1025:1025', '8025:8025']
-        env:
-          MP_SMTP_AUTH_ACCEPT_ANY: '1'
-          MP_SMTP_AUTH_ALLOW_INSECURE: '1'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.4.2
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Wait for the mailbox
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the rehearsal tag and staging ancestry
+        if: github.ref_type == 'tag'
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8025/api/v1/info >/dev/null 2>&1; then echo ready; exit 0; fi
-            sleep 2
-          done
-          echo "mailpit never answered"; exit 1
-      - name: Send and assert
-        run: pnpm run email:smoke
+          [[ "$GITHUB_REF_NAME" =~ ^0\.0\.0-staging-rehearsal\.[1-9][0-9]*(\.[1-9][0-9]*)*$ ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/staging
+      - uses: ./.github/actions/platfolio-tests
+        with:
+          suite: light
+
+  candidate:
+    name: Publish tested image candidate
+    needs: checks
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      artifact-id: ${{ steps.build.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/platfolio-build
+        id: build
+
+  deploy:
+    name: Deploy staging
+    needs: [checks, candidate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
+    concurrency:
+      group: platfolio-installation
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      actions: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/platfolio-installation
+        with:
+          environment: staging
+          artifact-id: ${{ needs.candidate.outputs.artifact-id }}
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+          owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
+          keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
+          r2-access-key: ${{ secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID }}
+          r2-secret-key: ${{ secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY }}
+          smtp-password: ${{ secrets.PLATFOLIO_SMTP_PASSWORD }}
+          stripe-api-key: ${{ secrets.PLATFOLIO_STRIPE_KEY }}
+          stripe-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET }}
+          stripe-connect-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET }}
+
+  sign-rehearsal:
+    name: Sign staging spoke rehearsal package
+    needs: checks
+    if: github.repository == 'fractalsynapse/platfolio' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find the exact green staging candidate
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/integration.yml/runs?branch=staging&event=push&status=success&head_sha=$GITHUB_SHA" \
+            --jq '.workflow_runs[0] | select(. != null) | [.id,.run_attempt] | @tsv')
+          if [[ -z "$run" ]]; then
+            echo '::error::The tagged commit needs a successful Integration run on staging.'
+            exit 1
+          fi
+          read -r run_id attempt <<< "$run"
+          printf 'run-id=%s\nattempt=%s\n' "$run_id" "$attempt" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.prior.outputs.run-id }}
+          name: release-candidate-${{ steps.prior.outputs.attempt }}
+          path: ${{ runner.temp }}/spoke-rehearsal
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+      - name: Install the reviewed renderer
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Render the exact rehearsal release
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
+          CANDIDATE_RUN: ${{ steps.prior.outputs.run-id }}
+        run: |
+          set -euo pipefail
+          [[ "$HUB_API_HOST" =~ ^[a-z0-9][a-z0-9.-]*[a-z0-9]$ ]]
+          work="$RUNNER_TEMP/spoke-rehearsal"
+          candidate="$work/release-candidate.json"
+          jq -e --arg run "$CANDIDATE_RUN" --arg sha "$GITHUB_SHA" \
+            '.runId == $run and .sourceCommit == $sha' "$candidate" > /dev/null
+          pnpm exec tsx scripts/render-railway-installer.ts --candidate "$candidate" \
+            --environment staging --registry "https://$HUB_API_HOST" --release-tag "$GITHUB_REF_NAME" \
+            > "$work/spoke-installer.json"
+          pnpm --silent run spoke-package -- prepare --candidate "$candidate" --installer "$work/spoke-installer.json" \
+            --tag "$GITHUB_REF_NAME" --repository "$GITHUB_REPOSITORY" \
+            --workflow "$GITHUB_REPOSITORY/.github/workflows/integration.yml" --name "Staging hosting rehearsal" \
+            > "$work/spoke-package.json"
+      - uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/spoke-rehearsal/spoke-package.json
+      - name: Verify the published attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "$RUNNER_TEMP/spoke-rehearsal/spoke-package.json" \
+            --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/integration.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spoke-rehearsal-package-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/spoke-rehearsal/spoke-package.json
+          if-no-files-found: error

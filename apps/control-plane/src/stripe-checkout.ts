@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { DevelopmentPriceSchema, type MarketplaceCheckoutProvider, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
+import { type MarketplaceCheckoutProvider, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
+import { DevelopmentBillingConfigSchema, type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
 
@@ -18,23 +19,15 @@ const connectedEvents = new Set<string>(stripeConnectEvents);
 const apiVersion = '2025-09-30.clover';
 const restartWindowMs = 23 * 60 * 60_000;
 
-const project = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,127}$/);
 const team = z.string().regex(/^[\w-]{1,128}$/);
 const releasePilot = z.object({ buyerTeamId: team, sellerTeamId: team, offerId: z.uuid().transform(id => id.toLowerCase()),
   revision: z.number().int().positive(), amountMinor: z.number().int().min(50).max(100) }).strict()
   .refine(({ buyerTeamId, sellerTeamId }) => buyerTeamId !== sellerTeamId);
-const configSchema = z.object({
-  projectId: project,
-  prices: z.array(DevelopmentPriceSchema).min(1).max(20),
-  testClockTeamId: z.string().regex(/^[\w-]{1,128}$/).optional(),
-}).strict();
-type DevelopmentConfig = z.infer<typeof configSchema>;
-
-function developmentConfig(env: NodeJS.ProcessEnv): DevelopmentConfig | undefined {
+function developmentConfig(env: NodeJS.ProcessEnv): DevelopmentBillingConfig | undefined {
   const value = env.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS;
   if (!value) return;
   try {
-    const config = configSchema.parse(JSON.parse(value));
+    const config = DevelopmentBillingConfigSchema.parse(JSON.parse(value));
     if (new Set(config.prices.map((p) => p.plan.id)).size === config.prices.length &&
         new Set(config.prices.map((p) => p.stripePriceId)).size === config.prices.length) return config;
   } catch { /* Report configuration without echoing its value. */ }
@@ -48,7 +41,7 @@ export interface StripeCheckoutConfig {
   webhookSecret: string;
   siteOrigin: string;
   checkout?: MarketplaceCheckoutPolicy;
-  development?: DevelopmentConfig;
+  development?: DevelopmentBillingConfig;
   connect?: { teamId: string; account: string; supportUrl: string; webhookSecret: string };
 }
 

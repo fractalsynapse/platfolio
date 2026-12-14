@@ -10,9 +10,8 @@ with the publisher's spoke.
 
 ## Maintained workflow
 
-1. The [install renderer](../../packages/manifest/src/render-install.ts) builds the
-   repository's managed workflow and its project-specific `PLATFOLIO.md`. Review
-   the generated pull request in the destination repository.
+1. The repository owner configures a workflow in the repository and reviews its
+   action pin, environments and required credentials.
 2. The [managed action](../../.github/actions/platfolio-managed/action.yml) runs the
    pinned action implementation. It uses the selected repository, environment,
    and dispatch context. Repository credentials stay in their configured
@@ -42,3 +41,11 @@ separate from infrastructure health.
 The [provider evidence index](../platfolio-feasibility.md) links to the measured
 GitHub and Railway behavior. Earlier execution proposals remain in
 [Git history](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/04-execution-plane-github-workflows.md).
+
+## Installations in this repository
+
+Development, Integration, Production and Release are the four event entry
+points. Integration and Release call the same deployment action inside the
+selected GitHub environment. A repository uses an explicit environment profile
+for hub deployment. An enabled deployment defaults to a spoke and builds from
+the repository’s own revision. [Workflow and role audit](28-installation-ci-role-audit.md) · [Installation CI settings](../MAINTAINING.md#official-hub-and-private-spoke-release)

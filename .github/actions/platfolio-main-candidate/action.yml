@@ -1,4 +1,4 @@
-name: Load exact main Image candidate
+name: Load exact main Production candidate
 description: Bind a published image inventory to the first successful Image build of this commit on main.
 inputs:
   directory:
@@ -7,17 +7,17 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Download the exact main Image candidate
+    - name: Download the exact main Production candidate
       env:
         GH_TOKEN: ${{ github.token }}
         CANDIDATE_DIRECTORY: ${{ inputs.directory }}
       shell: bash
       run: |
         set -euo pipefail
-        runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/image.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=100")
+        runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/production.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=100")
         read -r run attempt < <(jq -ers --arg sha "$GITHUB_SHA" '
           [.[].workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success")]
-          | sort_by(.id) | first // error("No successful main Image run for this exact release")
+          | sort_by(.id) | first // error("No successful main Production run for this exact release")
           | [.id, .run_attempt] | @tsv' <<< "$runs")
         gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "release-candidate-$attempt" --dir "$CANDIDATE_DIRECTORY"
         jq -e --arg run "$run" --arg attempt "$attempt" --arg sha "$GITHUB_SHA" '

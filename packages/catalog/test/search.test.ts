@@ -14,7 +14,7 @@ test('search separates local scopes from published marketplace projection and sc
     listAppWork: async () => [] };
   let requests = 0;
   const search = installationSearch(store, {
-    role: 'hub', siteOrigin: 'https://hub.example.test', installationId: 'hub-fixture',
+    includeApps: false, requireMarketplaceTeam: false, siteOrigin: 'https://hub.example.test', installationId: 'hub-fixture',
     marketplaceOrigin: async () => 'https://hub.example.test',
     async listPlatforms(query) {
       requests++;

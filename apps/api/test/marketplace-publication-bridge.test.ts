@@ -16,7 +16,7 @@ import {
 } from '@platfolio/workspaces/marketplace-enrollment';
 import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
 import { bindMarketplacePublicationBridge } from '../src/marketplace-publication-bridge.ts';
-import { artifactIntakeAuthorization, verifyArtifactIntakeGrant } from '../../control-plane/src/artifact-intake-grant.ts';
+import { artifactIntakeAuthorization, verifyArtifactIntakeGrant } from '../../../packages/deployments/src/artifacts/artifact-intake-grant.ts';
 
 const origin = 'https://marketplace.example.test';
 const secret = randomBytes(32).toString('base64url');

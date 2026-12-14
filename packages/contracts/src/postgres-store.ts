@@ -1,3 +1,4 @@
+import { postgresSpokePackages } from './postgres-spoke-packages.ts';
 import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
 import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
 import { readMarketplaceBuyerCoverage, readMarketplaceCoverageGrant, saveMarketplaceCoverageGrant } from './postgres-marketplace-coverage.ts';
@@ -132,6 +133,7 @@ function admit<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?
 interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
+  readonly spokePackages: Store['spokePackages'];
   readonly appCheckpoints: Store['appCheckpoints'];
   readonly registryHandovers: Store['registryHandovers'];
   readonly serviceDrafts: Store['serviceDrafts'];
@@ -169,6 +171,7 @@ export class PostgresStore implements Store {
     const recordActivity: WriteTeamActivity = async (client, event) => {
       if (event && !(await this.appendAuditRecord(client, event)).ok) throw new Error('Cannot record team activity');
     };
+    this.spokePackages = postgresSpokePackages(this.pool, this.q('spoke_package_grants'), recordActivity);
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') }, recordActivity);
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
     this.hubLinkRecords = postgresHubLinkRecords(this.pool, this.q('hub_link_continuations'));

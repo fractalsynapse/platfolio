@@ -7,7 +7,7 @@ import { webHandoffSeconds, webSessionAuthorization, webSessionCommand, webSessi
 import { operatorIdentity } from '../../identity/src/browser-identity.ts';
 import { operatorSessionSeconds } from '../../identity/src/operator-session.ts';
 
-export function webSessionGateway(env: NodeJS.ProcessEnv) {
+export function webSessionGateway(env: NodeJS.ProcessEnv, allowPrivateDomainVerification: boolean) {
   const key = env.PLATFOLIO_WEB_SESSION_KEY;
   if (!key) return;
   const database = env.PLATFOLIO_DB_URL;
@@ -42,7 +42,7 @@ export function webSessionGateway(env: NodeJS.ProcessEnv) {
         return await store.takeAuthorization(command.state, command.browser) ?? null;
       case 'create':
         return store.create(command.credentials, new Date(Date.now() + operatorSessionSeconds * 1000),
-          env.PLATFOLIO_INSTALLATION_ROLE === 'private' && !command.credentials.hub ? command.domainBinding : undefined);
+          allowPrivateDomainVerification && !command.credentials.hub ? command.domainBinding : undefined);
       case 'active': {
         const lease = await store.active(command.handle, (previous) => {
           const renewal = identity(previous.hub).refresh(previous);
@@ -58,7 +58,7 @@ export function webSessionGateway(env: NodeJS.ProcessEnv) {
         return !command.endIdentity || !previous || await identity(previous.hub).logout(previous).catch(() => false);
       }
       case 'verify-domain':
-        return env.PLATFOLIO_INSTALLATION_ROLE === 'private' && await store.verifiedWorkspaceDomain(command.binding);
+        return allowPrivateDomainVerification && await store.verifiedWorkspaceDomain(command.binding);
     }
   }
   return { app, close: store.close };

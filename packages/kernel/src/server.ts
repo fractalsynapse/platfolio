@@ -22,6 +22,8 @@ export const ServerConfigSchema = z.object({
   port: z.number().int().min(0).max(65535).default(8080),
   bodyLimitBytes: z.number().int().min(1024).max(8_388_608).default(1_048_576),
   shutdownGraceMs: z.number().int().min(0).max(30_000).default(5_000),
+  socketTimeoutMs: z.number().int().nonnegative().default(30_000),
+  requestTimeoutMs: z.number().int().nonnegative().optional(),
   /**
    * Cross-origin policy (see `cors.ts`). Deliberately *data*, not behaviour: the transport keeps no opinion
    * about the API, it applies whatever list the composition root decided on. Absent, or an empty list, means
@@ -132,7 +134,7 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
 
   /** How many routes have been registered. Read by the composition root after every capability is installed. */
   get routeCount(): number {
-    return this.routes.length;
+    return this.routes.length + this.gateways.size;
   }
 
   get listening(): boolean {
@@ -249,7 +251,8 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
       });
     };
     const server = createServer(listener);
-    server.timeout = 30_000;
+    server.timeout = this.config.socketTimeoutMs;
+    if (this.config.requestTimeoutMs !== undefined) server.requestTimeout = this.config.requestTimeoutMs;
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(this.config.port, this.config.host, () => {

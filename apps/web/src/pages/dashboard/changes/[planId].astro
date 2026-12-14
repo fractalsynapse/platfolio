@@ -18,7 +18,8 @@ import { deploymentReturn, withDeploymentReturn } from '../../../server/deployme
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
-import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import SpokeInstallerEvidence from '../../../features/setup/SpokeInstallerEvidence.astro';
+import { installerLabel as labelForInstaller, spokePackageLabel } from '../../../server/installation.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
 import ServicePublicationDetails from '../../../features/deployment/ServicePublicationDetails.astro';
 import ServiceBindingReview from '../../../features/deployment/ServiceBindingReview.astro';
@@ -124,10 +125,10 @@ const back = releasePublication ? teamPath + '/publishing' : bindingLocation ? b
 const backToEvidence = stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : rollbackBack || previousDeploymentId ? back : undefined;
 const backLink = backToEvidence ? withDeploymentReturn(backToEvidence, returnTo?.href) : back;
 const expired = Date.parse(plan.expiresAt) <= Date.now();
-const installer = launch && plan.proposed?.releaseId ? (await client.GET('/spoke-packages/{releaseId}', {
-  params: { path: { releaseId: plan.proposed.releaseId } },
+const installer = (launch || update) && plan.proposed?.releaseId ? (await client.GET('/spoke-packages/{releaseId}', {
+  params: { path: { releaseId: plan.proposed.releaseId }, query: { teamId: team.id } },
 }).catch(() => null))?.data : undefined;
-const installerLabel = spokePackageLabel(installer?.version, plan.proposed?.sourceCommit);
+const installerLabel = installer ? labelForInstaller(installer) : spokePackageLabel(plan.spokePackage?.releaseTag, plan.proposed?.sourceCommit);
 const [spoke, removalConnection] = removingSpoke && plan.scope.spokeId && plan.targetConnection ? await Promise.all([
   client.GET('/teams/{teamId}/spokes/{spokeId}', { params: { path: { teamId: team.id, spokeId: plan.scope.spokeId } } }).catch(() => null),
   client.GET('/teams/{teamId}/connections/{connectionId}', { params: { path: { teamId: team.id, connectionId: plan.targetConnection } } }).catch(() => null),
@@ -212,8 +213,7 @@ if (Astro.request.method === 'POST') {
   </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
     <p>{(publication || dependencyChange) ? [app?.data?.displayName, environmentName(plan.scope.environment ?? ''), system?.data?.name].filter(Boolean).join(' · ') : removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the tagged release, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
-      : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
-      : 'Review which apps use this Railway connection and which actions require fresh access.')
+      : Astro.locals.gateway.railwayReview)
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>}
   {returnTo?.kind === 'history' && <p><a href={returnTo.href}>{returnTo.label}</a></p>}
@@ -281,6 +281,7 @@ if (Astro.request.method === 'POST') {
         </section>
         <section class="panel workspace-highlight">
           <h2>Immutable installer</h2><p><strong>{installerLabel}</strong></p>
+          {plan.spokePackage && <SpokeInstallerEvidence evidence={plan.spokePackage} />}
           <details>
             <summary>Show exact pins</summary>
             <p class="workspace-wrap-code"><code>{plan.proposed?.recipeDigest ?? plan.proposed?.digest}</code></p>
@@ -302,6 +303,7 @@ if (Astro.request.method === 'POST') {
     {deployment && (plan.proposed.releaseId || promotion && plan.proposed.sourceTag) &&
       <p class="workspace-wrap-code">{plan.proposed.sourceTag ?? plan.proposed.releaseId}</p>}
     <p class="workspace-wrap-code"><code>{imageUpdate ? plan.proposed.digest : plan.proposed.sourceTag ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
+    {update && plan.spokePackage && <SpokeInstallerEvidence evidence={plan.spokePackage} />}
     {stagingEvidence?.link && <p><a href={backLink}>View verified staging deployment</a></p>}
     {productionEvidence?.link && <p><a href={new URL(productionEvidence.link.href).pathname}>View previous production deployment</a></p>}
     {!launch && !staging && !successor && !!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, healthPath, public: exposed, kind }) => <li>

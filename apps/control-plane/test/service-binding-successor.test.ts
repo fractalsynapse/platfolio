@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { ServiceBindingSuccessorCommandSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { createServiceBindingSigningKey, ServiceBindingPeerIntentSchema, verifyServiceBindingPeer } from '../../../packages/contracts/src/service-binding-peer.ts';
 import { createServiceRelayKey, sealServiceBindingCredential } from '../../../packages/contracts/src/service-relay-crypto.ts';
-import { customerBindingScope, customerBindingTransport } from '../../../scripts/customer-binding-transport.ts';
-import type { customerOpenBao } from '../../../scripts/customer-openbao.ts';
-import { customerServiceBindingSuccessor } from '../../../scripts/customer-service-binding-successor.ts';
+import { customerBindingScope, customerBindingTransport } from '../../../packages/deployments/src/hosting/customer-binding-transport.ts';
+import type { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerServiceBindingSuccessor } from '../../../packages/deployments/src/hosting/customer-service-binding-successor.ts';
 
 test('the private successor worker verifies, restores, and retires sign-in on the exact reviewed deployment', async () => {
   const command = ServiceBindingSuccessorCommandSchema.parse({ mode: 'stage', planId: randomUUID(), deploymentId: randomUUID(),

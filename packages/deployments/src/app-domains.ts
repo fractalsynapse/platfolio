@@ -71,12 +71,14 @@ export function appDomains(store: DomainStore, team: string, installationId: str
     if (!applied?.projectId || !applied.observed) return [];
     const saved = await store.readAppDeploymentEvidence({ ...address, id: applied.id });
     const review = saved?.review as DeploymentReview | undefined;
-    const placement = review?.providerPlan?.environments.find(({ name }) => name === environment);
-    if (review?.kind !== 'deployment' || !placement || !review.providerTarget) return [];
+    const plan = review?.providerPlan;
+    const placement = plan?.environments.find(({ name }) => name === environment);
+    if (review?.kind !== 'deployment' || !plan || !placement || !review.providerTarget) return [];
     const current = await connection(address);
-    if (current?.status !== 'verified' || !current.allowedResources?.includes(review.providerTarget)) return unavailable;
+    if (current?.status !== 'verified' || current.integrationId !== plan.provider ||
+      current.id !== review.plan.targetConnection || !current.allowedResources?.includes(review.providerTarget)) return unavailable;
     const common = {
-      target: { id: appId, name: app.slug, teamId, provider: 'railway' as const, workspaceId: review.providerTarget },
+      target: { id: appId, name: app.slug, teamId, provider: plan.provider, workspaceId: review.providerTarget },
       projectId: applied.projectId, environment: environment as Target['environment'],
     };
     return applied.observed.flatMap((service) => {

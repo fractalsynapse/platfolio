@@ -60,3 +60,18 @@ test('an installation sign-in requires the exact issuer, client, callback and PK
   authorization.searchParams.set('redirect_uri', 'https://another.example.test/callback');
   assert.equal(await readInstallationSignIn(origins.site, origins.identity, request, true), undefined);
 });
+
+test('the reviewed custom installer requires both its tagged build and plugin profile', async () => {
+  const profileDigest = 'sha256:' + 'a'.repeat(64);
+  const revision = 'b'.repeat(40);
+  const releaseTag = '1.2.3';
+  const origins = { api: 'https://api.example.test', site: 'https://site.example.test', identity: 'https://identity.example.test' };
+  for (const [header, version, expected] of [[profileDigest, releaseTag, true], [undefined, releaseTag, false],
+    ['sha256:' + 'c'.repeat(64), releaseTag, false], [profileDigest, '1.2.2', false]] as const) {
+    const request: typeof fetch = async () => Response.json({ commit: revision, installationRole: 'private', version },
+      header ? { headers: { 'x-platfolio-plugin-profile': header } } : undefined);
+    const api = installationPublicChecks({ origins, revision, profileDigest, releaseTag, role: 'private' }, request)
+      .find(({ label }) => label === 'API version');
+    assert.equal(await api?.read(), expected);
+  }
+});

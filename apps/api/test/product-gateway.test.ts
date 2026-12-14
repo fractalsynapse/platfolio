@@ -14,7 +14,7 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
     PLATFOLIO_API_ORIGIN: apiOrigin,
     PLATFOLIO_SITE_ORIGIN: 'https://fixture.example.test',
     PLATFOLIO_INSTALLATION_ID: 'installation-fixture',
-    PLATFOLIO_INSTALLATION_ROLE: 'hub',
+    PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_STRIPE_MODE: 'off',
     PLATFOLIO_IDENTITY_ISSUER: issuer.issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: issuer.audience,

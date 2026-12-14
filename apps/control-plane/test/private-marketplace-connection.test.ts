@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, marketplaceCatalog, templateCatalogEntry } from '@platfolio/manifest';
-import { customerMarketplaceConnection, privateMarketplaceOrigin } from '../../../scripts/customer-marketplace-connection.ts';
-import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
+import { customerMarketplaceConnection, privateMarketplaceOrigin } from '../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import type { MarketplaceGrant } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 
 test('the worker keeps a scoped registry credential in its vault and retains the claimed release after revocation', async () => {
   const hub = 'https://registry.example.test';

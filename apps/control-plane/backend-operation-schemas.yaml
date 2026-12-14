@@ -1630,12 +1630,8 @@ paths:
       x-platfolio-role: private
       summary: Build and record the desired state from the tenant's own repository
       description: |
-        The missing middle (#172). Until now the plan arrived already built, which meant a human holding a
-        checkout: `open-install-pr.ts --platform <local directory>` read the MAINTAINER's filesystem and the
-        tenant's repository was never consulted. This operation makes platfolio do the reading itself --
-        `compose.yaml` (plus the pinned overlay, if the platform has one) fetched from the commit the instance
-        already cites, parsed with the same manifest package the CLI and the tests use, and registered exactly
-        as `PUT …/plan` would.
+        Fetch `compose.yaml` and any pinned overlay from the commit recorded on the instance. Parse the files
+        with the shared manifest package and register the result through the same path as `PUT …/plan`.
 
         What is deliberately NOT here:
 
@@ -1783,9 +1779,8 @@ paths:
 
         Two measured properties shape it:
 
-        - GitHub enumerates workflows from the DEFAULT branch only (#149), so an install PR that was never
-          merged and a misspelled workflow name are the identical 404. The message says both, because guessing
-          which one wasted a whole debugging pass the first time.
+        - GitHub enumerates workflows from the default branch (#149). A missing workflow file and a misspelled
+          workflow name can both return 404.
         - A dispatch is single-use: `GET …/dispatches/{id}` consumes it and a second read answers 409. So a
           trigger after consumption is refused here too -- re-dispatching would leave a runner fetching a plan
           that no longer exists.

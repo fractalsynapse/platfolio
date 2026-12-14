@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import type { RailwayGrantRecord, RailwayOAuthClient } from '../../../scripts/customer-openbao.ts';
-import { customerRailwayOAuth } from '../../../scripts/customer-railway-oauth.ts';
+import type { RailwayGrantRecord, RailwayOAuthClient } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerRailwayOAuth } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
 
 const railway = 'https://backboard.railway.com';
 const callback = 'https://private-api.example.test/api/v1/railway/callback';

@@ -732,7 +732,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List verified versions of the dedicated private Platfolio package */
+        /**
+         * List verified private Platfolio packages
+         * @description Without teamId, expose the first-party package only. With teamId, require active team membership and filter by the team's grants before returning custom packages or paginating. Unknown or ungranted packages and teams use the hidden-resource response.
+         */
         get: operations["listSpokePackages"];
         put?: never;
         post?: never;
@@ -749,7 +752,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the exact production installer package */
+        /**
+         * Read an exact private Platfolio package
+         * @description Without teamId, expose the first-party package only. With teamId, require active team membership and filter by the team's grants before returning custom packages or paginating. Unknown or ungranted packages and teams use the hidden-resource response.
+         */
         get: operations["getSpokePackage"];
         put?: never;
         post?: never;
@@ -804,7 +810,7 @@ export interface paths {
         put?: never;
         /**
          * Review launch, update, or removal for a pinned spoke
-         * @description The hub provisions only the dedicated spoke package and never deploys hub roles or customer apps. Review the private installation, provider workspace grant, package identity, and any resource removal before applying.
+         * @description Review the selected spoke package, private installation, provider workspace grant, and any removal. Require packageEvidenceDigest for a custom package admitted to this team and bind the selected evidence to the saved plan digest and operation. Withdrawal prevents new selections. Resume an approved attempt with the original saved selection and reconcile before writing.
          */
         post: operations["planSpokeChange"];
         delete?: never;
@@ -4300,8 +4306,26 @@ export interface components {
             version: string;
             pin: components["schemas"]["Pin"];
             summary?: string;
+            displayName?: string;
+            buildEvidence?: components["schemas"]["SpokePackageEvidence"];
+        } & unknown;
+        /** @description Immutable evidence for a custom build verified by an installation operator. The digest binds the release, its provenance, the installer recipe, and its profile and image pins. */
+        SpokePackageEvidence: {
+            digest: components["schemas"]["Digest"];
+            releaseId: components["schemas"]["Id"];
+            releaseTag: components["schemas"]["GithubTagName"];
+            sourceCommit: string;
+            profileDigest: components["schemas"]["Digest"];
+            recipeDigest: components["schemas"]["Digest"];
+            images: components["schemas"]["Artifact"][];
+            plugins: {
+                id: string;
+                version: string;
+            }[];
         };
         Spoke: {
+            /** @description The exact evidence recorded for a custom private Platfolio build. */
+            spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
             name: string;
             state: components["schemas"]["OperationState"];
@@ -4317,6 +4341,8 @@ export interface components {
             action: "launch";
             name: components["schemas"]["Slug"];
             packageReleaseId: components["schemas"]["Id"];
+            /** @description Required for a custom package. Must match the admitted evidence for the selected release. */
+            packageEvidenceDigest?: components["schemas"]["Digest"];
             hostingConnectionId: components["schemas"]["Id"];
             providerWorkspace: components["schemas"]["Id"];
         };
@@ -4325,6 +4351,8 @@ export interface components {
             action: "update";
             spokeId: components["schemas"]["Id"];
             packageReleaseId: components["schemas"]["Id"];
+            /** @description Required for a custom package. Must match the admitted evidence for the selected release. */
+            packageEvidenceDigest?: components["schemas"]["Digest"];
             expectedReleaseId: components["schemas"]["Id"];
         };
         SpokeRemoval: {
@@ -5189,6 +5217,8 @@ export interface components {
             checkpointRetainedUntil?: components["schemas"]["Timestamp"];
         };
         Plan: {
+            /** @description The exact evidence recorded for a custom private Platfolio build. */
+            spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
             digest: components["schemas"]["Digest"];
             scope: components["schemas"]["Scope"];
@@ -5226,6 +5256,8 @@ export interface components {
             approvalId: components["schemas"]["Id"];
         };
         Operation: {
+            /** @description The exact evidence recorded for a custom private Platfolio build. */
+            spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
             scope: components["schemas"]["Scope"];
             action: string;
@@ -8118,6 +8150,7 @@ export interface operations {
     listSpokePackages: {
         parameters: {
             query?: {
+                teamId?: components["schemas"]["Id"];
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -8146,7 +8179,9 @@ export interface operations {
     };
     getSpokePackage: {
         parameters: {
-            query?: never;
+            query?: {
+                teamId?: components["schemas"]["Id"];
+            };
             header?: never;
             path: {
                 releaseId: components["schemas"]["Id"];

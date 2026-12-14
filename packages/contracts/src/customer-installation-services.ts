@@ -10,7 +10,7 @@ export const customerInstallationServices = {
   registry: 'spoke-registry-backend',
 } as const;
 
-export { installationReadiness, installationWorkerReadiness, privateInstallationRole, spokeRegistryPort, workerData, workerStart } from './installation-runtime.ts';
+export { installationReadiness, installationWorkerReadiness, spokeInstallationProfile, spokeRegistryPort, workerData, workerStart } from './installation-runtime.ts';
 
 export const spokeRegistryBackendName = (environment: string) => physicalServiceName(customerInstallationServices.registry, environment);
 

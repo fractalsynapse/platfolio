@@ -1,3 +1,4 @@
+import { CONTRACT_VERSION } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -95,9 +96,10 @@ test('a hub owner launches through the selected plugin without exposing the gran
     store: database ? { driver: 'postgres', connectionString: database } : { driver: 'memory' },
     server: { port: 0 },
     requiredServices: ['identity', 'server', 'store', 'extensions'],
+    installationDeployment: { providers: [() => ({ id: installationProvider.id, contract: CONTRACT_VERSION, workspace: installationProvider })] },
     extensions: buildCapabilities({
       build: { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() },
-      marketplaceEnabled: true, installation: { provider: installationProvider, returnTo: 'https://hub.example.test' },
+      marketplaceEnabled: true, installation: { providerId: installationProvider.id, returnTo: 'https://hub.example.test' },
       hubSignInRegistrar: registrar,
       hubBootstrapKey: 'development-test-key-'.repeat(3),
       hubIdentityFetch: async (url) => {

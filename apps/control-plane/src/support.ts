@@ -8,7 +8,7 @@ import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } fro
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
-import type { SupportConfig } from './support-config.ts';
+import type { SupportConfig } from '@platfolio/workspaces/support-config';
 import type { supportWorkerClient } from './support-worker-client.ts';
 
 import { proposalVoting } from './support-voting.ts';
@@ -77,7 +77,9 @@ export function supportFeedback(
 ): ExtensionDescriptor {
   const timestamp = () => now().toISOString();
   const role = config?.role;
-  const worker = role === 'private' ? supportWorker : undefined;
+  const intake = config && 'publisherDigest' in config ? config : undefined;
+  const publisher = config && 'publisherKey' in config ? config : undefined;
+  const worker = publisher ? supportWorker : undefined;
   const visible = config && { id: config.id, role: config.role, title: config.title, intakeOrigin: config.intakeOrigin,
     hubOrigin: config.hubOrigin, allowedOrigins: config.allowedOrigins };
   const plain = (method: string, path: string, operationId: string, handle: RouteDefinition['handle']): RouteDefinition =>
@@ -94,17 +96,17 @@ export function supportFeedback(
     context.store.readSupportGrant({ digest: digest(code), projectId: config!.id, purpose: 'handoff' }, timestamp(), origin);
 
   function matchesPublisher(request: Request) {
-    if (config?.role !== 'hub') return false;
+    if (!intake) return false;
     const key = bearerToken(request.headers.authorization);
     return Boolean(key && codePattern.test(key) &&
-      timingSafeEqual(Buffer.from(digest(key), 'hex'), Buffer.from(config.publisherDigest, 'hex')));
+      timingSafeEqual(Buffer.from(digest(key), 'hex'), Buffer.from(intake.publisherDigest, 'hex')));
   }
 
   async function toHub(path: string, method: string, data?: unknown, code?: string): Promise<Response | undefined> {
-    if (config?.role !== 'private') return;
+    if (!publisher) return;
     try {
-      return await fetchImpl(new URL(path, config.hubApiOrigin), { method, redirect: 'error',
-        headers: { authorization: 'Bearer ' + config.publisherKey, 'content-type': 'application/json',
+      return await fetchImpl(new URL(path, publisher.hubApiOrigin), { method, redirect: 'error',
+        headers: { authorization: 'Bearer ' + publisher.publisherKey, 'content-type': 'application/json',
           ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }) },
         ...(data === undefined ? {} : { body: JSON.stringify(data) }), signal: AbortSignal.timeout(8000) });
     } catch {
@@ -124,10 +126,10 @@ export function supportFeedback(
   async function registerContact(context: KernelContext, personId: string, issuer: string) {
     const project = config!.id;
     const reporter = digest(JSON.stringify([project, role, personId]));
-    const identity = (await context.store.listIdentities(personId)).find(proof => proof.issuer === (role === 'hub' ? issuer : hubIssuer));
+    const identity = (await context.store.listIdentities(personId)).find(proof => proof.issuer === (intake ? issuer : hubIssuer));
     const hubAlias = identity && hubContactAlias(project, identity);
     await context.store.putSupportContact(project, reporter, { personId, ...(hubAlias ? { hubAlias } : {}) });
-    if (role === 'hub' && hubAlias) await context.store.putSupportContact(project, hubAlias, { personId });
+    if (intake && hubAlias) await context.store.putSupportContact(project, hubAlias, { personId });
     return reporter;
   }
 
@@ -149,7 +151,7 @@ export function supportFeedback(
   }
 
   async function isMaintainer(context: KernelContext, teamId: string) {
-    if (role !== 'private') return false;
+    if (!publisher) return false;
     const team = await context.store.getTeam(teamId);
     return team.ok && team.value.name === config!.team;
   }
@@ -170,7 +172,7 @@ export function supportFeedback(
     onBoot: delivery.onBoot, routes: [
     ...proposalVoting({ config, scoped: owner, now, ...(development ? { development } : {}), async admit(context, request) {
       const auth = await admit(context, request);
-      if (auth.ok && role === 'hub') await registerContact(context, auth.personId, auth.issuer);
+      if (auth.ok && intake) await registerContact(context, auth.personId, auth.issuer);
       return auth;
     }, maintainer: isMaintainer, publisher: matchesPublisher, toHub }),
     ...delivery.routes,
@@ -180,7 +182,7 @@ export function supportFeedback(
       if (!config) return missing();
       const input = body('issueSupportHandoff', request);
       if (!input) return badRequest('Choose an approved feedback origin.');
-      if (!config.allowedOrigins.includes(input.origin) || (config.role === 'private' && input.origin !== config.intakeOrigin)) return missing();
+      if (!config.allowedOrigins.includes(input.origin) || (publisher && input.origin !== config.intakeOrigin)) return missing();
       const auth = await admit(context, request);
       if (!auth.ok) return auth.response;
       const reporter = await registerContact(context, auth.personId, auth.issuer);
@@ -188,7 +190,7 @@ export function supportFeedback(
       return privateResponse('issueSupportHandoff', { code });
     }),
     plain('POST', handoffPath + '/redeem', 'redeemSupportHandoff', async (request, _params, context) => {
-      if (role !== 'hub') return missing();
+      if (!intake) return missing();
       if (!matchesPublisher(request)) return unauthorized('publisher-credential');
       const code = request.headers['x-platfolio-support-handoff'];
       if (typeof code !== 'string' || !codePattern.test(code)) return unauthorized('feedback-handoff');
@@ -199,7 +201,7 @@ export function supportFeedback(
       return redeemed ? privateResponse('redeemSupportHandoff', { reporter: redeemed.reporter }) : missing();
     }),
     plain('POST', '/api/v1/support/session', 'exchangeSupportHandoff', async (request, _params, context) => {
-      if (role !== 'private') return missing();
+      if (!publisher) return missing();
       const code = bearerToken(request.headers.authorization);
       if (!code || !codePattern.test(code)) return unauthorized('feedback-handoff');
       const input = body('exchangeSupportHandoff', request);
@@ -222,13 +224,13 @@ export function supportFeedback(
       return privateResponse('exchangeSupportHandoff', { sessionCredential, expiresAt });
     }),
     plain('GET', reportsPath, 'listMySupportReports', async (request, _params, context) => {
-      if (role !== 'private') return missing();
+      if (!publisher) return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
       return privateResponse('listMySupportReports', await Promise.all((await context.store.listSupportReports(config!.id, current.reporter)).map(record => view(context, record))));
     }),
     plain('POST', reportsPath, 'submitSupportReport', async (request, _params, context) => {
-      if (role !== 'private') return missing();
+      if (!publisher) return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
       const input = body('submitSupportReport', request);
@@ -247,7 +249,7 @@ export function supportFeedback(
         ? privateResponse('submitSupportReport', reportView(prior)) : conflict();
     }),
     plain('POST', reportsPath + '/{reportId}/reply', 'replyToSupportReport', async (request, params, context) => {
-      if (role !== 'private') return missing();
+      if (!publisher) return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
       const input = body('replyToSupportReport', request);
@@ -259,7 +261,7 @@ export function supportFeedback(
         ...(prior.status === 'needs-clarification' ? { status: 'under-review' } : {}) }, 'replyToSupportReport');
     }),
     plain('GET', reportsPath + attachmentPath, 'getMySupportAttachment', async (request, params, context) => {
-      if (role !== 'private') return missing();
+      if (!publisher) return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
       const prior = await report(context, params.reportId, current.reporter);
@@ -375,9 +377,9 @@ export function supportFeedback(
       return await context.store.saveSupportReport(next, prior.revision) ? privateResponse('publishSupportProposal', reportView(next)) : conflict();
     }, true),
     plain('GET', proposalsPath, 'listSupportProposals', async (_request, _params, context) =>
-      role === 'hub' ? privateResponse('listSupportProposals', await context.store.listSupportProposals(config!.id)) : missing()),
+      intake ? privateResponse('listSupportProposals', await context.store.listSupportProposals(config!.id)) : missing()),
     plain('PUT', proposalsPath + '/{proposalId}', 'receiveSupportProposal', async (request, params, context) => {
-      if (role !== 'hub') return missing();
+      if (!intake) return missing();
       if (!matchesPublisher(request)) return unauthorized('publisher-credential');
       const input = body('receiveSupportProposal', request);
       if (!input?.title.trim() || !input.summary.trim() || !params.proposalId || !reportPattern.test(params.proposalId)) {

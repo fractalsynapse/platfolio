@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.31
+  version: 0.1.32
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1706,13 +1706,20 @@ paths:
   /spoke-packages:
     get:
       operationId: listSpokePackages
-      summary: List verified versions of the dedicated private Platfolio package
+      summary: List verified private Platfolio packages
+      description: Without teamId, expose the first-party package only. With teamId, require active team
+        membership and filter by the team's grants before returning custom packages or paginating.
+        Unknown or ungranted packages and teams use the hidden-resource response.
       tags: [ Spokes ]
       x-installation: hub
       security:
         - Operator: []
       x-policy: { actor: session, scope: installation, capability: spokes:read, effect: read }
       parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Id" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -1730,13 +1737,20 @@ paths:
   /spoke-packages/{releaseId}:
     get:
       operationId: getSpokePackage
-      summary: Read the exact production installer package
+      summary: Read an exact private Platfolio package
+      description: Without teamId, expose the first-party package only. With teamId, require active team
+        membership and filter by the team's grants before returning custom packages or paginating.
+        Unknown or ungranted packages and teams use the hidden-resource response.
       tags: [ Spokes ]
       x-installation: hub
       security:
         - Operator: []
       x-policy: { actor: session, scope: installation, capability: spokes:read, effect: read }
       parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Id" }
         - name: releaseId
           in: path
           required: true
@@ -1816,9 +1830,10 @@ paths:
       operationId: planSpokeChange
       summary: Review launch, update, or removal for a pinned spoke
       tags: [ Spokes ]
-      description: The hub provisions only the dedicated spoke package and never deploys hub roles or customer
-        apps. Review the private installation, provider workspace grant, package identity, and any resource
-        removal before applying.
+      description: Review the selected spoke package, private installation, provider workspace grant, and any
+        removal. Require packageEvidenceDigest for a custom package admitted to this team and bind the
+        selected evidence to the saved plan digest and operation. Withdrawal prevents new selections.
+        Resume an approved attempt with the original saved selection and reconcile before writing.
       x-installation: hub
       security:
         - Operator: []
@@ -10270,11 +10285,49 @@ components:
         version: { type: string, minLength: 1, maxLength: 80 }
         pin: { $ref: "#/components/schemas/Pin" }
         summary: { type: string, minLength: 1, maxLength: 1800 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        buildEvidence: { $ref: "#/components/schemas/SpokePackageEvidence" }
+      allOf:
+        - if:
+            required: [ buildEvidence ]
+          then:
+            required: [ displayName ]
+    SpokePackageEvidence:
+      type: object
+      additionalProperties: false
+      required: [ digest, releaseId, releaseTag, sourceCommit, profileDigest, recipeDigest, images, plugins ]
+      description: Immutable evidence for a custom build verified by an installation operator. The digest
+        binds the release, its provenance, the installer recipe, and its profile and image pins.
+      properties:
+        digest: { $ref: "#/components/schemas/Digest" }
+        releaseId: { $ref: "#/components/schemas/Id" }
+        releaseTag: { $ref: "#/components/schemas/GithubTagName" }
+        sourceCommit: { type: string, pattern: '^[0-9a-f]{40}$' }
+        profileDigest: { $ref: "#/components/schemas/Digest" }
+        recipeDigest: { $ref: "#/components/schemas/Digest" }
+        images:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Artifact" }
+        plugins:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, version ]
+            properties:
+              id: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+              version: { type: string, minLength: 1, maxLength: 80 }
     Spoke:
       type: object
       additionalProperties: false
       required: [ id, name, state, packageReleaseId ]
       properties:
+        spokePackage:
+          $ref: "#/components/schemas/SpokePackageEvidence"
+          description: The exact evidence recorded for a custom private Platfolio build.
         id: { $ref: "#/components/schemas/Id" }
         name: { type: string, minLength: 1, maxLength: 100 }
         state: { $ref: "#/components/schemas/OperationState" }
@@ -10296,6 +10349,9 @@ components:
         action: { const: launch }
         name: { $ref: "#/components/schemas/Slug" }
         packageReleaseId: { $ref: "#/components/schemas/Id" }
+        packageEvidenceDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Required for a custom package. Must match the admitted evidence for the selected release.
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         providerWorkspace: { $ref: "#/components/schemas/Id" }
     SpokeUpdate:
@@ -10306,6 +10362,9 @@ components:
         action: { const: update }
         spokeId: { $ref: "#/components/schemas/Id" }
         packageReleaseId: { $ref: "#/components/schemas/Id" }
+        packageEvidenceDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Required for a custom package. Must match the admitted evidence for the selected release.
         expectedReleaseId: { $ref: "#/components/schemas/Id" }
     SpokeRemoval:
       type: object
@@ -11916,6 +11975,9 @@ components:
       additionalProperties: false
       required: [ id, digest, scope, action, approval, expiresAt, blockers, changes ]
       properties:
+        spokePackage:
+          $ref: "#/components/schemas/SpokePackageEvidence"
+          description: The exact evidence recorded for a custom private Platfolio build.
         id: { $ref: "#/components/schemas/Id" }
         digest: { $ref: "#/components/schemas/Digest" }
         scope: { $ref: "#/components/schemas/Scope" }
@@ -11991,6 +12053,9 @@ components:
       additionalProperties: false
       required: [ id, scope, action, state, createdAt, evidence, blockers, link ]
       properties:
+        spokePackage:
+          $ref: "#/components/schemas/SpokePackageEvidence"
+          description: The exact evidence recorded for a custom private Platfolio build.
         id: { $ref: "#/components/schemas/Id" }
         scope: { $ref: "#/components/schemas/Scope" }
         action: { type: string, minLength: 1, maxLength: 80 }

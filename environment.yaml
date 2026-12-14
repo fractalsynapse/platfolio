@@ -253,12 +253,6 @@ variables:
     environments: [staging, production]
     deployedTo: host:shell
     note: "template placeholder: a tenant app that keeps its own OIDC client secret"
-  - name: PLATFOLIO_ACTION_REPO
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/open-install-pr.ts"
   - name: PLATFOLIO_ACTION_SHA
     kind: value
     secret: false
@@ -369,7 +363,7 @@ variables:
     secret: true
     environments: all
     deployedTo: github:environment-secret
-    note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, packages/manifest/src/render-install.ts"
+    note: "Dispatch credential supplied to the managed action by the calling GitHub workflow."
   - name: PLATFOLIO_EMAIL_DRIVER
     kind: value
     secret: false
@@ -449,31 +443,6 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "resolved from the hosted identity capability, not typed (D34)"
-  - name: PLATFOLIO_HUB_DEPLOY_ENABLED
-    kind: value
-    secret: false
-    environments: [staging]
-    enum: ['true', 'false']
-    deployedTo: ci:env
-    note: "Repository variable that can enable the staging hub job after CI and Railway are configured."
-  - name: PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED
-    kind: value
-    secret: false
-    environments: [staging]
-    deployedTo: ci:env
-    note: "Permits a reviewed branch dispatch to publish and deploy an isolated preview hub."
-  - name: PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED
-    kind: value
-    secret: false
-    environments: [production]
-    deployedTo: ci:env
-    note: "Permits a stable tag that passed the release policy to deploy the production hub."
-  - name: PLATFOLIO_PREVIEW_RAILWAY_TOKEN
-    kind: secret
-    secret: true
-    environments: [staging]
-    deployedTo: github:environment-secret
-    note: "Dedicated Railway workspace grant for the reviewed preview environment."
   - name: PLATFOLIO_HUB_IDENTITY_ISSUER
     kind: value
     secret: false
@@ -504,13 +473,6 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "the local mailbox reader; absent in production (D46)"
-  - name: PLATFOLIO_INSTALLATION_ROLE
-    kind: value
-    secret: false
-    environments: all
-    enum: [hub, private]
-    deployedTo: railway:variable
-    note: "Selects the API and Cordis operation surface and the site's workspace navigation. Unset preserves the role-less legacy surface."
   - name: PLATFOLIO_ACCOUNT_POLICY
     kind: value
     secret: false
@@ -518,12 +480,6 @@ variables:
     enum: [public, managed]
     deployedTo: railway:variable
     note: "Operator Keycloak policy. The hub selects public in each environment. New spokes default to managed and can opt into public account registration."
-  - name: PLATFOLIO_MARKETPLACE_ENABLED
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof."
   - name: PLATFOLIO_CUSTOM_DOMAINS
     kind: value
     secret: false
@@ -862,7 +818,7 @@ variables:
     secret: false
     environments: [staging]
     deployedTo: railway:variable
-    note: "Private customer installation worker origin."
+    note: "Private installation worker origin."
   - name: WORKER_REPORT_URL
     kind: output
     secret: false
@@ -1107,7 +1063,7 @@ variables:
     secret: false
     environments: [staging]
     deployedTo: railway:variable
-    note: "Private OpenBao service origin, supplied to the customer installation worker."
+    note: "Private OpenBao service origin, supplied to the installation worker."
   - name: PLATFOLIO_RECONCILE_INTERVAL_MS
     kind: value
     secret: false
@@ -1214,7 +1170,7 @@ variables:
     secret: false
     environments: all
     deployedTo: ci:env
-    note: "referenced by .github/actions/platfolio-managed/action.yml, .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, packages/manifest/src/render-install.ts"
+    note: "Control-plane origin used by the managed action and repository CI."
   - name: POSTGRES_DB
     kind: value
     secret: false
@@ -1304,7 +1260,7 @@ variables:
     secret: false
     environments: [development]
     deployedTo: ci:env
-    note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, scripts/open-install-pr.ts"
+    note: "Railway workspace selected by repository CI or passed to the managed action."
   - name: STRIPE_WEBHOOK_SECRET
     kind: secret
     secret: true
@@ -1323,15 +1279,75 @@ variables:
     environments: [staging, production]
     deployedTo: railway:variable
     note: "Public display slug for the workspace shown in the marketplace pairing review."
-  - name: PLATFOLIO_WORKFLOW_REVISION
-    kind: value
-    secret: false
-    environments: [staging, production]
-    deployedTo: ci:env
-    note: "Exact reusable workflow revision recorded in a customer CI spoke review."
   - name: RAILWAY_PROJECT_ID
     kind: value
     secret: false
     environments: [staging, production]
     deployedTo: railway:variable
     note: "Railway supplies the project ID to its installation services."
+  - name: PLATFOLIO_DEPLOY_ENABLED
+    kind: value
+    secret: false
+    environments: [staging, production]
+    default: "false"
+    enum: ["true", "false"]
+    deployedTo: ci:env
+    note: "Explicitly enables deployments for the selected GitHub environment."
+  - name: PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Records the bound GitHub environment in the installation journal."
+  - name: PLATFOLIO_DEPLOY_PROFILE
+    kind: value
+    secret: false
+    environments: all
+    default: "spoke"
+    enum: ["spoke", "hub"]
+    deployedTo: ci:env
+    note: "Selects provisioning and the running gateway profile. CI defaults to spoke and passes the same value to Railway. Local Compose defaults to hub for development."
+  - name: PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT
+    kind: value
+    secret: false
+    environments: [production]
+    default: "production"
+    deployedTo: ci:env
+    note: "Optional repository variable selecting the GitHub environment used by Release."
+  - name: PLATFOLIO_SPOKE_HUB_API
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Optional marketplace API HTTPS origin for spoke enrollment."
+  - name: PLATFOLIO_SPOKE_HUB_REGISTRY
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Optional marketplace registry HTTPS origin for spoke enrollment."
+  - name: PLATFOLIO_SPOKE_HUB_SITE
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Optional marketplace site HTTPS origin for spoke enrollment."
+  - name: PLATFOLIO_SPOKE_NAME
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Short name of the shared Railway project for a repository-managed spoke."
+  - name: PLATFOLIO_SPOKE_TEAM
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Short team slug for the spoke ingress hostnames."
+  - name: PLATFOLIO_STAGING_GITHUB_ENVIRONMENT
+    kind: value
+    secret: false
+    environments: [staging]
+    default: "staging"
+    deployedTo: ci:env
+    note: "Optional repository variable selecting the GitHub environment used by Integration."

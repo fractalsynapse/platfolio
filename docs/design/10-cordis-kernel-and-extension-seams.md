@@ -24,7 +24,7 @@ framework-independent contracts. [Decision register](01-product-and-decisions.md
   The support worker supplies its scope, objectives, instructions and tools
   to the Codex App Server runtime. Tool execution stays within the granted
   capability and reports structured evidence. The product MCP server will use
-  the separate [draft MCP contract](../mcp.yaml). [Support worker](../../apps/control-plane/src/support-worker/)
+  the separate [draft MCP contract](../mcp.yaml). [Support worker](../../apps/support-worker/src/)
 
 ## Configuration and trust
 

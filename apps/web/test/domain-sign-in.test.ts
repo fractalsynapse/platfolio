@@ -6,7 +6,7 @@ test('primary custom site proof binds the verified origin instead of the provide
   const site = 'https://workspace.example.test';
   const fallback = 'https://platfolio-team-app-production.up.railway.app';
   const original = process.env;
-  process.env = { ...original, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_SITE_ORIGIN: site,
+  process.env = { ...original, PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_SITE_ORIGIN: site,
     PLATFOLIO_ADDITIONAL_SITE_ORIGIN: fallback, PLATFOLIO_PRIMARY_SITE_DOMAIN_ID: 'fixture-domain' };
   context.after(() => { process.env = original; });
   const commit = 'a'.repeat(40);

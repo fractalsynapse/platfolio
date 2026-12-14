@@ -1,5 +1,5 @@
 import { API_CLIENT_ID, CALLBACK_PATH, REQUIRED_SCOPE, WEB_CLIENT_ID } from './browser-auth-policy.ts';
-import { accountProfileMappers, browserClientMappers, keycloakAccountClient, keycloakManageOwnAccount } from '../../../scripts/keycloak-browser-client.ts';
+import { accountProfileMappers, browserClientMappers, keycloakAccountClient, keycloakManageOwnAccount } from './keycloak-browser-client.ts';
 import { operatorDisplayName, operatorAvatar } from './operator-profile.ts';
 import { operatorSessionSeconds } from './operator-session.ts';
 

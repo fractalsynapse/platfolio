@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { encryptAppSecret } from '@platfolio/workspaces/recovery-crypto';
-import { customerDeploymentCommands } from '../../../scripts/customer-deployment-commands.ts';
-import { customerOpenBao } from '../../../scripts/customer-openbao.ts';
+import { customerDeploymentCommands } from '../../../packages/deployments/src/hosting/customer-deployment-commands.ts';
+import { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 
 test('the spoke worker accepts the secret envelope only for its bound request', async () => {
   const target = { id: randomUUID(), name: 'starter-web', teamId: 'team-fixture', workspaceId: 'fixture', provider: 'railway' as const };

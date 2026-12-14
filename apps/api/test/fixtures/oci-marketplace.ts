@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import type { MarketplaceCatalogPublication } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
-import { createArtifactGateway } from '../../../control-plane/src/artifact-gateway.ts';
-import { artifactNamespace } from '../../../control-plane/src/marketplace-artifacts.ts';
-import { copyImage } from '../../../control-plane/src/artifact-transfer.ts';
+import { createArtifactGateway } from '../../../../packages/deployments/src/artifacts/artifact-gateway.ts';
+import { artifactNamespace } from '../../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
+import { copyImage } from '../../../../packages/deployments/src/artifacts/artifact-transfer.ts';
 import { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 export function fixtureMarketplaceOci(origin: string, backend: string) {

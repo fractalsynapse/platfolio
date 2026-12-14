@@ -3,11 +3,10 @@ import Public from '../../layouts/Public.astro';
 import IntegrationMark from '../../features/public/IntegrationMark.astro';
 import { integrationCategories, integrationsHref, readinessLabels } from '../../features/public/integrations.ts';
 import { productClient } from '../../server/product.ts';
-import { installationRole } from '../../server/installation.ts';
 import '../../features/public/catalog.css';
 import '../../features/public/integrations.css';
 
-const role = installationRole();
+const action = Astro.locals.gateway.integrationAction;
 const integrationId = Astro.params.integrationId!;
 const result = await productClient(Astro.request).GET('/integrations/{integrationId}', { params: { path: { integrationId } } }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
@@ -30,7 +29,7 @@ const railway = item?.id === 'railway';
             <p>{railway ? 'Run private Platfolio and deploy apps in a Railway account your team controls.' : item.capabilities[0]}</p>
           </div>
           {railway && <div class="workspace-actions">
-            <a class="button primary" href={role === 'hub' ? '/run-private' : '/dashboard'}>{role === 'hub' ? 'Run private Platfolio' : 'Open your workspace'} <span aria-hidden="true">→</span></a>
+            <a class="button primary" href={action.href}>{action.label} <span aria-hidden="true">→</span></a>
             <a class="button secondary" href="#access">Review access</a>
           </div>}
         </div>

@@ -1,0 +1,214 @@
+import { RAILWAY_AUTHORIZATION_CALLBACK } from '../../../contracts/src/customer-hosting-commands.ts';
+import { exchangeRailwayCode, railwayAuthorization, railwayIssuer as issuer, railwayToken, railwayAuthorizedWorkspaces } from '../../../contracts/src/railway-oauth.ts';
+import { HttpRailwayTransport } from '../../../contracts/src/railway-transport.ts';
+import { customerRailway, type CustomerRailwayGrant } from './customer-railway.ts';
+import { customerRailwayWorkspaceTokens } from './customer-railway-workspace-token.ts';
+import type { customerOpenBao, RailwayGrant, RailwayOAuthClient } from './customer-openbao.ts';
+
+interface Options { clientId?: string; callback: string; workspaceId: string; projectId?: string }
+type Vault = Pick<ReturnType<typeof customerOpenBao>, 'readGrant' | 'writeGrant' | 'readRailwayClient' | 'writeRailwayClient'> &
+  Partial<Pick<ReturnType<typeof customerOpenBao>, 'decryptHandoff'>>;
+
+export function customerRailwayOAuth({ clientId, callback, workspaceId, projectId }: Options, bao: Vault, request: typeof fetch = fetch) {
+  const workspaceTokens = bao.decryptHandoff && !projectId
+    ? customerRailwayWorkspaceTokens(workspaceId, { ...bao, decryptHandoff: bao.decryptHandoff }, request) : undefined;
+  const providerScope = projectId ? 'project:admin' : 'workspace:admin';
+  const scope = 'openid email profile ' + providerScope + ' offline_access';
+  const forProvider = (access: string): CustomerRailwayGrant => ({ token: access, workspaceId, ...(projectId ? { projectId } : {}) });
+  const redirect = new URL(callback);
+  const localConfiguredClient = clientId && redirect.protocol === 'http:' && redirect.hostname === '127.0.0.1';
+  if ((redirect.protocol !== 'https:' && !localConfiguredClient) || redirect.hostname.includes('*') ||
+      redirect.username || redirect.password || redirect.search || redirect.hash ||
+      redirect.pathname !== RAILWAY_AUTHORIZATION_CALLBACK) throw new Error('Use the installation’s exact HTTPS Railway callback');
+  let pending: { state: string; verifier: string; version: number; until: number } | undefined;
+  let refreshing: Promise<CustomerRailwayGrant> | undefined;
+  let registering: Promise<string> | undefined;
+  let unpersisted: RailwayOAuthClient | undefined;
+  let retryConnectionAfter = 0;
+
+  const registration = { client_name: 'Private Platfolio', redirect_uris: [callback], token_endpoint_auth_method: 'none',
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope };
+
+  async function register(): Promise<RailwayOAuthClient> {
+    const response = await request(issuer + '/oauth/register', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(registration),
+    });
+    if (response.status !== 201) throw new Error('Railway could not register this installation’s callback');
+    const data = await response.json() as { client_id?: string; registration_client_uri?: string; registration_access_token?: string;
+      redirect_uris?: string[]; token_endpoint_auth_method?: string };
+    const management = data.registration_client_uri ? new URL(data.registration_client_uri) : undefined;
+    if (!data.client_id || !data.registration_access_token || data.token_endpoint_auth_method !== 'none' ||
+        data.redirect_uris?.length !== 1 || data.redirect_uris[0] !== callback || management?.origin !== issuer ||
+        management.username || management.password || management.search || management.hash || !/^\/oauth\/register\/[^/]+$/.test(management.pathname)) {
+      throw new Error('Railway returned an invalid registration');
+    }
+    return { id: data.client_id, callback, managementUrl: management.href, managementToken: data.registration_access_token };
+  }
+
+  async function updateClientCallback(saved: RailwayOAuthClient, version: number) {
+    const management = new URL(saved.managementUrl);
+    if (management.origin !== issuer || management.username || management.password || management.search ||
+        management.hash || !/^\/oauth\/register\/[^/]+$/.test(management.pathname)) {
+      throw new Error('Railway returned an invalid registration address');
+    }
+    const headers = { authorization: 'Bearer ' + saved.managementToken, 'content-type': 'application/json' };
+    const options = { redirect: 'error', headers } as const;
+    type Metadata = { client_id?: string; token_endpoint_auth_method?: string; redirect_uris?: string[];
+      registration_access_token?: string; registration_client_uri?: string };
+    const metadata = async (response: Response): Promise<Metadata> => {
+      if (!response.ok) throw new Error('Railway could not confirm the new callback. Reconnect Railway to continue.');
+      const data = await response.json() as Metadata;
+      if (data.client_id !== saved.id || data.token_endpoint_auth_method !== 'none' ||
+          (data.registration_client_uri && data.registration_client_uri !== management.href)) {
+        throw new Error('Railway returned a different public client');
+      }
+      return data;
+    };
+    const correct = ({ redirect_uris }: Metadata) => redirect_uris?.length === 1 && redirect_uris[0] === callback;
+    const current = await metadata(await request(management, { ...options, signal: AbortSignal.timeout(10000) }));
+    const confirmed = correct(current) ? current : await metadata(await request(management, {
+      ...options, method: 'PUT', signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ ...registration, client_id: saved.id }),
+    }));
+    if (!correct(confirmed)) throw new Error('Railway did not bind the reviewed callback');
+    await bao.writeRailwayClient({ ...saved, callback, managementToken: confirmed.registration_access_token ?? saved.managementToken }, version);
+  }
+
+  async function savedClientId() {
+    const { version, grant } = await bao.readRailwayClient();
+    if (grant) {
+      if (unpersisted && unpersisted.id !== grant.id) {
+        await request(unpersisted.managementUrl, { method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(4000),
+          headers: { authorization: 'Bearer ' + unpersisted.managementToken } }).catch(() => undefined);
+      }
+      unpersisted = undefined;
+      if (grant.callback !== callback) await updateClientCallback(grant, version);
+      return grant.id;
+    }
+    const client = unpersisted ??= await register();
+    await bao.writeRailwayClient(client, version);
+    unpersisted = undefined;
+    return client.id;
+  }
+
+  function resolveClientId() {
+    if (clientId) return Promise.resolve(clientId);
+    registering ??= savedClientId().finally(() => { registering = undefined; });
+    return registering;
+  }
+
+  async function begin() {
+    const { version, grant } = await bao.readGrant();
+    if (grant && 'kind' in grant) throw new Error('Replace the workspace token in Connections.');
+    const id = await resolveClientId();
+    const { state, verifier, url } = railwayAuthorization(id, callback, scope);
+    pending = { state, verifier, version, until: Date.now() + 5 * 60_000 };
+    return url;
+  }
+
+  async function complete(input: { code: string; state: string; issuer: string; error: string }) {
+    if (!pending || pending.state !== input.state || pending.until < Date.now()) return false;
+    const { verifier, version } = pending;
+    pending = undefined;
+    try {
+      if ((await bao.readGrant()).version !== version) return false;
+      const exchanged = await exchangeRailwayCode(request, await resolveClientId(), callback, verifier, input, providerScope);
+      if (!exchanged.refresh) return false;
+      const grant: RailwayGrant = { ...exchanged, refresh: exchanged.refresh };
+      const transport = new HttpRailwayTransport({ fetch: request });
+      if (projectId) await customerRailway({ kind: 'app', name: 'starter-web', id: projectId }, undefined, forProvider(grant.access), transport);
+      else if (!(await railwayAuthorizedWorkspaces(grant.access, transport)).some(({ id }) => id === workspaceId)) return false;
+      await bao.writeGrant(grant, version);
+      refreshing = undefined;
+      retryConnectionAfter = 0;
+      return true;
+    } catch { return false; }
+  }
+
+  async function useGrant() {
+    const { version, grant } = await bao.readGrant();
+    if (!grant || 'disconnectedBy' in grant) throw new Error('Connect Railway before launching');
+    if ('kind' in grant) {
+      if (await workspaceTokens?.readAccess(version, grant) !== 'connected') throw new Error('Check the workspace token in Connections.');
+      return forProvider(grant.token);
+    }
+    if (grant.expires > Date.now() + 10 * 60_000) return forProvider(grant.access);
+    const renewed = await railwayToken(request, await resolveClientId(), { grant_type: 'refresh_token', refresh_token: grant.refresh }, providerScope);
+    const fresh = { ...renewed, refresh: renewed.refresh ?? grant.refresh };
+    await bao.writeGrant(fresh, version);
+    return forProvider(fresh.access);
+  }
+
+  function credential() {
+    if (!refreshing) {
+      const current = useGrant().finally(() => {
+        if (refreshing === current) refreshing = undefined;
+      });
+      refreshing = current;
+    }
+    return refreshing;
+  }
+
+  async function connection() {
+    try {
+      const { grant } = await bao.readGrant();
+      if (!grant) return 'connect';
+      if ('disconnectedBy' in grant) return 'revoked';
+      if ('kind' in grant) return await credential().then(() => 'connected' as const, () => 'connect' as const);
+      if (retryConnectionAfter > Date.now()) return 'connect';
+      await credential();
+      return 'connected';
+    } catch {
+      // The setup screen polls. Keep an explicit reconnect available without retrying a failed refresh on each poll.
+      retryConnectionAfter = Date.now() + 30_000;
+      return 'connect';
+    }
+  }
+
+  async function connectionDetails() {
+    const { grant, version } = await bao.readGrant();
+    if (grant && 'kind' in grant) return workspaceTokens?.observe(version, grant);
+    if (projectId || grant && 'access' in grant) return { details: { method: 'oauth' as const } };
+  }
+
+  async function setWorkspaceToken(teamId: string, input: { workspaceId: string; requestKey: string; encryptedHandoff: string }) {
+    if (!workspaceTokens) return 'refused';
+    const result = await workspaceTokens.replace(teamId, input);
+    if (result === 'verified') {
+      refreshing = undefined;
+      retryConnectionAfter = 0;
+    }
+    return result;
+  }
+
+  async function disconnectTarget() {
+    const { grant, version } = await bao.readGrant();
+    if (grant && !('disconnectedBy' in grant)) return { revision: version, resource: projectId ?? workspaceId };
+  }
+
+  async function disconnect(revision: number, resource: string, planId: string) {
+    if (resource !== (projectId ?? workspaceId)) return 'stale';
+    try {
+      const { grant, version } = await bao.readGrant();
+      if (!grant) return 'stale';
+      if ('disconnectedBy' in grant) return grant.disconnectedBy === planId ? 'revoked' : 'stale';
+      if (version !== revision) return 'stale';
+      if ('kind' in grant) {
+        if (!workspaceTokens || !await workspaceTokens.rejected(grant.token) ||
+            grant.retiringToken && !await workspaceTokens.rejected(grant.retiringToken)) return 'revoke_in_railway';
+      }
+      await bao.writeGrant({ disconnectedBy: planId }, version);
+      refreshing = undefined;
+      const { grant: saved } = await bao.readGrant();
+      return saved && 'disconnectedBy' in saved && saved.disconnectedBy === planId ? 'revoked' : 'unavailable';
+    } catch { return 'unavailable'; }
+  }
+
+  async function hasGrant() {
+    const { grant } = await bao.readGrant();
+    return Boolean(grant && !('disconnectedBy' in grant));
+  }
+
+  return { begin, complete, credential, connection, connectionDetails, setWorkspaceToken, disconnectTarget, disconnect, hasGrant };
+}

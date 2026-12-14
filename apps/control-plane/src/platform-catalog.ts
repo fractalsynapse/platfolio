@@ -9,7 +9,7 @@ import {
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import { marketplaceBundleManifest, marketplaceCatalog, newestMarketplaceVersionFirst, templateCatalogEntry } from '@platfolio/manifest';
-import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGraph, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGraph, type ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 import type { customerLaunch } from './customer-launch.ts';

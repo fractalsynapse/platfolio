@@ -2,9 +2,9 @@ import { parse, stringify } from 'yaml';
 import { RetainedCatalogReleaseSchema, type Store } from '@platfolio/contracts';
 import { SHARED_IDENTITY_RELEASE } from '@platfolio/manifest';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
-import { copyImage } from './artifact-transfer.ts';
+import { copyImage } from '@platfolio/deployments/artifacts/artifact-transfer';
 import { readCatalogRecipe } from './catalog-recipe-source.ts';
-import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGraph, registryAuthorization, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGraph, registryAuthorization, type ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 
 const repository = 'fractalsynapse/platfolio-shared-identity';
 const { version, revision: sourceCommit, image } = SHARED_IDENTITY_RELEASE;

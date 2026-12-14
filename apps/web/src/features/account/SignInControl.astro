@@ -1,6 +1,5 @@
 ---
 import MenuLinks from './MenuLinks.astro';
-import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { safeDestination } from '../../server/session.ts';
 interface Props { account?: { name: string; avatar?: string | undefined } | undefined; setup?: boolean | undefined; administration?: boolean | undefined }
@@ -9,23 +8,23 @@ const avatar = Astro.props.account?.avatar;
 const identity = Astro.locals.identity;
 const destination = safeDestination(Astro.url.pathname + Astro.url.search);
 const signInHref = destination === '/dashboard' ? '/sign-in' : '/sign-in?next=' + encodeURIComponent(destination);
-const spoke = installationRole() === 'spoke';
+const gateway = Astro.locals.gateway;
 const client = identity.state === 'authenticated' && !Astro.props.setup ? productClient(Astro.request, identity.access) : undefined;
 const admin = client && (Astro.props.administration ?? await client.GET('/setup/mail').then(({ response }) => response.ok).catch(() => false));
-const federation = admin && spoke && await client.GET('/identity/federation').then(({ data }) => Boolean(data)).catch(() => false);
+const federation = admin && gateway.has('hub-federation') && await client.GET('/identity/federation').then(({ data }) => Boolean(data)).catch(() => false);
 const settings = [
   { name: 'Profile', href: '/dashboard/account' },
   { name: 'Emails', href: '/dashboard/account/emails' },
   { name: 'Password', href: '/dashboard/account/password' },
   { name: 'Sign-in methods', href: '/dashboard/account/sign-in-methods' },
-  { name: 'Notification preferences', href: '/dashboard/account/notifications' },
+  ...(gateway.has('notifications') ? [{ name: 'Notification preferences', href: '/dashboard/account/notifications' }] : []),
 ];
 const administration = '/dashboard/administration';
 const adminLinks = [
   { name: 'Administration', href: administration },
   { name: 'Mail relay', href: administration + '#mail' },
   ...(federation ? [{ name: 'Hub sign-in', href: administration + '?view=sign-in' }] : []),
-  ...(spoke ? [{ name: 'Backup and recovery', href: administration + '/recovery' }] : []),
+  ...(gateway.has('workspace-recovery') ? [{ name: 'Backup and recovery', href: administration + '/recovery' }] : []),
 ];
 ---
 {identity.state === 'authenticated' && (

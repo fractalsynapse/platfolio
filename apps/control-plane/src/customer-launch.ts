@@ -1,3 +1,4 @@
+import { namedRailwayHostnames } from '../../../packages/contracts/src/railway-hostname.ts';
 import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, HostingProjectNotFound, RAILWAY_AUTHORIZATION_CALLBACK,
   PrivateLaunchTemplateSchema, RedeployResultSchema, StateSnapshotSchema, planIssues, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
@@ -23,7 +24,7 @@ export function customerLaunchConfig(env: NodeJS.ProcessEnv, origins: readonly s
   if (ownerSubject && (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(ownerSubject) || teamId !== 'team-' + ownerSubject)) {
     throw new Error('The installation team must match the bootstrapped owner subject');
   }
-  if (!workerUrl || !workerKey || workerKey.length < 32 || !teamId || origins.length !== 1 || env.PLATFOLIO_MARKETPLACE_ENABLED === 'true') {
+  if (!workerUrl || !workerKey || workerKey.length < 32 || !teamId || origins.length !== 1) {
     throw new Error('The launcher requires a customer worker, team and exactly one site origin');
   }
   const worker = new URL(workerUrl);
@@ -114,7 +115,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
   }
   return {
     describe: () => ({ ...info(), operations: [...info().operations] }),
-    validatePlan,
+    validatePlan, nameGeneratedDomains: namedRailwayHostnames,
     applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
     bindInstance(instance) {
       if (instance.teamId !== launch.teamId || instance.provider !== 'railway') return undefined;

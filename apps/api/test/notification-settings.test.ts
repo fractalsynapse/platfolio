@@ -11,7 +11,7 @@ import { productGateway } from '../src/product.ts';
 test('personal settings enforce revisions, source membership, verified recipients and public listing access through HTTP', async (t) => {
   const identity = createIdentityFixture();
   const env = { PLATFOLIO_API_ORIGIN: 'https://api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://fixture.test',
-    PLATFOLIO_INSTALLATION_ID: 'notification-fixture', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+    PLATFOLIO_INSTALLATION_ID: 'notification-fixture', PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0' };
   const database = process.env.PLATFOLIO_DB_URL;

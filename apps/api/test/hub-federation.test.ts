@@ -18,7 +18,7 @@ test('the spoke gateway registers, links, signs in, disables and unlinks with th
   const teamId = 'private-workspace';
   const installationId = randomUUID();
   const environment = {
-    PLATFOLIO_INSTALLATION_ID: installationId, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_SITE_ORIGIN: site,
+    PLATFOLIO_INSTALLATION_ID: installationId, PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_SITE_ORIGIN: site,
     PLATFOLIO_API_ORIGIN: 'https://workspace-api.fixture.test', PLATFOLIO_IDENTITY_ISSUER: local.issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: local.audience, PLATFOLIO_IDENTITY_JWKS_URI: local.issuer + '/certs',
     HOST: '127.0.0.1', PORT: '0',

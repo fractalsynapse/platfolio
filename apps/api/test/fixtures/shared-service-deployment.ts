@@ -5,7 +5,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import { HostingProjectNotFound, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { RailwayMock } from '../../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../../../control-plane/src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../../packages/deployments/src/hosting/private-railway-execution.ts';
 import type { fixtureOciAcquisition } from './oci-acquisition.ts';
 
 type Acquired = ReturnType<typeof fixtureOciAcquisition>;

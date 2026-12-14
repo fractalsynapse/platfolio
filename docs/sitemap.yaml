@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.9
+version: 0.1.10
 governance:
   state: locked
   approval:
@@ -489,7 +489,8 @@ routes:
       fresh evidence after every callback.
     description: Preparation, deployment and publication use the same progress page. Update milestones
       automatically, name the first blocker and resume the saved task. On success return to the originating
-      configuration or verified result. Keep direct links to operation evidence.
+      configuration or verified result. Keep direct links to operation evidence. Show a custom Platfolio
+      build's release and locked profile from the saved attempt.
   new-spoke:
     label: Launch private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/new
@@ -497,8 +498,9 @@ routes:
     role: hub
     access: team_owner
     operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange ]
-    scope: Guide authorization for a missing eligible Railway grant. Review the immutable package and named
-      provider workspace for the single production deployment.
+    scope: Guide authorization for a missing eligible Railway grant. Default to the first-party installer
+      and list custom builds admitted for the team. Show the release tag and enabled plugin versions before
+      reviewing the immutable package and provider workspace for one production deployment.
   spoke:
     label: Private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}
@@ -507,6 +509,8 @@ routes:
     access: team_member
     operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, planSpokeChange ]
     mutationAccess: team_owner
+    description: Show the active package and release. For an update, list builds admitted for the team and
+      carry the selected evidence to review. Resume an approved attempt using the original saved package.
     actions: [ open_private_workspace, reveal_identity_admin_after_confirmation, update_exact_pin, remove_after_review ]
     ownerSection: The original verified owner can open the active Identity administration console and reveal
       its separate temporary password after confirming hub sign-in in the same browser.

@@ -18,7 +18,7 @@ const unavailable = { status: 503, reason: 'The hub could not verify this accoun
 
 export function bindHubFederation(contract: ProductContract, context: KernelContext, config: BootConfig,
   installationId: string, siteOrigin: string, journal: ReturnType<typeof setupOperations>, request: typeof fetch) {
-  const teamId = config.role === 'private' ? config.customerLaunch?.teamId : undefined;
+  const teamId = config.customerLaunch?.teamId;
   if (!teamId || !config.spokeSignInRegistration && !config.hubIdentity) return [];
   const { store } = context;
   const registration = config.spokeSignInRegistration ? spokeSignInRegistration(config.spokeSignInRegistration, request) : undefined;

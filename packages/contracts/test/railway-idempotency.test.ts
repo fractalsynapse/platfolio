@@ -85,3 +85,25 @@ test('a missing domain in a present environment is coverage failure too, not a p
     'either resume the work, or say loudly why the marker was trusted -- silence is the defect');
   assert.equal(project.name.length > 0, true);
 });
+
+test('an unchanged plan marker cannot verify a workload running a different image', async () => {
+  const plan = samplePlan({ instanceId: 'wrong-image' });
+  const mock = new RailwayMock();
+  assert.equal((await provider(mock).applyPlan(plan)).verified, true);
+
+  const service = [...mock.services.values()].find(({ name }) => name === 'api-production');
+  assert.ok(service);
+  const project = [...mock.projects.values()][0];
+  const environment = [...mock.environments.values()].find(({ name }) => name === 'production');
+  const placement = environment && mock.instances.get(environment.id + ':' + service.id);
+  assert.ok(project && placement);
+  placement.deployedDigest = 'sha256:' + 'b'.repeat(64);
+
+  const result = await provider(mock).applyPlan(plan);
+  assert.equal(result.noop, true);
+  assert.equal(result.verified, false);
+  assert.equal(result.failures[0]?.code, 'workload-image-drift');
+  assert.equal(mock.projects.size, 1);
+  assert.equal(mock.projects.get(project.id)?.id, project.id);
+  assert.equal(mock.services.get(service.id)?.id, service.id);
+});

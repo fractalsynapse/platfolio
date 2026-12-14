@@ -97,7 +97,7 @@ surfaced why the two platforms carry the SAME obligation in DIFFERENT files:
 
 | | how `KC_BOOTSTRAP_ADMIN_PASSWORD` reaches the plan | who applies it |
 | --- | --- | --- |
-| template | `environment.yaml` row (`kind: secret, service: keycloak, required: true`) | `open-install-pr.ts` → `applyInventory` merges registry rows into the manifest |
+| template | `environment.yaml` row (`kind: secret, service: keycloak, required: true`) | The [installation rehearsal](github-install-write-path-2026-11-10.md) used `applyInventory` to merge registry rows into the manifest |
 | platfolio | `compose.yaml` → `x-platfolio.secrets` | `platform-deploy.ts` renders the composition; it **never** calls `applyInventory` |
 
 That is not stylistic. Measured (`applyInventory(our manifest, our registry rows)`):

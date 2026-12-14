@@ -559,7 +559,8 @@ async function checkTemplateRegistries(): Promise<string[]> {
   const problems: string[] = [];
   const tracked = trackedFiles();
   for (const f of tracked) {
-    if (f === '.platfolio/hosting.yaml') continue;
+    if (f === '.platfolio/hosting.yaml' ||
+        /^\.platfolio\/plugins\/(?:profile(?:\.lock)?\.json|pnpm-lock\.yaml|modules\/[a-f0-9]{64}\.mjs)$/.test(f)) continue;
     if (f.startsWith('.platfolio/') || f.includes('/.platfolio/')) {
       problems.push(`${f}: the platform inventory was folded into the registry (D58); a second registry per platform is the duplication that change removed`);
     }

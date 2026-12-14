@@ -1,0 +1,11 @@
+{
+  "name": "@platfolio/installation-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/deployments": "workspace:*",
+    "@platfolio/kernel": "workspace:*",
+    "@platfolio/workspaces": "workspace:*"
+  }
+}

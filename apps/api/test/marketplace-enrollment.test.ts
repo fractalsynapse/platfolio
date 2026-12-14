@@ -6,8 +6,8 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceAcquisitionPath, marketplaceEnrollmentPlacement, marketplaceEnrollmentPath, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
-import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
-import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
+import { customerMarketplaceConnection } from '../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import type { MarketplaceGrant } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { seedMarketplaceLaunch } from './fixtures/marketplace-launch.ts';
@@ -17,7 +17,7 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   const issuer = identity.issuer;
   const secret = randomBytes(32).toString('base64url');
   const hub = 'https://hub.fixture.test';
-  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub, PLATFOLIO_IDENTITY_ISSUER: issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: identity.audience, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/certs',
     PLATFOLIO_HUB_BOOTSTRAP_KEY: secret, PLATFOLIO_CROSS_SPOKE_SERVICES: 'on', HOST: '127.0.0.1', PORT: '0' };

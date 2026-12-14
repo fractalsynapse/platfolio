@@ -1,3 +1,4 @@
+import { CONTRACT_VERSION } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -14,13 +15,16 @@ test('a private installation can exchange an owner’s code for registry access 
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
     store: { driver: 'memory' }, server: { port: 0 },
     requiredServices: ['identity', 'server', 'store', 'extensions'],
+    installationDeployment: { providers: [() => ({
+      id: installationOffer.provider, contract: CONTRACT_VERSION, workspace: {
+        id: installationOffer.provider, revision: installationOffer.revision,
+        authorize() { throw new Error('This test only reads the offer'); },
+      },
+    })] },
     extensions: buildCapabilities({
       build: { version: null, commit: 'a'.repeat(40), buildTime: '2026-11-24T00:00:00Z' },
       marketplaceEnabled: true, marketplacePublisherTeam: teamId,
-      installation: { returnTo: 'https://hub.example.test', provider: {
-        id: installationOffer.provider, revision: installationOffer.revision,
-        authorize() { throw new Error('This test only reads the offer'); },
-      } },
+      installation: { returnTo: 'https://hub.example.test', providerId: installationOffer.provider },
     }),
   });
   const owner = signToken(fixture, { scope: 'platfolio.user', subject: 'owner' });
