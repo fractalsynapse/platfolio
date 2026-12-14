@@ -1476,6 +1476,7 @@ returned HTTP 404.
   - [x] Share the PostgreSQL output names between the recipe planner and installer. Verify that the stateful local provider and Railway validate managed PostgreSQL and reject unsupported managed database kinds before apply.
 - [ ] **HE.4** Pass the repository and assembled checks, update the existing hub through staging CI, and launch and update one approved staging spoke. Verify service and volume identity, recovery evidence, sign-in, domains, Vault, registry, and rehearsal inventory.
   - [x] On the configuration-extraction slice, boot the isolated Compose stack and check live REST and MCP catalog agreement. Playwright passed 77 checks and skipped 43 in that configuration. The rehearsal's containers, volumes, and network were removed.
+  - [x] On `62c1e919`, pass PostgreSQL-backed app configuration acceptance through live REST and MCP and the isolated spoke browser rehearsal. Verify owner setup, recovery after reload, cold registry pull while the hub is offline, mail delivery, Vault restart, and alternate Keycloak callback revocation. The fixtures ran on local Docker.
 
 #### Current cutover preflight
 
