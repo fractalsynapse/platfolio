@@ -1,6 +1,6 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { hubInstallationProvider, installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
+import { installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { workspaceConnections } from '@platfolio/workspaces/connections';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -10,10 +10,11 @@ import { beginWorkspaceMarketplaceConnection } from './workspace-marketplace-con
 type ConnectionCreate = components['schemas']['ConnectionCreate'];
 
 export function bindWorkspaceConnections(contract: ProductContract, context: KernelContext, config: BootConfig,
-  siteOrigin: string, request: typeof fetch) {
+  siteOrigin: string) {
   if (config.role !== 'hub') return;
-  const installer = hubInstallationProvider(config, request, context.installationDeployment);
-  const connections = installer && workspaceConnections(installer.provider);
+  const providerId = config.installationProvider?.provider.id ?? 'railway';
+  const installer = context.installationDeployment.forProvider(providerId)?.workspace;
+  const connections = installer && workspaceConnections(installer);
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
 
   const begin = bindProtectedOperation(contract, context, 'beginConnection', async ({ operator, path, body, headers }) => {

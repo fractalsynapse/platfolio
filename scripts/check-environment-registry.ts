@@ -102,7 +102,7 @@ const IN_SCOPE = /^(apps\/|packages\/(contracts|kernel|manifest|api-contract)\/s
  * It is still validated, in the direction that matters: `checkPlatformRegistries` applies the obligation schema to
  * every platform's registry, and no registry file is ever a discovery source.
  */
-const IN_SCOPE_ROOT = /^(compose\.yaml|compose\.prod\.yaml|compose\.dev\.yaml|Dockerfile)/;
+const IN_SCOPE_ROOT = /^(compose\.yaml|compose\.prod\.yaml|compose\.dev\.yaml|\.platfolio\/hosting\.yaml|Dockerfile)/;
 
 /**
  * The three environments a platform can live in (D51), and the only words allowed in an entry's
@@ -354,7 +354,7 @@ const HUMAN: Record<string, Partial<Entry>> = {
 
 function guess(name: string, places: Set<string>): Entry {
   const hosts = [...places].map((h) => h.split(':')[0]!);
-  const composeOnly = hosts.every((h) => /^compose\.(prod\.)?yaml/.test(h));
+  const composeOnly = hosts.every((h) => /^(compose\.(prod\.)?yaml|\.platfolio\/hosting\.yaml)/.test(h));
   // The dev-overlay clause used to include `templates/.*compose\.dev\.yaml`. Template files are not in this
   // repository's scan set any more, so the root overlay is the only overlay this derivation can see -- and a
   // clause that can never match is fiction about a scan set, which is what got us a borrowed QUEUE_URL.
@@ -374,8 +374,8 @@ function guess(name: string, places: Set<string>): Entry {
   // Where the value lives is derived from the files that actually reference it, not from the shape of its
   // name. A prefix rule put RAILWAY_TOKEN in `railway:variable` when every workflow that reads it takes it from
   // a GitHub environment secret -- a registry whose only job is custody must not be right by guesswork.
-  const inComposition = hosts.some((h) => /^compose\.(prod\.)?yaml/.test(h));
-  const sharedVariableDeclared = ['compose.yaml']
+  const inComposition = hosts.some((h) => /^(compose\.(prod\.)?yaml|\.platfolio\/hosting\.yaml)/.test(h));
+  const sharedVariableDeclared = ['.platfolio/hosting.yaml']
     .some((f) => fs.existsSync(path.join(ROOT, f)) && fs.readFileSync(path.join(ROOT, f), 'utf8').includes(`{ name: ${name}, source: shared-variable }`));
   const inWorkflows = hosts.some((h) => h.startsWith('.github/'));
   const deployedTo = secret
@@ -394,7 +394,7 @@ function guess(name: string, places: Set<string>): Entry {
   // -- left with the bundled templates: a published template's own registry now declares its environments
   // itself, in its own repository, and `applyInventory` reads it from there (D58, one file per platform).
   const applies = new Set<string>();
-  if (hosts.some((h) => /^compose\.(yaml|prod\.yaml)$/.test(h))) { applies.add('production'); applies.add('staging'); }
+  if (hosts.some((h) => /^(compose\.(yaml|prod\.yaml)|\.platfolio\/hosting\.yaml)$/.test(h))) { applies.add('production'); applies.add('staging'); }
   if (hosts.some((h) => /compose\.dev\.yaml/.test(h))) applies.add('development');
   if (hosts.some((h) => h.startsWith('scripts/') || h.startsWith('apps/managed-action/') || h.startsWith('.github/'))) applies.add('development');
   if (hosts.some((h) => h.startsWith('packages/') || h.startsWith('apps/control-plane/'))) { applies.add('production'); applies.add('staging'); }
@@ -638,7 +638,7 @@ for (const e of entries) {
     // The four template composition files that used to be listed here are gone with the directory: a secret
     // declared only in a published template is that template's business, checked by the acceptance test against
     // the repository that ships it, not a claim this registry has to be able to see.
-    const declaredByComposition = ['compose.yaml', 'compose.dev.yaml', '.platfolio/environment.yaml'].some((f) => {
+    const declaredByComposition = ['compose.yaml', 'compose.dev.yaml', '.platfolio/hosting.yaml', '.platfolio/environment.yaml'].some((f) => {
       const p = path.join(ROOT, f);
       return fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes(name);
     });

@@ -32,12 +32,14 @@ const workspaceId = 'workspace-owned';
 const projectId = 'project-owned';
 const input = { workspaceId, name: 'platfolio', ownerEmail: 'owner@example.test', verifier: 'fixture-verifier', salt: 'fixture-salt' };
 
-function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after-submit' = 'none', apiRole: 'hub' | 'private' | 'missing' = 'private') {
+function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after-submit' | 'after-project-create' = 'none',
+  apiRole: 'hub' | 'private' | 'missing' = 'private') {
   const approved = [{ id: workspaceId, name: 'Owner workspace' }];
   const environments: { name: string; id: string }[] = [];
   const deployments = new Map<string, RailwayTemplateConfig>();
   const calls: string[] = [];
   let created: object | undefined;
+  let projectVisible = true;
   let challenge = '';
   let interrupted = false;
   const revisions = new Map<string, number>();
@@ -98,7 +100,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(variables?.workspaceId, workspaceId);
           const placement = { ...(change === 'conflict' ? { id: 'foreign-project', name: input.name } : created),
             workspaceId, environments: { edges: environments.map((node) => ({ node })) } };
-          const nodes = created || change === 'conflict' ? [placement, ...unrelatedProjects] : unrelatedProjects;
+          const nodes = (projectVisible && created) || change === 'conflict' ? [placement, ...unrelatedProjects] : unrelatedProjects;
           return { projects: { edges: nodes.map((node) => ({ node })), pageInfo: { hasNextPage: false } } } as T;
         }
         case 'projectCreate': {
@@ -107,6 +109,10 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(body.name, input.name);
           environments.push({ name: body.defaultEnvironmentName, id: 'env-' + body.defaultEnvironmentName });
           created = { id: projectId, name: body.name, description: body.description };
+          if (change === 'after-project-create') {
+            projectVisible = false;
+            throw new Error('Connection lost after project creation');
+          }
           return { projectCreate: { id: projectId } } as T;
         }
         case 'environmentCreate': {
@@ -269,6 +275,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
   return { grant, plans, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+    revealCreatedProject() { projectVisible = true; },
     setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
     issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
 }
@@ -314,6 +321,33 @@ test('browser install refuses unapproved workspaces, changed templates and pre-e
     await assert.rejects((await unsafe.grant).launch({ ...input, environments: ['staging'] }, unsafe.observer), /changed|could not be verified/);
     assert.ok(!unsafe.calls.includes('projectCreate'));
   }
+});
+
+test('a lost project creation reply never creates a second project while the original is unconfirmed', async () => {
+  const run = fixture('after-project-create');
+  const grant = await run.grant;
+  assert.ok(grant.recover);
+  let submitted = false;
+  const recovery = {
+    id: 'reviewed-launch', verified: [], submitted: [],
+    async beforeWrite() {},
+    async beforeProjectCreate() { submitted = true; },
+  };
+  const launch = { ...input, environments: ['production'] as const };
+  const request = { ...launch, environments: [...launch.environments] };
+  const observe = { async step() {},
+    async project(id: string) { run.observer.project(id); },
+    async environment(name: InstallationEnvironment, origin: string) { run.observer.environment(name, origin); },
+  };
+  await assert.rejects(grant.recover(request, observe, recovery), /Connection lost/);
+  assert.equal(submitted, true);
+  const saved = { ...recovery, projectCreateSubmitted: submitted };
+  await assert.rejects(grant.recover(request, observe, saved), /original project creation is still unconfirmed/);
+  assert.equal(run.calls.filter((operation) => operation === 'projectCreate').length, 1);
+  run.revealCreatedProject();
+  await grant.recover(request, observe, saved);
+  assert.deepEqual(run.completed, ['production']);
+  assert.equal(run.calls.filter((operation) => operation === 'projectCreate').length, 1);
 });
 
 test('a reviewed installation removal rejects incomplete inventory and a changed volume, then reconciles exact absence', async () => {

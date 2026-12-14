@@ -11,6 +11,7 @@ import { HttpRailwayTransport } from '../packages/contracts/src/railway-transpor
 import { parseSourceImage, resolveSourceImage } from './customer-source-images.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
 import { readReleaseCandidate, resolveCheckoutCandidate } from './platform-candidate.ts';
+import { managedPostgresOutputs } from '../packages/contracts/src/infra.ts';
 
 const publicOrigin = (service: string) => 'https://' + reference(service, 'RAILWAY_PUBLIC_DOMAIN');
 const privateHost = (service: string) => reference(service, 'RAILWAY_PRIVATE_DOMAIN');
@@ -33,7 +34,7 @@ export async function managedInstallerDatabase(access: RailwayAccess, resolve = 
     deploy?: Record<string, unknown>;
   };
   if (!settings.variables || !settings.volumeMounts || !Object.keys(settings.volumeMounts).length ||
-      !['DATABASE_URL', 'PGHOST', 'PGPORT', 'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD'].every((name) =>
+      !Object.values(managedPostgresOutputs).every((name) =>
         typeof settings.variables?.[name]?.defaultValue === 'string')) {
     throw new Error('The Railway PostgreSQL template is missing storage or connection outputs.');
   }
@@ -41,14 +42,16 @@ export async function managedInstallerDatabase(access: RailwayAccess, resolve = 
     source: { image: source.split('@')[0]! + '@' + digest } };
 }
 
-function customerControlPlanePlan(candidateFile: string) {
+type Definition = Parameters<typeof compileInstallationTemplate>[3];
+
+function customerControlPlanePlan(candidateFile: string, definition?: Definition) {
   const candidate = readReleaseCandidate(candidateFile);
   const { environments: [placement] } = compileInstallationTemplate({
     role: 'spoke', environment: 'production', name: 'platfolio', registry: true, instanceId: 'platfolio', generatedDomains: true,
   }, (name) => {
     const image = candidate.images[name];
     return image && image.image + '@' + image.digest;
-  });
+  }, undefined, definition);
   if (placement!.databases.length !== 1 || placement!.databases[0]?.kind !== 'postgres') {
     throw new Error('The installation must declare its PostgreSQL database.');
   }
@@ -59,20 +62,30 @@ function customerControlPlanePlan(candidateFile: string) {
     const env = Object.fromEntries(target.env.map(({ name, literal }) => [name, literal!]));
     return { ...target, port: target.port, env, volume };
   }
+  const core = ['api', 'site', 'identity', 'artifact-backend', 'openbao', 'installation-worker'];
+  const auxiliary = placement!.services.filter(({ name }) => !core.includes(name));
   return { sourceCommit: candidate.sourceCommit, database: placement!.databases[0]!.name, api: workload('api'),
     site: workload('site'), identity: workload('identity'), storage: workload('artifact-backend'),
-    vault: workload('openbao'), worker: workload('installation-worker') };
+    vault: workload('openbao'), worker: workload('installation-worker'),
+    auxiliary: auxiliary.map((spec) => {
+      const mounts = (placement!.volumes ?? []).filter(({ service }) => service === spec.name);
+      if (placement!.domains.some(({ service }) => service === spec.name) || spec.secrets.length || spec.preDeployCommand ||
+          spec.bundledPostgres || spec.replicas !== 1 || mounts.length > 1 || mounts.some(({ existingVolumeId }) => existingVolumeId)) {
+        throw new Error('The private installation template cannot place the declared settings for ' + spec.name);
+      }
+      return { ...spec, volume: mounts[0]?.mountPath };
+    }) };
 }
 
 export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, databaseTemplate: DatabaseTemplate,
-  environment: EnvName = 'staging', crossSpokeServices?: 'on' | 'off', artifactOrigin?: string) {
+  environment: EnvName = 'staging', crossSpokeServices?: 'on' | 'off', artifactOrigin?: string, definition?: Definition) {
   const registry = new URL(registryOrigin);
   if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
   if (artifactOrigin && (new URL(artifactOrigin).origin !== artifactOrigin || !artifactOrigin.startsWith('https://'))) {
     throw new Error('Use an exact HTTPS marketplace registry origin');
   }
   const artifactSettings = artifactOrigin ? { PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: artifactOrigin } : {};
-  const plan = customerControlPlanePlan(candidateFile);
+  const plan = customerControlPlanePlan(candidateFile, definition);
   if (!plan.worker.volume) throw new Error('The installation worker needs persistent launch state.');
   const { database, identity, site, api, worker, vault, registry: storage } = customerInstallationNames(environment);
   const runtime = installationRuntimeVariables({ site: publicOrigin(site), api: publicOrigin(api), identity: publicOrigin(identity),
@@ -85,7 +98,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
   if (!vaultImage?.digest) throw new Error('The installation Vault needs a verified image.');
   const team = 'team-' + ownerSubject;
   const key = reference(worker, 'PLATFOLIO_LAUNCH_WORKER_KEY');
-  const fromManifest = (spec: typeof plan.api) => Object.fromEntries((spec.references ?? []).map(({ database: resource, variable, output }) => {
+  const fromManifest = (spec: Pick<typeof plan.api, 'references'>) => Object.fromEntries((spec.references ?? []).map(({ database: resource, variable, output }) => {
     if (resource !== plan.database) throw new Error('Unexpected installation database reference');
     return [variable, reference(database, output ?? 'DATABASE_URL')];
   }));
@@ -132,6 +145,15 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_LAUNCH_APP_PROJECT: { defaultValue: '', isOptional: true, description: 'Limit Railway authorization to an existing app project.' },
       }, { start: plan.worker.command, health: plan.worker.healthPath, volume: plan.worker.volume, port: plan.worker.port }),
     } };
+  const coreNames = new Set(Object.values(customerInstallationNames(environment)));
+  for (const workload of plan.auxiliary) {
+    const name = workload.name + '-' + environment;
+    if (coreNames.has(name)) throw new Error('The auxiliary workload conflicts with an installation service');
+    const env = Object.fromEntries(workload.env.map(({ name, literal }) => [name, literal!]));
+    const projected = service(name, image(workload), variables({ ...env, ...fromManifest(workload) }),
+      { start: workload.command, health: workload.healthPath, volume: workload.volume });
+    Object.assign(serializedConfig.services, { [resourceId(name)]: projected });
+  }
   return { sourceCommit: plan.sourceCommit, serializedConfig, configDigest: railwayTemplateDigest(serializedConfig) };
 }
 

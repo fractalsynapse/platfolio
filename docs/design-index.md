@@ -168,7 +168,7 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Product MCP** [`platfolio_get_configuration_status`](mcp.yaml#L1082) · [`platfolio_plan_deployment`](mcp.yaml#L1852) · [`platfolio_prepare_app_draft`](mcp.yaml#L2302) · [`platfolio_apply_approved_change`](mcp.yaml#L2410) · [`platfolio_get_app_deployment_definition`](mcp.yaml#L975) · [`platfolio_get_hosting_mappings`](mcp.yaml#L1006) · [`platfolio_set_hosting_mappings`](mcp.yaml#L1037) · [`platfolio_list_github_compose_files`](mcp.yaml#L736) · [`platfolio_prepare_app_images`](mcp.yaml#L2339)
 
-**Accept when** One saved definition ties the picked tag, Compose files, hosting settings and retained images to the verified target. The first incompatibility appears before provisioning. [Proposed Compose-to-release contract](#proposed-compose-to-release-contract)
+**Accept when** One saved definition ties the picked tag, Compose files, hosting settings and retained images to the verified target. The first incompatibility appears before provisioning. [Proposed Compose-to-release contract](#proposed-compose-to-release-contract) · [Draft maintainer hosting defaults](#proposed-maintainer-hosting-defaults)
 
 ##### Approved tag-based app import and publication
 
@@ -182,7 +182,7 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 ##### Proposed maintainer hosting defaults
 
-**Status.** Draft for exact contract review. This candidate updates the sitemap, OpenAPI and MCP together. Use the existing [Add app](#app-new), [Configuration](#configuration), and [Review change](#review-plan) routes. The draft screens below are linked in the [mockup inventory](design/mockups/README.md#maintainer-hosting-defaults-candidate).
+**Status.** The maintainer approved exact revision `899b29e6d0d45f72f34cb21300350bebf3edb4a8` on December 13, 2026. The approved revision updates the sitemap, OpenAPI and MCP together. Use the existing [Add app](#app-new), [Configuration](#configuration), and [Review change](#review-plan) routes. The draft screens below are linked in the [mockup inventory](design/mockups/README.md#maintainer-hosting-defaults-candidate).
 
 **Import.** Platform maintainers can ship an optional `.platfolio/hosting.yaml` in the project directory. For a repository import, try that path relative to the selected primary Compose file's directory. Offer an explicit alternate path for monorepos, scoped to the same authorized repository. Read both files from the exact commit resolved from the selected tag. For direct Compose upload, offer a separate optional YAML attachment. If automatic lookup confirms the file is absent, open the normal settings flow. Report an explicitly selected missing file, inaccessible repository, invalid YAML, or invalid service mapping at import. Keep the draft editable and block review until the file is corrected or the operator chooses to continue without it. [GitHub repository contents](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 

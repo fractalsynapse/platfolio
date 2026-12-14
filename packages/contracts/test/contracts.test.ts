@@ -35,6 +35,35 @@ test('fake provider passes the full conformance suite', async () => {
   assert.ok(report.ok, 'suite verdict should be ok');
 });
 
+test('managed database validation follows each registered provider capability before apply', async () => {
+  const plan = samplePlan();
+  for (const provider of [railwayProvider(), new FakeInfraProvider()]) {
+    assert.ok(provider.describe().features.includes('managed-postgres'));
+    assert.deepEqual(provider.validatePlan(plan), []);
+    const unsupported = structuredClone(plan);
+    unsupported.environments[0]!.databases[0]!.kind = 'mysql';
+    assert.ok(provider.validatePlan(unsupported).some(({ code }) => code === 'unsupported-database-kind'));
+  }
+  const unavailable = new FakeInfraProvider({ managedDatabaseKinds: [] });
+  assert.ok(!unavailable.describe().features.includes('managed-postgres'));
+  assert.equal((await unavailable.applyPlan(plan)).verified, false);
+  const local = new FakeInfraProvider();
+  const result = await local.applyPlan(plan);
+  assert.ok(result.verified);
+  const observations = await local.readState(plan.instanceId);
+  const databases = observations.services.filter(({ name }) => name === 'app-db');
+  assert.equal(databases.length, 2);
+  assert.equal(new Set(databases.map(({ externalId }) => externalId)).size, 2);
+  assert.ok((await local.applyPlan(plan)).noop);
+  const interrupted = new FakeInfraProvider();
+  await interrupted.applyPlan({ ...plan, environments: [plan.environments[0]!] });
+  const resumed = await interrupted.applyPlan(plan);
+  assert.ok(resumed.verified);
+  assert.equal(resumed.noop, false);
+  assert.deepEqual(resumed.services.filter(({ name }) => name === 'app-db').map(({ environment }) => environment).sort(),
+    ['production', 'staging']);
+});
+
 test('railway fails the FULL conformance gate because databases and buckets are unimplemented', async () => {
   const report = await runConformance(railwayProvider, `^${CONTRACT_VERSION}`);
   assert.equal(report.scope, 'full');

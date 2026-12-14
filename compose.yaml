@@ -29,47 +29,15 @@ services:
       context: .
       dockerfile: apps/control-plane/Dockerfile
     expose: ["8080"]
-    environment:
-      NODE_ENV: production
-      PLATFOLIO_IDENTITY_AUDIENCE: platfolio-api
-      PLATFOLIO_RELEASE_TAG: ''
-      PLATFOLIO_IDENTITY_ISSUER: &production-issuer https://auth.platfolio.dev/realms/platfolio
-      PLATFOLIO_IDENTITY_JWKS_URI: https://auth.platfolio.dev/realms/platfolio/protocol/openid-connect/certs
-      PLATFOLIO_ALLOWED_ORIGINS: &production-site-origin https://platfolio.dev
-      PLATFOLIO_DB_SCHEMA: platfolio
-      PLATFOLIO_DB_MIGRATE: 'true'
-      PLATFOLIO_RECONCILE_INTERVAL_MS: '60000'
-      PLATFOLIO_SMTP_STARTTLS: require
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 3s
       retries: 3
-    x-platfolio:
-      references: &api-database-references
-        - { variable: PLATFOLIO_DB_URL, database: main }
-      secrets:
-        - { name: PLATFOLIO_GITHUB_APP_ID, source: shared-variable }
-        - { name: PLATFOLIO_GITHUB_INSTALLATION_ID, source: shared-variable }
-        - { name: PLATFOLIO_GITHUB_PRIVATE_KEY, source: shared-variable }
-      public: true
-      domains: [api.platfolio.dev]
-      environments: [production, staging]
-      environmentValues:
-        staging:
-          PLATFOLIO_MARKETPLACE_ENABLED: 'true'
-          PLATFOLIO_IDENTITY_ISSUER: &staging-issuer https://auth.platfolio.dev/realms/platfolio-staging
-          PLATFOLIO_IDENTITY_JWKS_URI: https://auth.platfolio.dev/realms/platfolio-staging/protocol/openid-connect/certs
-          PLATFOLIO_ALLOWED_ORIGINS: &staging-site-origin https://preview.platfolio.dev
 
   site:
     image: ghcr.io/fractalsynapse/platfolio-site
     expose: [&site-port '4321']
-    environment:
-      PLATFOLIO_SITE_ORIGIN: *production-site-origin
-      PLATFOLIO_URL: https://api.platfolio.dev
-      PLATFOLIO_IDENTITY_ISSUER: *production-issuer
-      PORT: *site-port
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -78,16 +46,6 @@ services:
     deploy:
       resources:
         limits: { cpus: '1', memory: 256M }
-    x-platfolio:
-      public: true
-      domains: [platfolio.dev]
-      environmentDomains:
-        staging: [preview.platfolio.dev]
-      environmentValues:
-        staging:
-          PLATFOLIO_SITE_ORIGIN: *staging-site-origin
-          PLATFOLIO_URL: https://staging-api.platfolio.dev
-          PLATFOLIO_IDENTITY_ISSUER: *staging-issuer
 
   identity:
     image: ghcr.io/fractalsynapse/platfolio-identity
@@ -97,15 +55,6 @@ services:
     entrypoint: ['/opt/keycloak/bin/kc.sh']
     command: ['start']
     expose: ["8080"]
-    environment:
-      KC_DB: postgres
-      KC_HTTP_PORT: '8080'
-      KC_HOSTNAME_STRICT: 'false'
-      KC_PROXY_HEADERS: xforwarded
-      KC_HTTP_ENABLED: 'true'
-      KC_HOSTNAME: auth.platfolio.dev
-      KC_HEALTH_ENABLED: 'true'
-      KC_BOOTSTRAP_ADMIN_USERNAME: platfolio-admin
     deploy:
       resources:
         limits:
@@ -116,18 +65,6 @@ services:
       interval: 30s
       timeout: 5s
       retries: 6
-    x-platfolio:
-      references: &identity-database-references
-        - { variable: KC_DB_URL_HOST, database: main, output: PGHOST }
-        - { variable: KC_DB_URL_PORT, database: main, output: PGPORT }
-        - { variable: KC_DB_URL_DATABASE, database: main, output: POSTGRES_DB }
-        - { variable: KC_DB_USERNAME, database: main, output: POSTGRES_USER }
-        - { variable: KC_DB_PASSWORD, database: main, output: POSTGRES_PASSWORD }
-      secrets:
-        - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, source: shared-variable }
-      public: true
-      domains: [auth.platfolio.dev]
-      environments: [production]
 
   openbao:
     image: quay.io/openbao/openbao:2.7.0@sha256:71156a1c6623a5fa3f5e61b0c6a8ead0faf0df29a778339188443551995d1315
@@ -136,78 +73,22 @@ services:
     expose: [&openbao-port '8200']
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8200/v1/sys/init']
-    environment:
-      PORT: *openbao-port
-      RAILWAY_RUN_UID: '0'
-      BAO_LOCAL_CONFIG: '{"disable_mlock":true,"api_addr":"http://openbao-staging.railway.internal:8200","cluster_addr":"http://openbao-staging.railway.internal:8201","storage":{"raft":{"path":"/openbao/file","node_id":"hub-staging"}},"listener":{"tcp":{"address":"[::]:8200","tls_disable":true}}}'
     volumes:
       - hub-openbao:/openbao/file
 
+  installation-worker:
+    profiles: [spoke]
+    build:
+      context: .
+      dockerfile: apps/control-plane/Dockerfile
+    command: >-
+      sh -c "chown node:node /launch-state && exec su -s /bin/sh node -c 'node /app/scripts/customer-installation-worker.ts'"
+    expose: ['8081']
+    depends_on: [artifact-backend]
+    volumes:
+      - launch-state:/launch-state
 
 volumes:
+  launch-state:
   hub-openbao:
   marketplace-artifacts:
-
-x-platfolio:
-  metadata:
-    name: platfolio-control-plane
-    version: 0.8.0
-    title: Platfolio Control Plane
-    summary: The control plane hosting itself, so the hosting path is tested on software we own.
-    kind: web
-    mode: development
-    repository: https://github.com/fractalsynapse/platfolio
-  capabilities: []
-  resources:
-    database: { name: main, kind: postgres }
-  environments:
-    production: { enabled: true, branch: main }
-    staging: { enabled: true, branch: staging }
-    preview: { enabled: false }
-  dns:
-    ownershipVerification: txt
-    apexPolicy: cname-flattening-only
-  lifecycle:
-    onSuspend: scale-to-zero
-    onEject: [compose, data-export]
-    onDelete: { graceDays: 30, backupAgeOutDays: 90 }
-  release:
-    registryImage: ghcr.io/fractalsynapse/platfolio-control-plane
-    dockerfile: apps/control-plane/Dockerfile
-    tagPattern: "{branch}"
-
-
-# First-party installation template settings used by both role profiles.
-x-platfolio-installation:
-  platform:
-    metadata:
-      name: platfolio-hub
-      version: 0.8.0
-      title: Platfolio Hub
-      summary: Shared identity, marketplace and private Platfolio launches.
-      kind: web
-      mode: development
-    environments:
-      production: { enabled: false }
-      staging: { enabled: true, branch: staging }
-      preview: { enabled: false }
-    resources:
-      database: { name: main, kind: postgres }
-  services:
-    api:
-      hosting:
-        public: true
-        references: *api-database-references
-    site:
-      hosting:
-        public: true
-    identity:
-      compose:
-        entrypoint: ['/opt/keycloak/bin/platfolio-entrypoint.sh']
-        command: ['start-private']
-      hosting:
-        public: true
-        references: *identity-database-references
-        secrets:
-          - { name: PLATFOLIO_INSTALL_OWNER_PASSWORD, source: preserve }
-          - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, source: preserve }

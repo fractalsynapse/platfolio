@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, type RailwayRetainedPlacement, type ReviewedImageRollback, type Store } from '@platfolio/contracts';
+import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, type Issue, type RailwayRetainedPlacement, type ReviewedImageRollback, type Store } from '@platfolio/contracts';
 import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
@@ -67,7 +67,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
   checkRetained?: CheckRetainedRelease,
   checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>, checkVolumes?: CheckVolumes,
   checkRollback?: (review: DeploymentReview, personId: string) => Promise<{ witness: ImageRollbackResult['witness'] } | { blocker: Plan['blockers'][number] }>,
-  checkRestore?: CheckRestore, inspectRetainedLifecycle?: InspectRetainedLifecycle) {
+  checkRestore?: CheckRestore, inspectRetainedLifecycle?: InspectRetainedLifecycle,
+  validateProviderPlan?: (provider: string, plan: InfraPlan) => Issue[]) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
 
@@ -386,6 +387,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const configured = applied?.providerPlan?.environments[0];
     const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured);
     const blockers = [...compiled.issues];
+    if (observed?.status === 'verified' && named && validateProviderPlan) {
+      for (const issue of validateProviderPlan(observed.integrationId, named)) {
+        blockers.push({ code: 'unsupported_capability', field: issue.path.join('.').slice(0, 160), message: issue.message });
+      }
+    }
     if (!app.acquisition && requiresPreparation && !verified) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Prepare and verify the selected images in the private registry before deploying.' });
     }

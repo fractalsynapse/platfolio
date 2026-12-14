@@ -15,9 +15,27 @@ import { workspaceServiceDomains } from './railway-installation-domains.ts';
 import type { verifyRuntimeAddress } from './railway-workspace-address-change.ts';
 import { planRailwayInstallation, reconcileRailwayInstallation } from './railway-installation-readiness.ts';
 import { reconcileInstallation, type InstallationReconciler } from './installation-deployment.ts';
+import { physicalServiceName } from './railway-provider.ts';
 
 const scope = 'workspace:admin';
 const roles = Object.keys(services) as (keyof typeof services)[];
+
+function installerServiceNames(config: RailwayTemplateConfig, environment: InstallationEnvironment) {
+  const staging = customerInstallationNames('staging');
+  const target = customerInstallationNames(environment);
+  const names = new Map(roles.map((role) => [staging[role], { role: String(role), target: target[role] }]));
+  const found = Object.values(config.services ?? {}).map(({ name }) => String(name));
+  if (found.length > 100 || new Set(found).size !== found.length || [...names.keys()].some((name) => !found.includes(name))) {
+    throw new Error('The installer does not contain the expected services');
+  }
+  for (const name of found) {
+    if (names.has(name)) continue;
+    const extra = /^(?<role>[a-z][a-z0-9-]{0,48})-staging$/.exec(name)?.groups?.role;
+    if (!extra || roles.some((role) => role === extra)) throw new Error('The installer contains an invalid auxiliary service name');
+    names.set(name, { role: extra, target: physicalServiceName(extra, environment) });
+  }
+  return names;
+}
 
 function identityAdminSettings(input?: InstallationTarget['identityAdministrator']) {
   if (!input) return {};
@@ -41,19 +59,13 @@ export interface RailwayInstallationConfig {
 
 function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment,
   input?: InstallationLaunchInput & Pick<InstallationTarget, 'identityAdministrator'>, hubSignInRegistration?: string, hostnames?: Record<string, string>) {
-  const names = customerInstallationNames(environment);
-  const staging = customerInstallationNames('staging');
-  const source = config.services ?? {};
-  const entries = Object.entries(source);
-  if (entries.length !== roles.length ||
-      roles.some((logical) => entries.filter(([, service]) => service.name === staging[logical]).length !== 1)) {
-    throw new Error('The installer does not contain the expected services');
-  }
-  const services = Object.fromEntries(entries.map(([key, service]) => {
-    const logical = roles.find((name) => staging[name] === service.name)!;
+  const names = installerServiceNames(config, environment);
+  const services = Object.fromEntries(Object.entries(config.services ?? {}).map(([key, service]) => {
+    const { role: logical } = names.get(String(service.name))!;
     const renamed = (value: unknown): unknown => {
       if (typeof value === 'string') {
-        const placed = roles.reduce((current, name) => current.replaceAll(staging[name]!, names[name]!), value);
+        let placed = value;
+        for (const [prior, { target }] of names) placed = placed.replaceAll(prior, target);
         return Object.entries(hostnames ?? {}).reduce((current, [name, hostname]) =>
           current.replaceAll('${{' + name + '.RAILWAY_PUBLIC_DOMAIN}}', hostname), placed);
       }
@@ -107,10 +119,10 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
       railwayTemplateDigest(config.installer) !== config.templateDigest) return;
 
   try {
-    const names = customerInstallationNames('staging');
+    const names = installerServiceNames(config.installer, 'staging');
     const { services } = forEnvironment(config.installer, 'staging');
-    return roles.map((service) => {
-      const image = Object.values(services).find((item) => item.name === names[service])!.source.image;
+    return [...names].map(([name, { role: service }]) => {
+      const image = Object.values(services).find((item) => item.name === name)!.source.image;
       const [repository, digest] = image.split('@') as [string, string];
       return { service, repository, digest };
     });
@@ -122,9 +134,11 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
 /** Restore an older image inventory only when it reproduces the entire approved template. */
 export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: InstallationRecipePin) {
   if (!config.installer || !/^[a-f0-9]{40}$/.test(pin.revision) || !/^[a-f0-9]{64}$/.test(pin.templateDigest) ||
-      pin.images.length !== roles.length || railwayTemplateDigest(config.installer) !== config.templateDigest) return;
-  const staging = customerInstallationNames('staging');
-  const sources = new Map(roles.map((role) => [staging[role], pin.images.find(({ service }) => service === role)]));
+      railwayTemplateDigest(config.installer) !== config.templateDigest) return;
+  const current = inspectRailwayInstaller(config);
+  if (!current || pin.images.length !== current.length) return;
+  const names = installerServiceNames(config.installer, 'staging');
+  const sources = new Map([...names].map(([name, { role }]) => [name, pin.images.find(({ service }) => service === role)]));
   const entries = Object.entries(config.installer.services ?? {});
   if (entries.length !== sources.size || entries.some(([, service]) => !sources.get(String(service.name))?.repository)) return;
   const installer = { ...config.installer, services: Object.fromEntries(entries.map(([id, service]) => {
@@ -224,8 +238,13 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
   }
   if (!bound) {
     if (!plans[0]) throw new Error('Choose an environment');
+    if (recovery?.projectCreateSubmitted) {
+      await step('Check the previously submitted project creation', 'WORKING');
+      throw new Error('The original project creation is still unconfirmed. Resume the saved launch to check provider state.');
+    }
     await step('Create the hosting project', 'WORKING');
-    await recovery?.beforeWrite();
+    if (recovery?.beforeProjectCreate) await recovery.beforeProjectCreate();
+    else await recovery?.beforeWrite();
     const id = await createRailwayProject(access, { name, workspaceId, description, defaultEnvironmentName: plans[0].name, prDeploys: false });
     bound = (await projects()).find((row) => row.id === id);
   }

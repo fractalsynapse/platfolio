@@ -1,26 +1,37 @@
 import { Context, Service } from 'cordis';
-import { reconcileInstallation, type InstallationReconciler } from '@platfolio/contracts/installation-deployment';
-
-import { writeRailwayInstallation, type RailwayInstallationWriter } from '@platfolio/contracts/railway-installation-write';
+import { CONTRACT_VERSION, HostingProviderIdSchema, satisfiesRange } from '@platfolio/contracts';
+import { reconcileInstallation, type InstallationDeploymentProvider, type InstallationDeploymentProviderFactory,
+  type InstallationReconciler } from '@platfolio/contracts/installation-deployment';
 
 export interface InstallationDeploymentPlugins {
   reconciler?: InstallationReconciler;
-  railwayWriter?: RailwayInstallationWriter;
+  providers?: readonly InstallationDeploymentProviderFactory[];
 }
 
 export class InstallationDeploymentService extends Service<InstallationDeploymentPlugins> {
   static inject = [] as const;
   static provide = 'installationDeployment' as const;
 
-  readonly reconciler: InstallationReconciler;
-
-  readonly railwayWriter: RailwayInstallationWriter;
+  private readonly providers = new Map<string, InstallationDeploymentProvider>();
 
   constructor(ctx: Context, plugins: InstallationDeploymentPlugins = {}) {
     super(ctx, 'installationDeployment');
-    this.reconciler = plugins.reconciler ?? reconcileInstallation;
-    this.railwayWriter = plugins.railwayWriter ?? writeRailwayInstallation;
+    for (const make of plugins.providers ?? []) {
+      const provider = make(plugins.reconciler ?? reconcileInstallation);
+      const id = HostingProviderIdSchema.parse(provider.id);
+      if (this.providers.has(id)) throw new Error('Installation provider registered twice: ' + id);
+      if (!satisfiesRange(provider.contract, `^${CONTRACT_VERSION}`)) {
+        throw new Error('Installation provider has an incompatible contract version: ' + id);
+      }
+      if (provider.workspace?.id !== undefined && provider.workspace.id !== id) {
+        throw new Error('Installation authorization provider does not match: ' + id);
+      }
+      if (!provider.workspace && !provider.deployHub) throw new Error('Installation provider exposes no deployment operation: ' + id);
+      this.providers.set(id, provider);
+    }
   }
+
+  forProvider(id: string) { return this.providers.get(id); }
 }
 
 declare module 'cordis' {

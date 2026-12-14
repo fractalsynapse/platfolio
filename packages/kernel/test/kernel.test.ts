@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { InfraService, ProviderConfigSchema, createKernel, disposeKernel } from '../src/index.ts';
 import { samplePlan, RailwayMock } from './test-helpers.ts';
+import { CONTRACT_VERSION, FakeInfraProvider } from '@platfolio/contracts';
+import type { InstallationDeploymentProviderFactory } from '@platfolio/contracts/installation-deployment';
 
 test('capability resolves by name, not by import at the call site', async () => {
   const ctx = await createKernel({ provider: 'fake' });
@@ -15,6 +17,44 @@ test('capability resolves by name, not by import at the call site', async () => 
   } finally {
     await disposeKernel(ctx);
   }
+});
+
+test('installation composition selects a registered provider for both bound entry points', async (t) => {
+  const backend = new FakeInfraProvider();
+  const revision = 'a'.repeat(40);
+  const register: InstallationDeploymentProviderFactory = () => ({
+    id: 'fixture', contract: CONTRACT_VERSION,
+    workspace: { id: 'fixture', revision, authorize: () => ({
+      state: 'fixture', url: 'https://provider.example.test/consent',
+      async complete() {
+        return { expires: Date.now() + 1000, workspaces: [{ id: 'workspace', name: 'Workspace' }],
+          async launch(_input, observe) {
+            const plan = samplePlan({ instanceId: 'spoke-fixture' });
+            const result = await backend.applyPlan(plan);
+            assert.ok(result.verified);
+            observe.project((await backend.readState(plan.instanceId)).projectExternalId);
+          } };
+      },
+    }) },
+    async deployHub(plan) {
+      const applied = await backend.applyPlan(plan);
+      assert.ok(applied.verified);
+      return applied.services.map(({ name, externalId: id, image }) => ({ name, id, image }));
+    },
+  });
+  const kernel = await createKernel({ installationDeployment: { providers: [register] } });
+  t.after(() => disposeKernel(kernel));
+  const provider = kernel.installationDeployment.forProvider('fixture');
+  assert.ok(provider?.deployHub && provider.workspace);
+  assert.equal(kernel.installationDeployment.forProvider('railway'), undefined);
+  const plan = samplePlan({ instanceId: 'hub-fixture' });
+  const hub = await provider.deployHub(plan, revision);
+  assert.ok(hub.length > 0);
+  const grant = await provider.workspace.authorize().complete({ code: 'fixture', state: 'fixture', issuer: '', error: '' });
+  await grant.launch({ name: 'fixture', workspaceId: 'workspace', environments: ['production'], ownerEmail: 'owner@example.test',
+    verifier: 'fixture', salt: 'fixture' }, { step() {}, project(id) { assert.equal(id, 'proj-spoke-fixture'); }, environment() {} });
+  assert.deepEqual(await provider.deployHub(plan, revision), hub);
+  await assert.rejects(createKernel({ installationDeployment: { providers: [register, register] } }), /registered twice/);
 });
 
 test('the railway selection refuses to boot without wiring, then works with it', async () => {

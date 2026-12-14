@@ -107,7 +107,7 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
       const snapshot = await readState(instanceId);
       const image = plan.environments.find(({ name }) => name === 'staging')!.services[0]!;
       return Response.json({ volumeInstanceId: restoredVolume, snapshot: { ...snapshot, services: snapshot.services.map((service) =>
-        service.environment === 'staging' ? { ...service, status: 'live', name: physicalServiceName(image.name, 'staging'),
+        service.environment === 'staging' && service.name === image.name ? { ...service, status: 'live', name: physicalServiceName(image.name, 'staging'),
           deployedDigest: image.digest, deploymentId: restoredVolume } : service) } });
     }
     if (command.action === 'hosting-observe' && command.body.settledOnly) return Response.json(await railway.readState(command.body.id));
@@ -127,8 +127,8 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
         assert.deepEqual(recovery?.checkpoint.data, probeData);
       }
       return Response.json({ ...snapshot, services: snapshot.services.map((service) => {
-        if (service.environment !== 'staging') return service;
         const image = staging.services[0]!;
+        if (service.environment !== 'staging' || service.name !== image.name) return service;
         return { ...service, status: unhealthy ? 'failed' : 'live',
           name: physicalServiceName(image.name, 'staging'), image: image.image + '@' + image.digest,
           deployedDigest: image.digest, deploymentId: 'switch-' + switchCalls };
@@ -148,7 +148,7 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
       const snapshot = await readState(instanceId);
       const service = plan.environments.find(({ name }) => name === 'production')!.services[0]!;
       return Response.json({ ...snapshot, services: snapshot.services.map((observed) =>
-        observed.environment === 'production' ? { ...observed, status: 'live',
+        observed.environment === 'production' && observed.name === service.name ? { ...observed, status: 'live',
           name: physicalServiceName(service.name, 'production'), image: service.image + '@' + service.digest,
           deployedDigest: service.digest, deploymentId: 'switch-production' } : observed) });
     }
@@ -426,10 +426,16 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   });
   assert.equal(restore.status, 409, await restore.clone().text());
 
+  const databasesBefore = (await readState(instanceId)).services.filter(({ name }) => name === 'app-db');
+  assert.ok(databasesBefore.length > 0);
   assert.equal((await request(instance + '/redeploy', { environment: 'staging' })).status, 202);
   const pinned = await app.store.getMarketplaceInstall(teamId, 'portal');
   assert.deepEqual(pinned?.receipt, original.receipt);
-  assert.ok((await readState(instanceId)).services.every(({ image }) => image === original.receipt.release.images[0]));
+  const afterRedeploy = (await readState(instanceId)).services;
+  const workloads = afterRedeploy.filter(({ name }) => name === 'api');
+  assert.equal(workloads.length, original.plan.environments.length);
+  assert.ok(workloads.every(({ image }) => image === original.receipt.release.images[0]));
+  assert.deepEqual(afterRedeploy.filter(({ name }) => name === 'app-db'), databasesBefore);
 
   async function stage(release: typeof original.release, expectedRelease: typeof original.release) {
     return request(path + '/stage', { release, expectedRelease, idempotencyKey: randomUUID() });

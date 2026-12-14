@@ -137,6 +137,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const apiOrigins = new Map<'production', string>();
     runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
       id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
+      ...(row.projectCreateSubmitted ? { projectCreateSubmitted: true } : {}),
       ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
       ...(recipe ? { recipe } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
@@ -149,6 +150,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       observeApiOrigin: (environment, origin) => { if (environment === 'production') apiOrigins.set(environment, origin); },
       beforeWrite: (environment) => checkpoint((current) => environment
         ? { submitted: [...new Set([...current.submitted, environment])] } : {}),
+      beforeProjectCreate: () => checkpoint(() => ({ projectCreateSubmitted: true })),
     }), apiOrigins);
     return reply(review, row);
   }

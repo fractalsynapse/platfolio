@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.5.0";
+var CONTRACT_VERSION = "53.6.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25328,6 +25328,13 @@ function satisfiesRange(version2, range) {
     const c = cmp(v, t);
     return op === ">=" ? c >= 0 : op === "<=" ? c <= 0 : op === ">" ? c > 0 : op === "<" ? c < 0 : c === 0;
   });
+}
+function managedDatabaseIssues(plan, supported) {
+  return plan.environments.flatMap((environment3) => environment3.databases.filter(({ kind }) => !supported.includes(kind)).map(({ name: name2, kind }) => ({
+    path: ["environments", environment3.name, "databases", name2],
+    code: "unsupported-database-kind",
+    message: `This hosting provider cannot provision managed ${kind}.`
+  })));
 }
 function planIssues(plan) {
   const parsed = InfraPlanSchema.safeParse(plan);
@@ -27343,16 +27350,27 @@ var RailwayInfraProvider = class {
       // Copied, not passed through: the advertised set is mutable in the contract type while
       // OPERATIONS is a readonly tuple, and a driver must not be able to mutate the shared list.
       operations: [...OPERATIONS],
-      // What is actually supported. Ceilings and databases/buckets are absent from this list on purpose.
+      // Managed database support follows the templates configured for this provider.
       // `per-environment-provisioning` replaced `environment-cloning`: every environment is created from its own
       // declaration, because a duplicated environment inherits the source's database configuration (D57).
-      features: [KEEP_DATA_FEATURE, "service-domains", "custom-domains", "literal-configuration", "preserve-secret-references", "per-environment-tokens", "deploy-waiting", "per-environment-provisioning"]
+      features: [
+        KEEP_DATA_FEATURE,
+        "service-domains",
+        "custom-domains",
+        "literal-configuration",
+        "preserve-secret-references",
+        "per-environment-tokens",
+        "deploy-waiting",
+        "per-environment-provisioning",
+        ...Object.keys(this.databaseTemplates).filter((kind) => this.databaseTemplates[kind]).map((kind) => "managed-" + kind)
+      ]
     };
   }
   validatePlan(plan) {
     const issues = planIssues(plan);
     const parsed = InfraPlanSchema.safeParse(plan);
     if (!parsed.success) return issues;
+    issues.push(...managedDatabaseIssues(parsed.data, Object.keys(this.databaseTemplates).filter((kind) => this.databaseTemplates[kind])));
     if (plan.provider !== "railway" && plan.provider !== "sample") {
       issues.push({ path: ["provider"], code: "unknown-provider", message: `railway provider asked to plan for "${plan.provider}"` });
     }
@@ -31005,6 +31023,7 @@ var InstallationJournalSchema = external_exports.object({
   domains: external_exports.array(domain2).max(30).optional(),
   requested: external_exports.array(installationEnvironment2).min(1).max(2),
   projectId: safeId.optional(),
+  projectCreateSubmitted: external_exports.boolean().optional(),
   submitted: external_exports.array(installationEnvironment2).max(2),
   environments: external_exports.array(readyEnvironment).max(2),
   managedFirstSignIn: external_exports.array(installationEnvironment2).max(2).optional(),

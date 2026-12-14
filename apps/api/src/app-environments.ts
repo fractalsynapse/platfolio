@@ -17,7 +17,8 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
   checkVolumes?: Parameters<typeof deploymentReviews>[7], checkRollback?: Parameters<typeof deploymentReviews>[8],
   checkRestore?: Parameters<typeof deploymentReviews>[9], inspectRetainedLifecycle?: Parameters<typeof deploymentReviews>[10]) {
   const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained,
-    checkPromotion, checkVolumes, checkRollback, checkRestore, inspectRetainedLifecycle);
+    checkPromotion, checkVolumes, checkRollback, checkRestore, inspectRetainedLifecycle,
+    (provider, plan) => context.infra.forProvider(provider)?.validatePlan(plan) ?? []);
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),

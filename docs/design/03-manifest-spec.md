@@ -17,12 +17,18 @@ The backend accepts a separate YAML or JSON configuration:
 | `services.<name>.hosting` | Hosted exposure, domain, secret placement, health and other service settings |
 | `services.<name>.compose` | Replacements for Compose fields in the hosted copy |
 | `services.<name>.unset` | Development fields to remove from the hosted copy |
+| `services.<name>.artifact` | The release candidate image key when a workload reuses a built image |
+| `profiles` | Named selections of service mappings and omissions |
 
 The [Compose adapter](../../packages/manifest/src/compose.ts) owns the accepted
 fields, precedence, and validation errors. It reads the original source and
 applies changes in memory. Existing repositories and acquired recipes can
-still carry embedded `x-platfolio` metadata. Platfolio's own hub settings are
-read from `x-platfolio-installation` in [the first-party Compose file](../../compose.yaml).
+still carry embedded `x-platfolio` metadata. Platfolio's own hub and spoke
+read the same [hosting file](../../.platfolio/hosting.yaml) alongside standard
+[Compose](../../compose.yaml). The first-party hosting file's
+`developmentOnlyServices` also records which services the local overlay adds.
+Importing that file as an app maintainer's defaults is under
+[contract review](../design-index.md#proposed-maintainer-hosting-defaults).
 The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.

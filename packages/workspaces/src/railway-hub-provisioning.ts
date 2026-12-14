@@ -1,8 +1,10 @@
 import type { ApplyResult, InfraPlan, ServicePlan } from '../../contracts/src/infra.ts';
-import type { InstallationReconciler } from '../../contracts/src/installation-deployment.ts';
+import type { InstallationDeploymentProviderFactory, InstallationReconciler } from '../../contracts/src/installation-deployment.ts';
+import { CONTRACT_VERSION } from '../../contracts/src/infra.ts';
 import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from '../../contracts/src/railway-domains.ts';
 import { readInstallationServices, type InstallationService } from '../../contracts/src/railway-installation-inventory.ts';
-import type { RailwayInstallationWriter, RailwayInstallationScope, RailwayInstallationWrite } from '../../contracts/src/railway-installation-write.ts';
+import { writeRailwayInstallation, type RailwayInstallationWriter, type RailwayInstallationScope,
+  type RailwayInstallationWrite } from '../../contracts/src/railway-installation-write.ts';
 import { listRailwayProjects, updateRailwayProjectDescription } from '../../contracts/src/railway-project.ts';
 import { physicalServiceName } from '../../contracts/src/railway-provider.ts';
 import { readRailwayTemplate, railwayPostgresTemplate, type RailwayAccess } from '../../contracts/src/railway-template.ts';
@@ -21,6 +23,17 @@ type Options = {
   reportDomains: (domains: ApplyResult['domains']) => void;
   verifyPublic?: () => Promise<void>;
 };
+
+export function railwayHubDeploymentProvider(access: RailwayAccess, scope: BoundHub, options: Options,
+  railwayWriter = writeRailwayInstallation): InstallationDeploymentProviderFactory {
+  return (reconciler) => ({
+    id: 'railway', contract: CONTRACT_VERSION,
+    async deployHub(plan, revision) {
+      const observed = await deployHubInstallation({ reconciler, railwayWriter }, access, scope, plan, revision, options);
+      return observed.map(({ serviceName: name, serviceId: id, source }) => ({ name, id, image: source?.image }));
+    },
+  });
+}
 
 function projectService(placement: Environment, spec: ServicePlan, options: Options) {
   const name = physicalServiceName(spec.name, placement.name);
