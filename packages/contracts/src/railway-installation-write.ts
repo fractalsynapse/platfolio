@@ -38,7 +38,7 @@ export type RailwayInstallationWriter = typeof writeRailwayInstallation;
 export async function writeRailwayInstallation(access: RailwayAccess, scope: RailwayInstallationScope,
   plan: RailwayInstallationWrite, hooks: Hooks) {
   if (plan.kind === 'observe') return;
-  const { projectId, environmentId } = scope;
+  const { projectId, environmentId, workspaceId } = scope;
   const read = () => readInstallationServices(access, projectId, environmentId);
   const inventory = await read();
   if (plan.kind === 'place') {
@@ -65,7 +65,7 @@ export async function writeRailwayInstallation(access: RailwayAccess, scope: Rai
     }
     await hooks.beforeWrite?.();
     await hooks.checkpointBeforePlacement?.();
-    await deployRailwayTemplate(access, { ...scope, templateId: plan.templateId, serializedConfig: plan.template })
+    await deployRailwayTemplate(access, { projectId, environmentId, workspaceId, templateId: plan.templateId, serializedConfig: plan.template })
       .catch(() => { throw new Error('Railway did not confirm submission. Resume the saved installation to check provider state.'); });
     return;
   }
