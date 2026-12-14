@@ -72,6 +72,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/platfolio-installation
         with:
+          configuration: ${{ toJSON(vars) }}
           environment: staging
           artifact-id: ${{ needs.candidate.outputs.artifact-id }}
           railway-token: ${{ secrets.RAILWAY_TOKEN }}
@@ -107,18 +108,24 @@ jobs:
         run: |
           set -euo pipefail
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/integration.yml/runs?branch=staging&event=push&status=success&head_sha=$GITHUB_SHA" \
-            --jq '.workflow_runs[0] | select(. != null) | [.id,.run_attempt] | @tsv')
+            --jq '.workflow_runs[0].id // empty')
           if [[ -z "$run" ]]; then
             echo '::error::The tagged commit needs a successful Integration run on staging.'
             exit 1
           fi
-          read -r run_id attempt <<< "$run"
-          printf 'run-id=%s\nattempt=%s\n' "$run_id" "$attempt" >> "$GITHUB_OUTPUT"
+          # A deploy-only retry can succeed without rebuilding the candidate.
+          artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false and (.name | test("^release-candidate-[1-9][0-9]*$")))] | max_by(.name | split("-")[-1] | tonumber) | .id // empty')
+          if [[ -z "$artifact" ]]; then
+            echo '::error::The exact successful staging run no longer has a candidate artifact.'
+            exit 1
+          fi
+          printf 'run-id=%s\nartifact-id=%s\n' "$run" "$artifact" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.prior.outputs.run-id }}
-          name: release-candidate-${{ steps.prior.outputs.attempt }}
+          artifact-ids: ${{ steps.prior.outputs.artifact-id }}
           path: ${{ runner.temp }}/spoke-rehearsal
       - uses: actions/setup-node@v7
         with:
