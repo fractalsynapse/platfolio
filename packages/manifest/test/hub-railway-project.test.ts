@@ -7,6 +7,7 @@ import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
 import { RailwayInfraProvider } from '../../contracts/src/railway-provider.ts';
 import type { RailwayTransport } from '../../contracts/src/railway-transport.ts';
 import { RailwayMock } from '../../contracts/test/railway-mock.ts';
+import { createKernel, disposeKernel } from '../../kernel/src/index.ts';
 
 const workspace = 'ws-1';
 const names = ['staging', 'production'] as const;
@@ -99,7 +100,7 @@ test('staging bootstrap mail references its password only on Keycloak and refuse
   assert.equal(JSON.stringify(staging).includes(mail.password), false);
 });
 
-test('the two real hub plans deploy and retry independently in one bound project', async () => {
+test('the two hub plans deploy through the registered hosting plugin and retry independently in one bound project', async (t) => {
   const mock = new RailwayMock();
   const access = { transport: mock, credential: await mock.workspace() };
   const { projectId, stagingId, productionId } = await bootstrapHubProject(access, workspace);
@@ -110,8 +111,14 @@ test('the two real hub plans deploy and retry independently in one bound project
     initialSecret: ({ environment, name: key }) => `fixture-${environment}-${key}`,
     sleep: async () => {},
   });
-  const staging = provider('staging', stagingId);
-  const production = provider('production', productionId);
+  const stageRuntime = await createKernel({ provider: 'railway',
+    infrastructure: [provider('staging', stagingId)], requiredServices: ['infra'] });
+  t.after(() => disposeKernel(stageRuntime));
+  const prodRuntime = await createKernel({ provider: 'railway',
+    infrastructure: [provider('production', productionId)], requiredServices: ['infra'] });
+  t.after(() => disposeKernel(prodRuntime));
+  const staging = stageRuntime.infra;
+  const production = prodRuntime.infra;
   const stage = plan('staging', 'a');
   const prod = plan('production', 'b');
   await assert.rejects(staging.applyPlan(prod), /approved Railway project and environment/);

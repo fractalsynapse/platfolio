@@ -58,13 +58,14 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       const authorization = new URL('https://platfolio-fractalsynapse-platfolio-identity-production.up.railway.app/realms/platfolio/protocol/openid-connect/auth');
       authorization.searchParams.set('client_id', 'platfolio-web');
       authorization.searchParams.set('redirect_uri', new URL('/callback', String(url)).href);
+      authorization.searchParams.set('code_challenge_method', 'S256');
       return new Response(null, { status: 303, headers: { location: authorization.href } });
     }
     if (String(url).includes('/protocol/openid-connect/auth?') && namedDomains.size) {
       assert.equal(options?.redirect, 'manual');
       return new Response('Keycloak sign-in');
     }
-    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio|v2\/)$/);
+    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio\/\.well-known\/openid-configuration|v2\/)$/);
     assert.equal(options?.redirect, 'error');
     assert.equal(options?.headers, undefined);
     if (String(url).endsWith('/v2/')) return new Response(null, { status: 401, headers: {
@@ -74,7 +75,13 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       const installationRole = String(url).endsWith('/version') && apiRole !== 'missing' ? apiRole : undefined;
       return Response.json({ commit: 'a'.repeat(40), installationRole });
     }
-    return String(url).endsWith('/readyz') ? Response.json({ checks: [{ name: 'database', status: 'ok' }] }) : new Response(null, { status: 200 });
+    const endpoint = new URL(String(url));
+    if (endpoint.pathname.endsWith('/openid-configuration')) {
+      return Response.json({ issuer: endpoint.origin + '/realms/platfolio' });
+    }
+    if (endpoint.pathname === '/readyz') return Response.json({ status: 'ready',
+      checks: [{ name: 'database', status: 'ok' }, { name: 'identity', status: 'ok' }] });
+    return Response.json({ status: 'ok' });
   };
   const transport: RailwayTransport = {
     async graphql<T>({ operation, variables, credential }: Parameters<RailwayTransport['graphql']>[0]): Promise<T> {

@@ -2,11 +2,11 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { installationInternalHttp, installationIssuer, installationKeySet, installationManifest, installationPlan } from '../packages/workspaces/src/installation-plan.ts';
-import { retireRailwayServiceVariable } from '../packages/contracts/src/railway-service.ts';
-import { installationWorkloadsReady, readInstallationServices } from '../packages/contracts/src/railway-installation-inventory.ts';
-import type { RailwayAccess } from '../packages/contracts/src/railway-template.ts';
-import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult } from '../packages/contracts/src/index.ts';
+import { installationInternalHttp, installationManifest, installationPlan, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
+import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
+import { installationPublicChecks, readInstallationSignIn } from '../packages/contracts/src/installation-runtime.ts';
+import { installationWorkloadsReady, retireInstallationSiteDatabaseReference } from '../packages/contracts/src/railway-installation-inventory.ts';
+import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult, type InfraProvider, type InfraPlan } from '../packages/contracts/src/index.ts';
 import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
@@ -105,8 +105,9 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   const siteOrigin = 'https://' + site;
   const apiOrigin = 'https://' + api;
   const identityOrigin = 'https://' + identity;
-  const issuer = installationIssuer(identityOrigin);
   const manifest = installationManifest({ role: 'hub', environment, name: project, registry: Boolean(artifacts) }, resolveArtifact);
+  const runtime = installationRuntimeVariables({ site: siteOrigin, api: apiOrigin, identity: identityOrigin,
+    internalApi: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!) }, 'hub');
   const vault = manifest.spec.services.openbao!;
   const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
   vault.env.BAO_LOCAL_CONFIG = openBaoConfig(vaultHost, 'hub-' + environment);
@@ -145,7 +146,6 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     Object.assign(manifest.spec.services.api!.env, registry);
     for (const service of [gateway, manifest.spec.services.api!]) service.secrets.push({ name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
   }
-  const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
   // Advance staging onto the new migration ledger within its existing database.
   const productStore = target === 'staging' ? { PLATFOLIO_DB_SCHEMA: 'platfolio_product' } : {};
   if (stripe) manifest.spec.services.api!.secrets.push(
@@ -156,9 +156,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     { name: 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET', source: 'preserve' },
   );
   const settings = {
-    api: { host: api, env: { ...role, ...productStore, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
-      PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: installation,
-      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: installationKeySet(issuer),
+    api: { host: api, env: { ...runtime.api, ...productStore, PLATFOLIO_INSTALLATION_ID: installation,
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
       PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
       PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
@@ -171,11 +169,9 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
       ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
-    site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer,
-      PLATFOLIO_INTERNAL_API_ORIGIN: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!),
+    site: { host: site, env: { ...runtime.site,
       ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
-    identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
-      PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
+    identity: { host: identity, env: { ...runtime.identity, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
       ...mail,
       ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
   };
@@ -206,52 +202,19 @@ function dnsReport(domains: ApplyResult['domains'], output?: string) {
   else console.log(markdown.join('\n'));
 }
 
-export async function retireHubSiteDatabaseReference(access: RailwayAccess, placement: {
-  projectId: string; environmentId: string; environment: 'staging' | 'production'; siteImage: string;
-}) {
-  const { projectId, environmentId, environment, siteImage } = placement;
-  const services = await readInstallationServices(access, projectId, environmentId);
-  const sites = services.filter(({ serviceName }) => serviceName === physicalServiceName('site', environment));
-  const [site] = sites;
-  if (sites.length !== 1 || !site?.serviceId || site.source?.image !== siteImage || site.latestDeployment?.status !== 'SUCCESS') {
-    throw new Error('Railway did not return the running site for this deployment');
-  }
-  await retireRailwayServiceVariable(access, { projectId, environmentId, serviceId: site.serviceId }, 'PLATFOLIO_DB_URL');
-}
-
 async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string },
   sourceCommit: string, releaseTag: string | null, connectEnabled: boolean, requireRegistration: boolean) {
-  const issuer = installationIssuer('https://' + hosts.identity);
-  const checks = [
-    { label: 'site version', url: `https://${hosts.site}/version.json`, fields: { commit: sourceCommit } },
-    { label: 'API version', url: `https://${hosts.api}/version`, fields: { commit: sourceCommit, version: releaseTag } },
-    { label: 'API readiness', url: `https://${hosts.api}/readyz`, fields: { status: 'ready' } },
-    { label: 'Keycloak discovery', url: issuer + '/.well-known/openid-configuration', fields: { issuer } },
-    ...(hosts.artifacts ? [{ label: 'OCI gateway readiness', url: 'https://' + hosts.artifacts + '/status', fields: { status: 'ok' } }] : []),
-  ];
-  let pending = checks;
+  const origins = { site: 'https://' + hosts.site, api: 'https://' + hosts.api, identity: 'https://' + hosts.identity,
+    ...(hosts.artifacts ? { registry: 'https://' + hosts.artifacts } : {}) };
+  let pending = installationPublicChecks({ origins, revision: sourceCommit, role: 'hub', releaseTag });
   for (let attempt = 0; attempt < 6 && pending.length; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 10_000));
-    const outcomes = await Promise.all(pending.map(async ({ url, fields }) => {
-      try {
-        const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8_000) });
-        if (!response.ok) return false;
-        const body = await response.json() as Record<string, unknown>;
-        return Object.entries(fields).every(([name, value]) => body[name] === value);
-      } catch { return false; }
-    }));
+    const outcomes = await Promise.all(pending.map(({ read }) => read()));
     pending = pending.filter((_, index) => !outcomes[index]);
   }
   if (pending.length) throw new Error('Public hub checks pending: ' + pending.map(({ label }) => label).join(', ') + '. Check the reported DNS records and HTTPS, then retry this candidate.');
-  const siteOrigin = 'https://' + hosts.site;
-  const handoff = await fetch(siteOrigin + '/sign-in?next=%2Fdashboard', {
-    redirect: 'manual', signal: AbortSignal.timeout(10_000),
-  });
-  await handoff.body?.cancel();
-  const authorization = URL.parse(handoff.headers.get('location') ?? '');
-  if (handoff.status !== 303 || authorization?.href.split('?')[0] !== issuer + '/protocol/openid-connect/auth' ||
-      authorization.searchParams.get('redirect_uri') !== siteOrigin + '/callback' ||
-      authorization.searchParams.get('code_challenge_method') !== 'S256') {
+  const authorization = await readInstallationSignIn(origins.site, origins.identity, fetch, true);
+  if (!authorization) {
     throw new Error('The hub site could not start the browser session at the expected Keycloak issuer.');
   }
   if (requireRegistration) {
@@ -271,13 +234,23 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
       throw new Error('The staging Stripe Connect webhook must be enabled and refuse unsigned events.');
     }
   }
-  if (hosts.artifacts) {
-    const probe = await fetch(`https://${hosts.artifacts}/v2/`, { redirect: 'error', signal: AbortSignal.timeout(8_000) });
-    await probe.body?.cancel();
-    if (probe.status !== 401 || !probe.headers.get('www-authenticate')?.startsWith('Basic ')) {
-      throw new Error('The OCI gateway did not require authentication.');
-    }
+}
+
+async function applyHubPlan(provider: Pick<InfraProvider, 'validatePlan' | 'applyPlan' | 'readState'>,
+  plan: InfraPlan, preview: boolean, output: string | undefined) {
+  const issues = provider.validatePlan(plan);
+  if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
+  if (!preview) {
+    const previous = await provider.readState(plan.instanceId);
+    console.log(JSON.stringify({ previousProject: previous.projectExternalId,
+      previousServices: previous.services.map(({ name, image, deploymentId }) => ({ name, image, deploymentId })) }));
   }
+  const result = await provider.applyPlan(plan);
+  dnsReport(result.domains, output);
+  if (!result.verified || result.failures.length) {
+    throw new Error('Hub deployment is incomplete: ' + result.failures.map(({ step, code }) => step + ' ' + code).join(', '));
+  }
+  return provider.readState(plan.instanceId);
 }
 
 export async function checkRecoveredPublication(api: string, release: {
@@ -425,19 +398,9 @@ async function main() {
       : name === 'PLATFOLIO_SMTP_PASSWORD' ? mail?.password
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
   });
-  const issues = provider.validatePlan(plan);
-  if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
-  if (target !== 'preview') {
-    const previous = await provider.readState(plan.instanceId);
-    console.log(JSON.stringify({ previousProject: previous.projectExternalId,
-      previousServices: previous.services.map(({ name, image, deploymentId }) => ({ name, image, deploymentId })) }));
-  }
-  const result = await provider.applyPlan(plan);
-  dnsReport(result.domains, values['dns-output']);
-  if (!result.verified || result.failures.length) {
-    throw new Error('Hub deployment is incomplete: ' + result.failures.map(({ step, code }) => step + ' ' + code).join(', '));
-  }
-  const snapshot = await provider.readState(plan.instanceId);
+  const execution = await createKernel({ provider: plan.provider, infrastructure: [provider], requiredServices: ['infra'] });
+  const snapshot = await applyHubPlan(execution.infra, plan, target === 'preview', values['dns-output'])
+    .finally(() => disposeKernel(execution));
   const expected = new Map(placement.services.map(({ name, image, digest }) =>
     [physicalServiceName(name, environment), `${image}@${digest}`]));
   const databases = placement.databases.map(({ name }) => physicalServiceName(name, environment));
@@ -457,9 +420,10 @@ async function main() {
     if (snapshot.projectExternalId !== verified.existingId || after.some(({ id }) => !priorIds.has(id))) {
       throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
     }
-    await retireHubSiteDatabaseReference({ transport, credential }, {
-      projectId: verified.existingId, environmentId: verified.environment.id, environment,
-      siteImage: expected.get(physicalServiceName('site', environment))!,
+    const siteName = physicalServiceName('site', environment);
+    await retireInstallationSiteDatabaseReference({ transport, credential }, {
+      projectId: verified.existingId, environmentId: verified.environment.id, siteName,
+      siteImage: expected.get(siteName)!,
     });
     const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';
     console.log(databaseBoundary);

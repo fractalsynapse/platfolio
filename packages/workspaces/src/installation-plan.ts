@@ -1,15 +1,27 @@
 import { readFileSync } from 'node:fs';
 import { parse, stringify } from 'yaml';
 import { buildPlan, parseCompose, parseComposeDeploymentConfiguration, validateManifest, type Manifest } from '@platfolio/manifest';
-import { installationReadiness, installationWorkerReadiness, spokeRegistryPort, workerData, workerStart } from '../../contracts/src/customer-installation-services.ts';
+import { installationIssuer, installationReadiness, installationWorkerReadiness, spokeRegistryPort, workerData, workerStart } from '@platfolio/contracts/installation-runtime';
 
 type Environment = 'production' | 'staging';
 type Profile = { role: 'hub' | 'spoke'; environment: Environment; name: string; registry: boolean };
 type ResolveArtifact = (service: string) => string | undefined;
 
-export const installationIssuer = (identityOrigin: string) => identityOrigin + installationReadiness.identity;
-export const installationKeySet = (issuer: string) => issuer + '/protocol/openid-connect/certs';
 export const installationInternalHttp = (host: string, port: number) => `http://${host}:${port}`;
+
+export function installationRuntimeVariables(origins: { site: string; api: string; identity: string; internalApi: string },
+  role: 'hub' | 'private') {
+  const installationRole = { PLATFOLIO_INSTALLATION_ROLE: role };
+  const issuer = installationIssuer(origins.identity);
+  return {
+    api: { ...installationRole, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
+      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs' },
+    site: { ...installationRole, PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_URL: origins.api,
+      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_INTERNAL_API_ORIGIN: origins.internalApi },
+    identity: { ...(role === 'hub' ? { ...installationRole, PLATFOLIO_ACCOUNT_POLICY: 'public' } : {}),
+      PLATFOLIO_SITE_ORIGIN: origins.site, KC_HOSTNAME: origins.identity, KC_HOSTNAME_STRICT: 'true' },
+  };
+}
 
 export function installationManifest(profile: Profile, resolve: ResolveArtifact) {
   const source = readFileSync(new URL('../../../compose.yaml', import.meta.url), 'utf8');

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import type { EnvName } from '../packages/manifest/src/environments.ts';
-import { installationInternalHttp, installationIssuer, installationKeySet, installationManifest, installationPlan } from '../packages/workspaces/src/installation-plan.ts';
+import { installationInternalHttp, installationManifest, installationPlan, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { parseSourceImage, resolveSourceImage } from './customer-source-images.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
@@ -105,7 +105,8 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
   const plan = customerControlPlanePlan(candidateFile);
   if (!plan.worker.volume) throw new Error('The installation worker needs persistent launch state.');
   const { database, identity, site, api, worker, vault, registry: storage } = customerInstallationNames(environment);
-  const issuer = installationIssuer(publicOrigin(identity));
+  const runtime = installationRuntimeVariables({ site: publicOrigin(site), api: publicOrigin(api), identity: publicOrigin(identity),
+    internalApi: installationInternalHttp(privateHost(api), plan.api.port) }, privateInstallationRole.value);
   const ownerSubject = reference(identity, 'PLATFOLIO_INSTALL_OWNER_SUBJECT');
   const image = ({ image, digest }: {image: string; digest: string}) => image + '@' + digest;
   const apiImage = image(plan.api);
@@ -122,18 +123,15 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
   const serializedConfig = { services: {
       [resourceId(database)]: { ...databaseTemplate, name: database, networking: undefined },
       [resourceId(identity)]: service(identity, plan.identity.image + '@' + plan.identity.digest, {
-        ...variables({ ...plan.identity.env, ...fromManifest(plan.identity), PORT: String(plan.identity.port), KC_HOSTNAME: publicOrigin(identity),
-          KC_HOSTNAME_STRICT: 'true', PLATFOLIO_SITE_ORIGIN: publicOrigin(site),
+        ...variables({ ...plan.identity.env, ...fromManifest(plan.identity), ...runtime.identity, PORT: String(plan.identity.port),
           PLATFOLIO_INSTALL_OWNER_SUBJECT: subject, PLATFOLIO_INSTALL_OWNER_PASSWORD: secret, PLATFOLIO_PRIVATE_SETUP_KEY: secret,
           PLATFOLIO_MAIL_RELAY_KEY: secret,
         }),
         PLATFOLIO_INSTALL_OWNER_EMAIL: { defaultValue: '', description: 'The email address for the first Platfolio owner.' },
         'PLATFOLIO_ACCOUNT_POLICY': { defaultValue: 'managed', description: 'Use managed for administrator-approved users or public for self-service accounts.' },
       }, { port: plan.identity.port, start: plan.identity.command, health: plan.identity.healthPath }),
-      [resourceId(api)]: service(api, apiImage, variables({ ...plan.api.env, ...fromManifest(plan.api), PORT: String(plan.api.port), HOST: '::',
-        PLATFOLIO_API_ORIGIN: publicOrigin(api), PLATFOLIO_INSTALLATION_ID: '${{RAILWAY_PROJECT_ID}}',
-        PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: installationKeySet(issuer),
-        PLATFOLIO_ALLOWED_ORIGINS: publicOrigin(site), PLATFOLIO_SCM_DRIVER: 'git', [privateInstallationRole.name]: privateInstallationRole.value,
+      [resourceId(api)]: service(api, apiImage, variables({ ...plan.api.env, ...fromManifest(plan.api), ...runtime.api, PORT: String(plan.api.port),
+        PLATFOLIO_INSTALLATION_ID: '${{RAILWAY_PROJECT_ID}}', PLATFOLIO_SCM_DRIVER: 'git',
         PLATFOLIO_INSTALL_OWNER_SUBJECT: ownerSubject, PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: key,
         PLATFOLIO_PRIVATE_SETUP_KEY: reference(identity, 'PLATFOLIO_PRIVATE_SETUP_KEY'),
         PLATFOLIO_MAIL_RELAY_KEY: reference(identity, 'PLATFOLIO_MAIL_RELAY_KEY'),
@@ -142,11 +140,8 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         ...artifactSettings,
         ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
       }), { port: plan.api.port, health: plan.api.healthPath }),
-      [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, ...fromManifest(plan.site), PORT: String(plan.site.port),
+      [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, ...fromManifest(plan.site), ...runtime.site, PORT: String(plan.site.port),
         PLATFOLIO_WEB_SESSION_KEY: hex(64),
-        PLATFOLIO_INTERNAL_API_ORIGIN: installationInternalHttp(privateHost(api), plan.api.port),
-        PLATFOLIO_SITE_ORIGIN: publicOrigin(site), PLATFOLIO_URL: publicOrigin(api), PLATFOLIO_IDENTITY_ISSUER: issuer,
-        [privateInstallationRole.name]: privateInstallationRole.value,
       }), { port: plan.site.port, health: plan.site.healthPath }),
       [resourceId(vault)]: service(vault, vaultImage.repository + '@' + vaultImage.digest, variables({ ...plan.vault.env, RAILWAY_RUN_UID: '0',
         BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault, 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: hex(64),

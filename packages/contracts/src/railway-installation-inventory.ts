@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { customerInstallationNames, spokeRegistryBackendName } from './customer-installation-services.ts';
 import type { InstallationRemovalInventory, InstallationTarget, InstallationEnvironment } from './installation-provider.ts';
 import type { RailwayAccess } from './railway-template.ts';
+import { retireRailwayServiceVariable } from './railway-service.ts';
 
 const text = z.string().min(1).max(600);
 const named = z.object({ id: text, name: text });
@@ -55,6 +56,19 @@ export async function readInstallationServices(access: RailwayAccess, projectId:
     throw new Error('The full installation service inventory could not be verified');
   }
   return observed.serviceInstances.edges.map(({ node }) => node);
+}
+
+export async function retireInstallationSiteDatabaseReference(access: RailwayAccess, target: {
+  projectId: string; environmentId: string; siteName: string; siteImage: string; siteId?: string;
+}, beforeWrite?: () => Promise<void>) {
+  const { projectId, environmentId, siteName, siteImage, siteId } = target;
+  const sites = (await readInstallationServices(access, projectId, environmentId)).filter(({ serviceName }) => serviceName === siteName);
+  const [site] = sites;
+  if (sites.length !== 1 || !site?.serviceId || (siteId && site.serviceId !== siteId) ||
+      site.source?.image !== siteImage || site.latestDeployment?.status !== 'SUCCESS') {
+    throw new Error('Railway did not return the running site for this deployment');
+  }
+  await retireRailwayServiceVariable(access, { projectId, environmentId, serviceId: site.serviceId }, 'PLATFOLIO_DB_URL', beforeWrite);
 }
 
 export async function readInstallationRemovalInventory(access: RailwayAccess, target: InstallationTarget): Promise<InstallationRemovalInventory> {

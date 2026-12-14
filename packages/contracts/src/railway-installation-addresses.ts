@@ -4,6 +4,7 @@ import { customerInstallationNames } from './customer-installation-services.ts';
 import { readInstallationServices } from './railway-installation-inventory.ts';
 import type { RailwayAccess } from './railway-template.ts';
 import { renameRailwayServiceDomain } from './railway-service.ts';
+import { readInstallationSignIn } from './installation-runtime.ts';
 
 export const workspacePublicServices = { site: 'site', api: 'api', identity: 'identity', registry: 'worker' } as const;
 
@@ -50,15 +51,9 @@ export async function verifyWorkspaceRailwayHostnames(access: RailwayAccess, pro
 /** Read the real browser entry before advertising a newly installed site as ready. */
 export async function workspaceSignInReady(site: string, identity: string, request: typeof fetch) {
   try {
+    const authorization = await readInstallationSignIn(site, identity, request);
+    if (!authorization) return false;
     const options = { redirect: 'manual', signal: AbortSignal.timeout(5_000) } as const;
-    const signIn = await request(site + '/sign-in', options);
-    await signIn.body?.cancel();
-    const location = signIn.headers.get('location');
-    const authorization = location && URL.parse(location);
-    if (![302, 303].includes(signIn.status) || !authorization || authorization.origin !== identity ||
-        authorization.pathname !== '/realms/platfolio/protocol/openid-connect/auth' ||
-        authorization.searchParams.get('redirect_uri') !== site + '/callback' ||
-        authorization.searchParams.get('client_id') !== 'platfolio-web') return false;
     const login = await request(authorization.href, options);
     await login.body?.cancel();
     return login.ok;
