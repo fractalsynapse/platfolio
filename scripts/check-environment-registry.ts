@@ -230,6 +230,10 @@ function loadRegistry(): { entries: Entry[]; error?: string } {
 const HUMAN: Record<string, Partial<Entry>> = {
   PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'ci:env', note: 'Permits a reviewed branch dispatch to publish and deploy an isolated preview hub.' },
   PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['production'], deployedTo: 'ci:env', note: 'Permits a stable tag that passed the release policy to deploy the production hub.' },
+  PLATFOLIO_MARKETPLACE_PAIRING_SITE: { secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Exact HTTPS hub site where an independent spoke owner approves marketplace pairing.' },
+  PLATFOLIO_MARKETPLACE_PAIRING_NAME: { secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Public display slug for the workspace shown in the marketplace pairing review.' },
+  PLATFOLIO_WORKFLOW_REVISION: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Exact reusable workflow revision recorded in a customer CI spoke review.' },
+  RAILWAY_PROJECT_ID: { secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Railway supplies the project ID to its installation services.' },
   PLATFOLIO_PREVIEW_RAILWAY_TOKEN: { kind: 'secret', secret: true, environments: ['staging'], deployedTo: 'github:environment-secret', note: 'Dedicated Railway workspace grant for the reviewed preview environment.' },
   PLATFOLIO_STAGING_RECOVERY_SPOKE: { kind: 'value', secret: false, environments: ['staging'], required: false, deployedTo: 'railway:variable', note: 'Existing Fractal Synapse staging spoke project ID for the reviewed Starter Web OCI 0.1.1 catalog recovery.' },
   PLATFOLIO_STAGING_SHARED_IDENTITY: { kind: 'value', secret: false, environments: ['staging'], required: false, enum: ['on', 'off'], deployedTo: 'railway:variable', note: 'Prepare the reviewed unlisted Shared Identity release in the staging hub registry.' },

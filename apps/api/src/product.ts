@@ -36,6 +36,7 @@ import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
 import { bindPrivateSetup } from './private-setup.ts';
 import { bindSetupMail } from './setup-mail.ts';
 import { setupOperations } from './setup-operations.ts';
+import { bindHubMarketplacePairing } from './marketplace-pairing.ts';
 import { bindMarketplaceEnrollment } from './marketplace-enrollment.ts';
 import { bindConnectionDirectory } from './connection-directory.ts';
 import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
@@ -341,6 +342,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplacePublicationBridge(contract, context.store, config.hubBootstrapKey, apiOrigin, undefined, Date.now, config.artifacts),
         ] : [];
+      const pairings = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
+        ? bindHubMarketplacePairing(contract, context, config.hubBootstrapKey, apiOrigin) : undefined;
       const listingBridge = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? bindMarketplaceListingBridge(contract, context.store, config.hubBootstrapKey, apiOrigin) : [];
       const sharedServiceBridge = role === 'hub' && sharedServicesEnabled && config.hubBootstrapKey
@@ -492,9 +495,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(publications?.routes ?? []), ...(listingDecisions?.routes ?? []), ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
-        ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation]) {
+        ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
+      for (const route of pairings?.bridge ?? []) app.on(route.method, route.path, bodyLimit({ maxSize: 4096, onError: () => productProblem(400) }),
+        ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       for (const route of listingBridge) app.on(route.method, route.path, bodyLimit({ maxSize: 12_288, onError: () => productProblem(400) }),
         ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       for (const route of serviceRelay) app.on(route.method, route.path, bodyLimit({ maxSize: 40_960, onError: () => productProblem(400) }),

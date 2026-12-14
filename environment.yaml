@@ -1311,3 +1311,27 @@ variables:
     environments: [staging, production]
     deployedTo: host:shell
     note: "template placeholder: a tenant app verifying Stripe webhooks itself"
+  - name: PLATFOLIO_MARKETPLACE_PAIRING_SITE
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Exact HTTPS hub site where an independent spoke owner approves marketplace pairing."
+  - name: PLATFOLIO_MARKETPLACE_PAIRING_NAME
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Public display slug for the workspace shown in the marketplace pairing review."
+  - name: PLATFOLIO_WORKFLOW_REVISION
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Exact reusable workflow revision recorded in a customer CI spoke review."
+  - name: RAILWAY_PROJECT_ID
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Railway supplies the project ID to its installation services."

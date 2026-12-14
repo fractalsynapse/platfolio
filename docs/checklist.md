@@ -2160,3 +2160,11 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 - [ ] **P11.2** Verify accessibility, responsive/theme behavior, scopes, retry and restart, old data and pins, and retained callers. Run the final product contract checks, Compose builds and `pnpm run verify` on the exact candidate.
 - [ ] **P11.3 · Staging** Reconcile Integration and Image checks, committed and deployed versions, migration/readiness, representative staging UI journeys, protected pins and rollback/recovery. Verify the staging commerce boundary remains sandbox-only.
 - [ ] **P11.4** Consolidate local and hosted evidence, residual limitations, rollback reference, and clean target inventory. Reconcile every phase and record the finished local and staging baseline and any separate production work.
+
+## Shared installation CI
+
+- [x] Exercise immutable reviews and journaled spoke launch, resume and update with local provider fixtures.
+- [x] Exercise independent marketplace pairing, lost redemption response and revocation through live local HTTP with memory and PostgreSQL persistence. Confirm the spoke returns the same connected and revoked states over MCP.
+- [x] Verify browser pairing and automatic spoke refresh in light and dark at wide and compact widths.
+- [ ] Verify the existing staging hub deploys through the shared GitHub Actions workflow without creating a project.
+- [ ] Run the reusable customer workflow against an approved stable release asset and an authorized Railway spoke target. Verify first sign-in, Vault, registry and domains, and confirm stable resource IDs across upgrade.

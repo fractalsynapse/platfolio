@@ -38,6 +38,8 @@ const [list, invites, notices, critical, backup, installation] = await Promise.a
 ]);
 const recoveryNotice = backupAttention(backup?.data);
 const teams = list ?? [];
+const pairingId = role === 'hub' ? Astro.url.searchParams.get('marketplacePairing') : null;
+const pairingTeams = pairingId && /^[A-Za-z0-9_-]{43}$/.test(pairingId) ? teams.filter(({ role }) => role === 'owner') : undefined;
 const recent = role === 'spoke' && list && identity.recentEnvironments
   ? await readRecentEnvironments(sdk, list, identity.recentEnvironments) : [];
 const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
@@ -76,6 +78,13 @@ if (!list) Astro.response.status = 503;
       {notices?.data && <span class="dashboard-unread">{notices.data.totalUnread} unread</span>}
     </a>
   </header>
+  {pairingTeams && <section class="workspace-block panel workspace-highlight">
+    <h2>Connect a private workspace to the marketplace</h2>
+    {pairingTeams.length ? <><p>Choose the hub team that should grant marketplace access.</p>
+      <div class="workspace-actions">{pairingTeams.map((team) =>
+        <a class="button secondary" href={teamPath(team.slug) + '/marketplace-pairings/' + pairingId}>{team.displayName}</a>)}</div>
+    </> : <p>Use a hub account that owns the team you want to connect.</p>}
+  </section>}
   {critical && critical.length > 0 && <section class="panel dashboard-critical" aria-labelledby="dashboard-critical">
     <header class="workspace-heading-actions"><div><h2 id="dashboard-critical">Critical notifications</h2><p>Alerts stay here until resolved.</p></div>
       <strong>{critical.length} open</strong></header>

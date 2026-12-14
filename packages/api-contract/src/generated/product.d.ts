@@ -1018,6 +1018,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/marketplace-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start marketplace pairing for the local spoke
+         * @description Requires a local owner and a ready Vault. Starts a ten-minute pairing with the configured hub. Return only a hub approval link containing a public pairing ID.
+         */
+        post: operations["startMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/marketplace-pairings/{pairingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review a marketplace pairing for a team
+         * @description Requires a verified hub account and owner permission on the selected team. Show the workspace and key fingerprint before approval.
+         */
+        get: operations["getMarketplacePairingReview"];
+        put?: never;
+        /**
+         * Approve marketplace access for the reviewed spoke and team
+         * @description Requires recent interactive authentication, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
+         */
+        post: operations["approveMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/marketplace-connection/disconnection-plans": {
         parameters: {
             query?: never;
@@ -2564,6 +2608,46 @@ export interface paths {
         put?: never;
         /** Consume the one-time enrollment intent for the designated hub team and spoke */
         post: operations["redeemEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/marketplace/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a short-lived spoke pairing challenge
+         * @description Rate-limited machine operation. Registration binds the spoke ID and public keys to a challenge. It grants no marketplace access.
+         */
+        post: operations["registerMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/marketplace/pairings/{pairingId}/redemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem approved spoke pairing with proof of key possession
+         * @description Requires a proof from the registered spoke key. Return pending or a sealed marketplace-only credential. A replay of the identical approved proof can retrieve the same sealed result before expiry.
+         */
+        post: operations["redeemMarketplacePairing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4313,6 +4397,50 @@ export interface components {
             hubTeamId?: components["schemas"]["Id"];
             linkedAt?: components["schemas"]["Timestamp"];
             evidence?: components["schemas"]["Observation"];
+        };
+        MarketplacePairingStart: {
+            /** @constant */
+            enable: true;
+        };
+        MarketplacePairingRegistration: {
+            spokeId: components["schemas"]["Id"];
+            workspaceName: string;
+            /** @description Ed25519 public key, raw unpadded base64url. */
+            signingPublicKey: string;
+            /** @description X25519 public key, raw unpadded base64url. */
+            encryptionPublicKey: string;
+        };
+        MarketplacePairingChallenge: {
+            id: components["schemas"]["Id"];
+            nonce: string;
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        MarketplacePairingReview: {
+            id: components["schemas"]["Id"];
+            spokeId: components["schemas"]["Id"];
+            workspaceName: string;
+            hubTeamId: components["schemas"]["Id"];
+            keyFingerprint: string;
+            reviewDigest: string;
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @enum {unknown} */
+            state: "pending" | "approved" | "connected";
+        };
+        MarketplacePairingApproval: {
+            reviewDigest: string;
+        };
+        MarketplacePairingProof: {
+            /** @description Ed25519 signature over the pairing challenge, encoded as unpadded base64url. */
+            signature: string;
+        };
+        MarketplacePairingRedemption: {
+            /** @constant */
+            state: "pending";
+        } | {
+            /** @constant */
+            state: "connected";
+            /** @description Marketplace credential encrypted to the requesting worker's registered public key. */
+            sealedGrant: string;
         };
         MarketplaceEnrollment: {
             hubTeamId: components["schemas"]["Id"];
@@ -8606,6 +8734,113 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    startMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingStart"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserFlow"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getMarketplacePairingReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                pairingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingReview"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    approveMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                pairingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingApproval"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingReview"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     planMarketplaceDisconnection: {
         parameters: {
             query?: never;
@@ -11990,6 +12225,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketplaceConnection"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    registerMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingRegistration"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingChallenge"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    redeemMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pairingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingProof"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingRedemption"];
                 };
             };
             400: components["responses"]["Invalid"];

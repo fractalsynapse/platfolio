@@ -4010,3 +4010,46 @@ console link uses the workspace’s active Identity address.
 The maintainer approved contract revision `7604c40ad9673854181cb84b5e518a6000999eea`
 for Sitemap `0.1.4`, OpenAPI `0.1.24`, and MCP `0.1.13`. The handoff uses the
 reviewed First sign-in dialog pattern on the existing workspace record.
+
+### Independently deployed spoke marketplace pairing
+
+The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments
+use the shared installation provisioning capability. A customer CI deployment
+keeps its hosting authority after optional marketplace enrollment. The hub
+never receives a Railway credential, a CI token, or permission to update or
+remove the spoke.
+
+| Step | Route or operation | Authority |
+| --- | --- | --- |
+| Start from [setup](#owner-setup) or [Connections](#connections) | `startMarketplacePairing` | Local spoke owner and a ready Vault |
+| Register the challenge | `registerMarketplacePairing` | Local worker generates the key pair, uses the configured hub and stores private keys in the spoke Vault |
+| Review and approve | [Hub team pairing review](sitemap.yaml#L374), `getMarketplacePairingReview`, `approveMarketplacePairing` | Verified hub account and current owner of the selected team, with recent sign-in for approval |
+| Poll and redeem | `redeemMarketplacePairing` | Worker proves control of the same signing key over the exact hub challenge |
+| Read the outcome | `getMarketplaceConnection`, `platfolio_get_marketplace_connection` | Local team member gets the existing status and team ID |
+
+The ten-minute challenge uses random 256-bit pairing and nonce values. Only the
+opaque pairing ID travels in browser navigation. The hub shows the selected team,
+workspace name and key fingerprint. Review digests cover the pairing ID, hub
+team ID, spoke ID, both public keys and expiry. Only one current team can approve
+a pairing. Recheck ownership and verified email on redemption. The proof signs
+the UTF-8 bytes of a JSON tuple containing a versioned protocol label
+`platfolio-marketplace-pairing/v1`, the exact configured hub HTTPS origin,
+pairing ID, nonce, spoke ID and expiry from the challenge. Keep proof comparisons
+and codes scoped to their pairing. Rate-limit registration and redemption.
+Repeated identical redemption can recover the already sealed result until
+expiry. Store only the encrypted credential and the existing grant digest in
+the hub, and record team and installation ownership atomically with redemption.
+Reuse marketplace grants for catalog, acquisition and revocation. Refuse an
+installation ID already belonging to another team or backed by a hub deployment
+journal. Expiry or disconnection leaves the local spoke usable.
+
+The UI starts from the existing [setup pending screens](design/mockups/dashboard/setup/marketplace-blocked/light.webp)
+and [Connections entry](design/mockups/dashboard/teams/fractalsynapse/connections/marketplace/connect-later/light.webp).
+The hub confirmation uses the shared review layout. Playwright checks the round
+trip across wide and compact light and dark views. Live local API checks cover
+lost replies, revocation and team access. MCP reports the same connection state.
+Hosted acceptance includes an update from customer CI after enrollment.
+
+| Route and state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Hub team pairing review · pending approval | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png) |

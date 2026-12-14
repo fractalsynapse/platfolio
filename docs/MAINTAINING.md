@@ -707,3 +707,64 @@ A release that includes a new platform catalog entry must satisfy that platform'
   removal and an additive line were indistinguishable in the log.
 - Platfolio's root `LICENSE` grants Apache-2.0. Cordis is a pinned npm dependency
   with its own MIT notice in the published package.
+
+## Deploy Platfolio from customer CI
+
+Use the reusable [installation workflow](../.github/workflows/deploy-installation.yml)
+on GitHub.com. Pin its reference to a reviewed Platfolio commit. The default
+profile deploys a private spoke with one Railway `production` environment.
+The first-party Image and Production workflows select the hub profile explicitly.
+For stable releases, the Production run puts `release-candidate.json` in its
+provenance artifact. When publishing an approved GitHub Release, attach that
+exact candidate from the corresponding successful Production run. The spoke
+workflow checks the stable tag, the source checkout and the pinned image inventory.
+
+Commit a `.platfolio/spoke.yaml` with `version: 1`, `workspaceId`, `team` and
+`name`. Use the Railway workspace UUID and short slugs for the team and
+project. To offer optional marketplace connection during setup, add a
+`marketplace` map with the exact HTTPS `api`, `site`, and `registry` origins
+of the chosen hub. The owner connects after local setup using an existing hub
+account and team. Keep the map absent for an isolated deployment. The
+installation and its local apps remain under customer control in both modes.
+
+Create the `platfolio-spoke` GitHub environment for the selected repository.
+Use a protected branch and restrict environment deployment to that branch.
+Store the scoped Railway workspace `RAILWAY_TOKEN` and initial
+`PLATFOLIO_INSTALL_OWNER_PASSWORD` and `KC_BOOTSTRAP_ADMIN_PASSWORD` as
+secrets. Set `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` to the Railway installation
+template code and `PLATFOLIO_INSTALL_OWNER_EMAIL` to the intended owner's
+address. Use two independent temporary passwords of at least 16 characters.
+The first bootstrap credentials are delivered as verifiers through the same
+installer as portal launches. Set up the spoke's own Vault and hosting
+connections from its browser.
+
+Add a workflow dispatch with inputs `action`, `release-tag` and `review-id`.
+Call the reusable workflow from a job like this, replacing the reference with
+the reviewed workflow SHA. GitHub validates the caller's permission ceiling
+against both profiles. Each selected job narrows its own token permissions.
+
+```yaml
+permissions:
+  contents: read
+  actions: read
+  deployments: write
+uses: fractalsynapse/platfolio/.github/workflows/deploy-installation.yml@WORKFLOW_SHA
+with:
+  action: ${{ inputs.action }}
+  release-tag: ${{ inputs.release-tag }}
+  review-id: ${{ inputs.review-id }}
+```
+
+1. Dispatch `plan` with a published stable version. Review the target, service
+   images, persistent mounts and operation in the Actions summary.
+2. Dispatch `apply` with the exact review ID, same release, same protected
+   branch commit and same reusable workflow revision.
+3. Use `resume` with that review ID after an interrupted apply. The journal
+   reconciles prior creation and placement before processing the verified
+   layout. An unconfirmed creation stays blocked until Railway returns the
+   original project. Keep the repository's GitHub Deployments journal.
+4. For an upgrade, repeat plan and apply with the next release. Use the same
+   repository and target. The workflow verifies existing service, volume and
+   domain identities around an in-place update.
+
+[GitHub reusable workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows) · [GitHub Deployments API](https://docs.github.com/en/rest/deployments/deployments) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)

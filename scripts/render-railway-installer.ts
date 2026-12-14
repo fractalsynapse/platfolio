@@ -77,14 +77,17 @@ function customerControlPlanePlan(candidateFile: string, definition?: Definition
     }) };
 }
 
-export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, databaseTemplate: DatabaseTemplate,
-  environment: EnvName = 'staging', crossSpokeServices?: 'on' | 'off', artifactOrigin?: string, definition?: Definition) {
-  const registry = new URL(registryOrigin);
-  if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
+export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string | undefined, databaseTemplate: DatabaseTemplate,
+  environment: EnvName = 'staging', crossSpokeServices?: 'on' | 'off', artifactOrigin?: string, definition?: Definition,
+  customer?: { releaseTag: string; pairing?: { site: string; workspaceName: string } }) {
+  if (registryOrigin && (!registryOrigin.startsWith('https://') || new URL(registryOrigin).origin !== registryOrigin)) {
+    throw new Error('Use an exact HTTPS marketplace origin');
+  }
   if (artifactOrigin && (new URL(artifactOrigin).origin !== artifactOrigin || !artifactOrigin.startsWith('https://'))) {
     throw new Error('Use an exact HTTPS marketplace registry origin');
   }
   const artifactSettings = artifactOrigin ? { PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: artifactOrigin } : {};
+  const pairing = customer?.pairing;
   const plan = customerControlPlanePlan(candidateFile, definition);
   if (!plan.worker.volume) throw new Error('The installation worker needs persistent launch state.');
   const { database, identity, site, api, worker, vault, registry: storage } = customerInstallationNames(environment);
@@ -121,6 +124,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_WEB_SESSION_KEY: reference(site, 'PLATFOLIO_WEB_SESSION_KEY'),
         PLATFOLIO_LAUNCH_WORKER_URL: installationInternalHttp(privateHost(worker), 8080),
         ...artifactSettings,
+        ...(customer ? { PLATFOLIO_RELEASE_TAG: customer.releaseTag } : {}),
         ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
       }), { port: plan.api.port, health: plan.api.healthPath }),
       [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, ...fromManifest(plan.site), ...runtime.site, PORT: String(plan.site.port),
@@ -135,9 +139,11 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
       [resourceId(worker)]: service(worker, image(plan.worker), {
         ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: plan.worker.volume,
           PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: secret, PLATFOLIO_OPENBAO_WORKER_SECRET: secret,
-          PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200', PLATFOLIO_REGISTRY_ORIGIN: registryOrigin,
+          PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200',
+          ...(registryOrigin ? { PLATFOLIO_REGISTRY_ORIGIN: registryOrigin } : {}),
           PLATFOLIO_RETAINED_REGISTRY: installationInternalHttp(privateHost(storage), plan.storage.port),
           PLATFOLIO_SPOKE_REGISTRY_ORIGIN: publicOrigin(worker),
+          ...(pairing ? { PLATFOLIO_MARKETPLACE_PAIRING_SITE: pairing.site, PLATFOLIO_MARKETPLACE_PAIRING_NAME: pairing.workspaceName } : {}),
           ...artifactSettings,
           PLATFOLIO_RAILWAY_OAUTH_CALLBACK: publicOrigin(api) + RAILWAY_AUTHORIZATION_CALLBACK,
         }),

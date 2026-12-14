@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
 import { reconcileInstallation, type InstallationDeploymentPlan } from '../src/installation-deployment.ts';
-import { inspectRailwayInstaller, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
+import { inspectRailwayInstaller, railwayInstallationAccess, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
 import { spokeRegistryBackendName, spokeRegistryPort } from '../src/customer-installation-services.ts';
 import { railwayIssuer } from '../src/railway-oauth.ts';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railway-template.ts';
-import type { RailwayTransport } from '../src/railway-transport.ts';
+import { RailwayAuthorizationDenied, type RailwayTransport } from '../src/railway-transport.ts';
 import type { RailwayCustomDomain } from '../src/railway-domains.ts';
 import { placeReviewedInstallationServices } from '../src/railway-installation-additions.ts';
 import type { InstallationService } from '../src/railway-installation-inventory.ts';
@@ -690,4 +690,26 @@ test('maintenance updates the installed environment in place and wipes only the 
   await grant.maintain(target, { action: 'wipe' }, observe, async () => {});
   await grant.maintain(target, { action: 'wipe' }, observe, async () => { throw new Error('Already removed'); });
   assert.equal(run.calls.filter((name) => name === 'projectDelete').length, 1);
+});
+
+
+test('CI binds only a scoped workspace token without requiring an OAuth account', async () => {
+  const selected = 'fixture-workspace';
+  const bind = railwayInstallationAccess({ clientId: '', callback: '', revision: '0'.repeat(40),
+    templateCode: 'fixture-template', templateDigest: '1'.repeat(64) }, fetch, {
+    async graphql({ operation, variables, credential }) {
+      if (operation === 'verifyWorkspaceToken') {
+        const scope = credential.token === 'different-workspace-token' ? 'another-workspace' : selected;
+        return { workspace: { id: variables?.workspaceId }, apiToken: { workspaces: [{ id: scope }] } } as never;
+      }
+      if (operation === 'excludeAccountToken') {
+        if (credential.token === 'workspace-token') throw new RailwayAuthorizationDenied(operation);
+        return { me: { id: 'fixture-account' } } as never;
+      }
+      throw new Error('Unexpected Railway request ' + operation);
+    },
+  });
+  assert.deepEqual((await bind('workspace-token', undefined, selected)).workspaces, [{ id: selected, name: selected }]);
+  assert.deepEqual((await bind('different-workspace-token', undefined, selected)).workspaces, []);
+  assert.deepEqual((await bind('personal-token', undefined, selected)).workspaces, []);
 });

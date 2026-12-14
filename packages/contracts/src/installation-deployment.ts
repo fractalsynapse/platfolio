@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { InfraPlan } from './infra.ts';
-import type { InstallationProvider } from './installation-provider.ts';
+import type { InstallationAuthorization, InstallationProvider } from './installation-provider.ts';
 
 const workload = z.object({
   name: z.string().min(1),
@@ -37,6 +37,7 @@ export interface InstallationDeploymentProvider {
   id: string;
   contract: string;
   workspace?: InstallationProvider;
+  bindWorkspace?(token: string, workspaceId: string): Promise<InstallationAuthorization>;
   deployHub?(plan: InfraPlan, revision: string): Promise<readonly {
     name: string; id: string; image?: string | undefined;
   }[]>;

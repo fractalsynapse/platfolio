@@ -48,9 +48,18 @@ const [connectionReply, registryReply] = marketplaceTeam ? await Promise.all([
 const connection = connectionReply?.data;
 const registry = registryReply?.data;
 if (marketplaceTeam && Astro.request.method === 'POST' && !repairVault) {
-  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, { connection, registry }, authorization);
-  if (result.response) return result.response;
-  error = result.error;
+  const form = await Astro.request.clone().formData().catch(() => null);
+  if (form?.get('setupAction') === 'pair-marketplace') {
+    const flow = await client.POST('/teams/{teamId}/marketplace-pairings', {
+      params: { path: marketplaceTeam, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } }, body: { enable: true },
+    }).catch(() => null);
+    if (flow?.data) return redirect(flow.data.href);
+    error = flow?.error?.detail ?? 'Platfolio couldn’t open the marketplace pairing. Check Vault and try again.';
+  } else {
+    const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, { connection, registry }, authorization);
+    if (result.response) return result.response;
+    error = result.error;
+  }
 }
 if (setup.currentStep === 'verify_mail') {
   if (Astro.request.method === 'POST') {

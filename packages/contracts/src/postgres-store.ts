@@ -1,3 +1,4 @@
+import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
 import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
 import { readMarketplaceBuyerCoverage, readMarketplaceCoverageGrant, saveMarketplaceCoverageGrant } from './postgres-marketplace-coverage.ts';
 import { marketplaceListingAvailability, changeMarketplaceListingAvailability, lockMarketplaceListingVisibility } from './postgres-listing-availability.ts';
@@ -135,6 +136,7 @@ export class PostgresStore implements Store {
   readonly registryHandovers: Store['registryHandovers'];
   readonly serviceDrafts: Store['serviceDrafts'];
   readonly serviceAdvertisements: Store['serviceAdvertisements'];
+  readonly marketplacePairings: Store['marketplacePairings'];
   readonly serviceRelay: Store['serviceRelay'];
   readonly serviceRequests: Store['serviceRequests'];
   readonly teamBackupPolicy: Store['teamBackupPolicy'];
@@ -195,6 +197,8 @@ export class PostgresStore implements Store {
     this.serviceAdvertisements = postgresServiceAdvertisements(this.pool, {
       advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
     });
+    this.marketplacePairings = postgresMarketplacePairing(this.pool, { pairings: this.q('marketplace_pairings'),
+      links: this.q('marketplace_links'), members: this.q('team_members'), journals: this.q('installation_journals') });
     this.serviceRelay = postgresServiceRelay(this.pool, {
       advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
       keys: this.q('hub_service_relay_keys'), messages: this.q('hub_service_relay_messages'),

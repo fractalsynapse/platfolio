@@ -26,7 +26,7 @@ export class InstallationDeploymentService extends Service<InstallationDeploymen
       if (provider.workspace?.id !== undefined && provider.workspace.id !== id) {
         throw new Error('Installation authorization provider does not match: ' + id);
       }
-      if (!provider.workspace && !provider.deployHub) throw new Error('Installation provider exposes no deployment operation: ' + id);
+      if (!provider.workspace && !provider.bindWorkspace && !provider.deployHub) throw new Error('Installation provider exposes no deployment operation: ' + id);
       this.providers.set(id, provider);
     }
   }
