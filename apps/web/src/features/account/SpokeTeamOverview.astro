@@ -2,7 +2,7 @@
 import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { SpokeTeamOverview } from '../../server/team-overview.ts';
-import { appKinds, appRoutes, deploymentPin, environmentName, environmentStatus } from '../deployment/app-overview.ts';
+import { appKinds, appRoutes, deploymentPin, deploymentReceipt, environmentName, environmentStatus } from '../deployment/app-overview.ts';
 import { describeHistoryRow } from '../deployment/deployment-history.ts';
 import ObservationTime from '../deployment/ObservationTime.astro';
 import NotificationRows from '../notifications/NotificationRows.astro';
@@ -17,6 +17,8 @@ const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const deployment = latest?.deployment;
 const lastChange = deployment && describeHistoryRow(deployment);
 const latestEnvironment = deployment?.scope.environment;
+const releaseVersion = deployment?.applied?.kind === 'release' ? deploymentReceipt(deployment.evidence, team.slug)?.version : undefined;
+const latestPin = releaseVersion ? 'Release ' + releaseVersion : deployment?.applied && deploymentPin(deployment.applied);
 ---
 {alerts?.length ? <section class="overview-section" aria-labelledby="overview-alerts">
   <h2 id="overview-alerts">Needs attention</h2>
@@ -44,7 +46,7 @@ const latestEnvironment = deployment?.scope.environment;
           <div class="overview-status">
             {status ? <StatusChip tone={status.tone}>{environmentName(environment.name)} · {status.label}</StatusChip>
               : <StatusChip>{app.state === 'archived' ? 'Archived' : environments.length ? 'Health unconfirmed' : 'No environments yet'}</StatusChip>}
-            {observed?.observedAt && <small>{observed.freshness === 'current' ? 'Checked' : 'Last checked'} <ObservationTime value={observed.observedAt} compact /></small>}
+            {observed?.observedAt && <small class="checked-time"><span>{observed.freshness === 'current' ? 'Checked' : 'Last checked'}</span><ObservationTime value={observed.observedAt} compact /></small>}
           </div>
           <a class="button secondary overview-action" href={environment ? routes.environment(environment.name) : routes.app}>
             {environment ? 'Open ' + environmentName(environment.name) : 'Open app'}
@@ -59,7 +61,7 @@ const latestEnvironment = deployment?.scope.environment;
     <span class="overview-icon"><LineIcon name="activity" size={17} /></span>
     <div class="overview-identity">
       <a href={appRoutes(team.slug, latest.app.slug).environment(latestEnvironment)}>{latest.app.displayName} · {environmentName(latestEnvironment)}</a>
-      <small>{[latest.deployment.applied && deploymentPin(latest.deployment.applied), lastChange.change].filter(Boolean).join(' · ')}</small>
+      <small>{[latestPin, lastChange.change].filter(Boolean).join(' · ')}</small>
     </div>
     <div class="overview-status"><StatusChip tone={lastChange.status.tone}>{lastChange.status.label}</StatusChip>
       {lastChange.at && <small><ObservationTime value={lastChange.at} compact /></small>}</div>
@@ -81,6 +83,7 @@ const latestEnvironment = deployment?.scope.environment;
   .overview-list li { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(8rem, 1fr) auto; }
   .overview-list li > div { min-inline-size: 0; overflow-wrap: anywhere; }
   .overview-list small { color: var(--muted); }
+  .checked-time { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .2rem; }
   .overview-identity a { color: var(--ink); font-weight: 700; text-decoration: none; }
   .overview-identity a:hover { text-decoration: underline; }
   .overview-icon { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: var(--radius); background: var(--selected); color: var(--link); }
