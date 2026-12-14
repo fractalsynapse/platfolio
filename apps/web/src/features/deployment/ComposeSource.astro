@@ -5,9 +5,10 @@ import ComposeCode from './ComposeCode.astro';
 interface Props {
   definition: components['schemas']['AppDeploymentDefinition'];
   source?: components['schemas']['AppComposeSource'] | undefined;
+  defaultsSource?: components['schemas']['AppComposeSource'] | undefined;
   expanded?: boolean;
 }
-const { definition, source, expanded = false } = Astro.props;
+const { definition, source, defaultsSource, expanded = false } = Astro.props;
 ---
 <section class="panel compose-source" aria-labelledby="compose-heading">
   <h2 id="compose-heading">Docker Compose</h2>
@@ -18,6 +19,11 @@ const { definition, source, expanded = false } = Astro.props;
   {source && <details open={expanded}>
     <summary>View supplied Compose</summary>
     <ComposeCode text={source.text} label="Original Compose source" />
+  </details>}
+  {definition.hostingDefaults && <details>
+    <summary><code>{definition.hostingDefaults.filename}</code></summary>
+    <p class="workspace-wrap-code"><code>{definition.hostingDefaults.digest}</code></p>
+    {defaultsSource && <ComposeCode text={defaultsSource.text} label="Maintainer hosting defaults" />}
   </details>}
 </section>
 

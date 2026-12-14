@@ -3,11 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { approvedInstallBundle, buildPlan, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
 import { planIssues } from '@platfolio/contracts';
-import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 import { configurationChange } from '../src/app-configuration-review.ts';
+import { maintainerHosting, validateMaintainerHosting } from '../src/maintainer-hosting.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -397,4 +398,42 @@ test('a private bundled PostgreSQL service uses its Vault password for the app c
   environment.mappings.services[1]!.exposure = 'https';
   environment.mappings.services[1]!.containerPort = 5432;
   assert.equal(compileHostingPlan(app, environment).plan, undefined);
+});
+
+
+test('reviewed hosted defaults bind the Compose file and prefer saved workspace values', () => {
+  const { app, environment } = fixture();
+  const text = [
+    'platform: { resources: { database: { name: db, kind: postgres } } }',
+    'services:',
+    '  web:',
+    '    hosting:',
+    '      public: true',
+    '      healthPath: /readyz',
+    '      references: [{ variable: DATABASE_URL, database: db }]',
+    '      environmentValues: { staging: { SITE_NAME: Staged value } }',
+    '    compose: { environment: { SITE_NAME: Maintainer value } }',
+  ].join('\n');
+  assert.equal(validateMaintainerHosting(text, source), undefined);
+  const raw = { filename: 'hosting.yaml', text, digest: 'sha256:' + createHash('sha256').update(text).digest('hex') };
+  const input = { filename: 'compose.yaml', text: source, hostingDefaults: raw, versioned: true as const };
+  const digest = hashComposeDefinition(input);
+  assert.notEqual(digest, definitionDigest);
+  assert.notEqual(digest, hashComposeDefinition({ ...input, hostingDefaults: { ...raw, text: text + '\n' } }));
+  app.compose = { ...input, digest };
+  const target = (name: string, workspaceValue?: string) => {
+    const settings = maintainerHosting(app, name)!;
+    return compileHostingPlan(app, { ...environment, name, mappings: { ...environment.mappings, definitionDigest: digest,
+      services: settings.services }, ...(workspaceValue ? { nonsecretValues: [{ name: 'SITE_NAME', value: workspaceValue }] } : {}) });
+  };
+  const stages = [target('production'), target('staging'), target('staging', 'Workspace value')];
+  assert.deepEqual(stages.map(({ issues }) => issues), [[], [], []]);
+  assert.deepEqual(stages.map(({ plan }) => plan?.environments[0]?.services[0]?.env.find(({ name }) => name === 'SITE_NAME')?.literal),
+    ['Maintainer value', 'Staged value', 'Workspace value']);
+  assert.equal(stages[0]?.plan?.environments[0]?.services[0]?.healthPath, '/readyz');
+  assert.deepEqual(stages[0]?.plan?.environments[0]?.databases, [{ name: 'db', kind: 'postgres' }]);
+  const credential = text.replace('SITE_NAME: Maintainer value', 'DATABASE_URL: postgres://fixture:unreviewed-value@db/work');
+  const error = validateMaintainerHosting(credential, source);
+  assert.match(error ?? '', /named Vault input/);
+  assert.equal(error?.includes('unreviewed-value'), false);
 });

@@ -1,3 +1,4 @@
+import { defaultsText } from '../../../api/test/fixtures/maintainer-hosting.ts';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { placedCompose } from '../../../api/test/fixtures/compose-placement.ts';
@@ -28,7 +29,10 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
     '      - { type: volume, source: jobs, target: /var/lib/jobs }', 'volumes:', '  jobs:',
   ].join('\r\n'));
   await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(withWorker) });
+  await page.getByLabel('Hosting defaults').setInputFiles({ name: 'hosting.yaml', mimeType: 'text/yaml',
+    buffer: Buffer.from(defaultsText) });
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByText('Hosting defaults found')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('3 services found.');
   await expect(page.getByText('Container ports 8080')).toBeVisible();
@@ -54,6 +58,11 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   const db = page.getByRole('group', { name: 'db', exact: true });
   const queue = page.getByRole('group', { name: 'queue', exact: true });
   await expect(web.getByLabel('Container port').getByRole('option')).toHaveText(['Choose a port', '8080']);
+  await expect(web.getByLabel('Public access')).toHaveValue('https');
+  await expect(web.getByLabel('HTTP readiness path')).toHaveValue('/health');
+  await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
+  await page.getByText('hosting.yaml', { exact: true }).click();
+  await expect(page.getByLabel('Maintainer hosting defaults')).toContainText('healthPath');
   await expect(queue.getByLabel('Public access')).toHaveValue('private');
   await expect(queue.getByRole('option', { name: 'Public HTTPS' })).toHaveCount(0);
   await expect(queue.getByLabel('Container port')).toHaveCount(0);
@@ -70,6 +79,7 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await page.goto(settings);
   await expect(web.getByLabel('Public access')).toHaveValue('https');
   await expect(web.getByLabel('HTTP readiness path')).toHaveValue('/healthz');
+  await expect(web.getByText('Workspace override', { exact: true }).first()).toBeVisible();
   await expect(web.getByLabel('Source for DATABASE_URL')).toHaveValue('db:connection_url');
   await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
   await expect(queue.getByLabel('Public access')).toHaveValue('private');

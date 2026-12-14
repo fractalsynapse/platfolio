@@ -418,6 +418,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const changes = prior
       ? ['Switch staging to the reviewed source images. Keep its configuration and storage.', 'Production keeps its current pin.']
       : [`Review the exact saved definition ${settings.mappings.definitionDigest} for ${environment}.`];
+    if (app.compose?.hostingDefaults) {
+      const { filename, digest } = app.compose.hostingDefaults;
+      changes.push(`Hosting defaults from ${filename} · ${digest}`);
+    }
     if (target && observed?.label) changes.unshift(`Use the verified Railway connection ${observed.label}.`);
     const proposed = release?.source ?? verified ?? source;
     const providerPlan = named;

@@ -11,6 +11,7 @@ import { activeIdentityInputs, successorIdentityInputs } from '../../contracts/s
 import type { acquiredDeployment } from './acquired-release.ts';
 import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } from './configuration-inputs.ts';
 import { connectBundledPostgres } from './bundled-postgres.ts';
+import { maintainerHosting } from './maintainer-hosting.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
 
 type Issue = components['schemas']['Issue'];
@@ -195,7 +196,7 @@ function serviceConfiguration(mapping: Mapping, preDeploy: string | undefined, d
     unset: [...(mapping.omitDevelopmentSettings ?? []), ...(mapping.useImageStartup ? ['command', 'entrypoint'] : [])] };
 }
 
-function mapInputs(name: string, service: ManifestService, mapping: Mapping, values: Map<string, string>, issues: Issue[]) {
+function mapInputs(name: string, service: ManifestService, mapping: Mapping, values: Map<string, string>, issues: Issue[], defaults?: Map<string, string>) {
   const prefix = 'services.' + name + '.environment.';
   const selected = new Map(mapping.inputs.map((input) => [input.input, input]));
   // Each preserved name is resolved through the provider's scoped service configuration.
@@ -217,7 +218,7 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
     if (mapped.source === 'resource') {
       service.references.push(mappedDatabaseInput(mapped));
     } else if (mapped.source === 'variable') {
-      const literal = values.get(mapped.name) ?? configured;
+      const literal = values.get(mapped.name) ?? defaults?.get(input) ?? configured;
       if (!safeConfigurationValue(input, literal) || literal.startsWith('$')) {
         issues.push(issue('Save the declared variable in this environment before reviewing deployment.', prefix + input));
       } else service.env[input] = literal;
@@ -339,6 +340,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   }
   const { manifest } = parsed;
   const values = configuredValues(effective);
+  const defaults = maintainerHosting(app, name);
   for (const [serviceName, service] of Object.entries(manifest.spec.services)) {
     const database = manifest.spec.resources.database?.name;
     if (database && service.dependencyConditions?.[database] === 'service_completed_successfully') {
@@ -346,7 +348,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
         'unsupported_capability'));
     }
     service.dependsOn = service.dependsOn.filter((dependency) => dependency !== database);
-    mapInputs(serviceName, service, selected.get(serviceName)!, values, issues);
+    mapInputs(serviceName, service, selected.get(serviceName)!, values, issues, defaults?.literals.get(serviceName));
     const expected = selected.get(serviceName)!.volumes;
     const actual = manifest.spec.resources.volumes.filter(({ service }) => service === serviceName);
     if (expected.some(({ volume }) => !actual.some(({ name }) => name === volume))) {

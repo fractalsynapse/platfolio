@@ -117,6 +117,9 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       const id = Number(url.pathname.split('/').at(-1));
       return builds.has(id) ? Response.json(run(id)) : new Response(null, { status: 404 });
     }
+    if (url.pathname === contentPath + '/contents/infra/.platfolio/hosting.yaml') {
+      return Response.json({ message: 'Not Found' }, { status: 404 });
+    }
     if ([contentPath + '/contents/infra/compose.yaml', contentPath + '/contents/.github/workflows/build.yaml'].includes(url.pathname)) {
       assert.ok([...tagged.values(), buildBehavior.head].includes(url.searchParams.get('ref') ?? ''));
       const path = url.pathname.slice((contentPath + '/contents/').length);

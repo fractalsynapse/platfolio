@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.6.0";
+var CONTRACT_VERSION = "53.7.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30315,7 +30315,9 @@ var GithubComposeSourceSchema = external_exports.strictObject({
   tag: GithubTagNameSchema.optional(),
   composePath: GithubComposePathSchema
 });
-var GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
+var GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true }).extend({
+  hostingDefaultsPath: GithubComposePathSchema.optional()
+});
 var GithubComposeReadSchema = external_exports.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
 var GithubPublicSourceReleaseSchema = GithubComposeSourceSchema.required({ tag: true }).extend({
   overrides: GithubComposePathSchema.array().max(8),
@@ -30342,7 +30344,13 @@ var GithubComposeFilesPageSchema = external_exports.strictObject({
   hasNext: external_exports.boolean(),
   commit: GithubComposeSourceSchema.shape.commit
 });
-var GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: external_exports.string().min(1).max(1048576) });
+var GithubComposeFileSchema = GithubComposeSourceSchema.extend({
+  text: external_exports.string().min(1).max(1048576),
+  hostingDefaults: external_exports.union([
+    external_exports.strictObject({ state: external_exports.literal("read"), filename: GithubComposePathSchema, text: external_exports.string().min(1).max(131072) }),
+    external_exports.strictObject({ state: external_exports.enum(["missing", "unreadable"]), filename: GithubComposePathSchema })
+  ]).optional()
+});
 var GithubStarterSourceSchema = external_exports.strictObject({
   sourceRepository: repositoryName,
   commit: external_exports.string().regex(/^[a-f0-9]{40}$/),
@@ -30426,6 +30434,7 @@ var AppDraftSchema = external_exports.object({
     repositorySource: GithubComposeSourceSchema.optional(),
     overrides: external_exports.strictObject({ filename: GithubComposePathSchema, text: external_exports.string().min(1).max(1048576), digest: digest3 }).array().max(8).optional(),
     profiles: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20).optional(),
+    hostingDefaults: external_exports.strictObject({ filename: GithubComposePathSchema, text: external_exports.string().min(1).max(131072), digest: digest3 }).optional(),
     effective: external_exports.string().min(1).max(1048576).optional(),
     versioned: external_exports.literal(true).optional(),
     availableProfiles: external_exports.string().min(1).max(128).array().max(100).optional()

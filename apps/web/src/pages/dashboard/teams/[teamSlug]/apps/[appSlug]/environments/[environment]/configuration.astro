@@ -54,6 +54,10 @@ const invitations = appAccess?.data && Astro.locals.identity.state === 'authenti
   ? await appInvitationPage(productClient(Astro.request, Astro.locals.identity.access, 52000), path, Astro.request, Astro.url, appAccess.data) : undefined;
 if (invitations && 'redirectTo' in invitations) return redirect(invitations.redirectTo);
 const definition = definitionResult.data;
+const defaultsSource = owner && definition.hostingDefaults ? (await client.GET(
+  '/teams/{teamId}/apps/{appId}/deployment-definition/compose', {
+    params: { path: appPath, query: { path: definition.hostingDefaults.filename, definitionDigest: definition.definitionDigest } },
+  }).catch(() => null))?.data : undefined;
 const sourceCommit = definition.compose?.commit;
 const previousSource = environment === 'staging' && sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source'
   ? loadedEnvironment.data.applied : undefined;
@@ -292,10 +296,11 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
   <div class="workspace-launch-layout hosting-layout" id="hosting-settings">
     {acquired ? <ReleaseRecipe recipe={recipe?.data} digest={definition.definitionDigest} owner={owner}
       reload={Astro.url.pathname + '?hosting=edit#hosting-settings'} problem={recipe?.error?.detail} />
-      : <ComposeSource definition={definition} source={original?.data} expanded />}
+      : <ComposeSource definition={definition} source={original?.data} {defaultsSource} expanded />}
     {owner ? <form class="workspace-form hosting-editor" method="post">
       <h2>Platfolio hosting settings</h2>
       {definition.compose?.repository && <a href={changeSourceHref}>Change source</a>}
+      {definition.hostingDefaults && <p>Defaults from <code>{definition.hostingDefaults.filename}</code></p>}
       {imagesReady && <p role="status">Images verified in this workspace’s registry.</p>}
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
       <input type="hidden" name="revision" value={read.data.revision} />
@@ -312,7 +317,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
         <p>Configure each service below. Container runs an image. Choose Managed PostgreSQL for a database service you want Railway to provision.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
         releaseImages={app.source?.kind === 'release' ? app.source.images : undefined}
-        recipeAvailable={Boolean(recipe?.data)} databases={databases} allowSourceSettings={!acquired} issues={definition.issues} />
+        recipeAvailable={Boolean(recipe?.data)} databases={databases} allowSourceSettings={!acquired} issues={definition.issues} origins={read.data.settingOrigins} />
       {separateDatabases.map((database) => <section class="panel panel-body" aria-label={database.name + ' planned database'}>
         <ManagedDatabaseFacts database={database} />
       </section>)}

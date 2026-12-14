@@ -7,7 +7,7 @@ import { githubTagCommit } from '../packages/contracts/src/github-tags.ts';
 import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposePathSchema, GithubComposeReadSchema, GithubTagNameSchema, type GithubComposeFilesRequestSchema, type GithubTagRequestSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeRead, type GithubComposeFile,
   type GithubPublicSourceRelease, type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration, type GithubStarterPublish, type GithubStarterSource } from '../packages/contracts/src/github-connection.ts';
-import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
+import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, RepositoryReadError, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
 
 type GithubAppGrant = GithubConnectionOwner & { appId: number; slug: string; privateKeyPem: string };
 export type GithubGrantRecord = GithubAppGrant | { disconnectedBy: string };
@@ -161,14 +161,24 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     const source = GithubComposeReadSchema.safeParse(input);
     if (!source.success) return;
     const { repository, tag, composePath } = source.data;
+    const defaultsPath = 'hostingDefaultsPath' in source.data ? source.data.hostingDefaultsPath : undefined;
     const expectedCommit = 'commit' in source.data ? source.data.commit : undefined;
     try {
       return await readScopedRepository(repository, async (selected, api) => {
         const commit = tag ? await githubTagCommit(tag, api) : expectedCommit;
         if (!commit || expectedCommit && commit !== expectedCommit) return;
-        const file = await readRepositoryFile({ ...selected, repo: selected.fullName,
-          ref: commit, path: composePath, verifiedRepositoryId: selected.id, fetch: github });
-        return { repository: file.repo, commit: file.ref, composePath: file.path, text: file.content, ...(tag ? { tag } : {}) };
+        const readFile = (path: string) => readRepositoryFile({ ...selected, repo: selected.fullName,
+          ref: commit, path, verifiedRepositoryId: selected.id, fetch: github });
+        const file = await readFile(composePath);
+        const hostingDefaults = defaultsPath && await readFile(defaultsPath).then(
+          ({ content }) => Buffer.byteLength(content) <= 131072
+            ? { state: 'read' as const, filename: defaultsPath, text: content }
+            : { state: 'unreadable' as const, filename: defaultsPath },
+          (error: unknown) => ({ filename: defaultsPath, state: error instanceof RepositoryReadError &&
+            error.failure.kind === 'not-found' ? 'missing' as const : 'unreadable' as const }),
+        );
+        return { repository: file.repo, commit: file.ref, composePath: file.path, text: file.content,
+          ...(tag ? { tag } : {}), ...(hostingDefaults ? { hostingDefaults } : {}) };
       });
     } catch { return undefined; }
   }

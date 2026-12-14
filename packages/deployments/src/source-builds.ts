@@ -267,8 +267,14 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
         input.hostingRevision !== settings.revision || tagInput !== source.tag)) {
         return { status: 409, reason: 'The source or hosting settings changed. Reopen Configuration.' } as const;
       }
-      const found = await worker.readCompose?.(address, { repository: source.repository, tag: tagInput, composePath: source.composePath });
-      if (!found || found.text !== app.compose!.text || found.tag !== tagInput || input.definitionDigest && found.commit !== source.commit) {
+      const defaults = app.compose?.hostingDefaults;
+      const found = await worker.readCompose?.(address, { repository: source.repository, tag: tagInput, composePath: source.composePath,
+        ...(defaults ? { hostingDefaultsPath: defaults.filename } : {}) });
+      const taggedDefaults = found?.hostingDefaults;
+      const matchesDefaults = !defaults || taggedDefaults?.state === 'read' && taggedDefaults.filename === defaults.filename &&
+        taggedDefaults.text === defaults.text && tagInput === source.tag;
+      if (!found || !matchesDefaults || found.text !== app.compose!.text || found.tag !== tagInput ||
+          (input.definitionDigest || defaults) && found.commit !== source.commit) {
         return { status: 422, reason: 'Choose an existing tag with the saved Compose file. Import again if the Compose definition has changed.' } as const;
       }
       const id = randomUUID();

@@ -47,6 +47,12 @@ export function composePublicationWorker(teamId: string) {
   let starterSubmissions = 0;
   let sourceBuildId: string | undefined;
   const source = { repository, tag: sourceTag, commit: sourceCommit, composePath };
+  const composeResponse = (repository: string, text: string,
+    request: Extract<CustomerHostingCommand, { action: 'github-compose-source' }>['body']) => {
+    const path = 'hostingDefaultsPath' in request ? request.hostingDefaultsPath : undefined;
+    return Response.json({ ...source, repository, text,
+      ...(path ? { hostingDefaults: { state: 'missing', filename: path } } : {}) });
+  };
   return {
     counts: () => ({ gathers, checks }),
     submissionCalls: () => submits,
@@ -56,7 +62,7 @@ export function composePublicationWorker(teamId: string) {
       const decision = decisions.reply(command);
       if (decision) return decision;
       if (command.action === 'github-compose-source' && command.body.repository === starterRepository) {
-        return Response.json({ ...source, repository: starterRepository, text: starterText });
+        return composeResponse(starterRepository, starterText, command.body);
       }
       if (command.action === 'github-public-tag' && command.body.repository === starterRepository) {
         assert.equal(command.body.commit, starterMaterials.commit);
@@ -75,7 +81,7 @@ export function composePublicationWorker(teamId: string) {
         return Response.json({ state: 'built', repositoryId: starterMaterials.repositoryId, runId: 875 });
       }
       if (command.action === 'github-compose-source' && command.body.repository === repository) {
-        return Response.json({ ...source, text });
+        return composeResponse(repository, text, command.body);
       }
       if (command.action === 'github-release-image' && command.body.source.repository === repository) {
         assert.equal(command.body.service, 'web');
