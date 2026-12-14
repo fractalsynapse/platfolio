@@ -5,15 +5,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installationInternalHttp, compileInstallationTemplate, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
 import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
 import { installationPublicChecks, readInstallationSignIn } from '../packages/contracts/src/installation-runtime.ts';
-import { retireInstallationSiteDatabaseReference } from '../packages/contracts/src/railway-installation-inventory.ts';
 import { physicalServiceName, redactCredentialShaped, type ApplyResult } from '../packages/contracts/src/index.ts';
-import { createRailwayProject, listRailwayProjects, railwayProjectDescription } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
 import { railwayHubDeploymentProvider } from '../packages/workspaces/src/railway-hub-provisioning.ts';
 import { managedInstallerDatabase, renderRailwayInstaller } from './render-railway-installer.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
-import { bindHubDeployment, hubProjectName } from './hub-railway-project.ts';
+import { hubProjectName, resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
@@ -280,7 +278,7 @@ async function main() {
   } });
   if (!values.target || !Object.hasOwn(hubTargets, values.target)) throw new Error('Select staging, preview or production.');
   const target = values.target as HubTarget;
-  const { environment, project } = hubTargets[target];
+  const { environment } = hubTargets[target];
   const candidateFile = values.candidate;
   const site = values['site-host'] ?? process.env.PLATFOLIO_HUB_SITE_HOST;
   const api = values['api-host'] ?? process.env.PLATFOLIO_HUB_API_HOST;
@@ -363,30 +361,11 @@ async function main() {
     ...(installer ? [{ sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_HUB_SIGN_IN_KEY' }] : []),
     ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
   ];
-  const workspace = await listRailwayProjects({ transport, credential }, workspaceId);
-  const selectPreview = async () => {
-    const matches = (await listRailwayProjects(access, workspaceId)).filter(({ name }) => name === project);
-    if (matches.length > 1) throw new Error('More than one isolated hub preview exists');
-    return matches[0];
-  };
-  const binding = target === 'preview' ? await (async () => {
-    let selected = await selectPreview();
-    if (!selected) {
-      const id = await createRailwayProject(access, { workspaceId, name: project, defaultEnvironmentName: environment,
-        description: railwayProjectDescription(plan.instanceId), prDeploys: false });
-      selected = await selectPreview();
-      if (selected?.id !== id) throw new Error('Railway did not verify the isolated hub preview');
-    }
-    const [placement] = selected.environments.edges;
-    if (selected.workspaceId !== workspaceId || !selected.description?.startsWith(railwayProjectDescription(plan.instanceId, '')) ||
-        selected.environments.edges.length !== 1 || placement?.node.name !== environment) {
-      throw new Error('The named Railway preview must have one owned staging environment');
-    }
-    return { existingId: selected.id, environment: placement.node };
-  })() : bindHubDeployment(workspace, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
-    process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
-  const scope = { projectId: binding.existingId, environmentId: binding.environment.id, workspaceId, projectName: project, environment };
-  const railway = railwayHubDeploymentProvider(access, scope, {
+  const railwayTarget = await resolveRailwayHubTarget(access, {
+    workspaceId, environment, planInstanceId: plan.instanceId, preview: target === 'preview',
+    projectId: process.env.PLATFOLIO_HUB_PROJECT_ID, environmentId: process.env.PLATFOLIO_HUB_ENVIRONMENT_ID,
+  });
+  const railway = railwayHubDeploymentProvider(access, railwayTarget.scope, {
     templateCode: template,
     databaseTemplate,
     secretReferences,
@@ -415,21 +394,8 @@ async function main() {
     if (!deployment?.deployHub) throw new Error('The selected provider cannot deploy this hub');
     return deployment.deployHub(plan, candidate.sourceCommit);
   })().finally(() => disposeKernel(execution));
+  await railwayTarget.verify(snapshot);
   if (target !== 'preview') {
-    const priorIds = new Set(workspace.map(({ id }) => id));
-    const after = await listRailwayProjects({ transport, credential }, workspaceId);
-    const verified = bindHubDeployment(after, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
-      process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
-    if (after.some(({ id }) => !priorIds.has(id))) {
-      throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
-    }
-    const siteName = physicalServiceName('site', environment);
-    const siteImage = snapshot.find(({ name }) => name === siteName)?.image;
-    if (!siteImage) throw new Error('Could not verify the installed site image');
-    await retireInstallationSiteDatabaseReference({ transport, credential }, {
-      projectId: verified.existingId, environmentId: verified.environment.id, siteName,
-      siteImage,
-    });
     const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';
     console.log(databaseBoundary);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, databaseBoundary + '\n');

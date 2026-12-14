@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { checkRecoveredPublication, hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
-import { bindHubDeployment, bootstrapHubProject, hubProjectName } from '../../../scripts/hub-railway-project.ts';
+import { bindHubDeployment, bootstrapHubProject, hubProjectName, resolveRailwayHubTarget } from '../../workspaces/src/railway-hub-target.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
 import { railwayHubDeploymentProvider } from '../../workspaces/src/railway-hub-provisioning.ts';
 import type { RailwayTransport } from '../../contracts/src/railway-transport.ts';
@@ -116,8 +116,9 @@ test('hub template placement, lost reply recovery, and in-place updates share on
   const access = { transport, credential: await mock.workspace() };
   const { projectId, stagingId, productionId } = await bootstrapHubProject(access, workspace);
   const deploy = async (environment: Name, envId: string, desired = plan(environment, 'a')) => {
-    const provider = railwayHubDeploymentProvider(access,
-      { projectId, environmentId: envId, workspaceId: workspace, projectName: hubProjectName, environment },
+    const target = await resolveRailwayHubTarget(access, { projectId, environmentId: envId, workspaceId: workspace,
+      environment, planInstanceId: desired.instanceId, preview: false });
+    const provider = railwayHubDeploymentProvider(access, target.scope,
       {
         initialSecret: ({ name }) => 'fixture-' + name,
         secretReferences: [{ sourceService: 'site', targetService: 'api', name: 'PLATFOLIO_WEB_SESSION_KEY' }],
@@ -130,13 +131,15 @@ test('hub template placement, lost reply recovery, and in-place updates share on
       });
     const runtime = await createKernel({ installationDeployment: { providers: [provider] } });
     try {
-      return await runtime.installationDeployment.forProvider(desired.provider)!.deployHub!(desired, 'a'.repeat(40));
+      const observed = await runtime.installationDeployment.forProvider(desired.provider)!.deployHub!(desired, 'a'.repeat(40));
+      await target.verify(observed);
+      return observed;
     } finally {
       await disposeKernel(runtime);
     }
   };
   const calls = (name: string) => mock.operations.filter((entry) => entry.startsWith(name + ':')).length;
-  await assert.rejects(deploy('staging', productionId), /approved Railway hub target changed/);
+  await assert.rejects(deploy('staging', productionId), /approved Railway hub environment ID/);
   assert.equal(calls('templateDeployV2'), 0);
   await assert.rejects(deploy('staging', stagingId), /Resume the saved installation/);
   assert.equal(calls('templateDeployV2'), 1);
