@@ -4013,7 +4013,7 @@ reviewed First sign-in dialog pattern on the existing workspace record.
 
 ### Independently deployed spoke marketplace pairing
 
-Draft for exact maintainer review. The first-party hub and spoke deployments
+The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments
 use the shared installation provisioning capability. A customer CI deployment
 keeps its hosting authority after optional marketplace enrollment. The hub
 never receives a Railway credential, a CI token, or permission to update or
@@ -4045,9 +4045,11 @@ journal. Expiry or disconnection leaves the local spoke usable.
 
 The UI starts from the existing [setup pending screens](design/mockups/dashboard/setup/marketplace-blocked/light.webp)
 and [Connections entry](design/mockups/dashboard/teams/fractalsynapse/connections/marketplace/connect-later/light.webp).
-The hub confirmation uses the shared review layout. Capture its light and dark
-views in the route inventory before implementing the approval screen. Playwright
-covers the round trip, expiry, absence of a hub account, and a team owner mismatch.
-Live API checks cover replay, revocation and tenant isolation. MCP reports the
-same connection state and has no pairing or approval command. Verify the
-customer CI can still update its spoke after enrollment.
+The hub confirmation uses the shared review layout. Playwright checks the round
+trip across wide and compact light and dark views. Live local API checks cover
+lost replies, revocation and team access. MCP reports the same connection state.
+Hosted acceptance includes an update from customer CI after enrollment.
+
+| Route and state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Hub team pairing review · pending approval | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png) |

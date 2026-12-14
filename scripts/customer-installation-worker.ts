@@ -7,6 +7,7 @@ import { customerLaunchRun } from './customer-launch-run.ts';
 import { customerOpenBao } from './customer-openbao.ts';
 import { customerIdentityCommands } from './customer-service-binding-provider.ts';
 import { SharedIdentityWorkerError } from './customer-shared-identity.ts';
+import { customerMarketplacePairing } from './customer-marketplace-pairing.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import { customerPublicationImages } from './customer-publication-images.ts';
@@ -66,8 +67,13 @@ const registryBackend = retainedRegistry && {
   ...(retainedUser ? { authorization: 'Basic ' + Buffer.from(`${retainedUser}:${retainedPassword}`).toString('base64') } : {}),
 };
 const artifactOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN);
+const pairingSite = privateMarketplaceOrigin(process.env.PLATFOLIO_MARKETPLACE_PAIRING_SITE);
+const pairingName = process.env.PLATFOLIO_MARKETPLACE_PAIRING_NAME;
+const spokeId = process.env.RAILWAY_PROJECT_ID;
+const pairing = !managedEnrollment && registryOrigin && pairingSite && pairingName && spokeId
+  ? customerMarketplacePairing({ hub: registryOrigin, hubSite: pairingSite, spokeId, workspaceName: pairingName, vault: bao }) : undefined;
 const marketplace = customerMarketplaceConnection(registryOrigin, bao, fetch, managedEnrollment,
-  registryBackend && artifactOrigin ? customerPublicationImages(team, registryBackend, artifactOrigin) : undefined);
+  registryBackend && artifactOrigin ? customerPublicationImages(team, registryBackend, artifactOrigin) : undefined, pairing);
 const registryRetention = registryBackend ? customerMarketplaceRetention(directory, team, registryBackend, marketplaceCopy.savedLayout) : undefined;
 const gatewayUrl = process.env.PLATFOLIO_SPOKE_REGISTRY_ORIGIN;
 const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? spokeRegistryPort);
@@ -252,6 +258,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-status':
       case 'marketplace-enroll':
       case 'marketplace-managed-status':
+      case 'marketplace-start-pairing':
       case 'marketplace-disconnect-target':
       case 'marketplace-disconnect':
       case 'marketplace-connect-managed':

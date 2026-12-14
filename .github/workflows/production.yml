@@ -174,6 +174,11 @@ jobs:
           sha256sum out/SOURCE_SHA256SUMS.txt > out/MANIFEST_SHA256SUMS.txt
           wc -l < out/SOURCE_SHA256SUMS.txt | sed 's/^/tracked files manifested: /'
 
+      - uses: ./.github/actions/platfolio-main-candidate
+        if: "!contains(github.ref_name, '-') && !contains(github.ref_name, '+')"
+        with:
+          directory: out
+
       - name: Upload provenance artifact
         uses: actions/upload-artifact@v7
         with:
@@ -191,47 +196,12 @@ jobs:
     name: Deploy the tagged production hub
     needs: [classify_tag, release-gate, release-notes]
     if: needs.classify_tag.outputs.kind == 'release' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+') && vars.PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED == 'true' && vars.PLATFOLIO_HUB_PROJECT_ID != ''
-    runs-on: ubuntu-latest
-    environment: production-hub
-    concurrency:
-      group: deploy-platfolio-hub
-      cancel-in-progress: false
-      queue: max
     permissions:
       contents: read
       actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/platfolio-hub-deploy
-        with:
-          target: production
-          release-tag: ${{ github.ref_name }}
-          railway-token: ${{ secrets.RAILWAY_TOKEN }}
-          owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
-          keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
-        env:
-          RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
-          PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
-          PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ vars.PLATFOLIO_HUB_ENVIRONMENT_ID }}
-          PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
-          PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
-          PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
-          PLATFOLIO_STRIPE_MODE: ${{ vars.PLATFOLIO_STRIPE_MODE || 'off' }}
-          PLATFOLIO_STRIPE_CHECKOUT: ${{ vars.PLATFOLIO_STRIPE_CHECKOUT || 'paused' }}
-          PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ vars.PLATFOLIO_STRIPE_RELEASE_PILOT }}
-          PLATFOLIO_STRIPE_ACCOUNT: ${{ vars.PLATFOLIO_STRIPE_ACCOUNT }}
-          PLATFOLIO_STRIPE_KEY: ${{ secrets.PLATFOLIO_STRIPE_KEY }}
-          PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET }}
-          PLATFOLIO_HUB_ARTIFACT_HOST: ${{ vars.PLATFOLIO_HUB_ARTIFACT_HOST }}
-          PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM }}
-          PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ vars.PLATFOLIO_ARTIFACT_R2_ORIGIN }}
-          PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ vars.PLATFOLIO_ARTIFACT_R2_BUCKET }}
-          PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID }}
-          PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY }}
-          PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
-          PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
-          PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
-          PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+    uses: ./.github/workflows/deploy-installation.yml
+    secrets: inherit
+    with:
+      profile: hub
+      hub-target: production
+      release-tag: ${{ github.ref_name }}

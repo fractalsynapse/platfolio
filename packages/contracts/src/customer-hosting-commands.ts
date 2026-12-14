@@ -257,6 +257,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   })),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('marketplace-managed-status', empty),
+  command('marketplace-start-pairing', empty),
   command('marketplace-disconnect-target', empty),
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('registry-status', empty),

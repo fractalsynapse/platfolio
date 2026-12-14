@@ -1,3 +1,4 @@
+import type { MarketplacePairing } from './marketplace-pairing.ts';
 import { effectiveCoverage, nextCoverageGrant, publisherCoverage, type CoverageChange,
   type CoverageScope, type SavedCoverageGrant } from './marketplace-coverage.ts';
 import { initialMarketplaceListingRevision, marketplaceListingDecisionRevision, type ApprovedMarketplacePublication, type ApprovedMarketplaceResult,
@@ -114,6 +115,43 @@ export class MemoryStore implements Store {
   readonly serviceDrafts = memoryServiceDrafts(this, () => this.clock());
   readonly serviceAdvertisements = memoryServiceAdvertisements((id) => this.closed ? undefined : this.marketplaceLinks.get(id));
   readonly serviceRequests = memorySpokeServiceRequests(this);
+  private readonly pairingRows = new Map<string, MarketplacePairing>();
+  readonly marketplacePairings: Store['marketplacePairings'] = {
+    register: async (row, now) => {
+      if (this.closed) return false;
+      for (const [id, saved] of this.pairingRows) if (saved.expiresAt <= now) this.pairingRows.delete(id);
+      if (this.pairingRows.has(row.id) || this.pairingRows.size >= 1000 ||
+          [...this.pairingRows.values()].filter(({ spokeId }) => spokeId === row.spokeId).length >= 3) return false;
+      this.pairingRows.set(row.id, copy(row));
+      return true;
+    },
+    read: async (id, now) => {
+      const row = this.pairingRows.get(id);
+      return !this.closed && row && row.expiresAt > now ? copy(row) : undefined;
+    },
+    approve: async (id, approval, now) => {
+      const owner = await this.getTeamMember(approval.teamId, approval.actorId);
+      const row = this.pairingRows.get(id);
+      if (this.closed || !owner.ok || owner.value.role !== 'owner' || !row || row.expiresAt <= now || row.approval) return false;
+      row.approval = copy(approval);
+      return true;
+    },
+    redeem: async (id, input) => {
+      const approval = this.pairingRows.get(id)?.approval;
+      if (!approval) return;
+      const owner = await this.getTeamMember(approval.teamId, approval.actorId);
+      const row = this.pairingRows.get(id);
+      if (this.closed || !owner.ok || owner.value.role !== 'owner' || !row || row.expiresAt <= input.now ||
+          approval.verifiedUntil <= input.now ||
+          [...this.installationJournals.values()].some(({ projectId }) => projectId === row.spokeId)) return;
+      const link = this.marketplaceLinks.get(row.spokeId);
+      if (link) return !link.disconnected && link.teamId === approval.teamId && link.registryDigest === input.registryDigest
+        ? row.sealedGrant : undefined;
+      this.marketplaceLinks.set(row.spokeId, { teamId: approval.teamId, registryDigest: input.registryDigest, disconnected: false });
+      row.sealedGrant = input.sealedGrant;
+      return row.sealedGrant;
+    },
+  };
   readonly serviceRelay = memoryServiceRelay((id) => this.closed ? undefined : this.marketplaceLinks.get(id),
     (id) => this.serviceAdvertisements.publication(id), () => Date.parse(this.clock()));
   readonly teamBackupPolicy = memoryTeamBackupPolicy();

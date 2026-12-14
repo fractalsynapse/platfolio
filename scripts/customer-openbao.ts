@@ -1,3 +1,4 @@
+import type { PendingMarketplacePairing } from './customer-marketplace-pairing.ts';
 import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ export interface RailwayGrant { access: string; refresh: string; expires: number
 export type RailwayGrantRecord = RailwayGrant | RailwayWorkspaceGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
 export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string;
-  serviceRelayKey?: ServiceRelayKeyPair; serviceBindingSigningKey?: ReturnType<typeof createServiceBindingSigningKey> }
+  independentPlacement?: string; serviceRelayKey?: ServiceRelayKeyPair; serviceBindingSigningKey?: ReturnType<typeof createServiceBindingSigningKey> }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
 interface SealStatus { type: string; sealed: boolean; migration: boolean }
 const policy = 'platfolio-launcher';
@@ -23,12 +24,13 @@ const recoveryPolicy = `path "${recoveryAttempt}" { capabilities = ["create", "r
   `path "${recoveryUpdate}" { capabilities = ["update", "sudo"] }`;
 const path = 'customer-launch/data/railway';
 const marketplacePath = 'customer-launch/data/marketplace';
+const marketplacePairingPath = 'customer-launch/data/marketplace-pairing';
 const clientPath = 'customer-launch/data/railway-client';
 const githubPath = 'customer-launch/data/github';
 const registryPath = 'customer-launch/data/registry-upstream';
 const appSecretPath = 'customer-launch/data/app-secrets/';
 const identityPath = 'customer-launch/data/identity/';
-const workerPolicy = [path, marketplacePath, clientPath, githubPath, registryPath, appSecretPath + '*'].map((entry) =>
+const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath, githubPath, registryPath, appSecretPath + '*'].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
   `path "${identityPath}consumers/*" { capabilities = ["read"] }`,
@@ -302,6 +304,11 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     writeRailwayClient: (client: RailwayOAuthClient, version: number) => write(clientPath, client, version),
     readGithubGrant: () => read<GithubGrantRecord>(githubPath),
     writeGithubGrant: (grant: GithubGrantRecord, version: number) => write(githubPath, grant, version),
+    async readMarketplacePairing() {
+      const { grant, version } = await read<PendingMarketplacePairing>(marketplacePairingPath);
+      return { pairing: grant, version };
+    },
+    writeMarketplacePairing: (pending: PendingMarketplacePairing, version: number) => write(marketplacePairingPath, pending, version),
     readMarketplaceGrant: () => read<MarketplaceGrant>(marketplacePath),
     writeMarketplaceGrant: (grant: MarketplaceGrant, version: number) => write(marketplacePath, grant, version),
     identity: {

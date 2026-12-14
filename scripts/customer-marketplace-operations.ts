@@ -7,7 +7,7 @@ type MarketplaceCommand = Extract<CustomerHostingCommand, {
   action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
     | 'marketplace-withdraw-service' | 'marketplace-submit-release' | 'marketplace-listing-decision'
     | 'marketplace-verify-receipt' | 'marketplace-verify-install' | 'marketplace-status' | 'marketplace-enroll' | 'marketplace-managed-status'
-    | 'marketplace-disconnect-target' | 'marketplace-disconnect' | 'marketplace-connect-managed' | 'marketplace-catalog'
+    | 'marketplace-start-pairing' | 'marketplace-disconnect-target' | 'marketplace-disconnect' | 'marketplace-connect-managed' | 'marketplace-catalog'
     | 'marketplace-public-catalog' | 'marketplace-platforms' | 'marketplace-platform-releases' | 'marketplace-purchase-options';
 }> | ServiceRelayCommand;
 
@@ -24,6 +24,10 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
       case 'marketplace-status': return { status: 200, body: await marketplace.connection() };
       case 'marketplace-enroll': return { status: 200, body: await marketplace.enroll(command.body.handoff) };
       case 'marketplace-managed-status': return { status: 200, body: await marketplace.managedStatus() };
+      case 'marketplace-start-pairing': {
+        const flow = await marketplace.startPairing();
+        return flow ? { status: 201, body: flow } : { status: 409 };
+      }
       case 'marketplace-disconnect-target': {
         const target = await marketplace.disconnectTarget();
         return target ? { status: 200, body: target } : { status: 409 };

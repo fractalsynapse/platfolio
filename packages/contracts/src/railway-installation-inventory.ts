@@ -109,5 +109,8 @@ export async function readInstallationRemovalInventory(access: RailwayAccess, ta
   ]);
   const binding = [target.id, target.projectId, target.workspaceId, target.name, [...target.requested].sort(), scope, volumes];
   const digest = 'sha256:' + createHash('sha256').update(JSON.stringify(binding)).digest('hex');
-  return { digest, services: placed.map(({ serviceName }) => serviceName).sort(), volumes: volumes.map(({ name }) => name).sort(), domains };
+  const placementDigest = 'sha256:' + createHash('sha256').update(JSON.stringify([
+    project.id, environments, projectServices.sort((a, b) => a.id.localeCompare(b.id)), volumes, domains,
+  ])).digest('hex');
+  return { digest, placementDigest, services: placed.map(({ serviceName }) => serviceName).sort(), volumes: volumes.map(({ name }) => name).sort(), domains };
 }

@@ -90,7 +90,7 @@ For a spoke deployed by customer CI, start pairing after local sign-in and Vault
 setup. A verified hub account chooses an existing team it owns and approves
 marketplace access for the displayed workspace. The spoke verifies the
 connection in the background and continues to work while enrollment is pending.
-Customer CI retains authority for installation updates. [Draft pairing contract](design-index.md#independently-deployed-spoke-marketplace-pairing)
+Customer CI retains authority for installation updates. [Pairing contract](design-index.md#independently-deployed-spoke-marketplace-pairing)
 
 ### Discover an integration and reuse its connection
 

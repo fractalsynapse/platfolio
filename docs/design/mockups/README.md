@@ -1,5 +1,13 @@
 # Platfolio page mockups
 
+## Independent spoke marketplace pairing
+
+The hub team owner reviews marketplace-only access for an independently deployed workspace. [Contract and workflow](../../design-index.md#independently-deployed-spoke-marketplace-pairing)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Review marketplace access | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png) |
+
 ## Maintainer hosting defaults candidate
 
 These draft states use the existing Add app, Configuration, and Review change routes. They show Starter Web in a private workspace. The [interactive preview](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/preview.html) opens on a detected tagged file. [Contract review](../../design-index.md#proposed-maintainer-hosting-defaults)

@@ -35,6 +35,7 @@ export type InstallationMaintenance =
   | { action: 'wipe'; inventoryDigest?: string };
 export interface InstallationRemovalInventory {
   digest: string;
+  placementDigest?: string;
   services: readonly string[];
   volumes: readonly string[];
   domains: readonly string[];

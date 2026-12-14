@@ -1,7 +1,8 @@
+import { reviewedPairingSettings } from './railway-installation-pairing.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identityBootstrapVerifier, installationPublicServices } from './installation-provider.ts';
 import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames } from './railway-installation-addresses.ts';
-import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
+import type { InstallationAuthorization, InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { customerInstallationNames, customerInstallationServices as services, installationReadiness as healthPaths, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
@@ -19,8 +20,8 @@ import { physicalServiceName } from './railway-provider.ts';
 import { placeReviewedInstallationServices } from './railway-installation-additions.ts';
 
 const scope = 'workspace:admin';
+const registrationKey = 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION';
 const roles = Object.keys(services) as (keyof typeof services)[];
-
 function installerServiceNames(config: RailwayTemplateConfig, environment: InstallationEnvironment) {
   const staging = customerInstallationNames('staging');
   const target = customerInstallationNames(environment);
@@ -53,6 +54,7 @@ export interface RailwayInstallationConfig {
   callback: string;
   templateCode: string;
   templateDigest: string;
+  templateId?: string;
   revision: string;
   installer?: RailwayTemplateConfig;
   verifyServiceAddress?: typeof verifyRuntimeAddress;
@@ -155,7 +157,7 @@ export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: I
 
 export function railwayInstallationProvider(config: RailwayInstallationConfig, request: typeof fetch = fetch,
   transport = new HttpRailwayTransport({ fetch: request }) as RailwayAccess['transport'], sleep: (ms: number) => Promise<unknown> = delay, reconciler: InstallationReconciler = reconcileInstallation, write: RailwayInstallationWriter = writeRailwayInstallation): InstallationProvider {
-  const active = new Set<string>();
+  const bind = railwayInstallationAccess(config, request, transport, sleep, reconciler, write);
   return {
     id: 'railway', revision: config.revision,
     authorize() {
@@ -165,53 +167,62 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
         async complete(callback) {
           if (callback.state !== state) throw new Error('Railway returned a different authorization state');
           const { access: token, expires } = await exchangeRailwayCode(request, config.clientId, config.callback, verifier, callback, scope);
-          const workspaces = await railwayAuthorizedWorkspaces(token, transport);
-          const access: RailwayAccess = { transport, credential: { kind: 'workspace', token } };
-          async function launch(input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
-            recovery?: InstallationRecovery) {
-            if (expires <= Date.now() || !workspaces.some(({ id }) => id === input.workspaceId)) throw new Error('The workspace was not authorized');
-            const { workspaceId, name } = input;
-            const key = JSON.stringify([workspaceId, name]);
-            if (active.has(key)) throw new Error('A launch is already creating this project');
-            active.add(key);
-            try {
-              await createInstallation(reconciler, write, access, config, input, observe, request, sleep, recovery);
-            } finally {
-              active.delete(key);
-            }
-          }
-          const authorized = (target: InstallationTarget) => expires > Date.now() && workspaces.some(({ id }) => id === target.workspaceId);
-          return {
-            expires, workspaces, launch, recover: launch,
-            async inspectRemoval(target) {
-              if (!authorized(target) || !(await railwayAuthorizedWorkspaces(token, transport)).some(({ id }) => id === target.workspaceId)) {
-                throw new Error('The original workspace was not authorized');
-              }
-              return readInstallationRemovalInventory(access, target);
-            },
-            async domains(target, action, beforeWrite) {
-              if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
-                throw new Error('The original workspace was not authorized');
-              }
-              return installationDomains(access, target, action, beforeWrite, sleep, config.verifyServiceAddress);
-            },
-            async maintain(target, action, observe, beforeWrite) {
-              if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
-                throw new Error('The original workspace was not authorized');
-              }
-              await maintainInstallation(reconciler, write, access, config, target, action, observe, beforeWrite, request, sleep);
-            },
-          };
+          return bind(token, expires);
         },
       };
     },
   };
 }
 
+/** Bind a Railway workspace credential independent of how the caller acquired it. */
+export function railwayInstallationAccess(config: RailwayInstallationConfig, request: typeof fetch = fetch,
+  transport = new HttpRailwayTransport({ fetch: request }) as RailwayAccess['transport'],
+  sleep: (ms: number) => Promise<unknown> = delay, reconciler: InstallationReconciler = reconcileInstallation,
+  write: RailwayInstallationWriter = writeRailwayInstallation) {
+  const active = new Set<string>();
+  return async (token: string, expires = Number.POSITIVE_INFINITY): Promise<InstallationAuthorization> => {
+    const workspaces = await railwayAuthorizedWorkspaces(token, transport);
+    const access: RailwayAccess = { transport, credential: { kind: 'workspace', token } };
+    const authorized = (workspaceId: string) => expires > Date.now() && workspaces.some(({ id }) => id === workspaceId);
+    async function launch(input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
+      recovery?: InstallationRecovery) {
+      if (!authorized(input.workspaceId)) throw new Error('The workspace was not authorized');
+      const key = JSON.stringify([input.workspaceId, input.name]);
+      if (active.has(key)) throw new Error('A launch is already creating this project');
+      active.add(key);
+      try {
+        await createInstallation(reconciler, write, access, config, input, observe, request, sleep, recovery);
+      } finally {
+        active.delete(key);
+      }
+    }
+    function requireWorkspace({ workspaceId }: { workspaceId: string }) {
+      if (!authorized(workspaceId)) throw new Error('The original workspace was not authorized');
+    }
+    return {
+      expires, workspaces, launch, recover: launch,
+      async inspectRemoval(target) {
+        requireWorkspace(target);
+        if (!(await railwayAuthorizedWorkspaces(token, transport)).some(({ id }) => id === target.workspaceId)) {
+          throw new Error('The original workspace was not authorized');
+        }
+        return readInstallationRemovalInventory(access, target);
+      },
+      async domains(target, action, beforeWrite) {
+        requireWorkspace(target);
+        return installationDomains(access, target, action, beforeWrite, sleep, config.verifyServiceAddress);
+      },
+      async maintain(target, action, observe, beforeWrite) {
+        requireWorkspace(target);
+        await maintainInstallation(reconciler, write, access, config, target, action, observe, beforeWrite, request, sleep);
+      },
+    };
+  };
+}
+
 async function createInstallation(reconciler: InstallationReconciler, write: RailwayInstallationWriter, access: RailwayAccess, config: RailwayInstallationConfig, input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>, recovery?: InstallationRecovery) {
-  const { step, project, environment } = observe;
-  await step('Verify the pinned installer', 'WORKING');
+  await observe.step('Verify the pinned installer', 'WORKING');
   const installer = recovery?.recipe ? replayRailwayInstaller(config, recovery.recipe) : config;
   if (!installer) throw new Error('The approved installer cannot be reproduced');
   const { templateId, serializedConfig } = await pinnedInstaller(access, installer);
@@ -227,7 +238,7 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
       return { name, hostnames, config, deployment };
     }));
   // Railway authorizes the exact rename in the created project. Its global availability query is outside the installation grant.
-  await step('Verify the pinned installer', 'READY');
+  await observe.step('Verify the pinned installer', 'READY');
 
   const { name, workspaceId } = input;
   const description = recovery ? 'Platfolio installation ' + recovery.id : 'Platfolio project role installation/' + name;
@@ -243,10 +254,10 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
   if (!bound) {
     if (!plans[0]) throw new Error('Choose an environment');
     if (recovery?.projectCreateSubmitted) {
-      await step('Check the previously submitted project creation', 'WORKING');
+      await observe.step('Check the previously submitted project creation', 'WORKING');
       throw new Error('The original project creation is still unconfirmed. Resume the saved launch to check provider state.');
     }
-    await step('Create the hosting project', 'WORKING');
+    await observe.step('Create the hosting project', 'WORKING');
     if (recovery?.beforeProjectCreate) await recovery.beforeProjectCreate();
     else await recovery?.beforeWrite();
     const id = await createRailwayProject(access, { name, workspaceId, description, defaultEnvironmentName: plans[0].name, prDeploys: false });
@@ -259,13 +270,13 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
   if (!initial.length || initial.some((row) => !allowed.has(row.name as InstallationEnvironment)) ||
       new Set(initial.map((row) => row.name)).size !== initial.length ||
       recovery?.verified.some((name) => !initial.some((row) => row.name === name))) throw new Error('Unexpected environments in the bound project');
-  await project(id);
-  await step('Verify the hosting project', 'READY');
+  await observe.project(id);
+  await observe.step('Verify the hosting project', 'READY');
 
   for (const plan of plans) {
     const submitted = recovery?.submitted.includes(plan.name) ?? false;
     const label = (submitted ? 'Check the earlier deployment of ' : 'Deploy and check ') + plan.name;
-    await step(label, 'WORKING');
+    await observe.step(label, 'WORKING');
     let placement = initial.find((row) => row.name === plan.name);
     if (submitted && !placement) throw new Error('Previously submitted environment is missing');
     if (!placement) {
@@ -288,7 +299,7 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
               { kind: 'place', templateId, template: plan.config }, {
                 async checkpointBeforePlacement() { await recovery?.beforeWrite(plan.name); }, sleep,
               });
-            await step('Deploy ' + plan.name + ' services', 'READY');
+            await observe.step('Deploy ' + plan.name + ' services', 'READY');
           }
           if (plan.hostnames && recovery) {
             await verifyWorkspaceRailwayHostnames(access, id, environmentId, plan.hostnames, () => recovery.beforeWrite(), sleep);
@@ -296,15 +307,16 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
         } } : {}),
       });
     recovery?.observeApiOrigin?.(plan.name, origin.api);
-    await environment(plan.name, origin.site);
+    await observe.environment(plan.name, origin.site);
     await observe.addresses?.(plan.name, origin);
-    await step(label, 'READY');
+    await observe.step(label, 'READY');
   }
 }
 async function pinnedInstaller(access: RailwayAccess, config: RailwayInstallationConfig) {
   const { id: templateId, serializedConfig: saved } = await readRailwayTemplate(access, config.templateCode);
   const serializedConfig = config.installer ?? saved;
-  if (!templateId || !serializedConfig || railwayTemplateDigest(serializedConfig) !== config.templateDigest) {
+  if (!templateId || (config.templateId && templateId !== config.templateId) ||
+      !serializedConfig || railwayTemplateDigest(serializedConfig) !== config.templateDigest) {
     throw new Error('The published installer changed');
   }
   return { templateId, serializedConfig };
@@ -417,17 +429,20 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
     services: new Map(core.map(({ serviceName, serviceId }) => [serviceName, serviceId])),
     database: { serviceId: database.serviceId, image: databaseImage },
   });
-  const registrationKey = 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION';
+  const independentPairing = reviewedPairingSettings(worker?.variables);
+  const releaseTag = (api?.variables?.PLATFOLIO_RELEASE_TAG as { defaultValue?: string } | undefined)?.defaultValue;
   const updates = [...upgrade].map((name) => {
     const current = core.find(({ serviceName }) => serviceName === name)!;
     const selected = desired.find((item) => item.name === name)!;
     const variables = {
+      ...(name === names.worker ? independentPairing : {}),
       ...(name === names.identity ? identityAdminSettings(target.identityAdministrator) : {}),
       ...(name === names.site ? {
         [privateInstallationRole.name]: privateInstallationRole.value,
         ...(sessionsBehindApi ? { PLATFOLIO_INTERNAL_API_ORIGIN: privateApiOrigin } : {}),
       } : {}),
       ...(name === names.api ? {
+        ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}),
         ...(sessionsBehindApi ? { [sessionKeyName]: sessionKeyReference, HOST: '::' } : {}),
         ...(target.hubSignInRegistration ? { [registrationKey]: target.hubSignInRegistration } : {}),
         ...(typeof sharedServicesSetting === 'string' ? { PLATFOLIO_CROSS_SPOKE_SERVICES: sharedServicesSetting } : {}),

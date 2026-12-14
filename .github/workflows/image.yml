@@ -438,58 +438,12 @@ jobs:
       (github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true' && vars.PLATFOLIO_HUB_PROJECT_ID != '' &&
        (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_staging && !inputs.deploy_preview && !inputs.bootstrap_hub))) ||
       (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && !inputs.bootstrap_hub && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.deploy_preview && 'preview-hub' || 'staging-hub' }}
-    concurrency:
-      group: ${{ inputs.deploy_preview && 'deploy-platfolio-hub-preview' || 'deploy-platfolio-hub' }}
-      cancel-in-progress: false
-      queue: max
     permissions:
       contents: read
       actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/platfolio-hub-deploy
-        with:
-          target: ${{ inputs.deploy_preview && 'preview' || 'staging' }}
-          artifact-id: ${{ needs.build.outputs.candidate-artifact }}
-          railway-token: ${{ inputs.deploy_preview && secrets.PLATFOLIO_PREVIEW_RAILWAY_TOKEN || !inputs.deploy_preview && secrets.RAILWAY_TOKEN || '' }}
-          owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
-          keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
-        env:
-          RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
-          PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
-          PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ vars.PLATFOLIO_HUB_ENVIRONMENT_ID }}
-          PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
-          PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
-          PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
-          PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ !inputs.deploy_preview && vars.PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
-          PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ !inputs.deploy_preview && vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
-          PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID || '' }}
-          PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY || '' }}
-          PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ !inputs.deploy_preview && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
-          PLATFOLIO_STRIPE_MODE: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_MODE || 'off' }}
-          PLATFOLIO_STRIPE_CHECKOUT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_CHECKOUT || '' }}
-          PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_RELEASE_PILOT || '' }}
-          PLATFOLIO_STRIPE_ACCOUNT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
-          PLATFOLIO_STRIPE_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_KEY || '' }}
-          PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET || '' }}
-          PLATFOLIO_STRIPE_CONNECT_PILOT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_MODE == 'sandbox' && vars.PLATFOLIO_STRIPE_CONNECT_PILOT || '' }}
-          PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_MODE == 'sandbox' && secrets.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET || '' }}
-          PLATFOLIO_HUB_ARTIFACT_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
-          PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ !inputs.deploy_preview && vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
-          PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
-          PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
-          PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ !inputs.deploy_preview && vars.PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
-          PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
-          PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
-          PLATFOLIO_SMTP_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_SMTP_HOST || '' }}
-          PLATFOLIO_SMTP_PORT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_SMTP_PORT || '' }}
-          PLATFOLIO_SMTP_USER: ${{ !inputs.deploy_preview && vars.PLATFOLIO_SMTP_USER || '' }}
-          PLATFOLIO_EMAIL_FROM: ${{ !inputs.deploy_preview && vars.PLATFOLIO_EMAIL_FROM || '' }}
-          PLATFOLIO_SMTP_PASSWORD: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_SMTP_PASSWORD || '' }}
-          PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
-          PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+    uses: ./.github/workflows/deploy-installation.yml
+    secrets: inherit
+    with:
+      profile: hub
+      hub-target: ${{ inputs.deploy_preview && 'preview' || 'staging' }}
+      artifact-id: ${{ needs.build.outputs.candidate-artifact }}
