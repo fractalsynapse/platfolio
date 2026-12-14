@@ -1406,7 +1406,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 **MCP tools pointing to this surface** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_list_teams`](mcp.yaml#L137) · [`platfolio_search`](mcp.yaml#L195)
 
-**Related surfaces** [Search or go to](#global-search) · [App environment](#environment). Recently opened uses the browser session and rechecks access before displaying a shortcut.
+**Related surfaces** [Search or go to](#global-search) · [Team overview](#team) · [App environment](#environment). The spoke dashboard gets its workspace name from [`getInstallation`](openapi.yaml#L122). Recently opened uses the browser session and rechecks access before displaying a shortcut.
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1705,7 +1705,9 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **OpenAPI operations** [`resolveTeam`](openapi.yaml#L788) · [`getTeam`](openapi.yaml#L814) · [`listActivity`](openapi.yaml#L1276)
 
-**spoke operations** [`listApps`](openapi.yaml#L2931)
+**spoke operations** [`listApps`](openapi.yaml#L3079) · [`getEnvironment`](openapi.yaml#L3385) · [`listDeployments`](openapi.yaml#L3867) · [`getApp`](openapi.yaml#L3186) · [`listNotifications`](openapi.yaml#L1308)
+
+The team section rail and compact section picker share the team destinations. The spoke Overview summarizes apps, environment health, the latest verified deployment, and open critical notifications scoped to this team. The account-wide dashboard continues to show teams and recent environments.
 
 **hub operations** [`listSpokes`](openapi.yaml#L1758)
 

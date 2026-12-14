@@ -25,7 +25,8 @@ function destination(name: string, suffix: string, icon: LineIconName, group = '
 const destinations = [
   destination('Overview', '', 'workspace'),
   ...(spoke ? [destination('Apps', '/apps', 'apps'), destination('Deployments', '/deployments', 'activity'),
-    destination('Marketplace', '/marketplace', 'marketplace'), destination('Publishing', '/publishing', 'publish')] : []),
+    destination('Marketplace', '/marketplace', 'marketplace')] : []),
+  destination('Publishing', '/publishing', 'publish'),
   destination('Members', '/members', 'person', 'Team'),
   destination('Activity', '/activity', 'activity', 'Team'),
   ...(backups ? [destination('Backups', '/backups', 'backup', 'Team')] : []),
