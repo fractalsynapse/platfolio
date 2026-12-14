@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.8
+version: 0.1.9
 governance:
   state: locked
   approval:
@@ -327,6 +327,7 @@ routes:
         runVaultRecovery,
         downloadVaultRecovery,
         enrollMarketplace,
+        startMarketplacePairing,
         provisionIncludedRegistry,
         attachExistingRegistry
       ]
@@ -370,6 +371,15 @@ routes:
       spoke: [ listApps ]
       hub: [ listSpokes ]
     roleNotes: Show apps and health on the spoke. Show authorized spokes and publishing summary on the hub.
+  marketplace-pairing-review:
+    label: Connect private workspace to marketplace
+    path: /dashboard/teams/{teamSlug}/marketplace-pairings/{pairingId}
+    parent: connections
+    role: hub
+    access: team_owner
+    operations: [ getMarketplacePairingReview, approveMarketplacePairing ]
+    description: Open a pending spoke pairing after choosing an owned hub team. Approve marketplace access for the exact workspace.
+      The spoke checks progress automatically and remains usable while waiting. Independent deployments are not managed by the hub.
   members:
     label: Members
     path: /dashboard/teams/{teamSlug}/members
@@ -422,10 +432,11 @@ routes:
         beginConnection,
         getMarketplaceConnection,
         enrollMarketplace,
+        startMarketplacePairing,
         planMarketplaceDisconnection
       ]
     roleOperations:
-      spoke: [ getMarketplaceConnection, enrollMarketplace, planMarketplaceDisconnection ]
+      spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
     description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
       holds its private connection secrets.
   connection:
@@ -942,7 +953,7 @@ identityProvider:
         recovery must be usable on compact screens with the primary recovery action visible.
 workflowReview:
   discover: [ home, marketplace, marketplace-listing, marketplace-releases, workspace, invitations ]
-  prepareWorkspace: [ run-spoke, new-spoke, spoke, owner-setup, connections, registry ]
+  prepareWorkspace: [ run-spoke, new-spoke, spoke, owner-setup, connections, marketplace-pairing-review, registry ]
   deploy: [ app-new, marketplace-release, receipt, environment, review-plan, operation ]
   operate: [ apps, team-deployments, deployment, configuration, app-domains, spoke-domains, notifications, account-notifications ]
   connectServices: [ dependencies, account-sign-in, configuration ]

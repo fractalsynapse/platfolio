@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.30
+  version: 0.1.31
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2323,6 +2323,115 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/marketplace-pairings:
+    post:
+      operationId: startMarketplacePairing
+      summary: Start marketplace pairing for the local spoke
+      description: Requires a local owner and a ready Vault. Starts a ten-minute pairing with the configured hub. Return only a hub approval link containing a public pairing ID.
+      tags: [ Private setup ]
+      x-installation: spoke
+      security: [{ InteractiveOperator: [] }]
+      x-policy: { actor: interactive_team_owner, scope: team, capability: setup:write, effect: handoff, feature: marketplace, availability: feature_flag }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketplacePairingStart" }
+      responses:
+        "201":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrowserFlow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/marketplace-pairings/{pairingId}:
+    get:
+      operationId: getMarketplacePairingReview
+      summary: Review a marketplace pairing for a team
+      description: Requires a verified hub account and owner permission on the selected team. Show the workspace and key fingerprint before approval.
+      tags: [ Private setup ]
+      x-installation: hub
+      security: [{ InteractiveOperator: [] }]
+      x-policy: { actor: interactive_team_owner, scope: team, capability: setup:read, effect: read, feature: marketplace, availability: feature_flag }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: pairingId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplacePairingReview" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: approveMarketplacePairing
+      summary: Approve marketplace access for the reviewed spoke and team
+      description: Requires recent interactive authentication, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
+      tags: [ Private setup ]
+      x-installation: hub
+      security: [{ InteractiveOperator: [] }]
+      x-policy: { actor: interactive_team_owner, scope: team, capability: setup:write, effect: handoff, feature: marketplace, availability: feature_flag }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: pairingId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketplacePairingApproval" }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplacePairingReview" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -6037,6 +6146,71 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MarketplaceConnection" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/marketplace/pairings:
+    post:
+      operationId: registerMarketplacePairing
+      summary: Register a short-lived spoke pairing challenge
+      description: Rate-limited machine operation. Registration binds the spoke ID and public keys to a challenge. It grants no marketplace access.
+      tags: [ Private setup ]
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: bridge:write, effect: record, feature: marketplace, availability: feature_flag }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketplacePairingRegistration" }
+      responses:
+        "201":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplacePairingChallenge" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/marketplace/pairings/{pairingId}/redemption:
+    post:
+      operationId: redeemMarketplacePairing
+      summary: Redeem approved spoke pairing with proof of key possession
+      description: Requires a proof from the registered spoke key. Return pending or a sealed marketplace-only credential. A replay of the identical approved proof can retrieve the same sealed result before expiry.
+      tags: [ Private setup ]
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: bridge:write, effect: record, feature: marketplace, availability: feature_flag }
+      parameters:
+        - name: pairingId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketplacePairingProof" }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplacePairingRedemption" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -10250,6 +10424,82 @@ components:
         hubTeamId: { $ref: "#/components/schemas/Id" }
         linkedAt: { $ref: "#/components/schemas/Timestamp" }
         evidence: { $ref: "#/components/schemas/Observation" }
+    MarketplacePairingStart:
+      type: object
+      additionalProperties: false
+      required: [ enable ]
+      properties:
+        enable: { const: true }
+    MarketplacePairingRegistration:
+      type: object
+      additionalProperties: false
+      required: [ spokeId, workspaceName, signingPublicKey, encryptionPublicKey ]
+      properties:
+        spokeId: { $ref: "#/components/schemas/Id" }
+        workspaceName: { type: string, minLength: 1, maxLength: 100 }
+        signingPublicKey:
+          description: Ed25519 public key, raw unpadded base64url.
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        encryptionPublicKey:
+          description: X25519 public key, raw unpadded base64url.
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    MarketplacePairingChallenge:
+      type: object
+      additionalProperties: false
+      required: [ id, nonce, expiresAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nonce: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    MarketplacePairingReview:
+      type: object
+      additionalProperties: false
+      required: [ id, spokeId, workspaceName, hubTeamId, keyFingerprint, reviewDigest, expiresAt, state ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        spokeId: { $ref: "#/components/schemas/Id" }
+        workspaceName: { type: string, minLength: 1, maxLength: 100 }
+        hubTeamId: { $ref: "#/components/schemas/Id" }
+        keyFingerprint: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        reviewDigest: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { enum: [ pending, approved, connected ] }
+    MarketplacePairingApproval:
+      type: object
+      additionalProperties: false
+      required: [ reviewDigest ]
+      properties:
+        reviewDigest: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+    MarketplacePairingProof:
+      type: object
+      additionalProperties: false
+      required: [ signature ]
+      properties:
+        signature:
+          description: Ed25519 signature over the pairing challenge, encoded as unpadded base64url.
+          type: string
+          pattern: '^[A-Za-z0-9_-]{86}$'
+          writeOnly: true
+    MarketplacePairingRedemption:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ state ]
+          properties:
+            state: { const: pending }
+        - type: object
+          additionalProperties: false
+          required: [ state, sealedGrant ]
+          properties:
+            state: { const: connected }
+            sealedGrant:
+              description: Marketplace credential encrypted to the requesting worker's registered public key.
+              type: string
+              pattern: '^[A-Za-z0-9_-]+$'
+              minLength: 1
+              maxLength: 8192
     MarketplaceEnrollment:
       type: object
       additionalProperties: false

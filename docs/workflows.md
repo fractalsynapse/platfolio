@@ -86,6 +86,12 @@ The local owner signs in with the temporary credential, changes the password, an
 
 Offer **Connect to the Platfolio marketplace** as a checkbox during first-time setup. Show the hub team and private installation that will be linked. After the authorized owner confirms, Platfolio issues and redeems the enrollment handoff behind the scenes, and reports whether the connection is verified. If permission or verification fails, explain the missing step and resume from the same setup. A spoke can connect later from its workspace if the owner skips this choice. Show the connection and any free receipt as separate outcomes. A revoked marketplace connection stops new hub grants. Running apps, acquired records, and verified retained copies stay under spoke control. **Done when** the spoke can read the authorized catalog and the owner can tell which team and installation were joined. [Marketplace connection](design/18-hub-and-private-installations.md#private-marketplace-connection)
 
+For a spoke deployed by customer CI, start pairing after local sign-in and Vault
+setup. A verified hub account chooses an existing team it owns and approves
+marketplace access for the displayed workspace. The spoke verifies the
+connection in the background and continues to work while enrollment is pending.
+Customer CI retains authority for installation updates. [Draft pairing contract](design-index.md#independently-deployed-spoke-marketplace-pairing)
+
 ### Discover an integration and reuse its connection
 
 Browse a central integration catalog by purpose, including **Hosting**, **Source control and CI**, **DNS and domains**, **Container registries**, **Identity**, **Backup storage**, and **Support and AI**. Surface the relevant category and compatible choices inside the task that needs them. Railway, GitHub, Cloudflare, and a future SSH bare-metal integration have different jobs and availability. Show what an integration does, which environments it supports, who maintains it, and the access it needs before connection. Keep service listings in the platform marketplace, where teams look for something to deploy or use.

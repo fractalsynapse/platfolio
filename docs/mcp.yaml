@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.18
+version: 0.1.19
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -483,7 +483,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: connection
   platfolio_get_marketplace_connection:
-    description: Read the team-scoped spoke enrollment
+    description: Read the team-scoped marketplace connection for a hub-launched or independently deployed spoke.
     audience: product
     operationId: getMarketplaceConnection
     installation: spoke
