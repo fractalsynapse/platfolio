@@ -14,11 +14,19 @@ type WorkspaceReviewInput = {
   | { intent: SpokeUpdate; target: InstallationTarget; expected: SpokePackage['pin']; hostingConnectionId: string });
 export type WorkspaceReview = WorkspaceReviewInput & { digest: string; expiresAt: string };
 
+export function reviewedWorkspaceAdditions(review: Extract<WorkspaceReview, { target: object }>) {
+  const installed = review.expected.images;
+  const next = review.release.pin.images;
+  if (!installed?.length || !next?.length) return [];
+  const installedNames = new Set(installed.map(({ service }) => service));
+  return next.filter(({ service }) => !installedNames.has(service)).map(({ service }) => service);
+}
+
 const reviewLifetime = 30 * 60_000;
 export const addressFingerprint = (secret: string, actorId: string, address: string) =>
   'sha256:' + createHmac('sha256', secret).update(JSON.stringify([actorId, address])).digest('hex');
 const serviceKinds: Record<string, NonNullable<Plan['services']>[number]['kind']> = {
-  api: 'web', site: 'web', identity: 'identity', database: 'storage', vault: 'storage', worker: 'worker',
+  api: 'web', site: 'web', identity: 'identity', database: 'storage', vault: 'storage', registry: 'storage', worker: 'worker',
 };
 
 export function createWorkspaceReview(input: WorkspaceReviewInput): WorkspaceReview {
@@ -49,18 +57,20 @@ export function createWorkspaceReview(input: WorkspaceReviewInput): WorkspaceRev
 
 export function presentWorkspaceReview(review: WorkspaceReview, siteOrigin: string): Plan {
   const update = 'target' in review;
+  const additions = update ? reviewedWorkspaceAdditions(review) : [];
   const hosts = !update && review.teamSlug && workspaceRailwayHostnames(review.teamSlug, review.intent.name, 'production');
   return {
     id: review.id, digest: review.digest,
     scope: { installationId: review.installationId, teamId: review.teamId, environment: 'production', ...(update ? { spokeId: review.target.id } : {}) },
     action: update ? 'update_private_workspace' : 'launch_private_workspace', approval: 'human', expiresAt: review.expiresAt, blockers: [],
-    changes: update ? [`Update ${review.target.name} in ${review.workspaceName}.`, 'Keep the existing production project, storage, and app deployments.']
+    changes: update ? [`Update ${review.target.name} in ${review.workspaceName}.`, 'Keep the existing production project, storage, and app deployments.',
+      ...additions.map((service) => `Add ${service} as a private service.`)]
       : [`Create ${review.intent.name} in ${review.workspaceName}.`, 'Deploy one production environment.',
         ...Object.values(hosts || {}).map((host) => `Reserve ${host}.`)],
     proposed: review.release.pin, ...(update ? { expected: review.expected } : {}),
     targetConnection: update ? review.hostingConnectionId : review.intent.hostingConnectionId,
     services: (review.release.pin.images ?? []).map(({ service, digest }) => ({ service, kind: serviceKinds[service] ?? 'worker',
-      change: update ? ['database', 'vault'].includes(service) ? 'reuse' : 'update' : 'create',
+      change: !update || additions.includes(service) ? 'create' : serviceKinds[service] === 'storage' ? 'reuse' : 'update',
       public: ['api', 'site', 'identity'].includes(service), imageDigest: digest })),
     review: { rel: 'review', href: new URL('/dashboard/changes/' + encodeURIComponent(review.id), siteOrigin).href },
   };

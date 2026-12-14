@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.7.0";
+var CONTRACT_VERSION = "53.8.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -31050,6 +31050,7 @@ var InstallationJournalSchema = external_exports.object({
       action: external_exports.literal("update"),
       environment: installationEnvironment2,
       revision: external_exports.string().regex(/^[a-f0-9]{40}$/),
+      additionsSubmitted: external_exports.boolean().optional(),
       packageReleaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional()
     }).strict()
   ]).optional(),
