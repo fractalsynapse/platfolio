@@ -51,6 +51,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const domainUpdates: string[] = [];
   const removalVolumes = [{ id: 'volume-owned', name: 'private-db-production-volume' }];
   let incompleteRemovalInventory = false;
+  let offered: RailwayTemplateConfig = raw;
   const unrelatedProjects: object[] = [];
   const request: typeof fetch = async (url, options) => {
     if (url === railwayIssuer + '/oauth/token') {
@@ -96,7 +97,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       switch (operation) {
         case 'authorizedWorkspaces': return { me: { workspaces: approved } } as T;
         case 'template': {
-          const serializedConfig = change === 'drift' ? { services: {} } : raw;
+          const serializedConfig = change === 'drift' ? { services: {} } : offered;
           return { template: { id: 'pinned-template', serializedConfig } } as T;
         }
         case 'projects': {
@@ -131,7 +132,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(body.projectId, projectId);
           assert.equal(body.workspaceId, workspaceId);
           assert.ok(environments.some(({ id }) => id === body.environmentId));
-          deployments.set(body.environmentId, body.serializedConfig);
+          const existing = deployments.get(body.environmentId);
+          deployments.set(body.environmentId, { services: { ...existing?.services, ...body.serializedConfig.services } });
           if (change === 'after-submit' && !interrupted) {
             interrupted = true;
             throw new Error('Connection lost after provider accepted the request');
@@ -167,11 +169,14 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           return { variableCollectionUpsert: true } as T;
         }
         case 'environment.config': {
-          assert.deepEqual(variables, { projectId, environmentId: 'env-staging' });
-          const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging')!;
+          assert.equal(variables?.projectId, projectId);
+          const environment = environments.find(({ id }) => id === variables?.environmentId);
+          assert.ok(environment);
+          const siteName = 'private-site-' + environment.name;
+          const site = Object.values(deployments.get(environment.id)?.services ?? {}).find(({ name }) => name === siteName)!;
           const names = Object.keys(site.variables ?? {});
           return { environment: { config: { services: {
-            'private-site-staging': { variables: Object.fromEntries(names.map((name) => [name, { value: null }])) },
+            [siteName]: { variables: Object.fromEntries(names.map((name) => [name, { value: null }])) },
           } } } } as T;
         }
         case 'variableDelete': {
@@ -253,31 +258,35 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
     },
   };
   const plans: InstallationDeploymentPlan[] = [];
-  const provider = railwayInstallationProvider({ clientId: 'fixture-client', templateCode: 'pinned-template', templateDigest: railwayTemplateDigest(raw),
-    revision: 'a'.repeat(40), callback,
-    async verifyServiceAddress(role, ingress, selected, siteDomainId) {
-      assert.equal(role, 'site');
-      assert.equal(ingress, 'https://private-site-production.up.railway.app');
-      assert.equal(siteDomainId, 'domain-owned');
-      return selected === ingress || selected === 'https://workspace.example.com';
-    },
-  }, request, transport, async () => undefined, {
-    run(plan, operation) {
-      plans.push(plan);
-      return reconcileInstallation.run(plan, operation);
-    },
-  });
-  const auth = provider.authorize();
-  const consent = new URL(auth.url);
-  assert.ok(consent.searchParams.get('scope')?.includes('workspace:admin'));
-  assert.ok(!consent.searchParams.get('scope')?.includes('offline_access'));
-  challenge = consent.searchParams.get('code_challenge')!;
-  const grant = auth.complete({ code: 'one-use', state: auth.state, issuer: railwayIssuer, error: '' });
+  const connect = (installer: RailwayTemplateConfig) => {
+    offered = installer;
+    const provider = railwayInstallationProvider({ clientId: 'fixture-client', templateCode: 'pinned-template', templateDigest: railwayTemplateDigest(installer),
+      revision: 'a'.repeat(40), callback,
+      async verifyServiceAddress(role, ingress, selected, siteDomainId) {
+        assert.equal(role, 'site');
+        assert.equal(ingress, 'https://private-site-production.up.railway.app');
+        assert.equal(siteDomainId, 'domain-owned');
+        return selected === ingress || selected === 'https://workspace.example.com';
+      },
+    }, request, transport, async () => undefined, {
+      run(plan, operation) {
+        plans.push(plan);
+        return reconcileInstallation.run(plan, operation);
+      },
+    });
+    const auth = provider.authorize();
+    const consent = new URL(auth.url);
+    assert.ok(consent.searchParams.get('scope')?.includes('workspace:admin'));
+    assert.ok(!consent.searchParams.get('scope')?.includes('offline_access'));
+    challenge = consent.searchParams.get('code_challenge')!;
+    return auth.complete({ code: 'one-use', state: auth.state, issuer: railwayIssuer, error: '' });
+  };
+  const grant = connect(raw);
   const completed: string[] = [];
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, plans, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+  return { grant, connect, plans, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
     revealCreatedProject() { projectVisible = true; },
     setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
     issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
@@ -395,6 +404,34 @@ test('a reviewed private workload addition resumes on the original services afte
   assert.equal(attempts, 1);
   inventory = [observation(site.serviceName, 'different-site'), added];
   await assert.rejects(placeReviewedInstallationServices({ ...fixture, submitted }), /changed a retained installation service/);
+});
+
+test('an approved spoke update places only the new private workload through the Railway writer', async () => {
+  const run = fixture();
+  const id = 'reviewed-topology';
+  const target = { id, projectId, workspaceId, name: input.name, requested: ['production'] as const };
+  const observe = {
+    async step() {}, async project(value: string) { run.observer.project(value); }, async environment() {},
+  };
+  const grant = await run.grant;
+  await grant.recover!({ ...input, environments: ['production'] }, observe, { id, verified: [], submitted: [], async beforeWrite() {} });
+  const installer = { services: { ...raw.services, extra: { name: 'auxiliary-worker-staging', source: { image } } } };
+  const next = await run.connect(installer);
+  assert.ok(next.maintain);
+  const update = { action: 'update', environment: 'production' } as const;
+  await assert.rejects(next.maintain(target, update, observe, async () => {}), /different service layout/);
+  assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
+  let checkpointed = false;
+  await next.maintain(target, { ...update, addServices: ['auxiliary-worker'],
+    async checkpointAddition() { checkpointed = true; } }, observe, async () => {});
+  assert.ok(checkpointed);
+  assert.equal(run.calls.filter((operation) => operation === 'projectCreate').length, 1);
+  assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 2);
+  const services = Object.values(run.deployments.get('env-production')?.services ?? {});
+  assert.equal(services.length, names.length + 1);
+  assert.equal(services.find(({ name }) => name === 'auxiliary-worker-production')?.networking, undefined);
+  assert.deepEqual(run.plans.at(-1)?.workloads.filter(({ name }) => name !== 'auxiliary-worker-production').map(({ id }) => id),
+    names.map((name) => name + '-production'));
 });
 
 test('a reviewed installation removal rejects incomplete inventory and a changed volume, then reconciles exact absence', async () => {
