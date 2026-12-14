@@ -61,7 +61,7 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await expect(web.getByLabel('Public access')).toHaveValue('https');
   await expect(web.getByLabel('HTTP readiness path')).toHaveValue('/health');
   await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
-  await page.getByText('hosting.yaml', { exact: true }).click();
+  await page.getByLabel('Maintainer hosting defaults').locator('..').locator('summary').click();
   await expect(page.getByLabel('Maintainer hosting defaults')).toContainText('healthPath');
   await expect(queue.getByLabel('Public access')).toHaveValue('private');
   await expect(queue.getByRole('option', { name: 'Public HTTPS' })).toHaveCount(0);
