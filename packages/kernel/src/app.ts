@@ -2,8 +2,7 @@ import { Context } from 'cordis';
 import type { z } from 'zod';
 import { CustodyService, CustodyConfigSchema } from './custody.ts';
 import { IdentityService } from './identity.ts';
-import { InstallationDeploymentService } from './installation-deployment.ts';
-import { reconcileInstallation, type InstallationReconciler } from '@platfolio/contracts/installation-deployment';
+import { InstallationDeploymentService, type InstallationDeploymentPlugins } from './installation-deployment.ts';
 import { requireServices } from './startup.ts';
 import { ServerService, ServerConfigSchema } from './server.ts';
 import { EmailService, EmailConfigSchema } from './email.ts';
@@ -23,7 +22,7 @@ export interface KernelOptions {
   scm?: import('./scm.ts').ScmConfigInput;
   provider?: string;
   /** Use a different installation reconciler in this process. */
-  installationDeployment?: InstallationReconciler;
+  installationDeployment?: InstallationDeploymentPlugins;
   /** Build-time hosting plugins installed in this execution process. */
   infrastructure?: readonly HostingPlugin[];
   contract?: string;
@@ -99,7 +98,7 @@ async function install(ctx: Context, options: KernelOptions): Promise<Context> {
     throw new Error(`Infrastructure provider "${config.provider}" is not configured`);
   }
   await ctx.plugin(InfraService, { ...config, providers, developmentAlias: options.infrastructure === undefined && config.provider === 'fake' });
-  await ctx.plugin(InstallationDeploymentService, options.installationDeployment ?? reconcileInstallation);
+  await ctx.plugin(InstallationDeploymentService, options.installationDeployment ?? {});
   await ctx.plugin(CustodyService, custody);
   // Ports are attached by the composition root. This line was lost once already while the function was being
   // restructured into install(), and the kernel test caught it by counting provider writes -- a reminder that a

@@ -1,7 +1,8 @@
 import { customerInstallationNames, privateInstallationRole } from '../packages/contracts/src/customer-installation-services.ts';
 import { railwayPostgresTemplate, railwayTemplateDigest, readPrivateRailwayDatabase, type RailwayAccess } from '../packages/contracts/src/railway-template.ts';
 import { RAILWAY_AUTHORIZATION_CALLBACK } from '../packages/contracts/src/customer-hosting-commands.ts';
-import { createHash } from 'node:crypto';
+import { railwayTemplateService as service, templateResourceId as resourceId,
+  templateVariables as variables, templateReference as reference, type TemplateVariable } from '../packages/contracts/src/railway-template-service.ts';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import type { EnvName } from '../packages/manifest/src/environments.ts';
@@ -11,43 +12,11 @@ import { parseSourceImage, resolveSourceImage } from './customer-source-images.t
 import { openBaoConfig } from './customer-installation-topology.ts';
 import { readReleaseCandidate, resolveCheckoutCandidate } from './platform-candidate.ts';
 
-const reference = (service: string, variable: string) => '${{' + service + '.' + variable + '}}';
 const publicOrigin = (service: string) => 'https://' + reference(service, 'RAILWAY_PUBLIC_DOMAIN');
 const privateHost = (service: string) => reference(service, 'RAILWAY_PRIVATE_DOMAIN');
 const secret = '${{secret(48, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}}';
 const hex = (length: number) => '${{secret(' + length + ', "0123456789abcdef")}}';
 const subject = hex(8) + '-' + hex(4) + '-4' + hex(3) + '-a' + hex(3) + '-' + hex(12);
-interface TemplateVariable { defaultValue: string; description?: string; isOptional?: boolean }
-
-function variables(values: Record<string, string>) {
-  return Object.fromEntries(Object.entries(values).map(([name, defaultValue]) => [name, { defaultValue }]));
-}
-
-// Railway’s template config addresses services and mounts by UUID. Keep those IDs stable across renders.
-function resourceId(name: string) {
-  const hex = createHash('sha256').update('platfolio-railway-template:' + name).digest('hex');
-  return [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
-}
-
-function service(name: string, image: string, values: Record<string, TemplateVariable>, options: {
-  readonly start?: string | undefined;
-  readonly port?: number;
-  readonly health?: string | undefined;
-  readonly volume?: string | undefined;
-} = {}) {
-  if (!/@sha256:[a-f0-9]{64}$/.test(image)) throw new Error('Installer images must be pinned by digest');
-  const { start, port, health, volume } = options;
-  return {
-    name, source: { image }, variables: values,
-    ...(start || health ? { deploy: { numReplicas: 1,
-      ...(start ? { startCommand: start } : {}),
-      ...(health ? { healthcheckPath: health, healthcheckTimeout: 240 } : {}),
-    } } : {}),
-    ...(port ? { networking: { serviceDomains: { '<hasDomain>': { port } } } } : {}),
-    ...(volume ? { volumeMounts: { [resourceId(name + '-data')]: { mountPath: volume } } } : {}),
-  };
-}
-
 type DatabaseTemplate = Awaited<ReturnType<typeof managedInstallerDatabase>>;
 
 export async function managedInstallerDatabase(access: RailwayAccess, resolve = resolveSourceImage) {

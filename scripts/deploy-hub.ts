@@ -4,13 +4,13 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installationInternalHttp, compileInstallationTemplate, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
 import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
-import type { InstallationReconciler } from '../packages/contracts/src/installation-deployment.ts';
 import { installationPublicChecks, readInstallationSignIn } from '../packages/contracts/src/installation-runtime.ts';
 import { retireInstallationSiteDatabaseReference } from '../packages/contracts/src/railway-installation-inventory.ts';
-import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult, type InfraProvider, type InfraPlan, type StateSnapshot } from '../packages/contracts/src/index.ts';
-import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
+import { physicalServiceName, redactCredentialShaped, type ApplyResult } from '../packages/contracts/src/index.ts';
+import { createRailwayProject, listRailwayProjects, railwayProjectDescription } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
+import { deployHubInstallation } from '../packages/workspaces/src/railway-hub-provisioning.ts';
 import { managedInstallerDatabase, renderRailwayInstaller } from './render-railway-installer.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
 import { bindHubDeployment, hubProjectName } from './hub-railway-project.ts';
@@ -238,52 +238,6 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
   }
 }
 
-export async function applyHubPlan(reconciler: InstallationReconciler, provider: Pick<InfraProvider, 'validatePlan' | 'applyPlan' | 'readState'>,
-  plan: InfraPlan, target: HubTarget, revision: string, projectId: string | undefined,
-  options: { output?: string | undefined; verifyPublic?: (state: StateSnapshot) => Promise<void> } = {}) {
-  const { environment } = hubTargets[target];
-  const [placement] = plan.environments;
-  if (plan.environments.length !== 1 || placement?.name !== environment) throw new Error('Select one hub environment.');
-  const issues = provider.validatePlan(plan);
-  if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
-  const previous = projectId && await provider.readState(plan.instanceId);
-  if (previous) {
-    if (previous.projectExternalId !== projectId) throw new Error('The provider returned a different hub project');
-    console.log(JSON.stringify({ previousProject: previous.projectExternalId,
-      previousServices: previous.services.map(({ name, image, deploymentId }) => ({ name, image, deploymentId })) }));
-  }
-  const installed = new Map((previous ? previous.services : []).filter((entry) => entry.environment === environment)
-    .map(({ name, externalId }) => [name, externalId]));
-  const workloads = [
-    ...placement.services.map(({ name, image, digest }) => ({ name, image: `${image}@${digest}` })),
-    ...placement.databases.map(({ name }) => ({ name })),
-  ].map(({ name, ...service }) => {
-    const physical = physicalServiceName(name, environment);
-    return { ...service, name: physical, id: installed.get(physical) };
-  });
-  return reconciler.run({ environment, projectId, revision, recipeDigest: plan.planHash, workloads }, {
-    async apply() {
-      const result = await provider.applyPlan(plan);
-      dnsReport(result.domains, options.output);
-      if (!result.verified || result.failures.length) {
-        throw new Error('Hub deployment is incomplete: ' + result.failures.map(({ step, code }) => step + ' ' + code).join(', '));
-      }
-    },
-    async read() {
-      const state = await provider.readState(plan.instanceId);
-      return { state, projectId: state.projectExternalId,
-        workloads: state.services.filter((service) => service.environment === environment).map((service) => ({
-          name: service.name, image: service.image, id: service.externalId, ready: service.status === 'live',
-        })),
-      };
-    },
-    async verify(state) {
-      await options.verifyPublic?.(state);
-      return state;
-    },
-  });
-}
-
 export async function checkRecoveredPublication(api: string, release: {
   platformId: string; version: string; service: string; imageDigest: string;
 }, visibility: 'published' | 'unlisted', attempts = 16, request = fetch) {
@@ -352,9 +306,14 @@ async function main() {
   const token = process.env.RAILWAY_TOKEN;
   const transport = new HttpRailwayTransport();
   if (values.apply && !token) throw new Error('Set the selected Railway workspace grant in CI.');
-  const installer = oauth && template && values.apply && token
+  let database: ReturnType<typeof managedInstallerDatabase> | undefined;
+  const databaseTemplate = () => {
+    if (!token) throw new Error('Set the selected Railway workspace grant in CI.');
+    return database ??= managedInstallerDatabase({ transport, credential: { kind: 'workspace', token } });
+  };
+  const installer = oauth && template && values.apply
     ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api),
-      await managedInstallerDatabase({ transport, credential: { kind: 'workspace', token } }),
+      await databaseTemplate(),
       'staging', crossSpokeServices, artifacts ? 'https://' + hostname(artifacts) : undefined)
     : undefined;
   const r2 = artifactR2Config(process.env);
@@ -386,10 +345,7 @@ async function main() {
     throw new Error('Set the selected Railway grant and both initial Keycloak credentials in CI.');
   }
   const credential = { kind: 'workspace', token } as const;
-  const credentials: RailwayCredentialSource = {
-    async workspace() { return credential; },
-    async forEnvironment() { return credential; },
-  };
+  const access = { transport, credential };
   const relayKey = randomBytes(32).toString('base64url');
   const signInKey = randomBytes(32).toString('base64url');
   const bootstrapKey = randomBytes(32).toString('base64url');
@@ -402,18 +358,36 @@ async function main() {
     ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
   ];
   const workspace = await listRailwayProjects({ transport, credential }, workspaceId);
-  const existing = target === 'preview' ? workspace.filter(({ name }) => name === project) : [];
-  if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
-    bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
-    throw new Error('The named Railway hub must have exactly one ' + environment + ' environment.');
-  }
-  const binding = target === 'preview'
-    ? (existing[0] ? { existingId: existing[0].id } : {})
-    : bindHubDeployment(workspace, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
-      process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
-  const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
-    project: { instanceId: plan.instanceId, name: project, ...binding },
-    deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true, secretReferences,
+  const selectPreview = async () => {
+    const matches = (await listRailwayProjects(access, workspaceId)).filter(({ name }) => name === project);
+    if (matches.length > 1) throw new Error('More than one isolated hub preview exists');
+    return matches[0];
+  };
+  const binding = target === 'preview' ? await (async () => {
+    let selected = await selectPreview();
+    if (!selected) {
+      const id = await createRailwayProject(access, { workspaceId, name: project, defaultEnvironmentName: environment,
+        description: railwayProjectDescription(plan.instanceId), prDeploys: false });
+      selected = await selectPreview();
+      if (selected?.id !== id) throw new Error('Railway did not verify the isolated hub preview');
+    }
+    const [placement] = selected.environments.edges;
+    if (selected.workspaceId !== workspaceId || !selected.description?.startsWith(railwayProjectDescription(plan.instanceId, '')) ||
+        selected.environments.edges.length !== 1 || placement?.node.name !== environment) {
+      throw new Error('The named Railway preview must have one owned staging environment');
+    }
+    return { existingId: selected.id, environment: placement.node };
+  })() : bindHubDeployment(workspace, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
+    process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
+  const scope = { projectId: binding.existingId, environmentId: binding.environment.id, workspaceId, projectName: project, environment };
+  const execution = await createKernel({ requiredServices: ['installationDeployment'] });
+  const snapshot = await deployHubInstallation(execution.installationDeployment, access, scope, plan, candidate.sourceCommit, {
+    templateCode: template,
+    databaseTemplate,
+    secretReferences,
+    sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+    reportDomains: (domains) => dnsReport(domains, values['dns-output']),
+    verifyPublic: () => checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail)),
     initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
       : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
       : name === 'PLATFOLIO_ARTIFACT_KEY' && service === 'artifact-gateway' ? artifactKey
@@ -428,26 +402,19 @@ async function main() {
       : name === 'PLATFOLIO_INSTALL_OWNER_PASSWORD' ? ownerPassword
       : name === 'PLATFOLIO_SMTP_PASSWORD' ? mail?.password
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
-  });
-  const execution = await createKernel({ provider: plan.provider, infrastructure: [provider],
-    requiredServices: ['infra', 'installationDeployment'] });
-  const snapshot = await applyHubPlan(execution.installationDeployment.reconciler, execution.infra, plan, target,
-    candidate.sourceCommit, binding.existingId, {
-      output: values['dns-output'],
-      verifyPublic: () => checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail)),
-    }).finally(() => disposeKernel(execution));
+  }).finally(() => disposeKernel(execution));
   if (target !== 'preview') {
     const priorIds = new Set(workspace.map(({ id }) => id));
     const after = await listRailwayProjects({ transport, credential }, workspaceId);
     const verified = bindHubDeployment(after, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
       process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
-    if (snapshot.projectExternalId !== verified.existingId || after.some(({ id }) => !priorIds.has(id))) {
+    if (after.some(({ id }) => !priorIds.has(id))) {
       throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
     }
     const siteName = physicalServiceName('site', environment);
     await retireInstallationSiteDatabaseReference({ transport, credential }, {
       projectId: verified.existingId, environmentId: verified.environment.id, siteName,
-      siteImage: snapshot.services.find(({ name, environment: deployed }) => name === siteName && deployed === environment)!.image,
+      siteImage: snapshot.find(({ serviceName }) => serviceName === siteName)!.source!.image!,
     });
     const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';
     console.log(databaseBoundary);

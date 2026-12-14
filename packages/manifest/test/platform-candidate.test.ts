@@ -353,7 +353,7 @@ test('installation Site retirement checks the pin and scopes removal to its stab
       switch (operation) {
         case 'installationServices':
           assert.deepEqual(variables, scope);
-          return { environment: { serviceInstances: { edges: [{ node: site }], pageInfo: { hasNextPage: false } } } };
+          return { environment: { id: scope.environmentId, projectId: scope.projectId, serviceInstances: { edges: [{ node: site }], pageInfo: { hasNextPage: false } } } };
         case 'environment.config':
           assert.deepEqual(variables, scope);
           return { environment: { config: { services: {

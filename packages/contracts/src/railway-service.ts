@@ -71,6 +71,15 @@ export async function writeRailwayServiceVariables({ transport, credential }: Ac
   if (result.variableCollectionUpsert !== true) throw new Error('Railway refused the service configuration');
 }
 
+export async function configureRailwayServiceLimits({ transport, credential }: Access, placement: ServicePlacement,
+  limits: { cpu: number; memoryMB: number }) {
+  await transport.graphql({
+    operation: 'serviceInstanceLimitsUpdate', credential,
+    query: 'mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }',
+    variables: { input: { ...placement, memoryGB: limits.memoryMB / 1024, vCPUs: limits.cpu } },
+  });
+}
+
 export async function deployRailwayService({ transport, credential }: Access, placement: ServicePlacement): Promise<void> {
   const result = await transport.graphql<{ serviceInstanceDeploy: boolean }>({
     operation: 'serviceInstanceDeploy', credential,

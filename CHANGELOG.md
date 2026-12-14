@@ -12,7 +12,7 @@ spoke installations share public runtime settings, build and sign-in checks,
 registry authentication evidence, and scoped Site database-reference cleanup.
 Both roles compile the same Compose installation template. Hub CI and the
 spoke launch and update workflows use one deployment plan and reconciliation
-plugin for apply, readback, and verification.
+plugin for template placement, in-place updates, readback, and verification.
 
 ### Fixed — Finish reviewed app removal inside Platfolio (#288)
 

@@ -5,8 +5,8 @@ import type { InstallationCheckpointObserver, InstallationDomainCommand, Install
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { customerInstallationNames, customerInstallationServices as services, installationReadiness as healthPaths, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
-import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
-import { configureRailwayService, deployRailwayService, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
+import { waitForInstallationDeployment, writeRailwayInstallation, type RailwayInstallationWriter } from './railway-installation-write.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
 import { installationRegistryImage as registryImage, isSpokeSupportWorker, readInstallationRemovalInventory,
   readInstallationServices as readServices, retireInstallationSiteDatabaseReference } from './railway-installation-inventory.ts';
@@ -136,7 +136,7 @@ export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: I
 }
 
 export function railwayInstallationProvider(config: RailwayInstallationConfig, request: typeof fetch = fetch,
-  transport = new HttpRailwayTransport({ fetch: request }) as RailwayAccess['transport'], sleep: (ms: number) => Promise<unknown> = delay, reconciler: InstallationReconciler = reconcileInstallation): InstallationProvider {
+  transport = new HttpRailwayTransport({ fetch: request }) as RailwayAccess['transport'], sleep: (ms: number) => Promise<unknown> = delay, reconciler: InstallationReconciler = reconcileInstallation, write: RailwayInstallationWriter = writeRailwayInstallation): InstallationProvider {
   const active = new Set<string>();
   return {
     id: 'railway', revision: config.revision,
@@ -157,7 +157,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
             if (active.has(key)) throw new Error('A launch is already creating this project');
             active.add(key);
             try {
-              await createInstallation(reconciler, access, config, input, observe, request, sleep, recovery);
+              await createInstallation(reconciler, write, access, config, input, observe, request, sleep, recovery);
             } finally {
               active.delete(key);
             }
@@ -181,7 +181,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
                 throw new Error('The original workspace was not authorized');
               }
-              await maintainInstallation(reconciler, access, config, target, action, observe, beforeWrite, request, sleep);
+              await maintainInstallation(reconciler, write, access, config, target, action, observe, beforeWrite, request, sleep);
             },
           };
         },
@@ -190,7 +190,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
   };
 }
 
-async function createInstallation(reconciler: InstallationReconciler, access: RailwayAccess, config: RailwayInstallationConfig, input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
+async function createInstallation(reconciler: InstallationReconciler, write: RailwayInstallationWriter, access: RailwayAccess, config: RailwayInstallationConfig, input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>, recovery?: InstallationRecovery) {
   const { step, project, environment } = observe;
   await step('Verify the pinned installer', 'WORKING');
@@ -256,14 +256,15 @@ async function createInstallation(reconciler: InstallationReconciler, access: Ra
         verifySignIn: Boolean(plan.hostnames),
         ...(!submitted || plan.hostnames ? { async apply() {
           if (!submitted) {
-            if ((await readServices(access, id, environmentId)).length !== 0) throw new Error('The environment already contains services');
             const enrollment = plan.name === 'production' ? recovery?.marketplaceEnrollment?.(id) : undefined;
             if (enrollment) {
               const worker = Object.values(plan.config.services).find(({ name }) => name === customerInstallationNames(plan.name).worker)!;
               setTemplateValue(worker.variables ??= {}, 'PLATFOLIO_MARKETPLACE_ENROLLMENT', enrollment);
             }
-            await recovery?.beforeWrite(plan.name);
-            await deployRailwayTemplate(access, { projectId: id, environmentId, workspaceId, templateId, serializedConfig: plan.config });
+            await write(access, { projectId: id, environmentId, workspaceId },
+              { kind: 'place', templateId, template: plan.config }, {
+                async checkpointBeforePlacement() { await recovery?.beforeWrite(plan.name); }, sleep,
+              });
             await step('Deploy ' + plan.name + ' services', 'READY');
           }
           if (plan.hostnames && recovery) {
@@ -286,7 +287,7 @@ async function pinnedInstaller(access: RailwayAccess, config: RailwayInstallatio
   return { templateId, serializedConfig };
 }
 
-async function maintainInstallation(reconciler: InstallationReconciler, access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
+async function maintainInstallation(reconciler: InstallationReconciler, write: RailwayInstallationWriter, access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
   action: InstallationMaintenance, observe: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>) {
   const projects = async () => {
@@ -378,78 +379,50 @@ async function maintainInstallation(reconciler: InstallationReconciler, access: 
     services: new Map(core.map(({ serviceName, serviceId }) => [serviceName, serviceId])),
     database: { serviceId: database.serviceId, image: databaseImage },
   });
-  const origin = await reconcileRailwayInstallation(reconciler, access, { projectId: verified.id, environmentId: placement.id },
-    deployment, request, sleep, {
-      update: true,
-      async apply() {
-        // Preserve customer configuration, service identities, storage and networking.
-        for (const name of upgrade) {
-          const current = existing.find(({ serviceName }) => serviceName === name)!;
-          const image = desired.find((item) => item.name === name)!.source!.image!;
-          const scope = { environmentId: placement.id, serviceId: current.serviceId };
-          const label = `Update ${name}`;
-          await observe.step(label, 'WORKING');
-          if (name === names.identity && target.identityAdministrator) {
-            await beforeWrite();
-            await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope }, identityAdminSettings(target.identityAdministrator));
-          }
-          if (name === names.site) {
-            await beforeWrite();
-            await writeRailwayVariable(access, { projectId: verified.id, ...scope, ...privateInstallationRole });
-          }
-          if (sessionsBehindApi && name === names.api) {
-            await beforeWrite();
-            await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope },
-              { [sessionKeyName]: sessionKeyReference, HOST: '::' });
-          }
+  const registrationKey = 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION';
+  const updates = [...upgrade].map((name) => {
+    const current = core.find(({ serviceName }) => serviceName === name)!;
+    const selected = desired.find((item) => item.name === name)!;
+    const variables = {
+      ...(name === names.identity ? identityAdminSettings(target.identityAdministrator) : {}),
+      ...(name === names.site ? {
+        [privateInstallationRole.name]: privateInstallationRole.value,
+        ...(sessionsBehindApi ? { PLATFOLIO_INTERNAL_API_ORIGIN: privateApiOrigin } : {}),
+      } : {}),
+      ...(name === names.api ? {
+        ...(sessionsBehindApi ? { [sessionKeyName]: sessionKeyReference, HOST: '::' } : {}),
+        ...(target.hubSignInRegistration ? { [registrationKey]: target.hubSignInRegistration } : {}),
+        ...(typeof sharedServicesSetting === 'string' ? { PLATFOLIO_CROSS_SPOKE_SERVICES: sharedServicesSetting } : {}),
+      } : {}),
+      ...((name === names.api || name === names.worker) && typeof apiArtifactOrigin === 'string'
+        ? { [artifactOriginKey]: apiArtifactOrigin } : {}),
+    };
+    return { name, id: current.serviceId, image: selected.source.image, variables };
+  });
+  const scope = { projectId: verified.id, environmentId: placement.id, workspaceId: target.workspaceId };
+  const origin = await reconcileRailwayInstallation(reconciler, access, scope, deployment, request, sleep, {
+    update: true,
+    async apply() {
+      await write(access, scope, { kind: 'update', services: updates }, {
+        beforeWrite, sleep,
+        progress: (name, state) => observe.step('Update ' + name, state),
+        async afterService(name) {
           if (sessionsBehindApi && name === names.site) {
-            await beforeWrite();
-            await writeRailwayVariable(access, { projectId: verified.id, ...scope,
-              name: 'PLATFOLIO_INTERNAL_API_ORIGIN', value: privateApiOrigin });
+            const site = updates.find((entry) => entry.name === name)!;
+            await retireInstallationSiteDatabaseReference(access, { ...scope, siteName: name,
+              siteId: site.id, siteImage: site.image }, beforeWrite);
           }
-          if (name === names.api && target.hubSignInRegistration) {
-            await beforeWrite();
-            await writeRailwayVariable(access, { projectId: verified.id, ...scope,
-              name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: target.hubSignInRegistration });
-          }
-          if (name === names.api && (sharedServicesSetting === 'on' || sharedServicesSetting === 'off')) {
-            await beforeWrite();
-            await writeRailwayVariable(access, { projectId: verified.id, ...scope,
-              name: 'PLATFOLIO_CROSS_SPOKE_SERVICES', value: sharedServicesSetting });
-          }
-          if ((name === names.api || name === names.worker) && typeof apiArtifactOrigin === 'string') {
-            await beforeWrite();
-            await writeRailwayVariable(access, { projectId: verified.id, ...scope, name: artifactOriginKey, value: apiArtifactOrigin });
-          }
-          await beforeWrite();
-          if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });
-          await beforeWrite();
-          await deployRailwayService(access, scope);
-          await waitForServiceDeployment(access, verified.id, scope, current.latestDeployment?.id, image, sleep);
-          if (sessionsBehindApi && name === names.site) {
-            await retireInstallationSiteDatabaseReference(access, { projectId: verified.id, environmentId: placement.id,
-              siteName: name, siteId: current.serviceId, siteImage: image }, beforeWrite);
-          }
-          await observe.step(label, 'READY');
-        }
-      },
-    });
+        },
+      });
+    },
+  });
   await observe.environment(action.environment, origin.site);
   await observe.addresses?.(action.environment, origin);
 }
 
-async function waitForServiceDeployment(access: RailwayAccess, projectId: string, scope: { environmentId: string; serviceId: string },
+function waitForServiceDeployment(access: RailwayAccess, projectId: string, scope: { environmentId: string; serviceId: string },
   previous: string | undefined, image: string, sleep: (ms: number) => Promise<unknown>) {
-  for (let attempt = 0; attempt < 84; attempt++) {
-    const service = (await readServices(access, projectId, scope.environmentId)).find(({ serviceId }) => serviceId === scope.serviceId);
-    const next = service?.latestDeployment;
-    if (next && next.id !== previous && service?.source?.image === image) {
-      if (next.status === 'SUCCESS') return;
-      if (['FAILED', 'CRASHED', 'REMOVED'].includes(next.status)) break;
-    }
-    await sleep(5000);
-  }
-  throw new Error('The new deployment could not be verified');
+  return waitForInstallationDeployment(() => readServices(access, projectId, scope.environmentId), scope.serviceId, previous, image, sleep);
 }
 
 function installationPlacement(target: InstallationTarget,

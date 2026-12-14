@@ -1,15 +1,25 @@
 import { Context, Service } from 'cordis';
 import { reconcileInstallation, type InstallationReconciler } from '@platfolio/contracts/installation-deployment';
 
-export class InstallationDeploymentService extends Service<InstallationReconciler> {
+import { writeRailwayInstallation, type RailwayInstallationWriter } from '@platfolio/contracts/railway-installation-write';
+
+export interface InstallationDeploymentPlugins {
+  reconciler?: InstallationReconciler;
+  railwayWriter?: RailwayInstallationWriter;
+}
+
+export class InstallationDeploymentService extends Service<InstallationDeploymentPlugins> {
   static inject = [] as const;
   static provide = 'installationDeployment' as const;
 
   readonly reconciler: InstallationReconciler;
 
-  constructor(ctx: Context, reconciler: InstallationReconciler = reconcileInstallation) {
+  readonly railwayWriter: RailwayInstallationWriter;
+
+  constructor(ctx: Context, plugins: InstallationDeploymentPlugins = {}) {
     super(ctx, 'installationDeployment');
-    this.reconciler = reconciler;
+    this.reconciler = plugins.reconciler ?? reconcileInstallation;
+    this.railwayWriter = plugins.railwayWriter ?? writeRailwayInstallation;
   }
 }
 

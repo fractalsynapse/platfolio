@@ -4,6 +4,7 @@ const workload = z.object({
   name: z.string().min(1),
   image: z.string().regex(/^[^@\s]+@sha256:[a-f0-9]{64}$/).optional(),
   id: z.string().min(1).optional(),
+  digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(),
 }).strict();
 
 export const installationDeploymentPlan = z.object({
@@ -39,11 +40,12 @@ export const reconcileInstallation: InstallationReconciler = {
       if (plan.projectId !== undefined && plan.projectId !== observed.projectId) {
         throw new Error('The provider returned a different installation project');
       }
-      if (!plan.workloads.every(({ name, image, id }) => {
+      if (!plan.workloads.every(({ name, image, id, digest }) => {
         const matches = observed.workloads.filter((entry) => entry.name === name);
         const running = matches[0];
         return matches.length === 1 && running?.ready &&
-          (image === undefined || running.image === image) && (id === undefined || running.id === id);
+          (image === undefined || running.image === image) && (id === undefined || running.id === id) &&
+          (digest === undefined || running.image?.endsWith('@' + digest));
       })) continue;
       const verified = await operation.verify(observed.state, plan);
       if (verified !== undefined) return verified;

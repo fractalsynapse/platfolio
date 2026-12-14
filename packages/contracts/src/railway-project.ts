@@ -34,6 +34,15 @@ export async function createRailwayProject({ transport, credential }: ProjectAcc
   return data.projectCreate.id;
 }
 
+export async function updateRailwayProjectDescription({ transport, credential }: ProjectAccess, projectId: string, description: string) {
+  const result = await transport.graphql<{ projectUpdate: { id: string } }>({
+    operation: 'projectUpdate', credential,
+    query: 'mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }',
+    variables: { id: projectId, input: { description } },
+  });
+  if (result.projectUpdate?.id !== projectId) throw new Error('Railway did not confirm the project update');
+}
+
 export async function createRailwayEnvironment({ transport, credential }: ProjectAccess, projectId: string, name: string): Promise<Environment> {
   const data = await transport.graphql<{ environmentCreate: Environment }>({
     operation: 'environmentCreate', credential,

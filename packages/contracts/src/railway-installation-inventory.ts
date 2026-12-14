@@ -36,12 +36,12 @@ export function isSpokeSupportWorker(service: InstallationService, environment: 
 
 export async function readInstallationServices(access: RailwayAccess, projectId: string, environmentId: string): Promise<InstallationService[]> {
   type Instances = { edges: { node: InstallationService }[]; pageInfo: { hasNextPage: boolean } };
-  const { environment: observed } = await access.transport.graphql<{ environment: { serviceInstances: Instances } }>({
+  const { environment: observed } = await access.transport.graphql<{ environment: { id: string; projectId: string; serviceInstances: Instances } | null }>({
     ...access, operation: 'installationServices',
-    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { id domain targetPort syncStatus } customDomains { id domain targetPort } } } } pageInfo { hasNextPage } } } }',
+    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { id projectId serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { id domain targetPort syncStatus } customDomains { id domain targetPort } } } } pageInfo { hasNextPage } } } }',
     variables: { projectId, environmentId },
   });
-  if (!Array.isArray(observed?.serviceInstances?.edges) || observed.serviceInstances.pageInfo?.hasNextPage !== false) {
+  if (observed?.id !== environmentId || observed.projectId !== projectId || !Array.isArray(observed.serviceInstances?.edges) || observed.serviceInstances.pageInfo?.hasNextPage !== false) {
     throw new Error('The full installation service inventory could not be verified');
   }
   return observed.serviceInstances.edges.map(({ node }) => node);
