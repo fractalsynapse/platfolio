@@ -740,11 +740,13 @@ connections from its browser.
 
 Add a workflow dispatch with inputs `action`, `release-tag` and `review-id`.
 Call the reusable workflow from a job like this, replacing the reference with
-the reviewed workflow SHA.
+the reviewed workflow SHA. GitHub validates the caller's permission ceiling
+against both profiles. Each selected job narrows its own token permissions.
 
 ```yaml
 permissions:
   contents: read
+  actions: read
   deployments: write
 uses: fractalsynapse/platfolio/.github/workflows/deploy-installation.yml@WORKFLOW_SHA
 with:

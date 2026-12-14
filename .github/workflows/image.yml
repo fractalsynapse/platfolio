@@ -441,6 +441,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # GitHub validates permissions for every called job before evaluating the profile.
+      # The selected hub job narrows its token to contents and actions read.
+      deployments: write
     uses: ./.github/workflows/deploy-installation.yml
     secrets: inherit
     with:
