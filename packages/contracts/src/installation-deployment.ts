@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { InfraPlan } from './infra.ts';
+import type { InstallationProvider } from './installation-provider.ts';
 
 const workload = z.object({
   name: z.string().min(1),
@@ -29,6 +31,18 @@ interface InstallationDeployment<State, Result> {
 export interface InstallationReconciler {
   run<State, Result>(plan: InstallationDeploymentPlan, operation: InstallationDeployment<State, Result>): Promise<Result>;
 }
+
+/** Each entry point registers its bound adapter without exposing credentials to the kernel. */
+export interface InstallationDeploymentProvider {
+  id: string;
+  contract: string;
+  workspace?: InstallationProvider;
+  deployHub?(plan: InfraPlan, revision: string): Promise<readonly {
+    name: string; id: string; image?: string | undefined;
+  }[]>;
+}
+
+export type InstallationDeploymentProviderFactory = (reconciler: InstallationReconciler) => InstallationDeploymentProvider;
 
 export const reconcileInstallation: InstallationReconciler = {
   async run(input, operation) {

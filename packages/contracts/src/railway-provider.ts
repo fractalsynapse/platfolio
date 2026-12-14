@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { deployRailwayTemplate, railwayPostgresTemplate, readPrivateRailwayDatabase } from './railway-template.ts';
 import {
-  HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
+  HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, managedDatabaseIssues, planIssues,
   CONTRACT_VERSION,
   existingVolumeSelections, type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type EnvironmentPlan, type InfraPlan, type ExistingVolumeSelection, type InfraProvider,
   type Issue, type RedeployResult, type SecretPresence, type SecretWriteResult, type ServicePlan, type StateSnapshot,
@@ -270,10 +270,12 @@ export class RailwayInfraProvider implements InfraProvider {
       // Copied, not passed through: the advertised set is mutable in the contract type while
       // OPERATIONS is a readonly tuple, and a driver must not be able to mutate the shared list.
       operations: [...OPERATIONS],
-      // What is actually supported. Ceilings and databases/buckets are absent from this list on purpose.
+      // Managed database support follows the templates configured for this provider.
       // `per-environment-provisioning` replaced `environment-cloning`: every environment is created from its own
       // declaration, because a duplicated environment inherits the source's database configuration (D57).
-      features: [KEEP_DATA_FEATURE, 'service-domains', 'custom-domains', 'literal-configuration', 'preserve-secret-references', 'per-environment-tokens', 'deploy-waiting', 'per-environment-provisioning'],
+      features: [KEEP_DATA_FEATURE, 'service-domains', 'custom-domains', 'literal-configuration', 'preserve-secret-references',
+        'per-environment-tokens', 'deploy-waiting', 'per-environment-provisioning',
+        ...Object.keys(this.databaseTemplates).filter((kind) => this.databaseTemplates[kind]).map((kind) => 'managed-' + kind)],
     };
   }
 
@@ -281,6 +283,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const issues: Issue[] = planIssues(plan);
     const parsed = InfraPlanSchema.safeParse(plan);
     if (!parsed.success) return issues;
+    issues.push(...managedDatabaseIssues(parsed.data, Object.keys(this.databaseTemplates).filter((kind) => this.databaseTemplates[kind])));
 
     if (plan.provider !== 'railway' && plan.provider !== 'sample') {
       issues.push({ path: ['provider'], code: 'unknown-provider', message: `railway provider asked to plan for "${plan.provider}"` });

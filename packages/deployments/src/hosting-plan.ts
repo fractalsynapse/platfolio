@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
+import { managedPostgresOutputs as outputs } from '../../contracts/src/infra.ts';
 import { buildPlan, composeHostMounts, enabledEnvironments, inspectComposeSource, literalComposeDefault, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
 import { composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
@@ -32,8 +33,6 @@ function previewDatabases(placement: Placement, origin: (name: string) => Databa
   }]);
 }
 
-const outputs = { connection_url: 'DATABASE_URL', host: 'PGHOST', port: 'PGPORT',
-  database: 'POSTGRES_DB', username: 'POSTGRES_USER', password: 'POSTGRES_PASSWORD' };
 const hostedName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const issue = (message: string, field: string, code: Issue['code'] = 'invalid_request'): Issue =>
   ({ code, message, field: field.slice(0, 160) });

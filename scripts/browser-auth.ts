@@ -95,19 +95,13 @@ export function realmOfIssuer(issuer: string | undefined): string | undefined {
 }
 
 /**
- * The environment maps a platform description declares, read from its Compose text: each service's base
- * `environment:`, and each `x-platfolio.environmentValues.<env>` composed over it the way `buildPlan` composes
- * them (D56).
- *
- * Two keys of one file, deliberately, and not a second renderer: `platform-deploy.ts` drives
- * `parseCompose` -> `validateManifest` -> `buildPlan`, which needs the generated prod overlay for an image
- * digest and has nothing to do with where a UI is served from. What lives here exists so the seed that writes a
- * realm and the test that checks the realm agree on one reader of the same two lines.
+ * Read each service's environment and hosting overrides to resolve the browser origins for realm seeding.
  */
-export function declaredEnvironmentsFrom(composeText: string): DeclaredEnvironment[] {
+export function declaredEnvironmentsFrom(composeText: string,
+  settings: Record<string, { compose?: Record<string, unknown> | undefined; hosting?: Record<string, unknown> | undefined }> = {}): DeclaredEnvironment[] {
   let doc: unknown;
   try {
-    doc = parseYaml(composeText, { uniqueKeys: true });
+    doc = parseYaml(composeText, { uniqueKeys: true, logLevel: 'silent' });
   } catch (error) {
     throw new Error(`the platform description does not parse: ${(error as Error).message}`);
   }
@@ -116,12 +110,15 @@ export function declaredEnvironmentsFrom(composeText: string): DeclaredEnvironme
   for (const [name, raw] of Object.entries(services)) {
     const svc = asRecord(raw);
     const vars: Record<string, string> = {};
-    for (const [key, value] of Object.entries(asRecord(svc?.environment))) vars[key] = String(value ?? '');
+    const configuration = settings[name];
+    const environment = configuration?.compose?.environment ?? svc.environment;
+    const hosted = configuration?.hosting ?? asRecord(svc['x-platfolio']);
+    for (const [key, value] of Object.entries(asRecord(environment))) vars[key] = String(value ?? '');
     out.push({ environment: '', declaredIn: `services.${name} environment`, vars });
-    for (const [envName, rawOverrides] of Object.entries(asRecord(asRecord(svc?.['x-platfolio'])?.environmentValues))) {
+    for (const [envName, rawOverrides] of Object.entries(asRecord(hosted.environmentValues))) {
       const composed: Record<string, string> = { ...vars };
       for (const [key, value] of Object.entries(asRecord(rawOverrides))) composed[key] = String(value ?? '');
-      out.push({ environment: envName, declaredIn: `services.${name} x-platfolio.environmentValues.${envName}`, vars: composed });
+      out.push({ environment: envName, declaredIn: `services.${name} hosting environmentValues.${envName}`, vars: composed });
     }
   }
   return out;

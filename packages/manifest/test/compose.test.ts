@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
+import { hubPlan } from '../../../scripts/deploy-hub.ts';
 import { inspectComposeSource, parseCompose, renderProdOverlay } from '../src/compose.ts';
 import { marketplaceBundleManifest } from '../src/marketplace-bundle.ts';
 import { validateManifest } from '../src/validate.ts';
@@ -238,31 +237,16 @@ test('a Compose document reaches the same plan the manifest format does', () => 
 });
 
 test('platfolio can describe and plan its own deployment (step 7, #172)', () => {
-  const root = path.resolve('.');
-  // The platform files sit at the repository root now (D50): platfolio is described the way a
-  // tenant is, which is the point -- this test reads the same paths the deploy tool reads.
-  const dir = root;
-  if (!fs.existsSync(path.join(dir, 'compose.yaml'))) {
-    assert.fail('compose.yaml is the reference case for D29; it must stay in the tree');
-  }
-  const base = fs.readFileSync(path.join(dir, 'compose.yaml'), 'utf8');
-  const parsed = parseCompose(base, {
-    resolveArtifact: (service) => `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}`,
-  });
-  assert.deepEqual(parsed.issues.map((x) => x.code), [], JSON.stringify(parsed.issues.map((x) => x.code)));
-  assert.ok(parsed.manifest, 'the self-host composition must produce a manifest');
-  assert.equal(parsed.manifest.metadata.name, 'platfolio-control-plane');
-  assert.equal(validateManifest(parsed.manifest).length, 0, JSON.stringify(validateManifest(parsed.manifest)));
-
-  const services = Object.keys(parsed.manifest.spec.services).sort();
-  assert.deepEqual(services, ['api', 'artifact-backend', 'artifact-gateway', 'identity', 'openbao', 'site']);
-
-  // 'selfhost' here is the INSTANCE id, which the provider turns into the Railway project name
-  // `platfolio-selfhost` (measured, and the live project carries that name). It is not a path: renaming it
-  // would look for a different project rather than move a directory.
-  const plan = buildPlan(parsed.manifest, { instanceId: 'selfhost', teamId: 'platfolio' });
-  const production = plan.environments.find((e) => e.name === 'production');
-  assert.ok(production, 'the composition enables production');
+  const resolve = (service: string) => `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}`;
+  const [production] = hubPlan('production', resolve, {
+    site: 'platfolio.dev', api: 'api.platfolio.dev', identity: 'auth.platfolio.dev',
+  }, 'owner@example.test').environments;
+  const [staging] = hubPlan('staging', resolve, {
+    site: 'preview.platfolio.dev', api: 'staging-api.platfolio.dev', identity: 'staging-auth.platfolio.dev',
+  }, 'owner@example.test').environments;
+  assert.ok(production && staging);
+  const services = production.services.map(({ name }) => name).sort();
+  assert.deepEqual(services, ['api', 'identity', 'openbao', 'site']);
   const byName = new Map(production.services.map((s) => [s.name, s]));
 
   // Every planned service is pinned by digest -- the rule that refused a placeholder for a tenant (#84) is
@@ -275,18 +259,16 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
   }
   // The command finding from #172: Keycloak is pointless without its start command, and the renderer had been
   // dropping every list-valued Compose `command` on the floor.
-  assert.equal(byName.get('identity')?.command, '/opt/keycloak/bin/kc.sh start', 'a list-valued command must survive to the plan, joined with quoting where needed');
+  assert.equal(byName.get('identity')?.command, '/opt/keycloak/bin/platfolio-entrypoint.sh start-private', 'a list-valued command must survive to the plan, joined with quoting where needed');
   assert.equal(byName.get('api')?.command, undefined, 'the api service has no command override');
 
   const hosted = production.domains.map((d) => d.host).sort();
   assert.deepEqual(hosted, ['api.platfolio.dev', 'auth.platfolio.dev', 'platfolio.dev']);
-  const staging = plan.environments.find((e) => e.name === 'staging');
-  assert.ok(staging);
-  assert.deepEqual(staging.domains.map((d) => d.host).sort(), ['preview.platfolio.dev', 'staging-api.platfolio.dev']);
+  assert.deepEqual(staging.domains.map((d) => d.host).sort(), ['preview.platfolio.dev', 'staging-api.platfolio.dev', 'staging-auth.platfolio.dev']);
   for (const environment of [production, staging]) {
     const apiService = environment.services.find((s) => s.name === 'api')!;
     const siteService = environment.services.find((s) => s.name === 'site')!;
-    assert.equal(apiService.healthPath, '/status');
+    assert.equal(apiService.healthPath, '/readyz');
     assert.equal(siteService.healthPath, '/status');
     const api = Object.fromEntries(apiService.env.map((v) => [v.name, v.literal]));
     const site = Object.fromEntries(siteService.env.map((v) => [v.name, v.literal]));
