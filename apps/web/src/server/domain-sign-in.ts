@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { webGateway } from './gateway.ts';
 import { browserSiteOrigin } from './oidc.ts';
 
 export function workspaceCommit() {
@@ -13,7 +14,7 @@ function signInAddress() {
 
 export function domainSignInBinding(origin: string, commit = workspaceCommit()): string | undefined {
   const { id: domain, origin: expected } = signInAddress();
-  if (!domain || origin !== expected || process.env.PLATFOLIO_INSTALLATION_ROLE !== 'private') return;
+  if (!domain || origin !== expected || !webGateway().has('domain-sign-in')) return;
   return createHash('sha256').update(JSON.stringify([domain, origin, commit])).digest('hex');
 }
 

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { ApplyResultSchema, samplePlan, type ApplyResult, type Attestation, type InfraPlan } from '../../../packages/contracts/src/index.ts';
 import { readIntent, runManagedAction, type RunnerDeps } from '../src/runner.ts';
@@ -40,6 +42,14 @@ function harness(over: Partial<RunnerDeps> & { applyResult?: ApplyResult } = {})
   return { deps, outputs, posted, logged, applied };
 }
 
+test('the bundled action starts without the database or gateway runtime', () => {
+  const bundle = new URL('../../../.github/actions/platfolio-managed/dist/managed-action.mjs', import.meta.url);
+  const boot = spawnSync(process.execPath, [fileURLToPath(bundle)], { env: {}, encoding: 'utf8', timeout: 5000 });
+  assert.ifError(boot.error);
+  assert.equal(boot.status, 2, boot.stderr);
+  assert.match(boot.stderr, /^PLATFOLIO_URL is required/);
+});
+
 test('the dispatch inputs become an intent, and a missing one is a hard error', () => {
   assert.equal(readIntent(env).instanceId, 'inst-1');
   assert.equal(readIntent(env).planHash, HASH, 'the sha256: prefix is normalized on the way in');
@@ -49,7 +59,7 @@ test('the dispatch inputs become an intent, and a missing one is a hard error', 
   assert.throws(() => readIntent({ ...env, INPUT_PLAN_HASH: 'not-a-hash' }), /./, 'a malformed hash is refused, not truncated into acceptance');
 });
 
-test('a missing provider credential refuses before any plan is fetched or applied', async () => {
+test('a missing provider credential refuses after reading the plan and before applying it', async () => {
   const h = harness();
   const withoutToken = { ...env, RAILWAY_TOKEN: '' };
   const result = await runManagedAction({ ...h.deps, env: withoutToken, missingCredentials: () => ['RAILWAY_TOKEN'] });
@@ -119,10 +129,10 @@ test('a plan that cannot be read is refused with an attestation, not left as a s
   assert.equal(h.applied.length, 0);
 });
 
-test('a provider call that throws still surfaces as a rejected run', async () => {
-  // Deliberate: once applyPlan has been called the outcome is unknown -- resources may have changed -- so a
-  // swallowed exception would let platfolio believe the plan was applied. The job must go red.
-  const h = harness({ applyPlan: async () => { throw new Error('transport exploded'); } });
-  await assert.rejects(() => runManagedAction(h.deps));
-  assert.equal(h.posted.length, 0, 'an unknown result cannot be attested as a known one');
+test('a provider exception fails the job and records an unverified outcome', async () => {
+  const h = harness({ applyPlan: async () => { throw new Error('transport rejected Authorization Bearer supersecretvalue123'); } });
+  const result = await runManagedAction(h.deps);
+  assert.equal(result.status, 'failed');
+  assert.match(String(result.attestation.errorCode), /provider-execution-failed/);
+  assert.ok(!JSON.stringify(h.posted).includes('supersecretvalue123'));
 });

@@ -1,39 +1,24 @@
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { installationInternalHttp, compileInstallationTemplate, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
-import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
-import { installationPublicChecks, readInstallationSignIn } from '../packages/contracts/src/installation-runtime.ts';
-import { physicalServiceName, redactCredentialShaped, type ApplyResult } from '../packages/contracts/src/index.ts';
+import { hubHostname, hubPlan, hubTargets, type HubTarget } from '../packages/deployments/src/hosting/railway-hub-plan.ts';
+import { loadCandidatePlugins } from '../packages/kernel/src/plugin-loader.ts';
+import { withHosting } from '../packages/kernel/src/hosting.ts';
+import { verifyDeployedInstallation } from '../packages/workspaces/src/verify-deployed-installation.ts';
+import { redactCredentialShaped, type ApplyResult } from '../packages/contracts/src/index.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
-import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
+import { checkoutReleaseTags, resolveCheckoutCandidate } from '../packages/manifest/src/platform-candidate.ts';
 import { railwayHubDeploymentProvider } from '../packages/workspaces/src/railway-hub-provisioning.ts';
-import { managedInstallerDatabase, renderRailwayInstaller } from './render-railway-installer.ts';
-import { openBaoConfig } from './customer-installation-topology.ts';
-import { hubProjectName, resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
-import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { managedInstallerDatabase, renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
+import { resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
+import { artifactR2Config } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
-import { stripeCheckoutConfig, type StripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
+import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const root = new URL('../', import.meta.url);
-const hubTargets = {
-  staging: { project: hubProjectName, environment: 'staging', instance: hubProjectName, installation: 'platfolio-hub' },
-  preview: { project: 'platfolio-hub-preview', environment: 'staging', instance: 'hub-preview', installation: 'platfolio-hub-preview' },
-  production: { project: hubProjectName, environment: 'production', instance: hubProjectName, installation: 'platfolio-hub-production' },
-} as const;
-type HubTarget = keyof typeof hubTargets;
-type HubDispatchInputs = { deploy_staging?: unknown; deploy_preview?: unknown };
-interface StagingOptions {
-  recoverySpoke?: string | undefined;
-  stageSharedIdentity?: boolean;
-  crossSpokeServices?: 'on' | 'off' | undefined;
-  mail?: HubMailSettings | undefined;
-}
-type HubMailSettings = Record<'PLATFOLIO_SMTP_HOST' | 'PLATFOLIO_SMTP_PORT' | 'PLATFOLIO_SMTP_USER' | 'PLATFOLIO_EMAIL_FROM', string>;
-
 export function stagingHubMail(env: NodeJS.ProcessEnv) {
   const { PLATFOLIO_SMTP_HOST: host, PLATFOLIO_SMTP_PORT: port, PLATFOLIO_SMTP_USER: user,
     PLATFOLIO_EMAIL_FROM: from, PLATFOLIO_SMTP_PASSWORD: password } = env;
@@ -50,144 +35,12 @@ const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
   actions: string | undefined; event: string | undefined; ref: string | undefined; commit: string | undefined;
-  inputs?: HubDispatchInputs;
 }, sourceCommit: string, releaseTag: string | null) {
   if (ci.actions !== 'true' || ci.commit !== sourceCommit) throw new Error('Apply the hub from CI using this job’s exact source commit.');
   if (target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
       ci.ref === 'refs/tags/' + releaseTag) return;
-  const requested = (value: unknown) => value === true || value === 'true';
-  const stagingRetry = ci.event === 'workflow_dispatch' && requested(ci.inputs?.deploy_staging) && !requested(ci.inputs?.deploy_preview);
-  if (target === 'staging' && (ci.event === 'push' || stagingRetry) && ci.ref === 'refs/heads/staging' && !releaseTag) return;
-  if (target === 'preview' && ci.event === 'workflow_dispatch' && ci.ref?.startsWith('refs/heads/') && !releaseTag) return;
+  if (target === 'staging' && ci.event === 'push' && ci.ref === 'refs/heads/staging' && !releaseTag) return;
   throw new Error('This CI event and ref cannot deploy the selected hub target.');
-}
-
-function hostname(value: string) {
-  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value)) {
-    throw new Error('Use a fully qualified lowercase hostname for each public hub service.');
-  }
-  return value;
-}
-
-export function hubPlan(target: HubTarget, resolveArtifact: (service: string) => string, hosts: {
-  site: string; api: string; identity: string; artifacts?: string;
-}, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
-stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string,
-spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail }: StagingOptions = {}) {
-  const { project, environment, instance, installation } = hubTargets[target];
-  if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
-  if (mail && target !== 'staging') throw new Error('Use the staging SMTP relay only on the staging hub.');
-  if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
-    throw new Error('Stripe belongs to the staging sandbox or the live production hub.');
-  }
-  const site = hostname(hosts.site);
-  const api = hostname(hosts.api);
-  const identity = hostname(hosts.identity);
-  const artifacts = hosts.artifacts && hostname(hosts.artifacts);
-  if (r2 && !artifacts) throw new Error('Configure the hub artifact hostname before selecting R2 storage.');
-  if (artifacts && target === 'preview') throw new Error('Preview does not expose an OCI gateway.');
-  if (artifacts && target === 'production' && (!r2 || !publisherTeam)) {
-    throw new Error('The production OCI gateway requires its own R2 storage and an approved publisher team.');
-  }
-  if (recoverySpoke && (target !== 'staging' || !r2 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(recoverySpoke))) {
-    throw new Error('Recover this publication only on the staging hub with its private registry.');
-  }
-  if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
-  if (crossSpokeServices && target !== 'staging') throw new Error('Enable shared services only on the staging pilot.');
-  if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
-  const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
-  if (new Set(publicHosts).size !== publicHosts.length) throw new Error('Use distinct hostnames for the public hub services.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error('Set an initial Keycloak owner email.');
-  if (mailAdministrator && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(mailAdministrator)) {
-    throw new Error('Use the exact local Keycloak UUID for the hub mail administrator.');
-  }
-  const siteOrigin = 'https://' + site;
-  const apiOrigin = 'https://' + api;
-  const identityOrigin = 'https://' + identity;
-  return compileInstallationTemplate({ role: 'hub', environment, name: project, registry: Boolean(artifacts), instanceId: instance },
-    resolveArtifact, (manifest) => {
-      const runtime = installationRuntimeVariables({ site: siteOrigin, api: apiOrigin, identity: identityOrigin,
-        internalApi: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!) }, 'hub');
-      const vault = manifest.spec.services.openbao!;
-      const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
-      vault.env.BAO_LOCAL_CONFIG = openBaoConfig(vaultHost, 'hub-' + environment);
-      for (const name of ['api', 'identity']) {
-        manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_MAIL_RELAY_KEY', source: 'preserve' });
-        if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
-      }
-      if (mail) manifest.spec.services.identity!.secrets.push({ name: 'PLATFOLIO_SMTP_PASSWORD', source: 'preserve' });
-      if (launcher) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
-      for (const name of ['site', 'api']) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_WEB_SESSION_KEY', source: 'preserve' });
-      if (artifacts) {
-        const gateway = manifest.spec.services['artifact-gateway']!;
-        const backend = manifest.spec.services['artifact-backend']!;
-        if (r2) {
-          // Leave any previous volume attached in Railway so the filesystem deployment can be restored.
-          manifest.spec.resources.volumes = manifest.spec.resources.volumes.filter(({ service }) => service !== 'artifact-backend');
-          Object.assign(backend.env, {
-            'REGISTRY_STORAGE': 's3',
-            'REGISTRY_STORAGE_S3_BUCKET': r2.bucket,
-            'REGISTRY_STORAGE_S3_REGION': 'auto',
-            'REGISTRY_STORAGE_S3_REGIONENDPOINT': r2.origin,
-            'REGISTRY_STORAGE_S3_FORCEPATHSTYLE': 'true',
-          });
-          for (const name of ['REGISTRY_STORAGE_S3_ACCESSKEY', 'REGISTRY_STORAGE_S3_SECRETKEY']) {
-            backend.secrets.push({ name, source: 'preserve' });
-          }
-        }
-        const registry = {
-          PLATFOLIO_ARTIFACT_ORIGIN: 'https://' + artifacts,
-          PLATFOLIO_ARTIFACT_BACKEND: `http://${physicalServiceName('artifact-backend', environment)}.railway.internal:${backend.port}`,
-          ...(r2 ? { PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin, PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket } : {}),
-        };
-        gateway.domains = [artifacts];
-        gateway.environmentDomains = environment === 'staging' ? { staging: [artifacts] } : {};
-        gateway.env = { ...registry, PORT: String(gateway.port), HOST: '::' };
-        Object.assign(manifest.spec.services.api!.env, registry);
-        for (const service of [gateway, manifest.spec.services.api!]) service.secrets.push({ name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
-      }
-      // Advance staging onto the new migration ledger within its existing database.
-      const productStore = target === 'staging' ? { PLATFOLIO_DB_SCHEMA: 'platfolio_product' } : {};
-      if (stripe) manifest.spec.services.api!.secrets.push(
-        { name: 'PLATFOLIO_STRIPE_KEY', source: 'preserve' },
-        { name: 'PLATFOLIO_STRIPE_WEBHOOK_SECRET', source: 'preserve' },
-      );
-      if (environment === 'staging' && stripe?.connect) manifest.spec.services.api!.secrets.push(
-        { name: 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET', source: 'preserve' },
-      );
-      const settings = {
-        api: { host: api, env: { ...runtime.api, ...productStore, PLATFOLIO_INSTALLATION_ID: installation,
-          PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
-          PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
-          PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
-          PLATFOLIO_STRIPE_RELEASE_PILOT: stripe?.checkout?.pilot ? JSON.stringify(stripe.checkout.pilot) : '',
-          ...(publisherTeam ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam } : {}),
-          ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '',
-            PLATFOLIO_STAGING_SHARED_IDENTITY: stageSharedIdentity ? 'on' : 'off' } : {}),
-          ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),
-          PLATFOLIO_STRIPE_CONNECT_PILOT: environment === 'staging' && stripe?.connect ? JSON.stringify({
-            teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
-          }) : '',
-          ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
-        site: { host: site, env: { ...runtime.site,
-          ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
-        identity: { host: identity, env: { ...runtime.identity, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
-          ...mail,
-          ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
-      };
-      for (const [name, { host, env }] of Object.entries(settings)) {
-        const service = manifest.spec.services[name]!;
-        service.domains = [host];
-        service.environmentDomains = environment === 'staging' ? { staging: [host] } : {};
-        Object.assign(service.env, env);
-        const overrides = service.environmentValues?.[environment];
-        if (overrides) {
-          for (const [key, value] of Object.entries(env)) {
-            if (Object.hasOwn(overrides, key)) overrides[key] = value;
-          }
-        }
-      }
-    });
 }
 
 function dnsReport(domains: ApplyResult['domains'], output?: string) {
@@ -206,40 +59,6 @@ function dnsReport(domains: ApplyResult['domains'], output?: string) {
   }
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown.join('\n') + '\n');
   else console.log(markdown.join('\n'));
-}
-
-async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string },
-  sourceCommit: string, releaseTag: string | null, connectEnabled: boolean, requireRegistration: boolean) {
-  const origins = { site: 'https://' + hosts.site, api: 'https://' + hosts.api, identity: 'https://' + hosts.identity,
-    ...(hosts.artifacts ? { registry: 'https://' + hosts.artifacts } : {}) };
-  let pending = installationPublicChecks({ origins, revision: sourceCommit, role: 'hub', releaseTag });
-  for (let attempt = 0; attempt < 6 && pending.length; attempt++) {
-    if (attempt) await new Promise((resolve) => setTimeout(resolve, 10_000));
-    const outcomes = await Promise.all(pending.map(({ read }) => read()));
-    pending = pending.filter((_, index) => !outcomes[index]);
-  }
-  if (pending.length) throw new Error('Public hub checks pending: ' + pending.map(({ label }) => label).join(', ') + '. Check the reported DNS records and HTTPS, then retry this candidate.');
-  const authorization = await readInstallationSignIn(origins.site, origins.identity, fetch, true);
-  if (!authorization) {
-    throw new Error('The hub site could not start the browser session at the expected Keycloak issuer.');
-  }
-  if (requireRegistration) {
-    const login = await fetch(authorization, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
-    const html = await login.text();
-    if (!login.ok || !/id="kc-register"\s+href="[^"]*\/login-actions\/registration\b/.test(html)) {
-      throw new Error('Staging mail is not ready. Keycloak did not offer public registration after SMTP setup.');
-    }
-  }
-  if (connectEnabled) {
-    const result = await fetch(`https://${hosts.api}/api/v1/marketplace/connect-webhook`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
-      headers: { 'content-type': 'application/json' }, body: '{}',
-    });
-    const failure = await result.json() as { error?: string };
-    if (result.status !== 401 || failure.error !== 'invalid-payment-signature') {
-      throw new Error('The staging Stripe Connect webhook must be enabled and refuse unsigned events.');
-    }
-  }
 }
 
 export async function checkRecoveredPublication(api: string, release: {
@@ -288,15 +107,10 @@ async function main() {
   const owner = values['owner-email'] ?? process.env.PLATFOLIO_INSTALL_OWNER_EMAIL;
   if (!candidateFile || !site || !api || !identity || !owner) throw new Error('Supply the exact CI candidate, three hub hostnames and initial owner email.');
   const candidate = resolveCheckoutCandidate(candidateFile, fileURLToPath(root), values['release-tag']);
-  let inputs: HubDispatchInputs | undefined;
-  if (values.apply && target === 'staging' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
-    try { inputs = (JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? '', 'utf8')) as { inputs?: HubDispatchInputs }).inputs; }
-    catch { throw new Error('The staging retry requires its GitHub Actions dispatch inputs.'); }
-  }
+  const plugins = await loadCandidatePlugins('hub', candidate.pluginProfileDigest);
   if (values.apply) verifyHubApplyTarget(target, {
     actions: process.env.GITHUB_ACTIONS, event: process.env.GITHUB_EVENT_NAME,
     ref: process.env.GITHUB_REF, commit: process.env.GITHUB_SHA,
-    ...(inputs === undefined ? {} : { inputs }),
   }, candidate.sourceCommit, candidate.releaseTag);
   const oauth = process.env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
   const template = process.env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
@@ -304,7 +118,7 @@ async function main() {
     throw new Error('Use a valid Railway OAuth client ID and spoke template code.');
   }
   if (Boolean(oauth) !== Boolean(template)) throw new Error('Configure both the spoke installer template and its Railway OAuth client.');
-  if (target === 'preview' && oauth) throw new Error('Preview does not provision customer spokes.');
+  if (target === 'preview' && oauth) throw new Error('Preview does not provision private workspaces.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;
@@ -316,15 +130,15 @@ async function main() {
     return database ??= managedInstallerDatabase({ transport, credential: { kind: 'workspace', token } });
   };
   const installer = oauth && template && values.apply
-    ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api),
+    ? await renderRailwayInstaller(candidateFile, 'https://' + hubHostname(api),
       await databaseTemplate(),
-      'staging', crossSpokeServices, artifacts ? 'https://' + hostname(artifacts) : undefined)
+      'staging', crossSpokeServices, artifacts ? 'https://' + hubHostname(artifacts) : undefined)
     : undefined;
   const r2 = artifactR2Config(process.env);
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
-  const stripe = stripeCheckoutConfig(process.env, 'https://' + hostname(site));
+  const stripe = stripeCheckoutConfig(process.env, 'https://' + hubHostname(site));
   const mail = target === 'staging' ? stagingHubMail(process.env) : undefined;
   const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
@@ -371,7 +185,12 @@ async function main() {
     secretReferences,
     sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
     reportDomains: (domains) => dnsReport(domains, values['dns-output']),
-    verifyPublic: () => checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect), Boolean(mail)),
+    verifyPublic: () => verifyDeployedInstallation({
+      origins: { site: 'https://' + hosts.site, api: 'https://' + hosts.api, identity: 'https://' + hosts.identity,
+        ...(hosts.artifacts ? { registry: 'https://' + hosts.artifacts } : {}) },
+      commit: candidate.sourceCommit, pluginProfileDigest: plugins.digest, role: 'hub', releaseTag: candidate.releaseTag,
+      requireRegistration: Boolean(mail), verifyConnect: Boolean(stripe?.connect),
+    }),
     initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
       : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
       : name === 'PLATFOLIO_ARTIFACT_KEY' && service === 'artifact-gateway' ? artifactKey
@@ -387,13 +206,12 @@ async function main() {
       : name === 'PLATFOLIO_SMTP_PASSWORD' ? mail?.password
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
   });
-  const execution = await createKernel({ requiredServices: ['installationDeployment'],
-    installationDeployment: { providers: [railway] } });
-  const snapshot = await (async () => {
-    const deployment = execution.installationDeployment.forProvider(plan.provider);
-    if (!deployment?.deployHub) throw new Error('The selected provider cannot deploy this hub');
+  const snapshot = await withHosting({ provider: plan.provider, infrastructure: [],
+    installationDeployment: { providers: [railway, ...plugins.installation] } }, async ({ infra }) => {
+    const deployment = infra.installation(plan.provider);
+    if (!deployment?.deployHub) throw new Error('The selected provider cannot deploy the installation target');
     return deployment.deployHub(plan, candidate.sourceCommit);
-  })().finally(() => disposeKernel(execution));
+  });
   await railwayTarget.verify(snapshot);
   if (target !== 'preview') {
     const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';

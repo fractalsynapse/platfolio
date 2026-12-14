@@ -2,11 +2,10 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
-import { installationRole } from '../../../../../server/installation.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 
-if (installationRole() !== 'hub' || !/^[A-Za-z0-9_-]{43}$/.test(Astro.params.pairingId ?? '')) return Astro.rewrite('/404');
+if (!/^[A-Za-z0-9_-]{43}$/.test(Astro.params.pairingId ?? '')) return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -45,7 +44,7 @@ const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
       { label: 'Private workspace', value: review.workspaceName },
       { label: 'Hub team', value: team.displayName },
       { label: 'Access', value: 'Marketplace only' },
-      { label: 'Deployment control', value: 'Customer CI' },
+      { label: 'Deployment control', value: 'Repository CI' },
     ].map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
       <div><dt>Key fingerprint</dt><dd><code title={review.keyFingerprint}>{review.keyFingerprint.slice(0, 23)}…</code></dd></div>
     </WorkspaceFacts>

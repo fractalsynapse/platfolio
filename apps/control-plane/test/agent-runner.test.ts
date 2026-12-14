@@ -4,8 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { applyMigrations, dropSchema, PostgresStore } from '@platfolio/contracts';
 import { createAgentWorker } from '@platfolio/kernel';
-import { agentConfiguration, parseAgentYaml } from '../src/support-worker/configuration.ts';
-import { agentTool } from '../src/support-worker/tools.ts';
+import { agentConfiguration, parseAgentYaml } from '../../support-worker/src/configuration.ts';
+import { agentTool } from '../../support-worker/src/tools.ts';
 import { z } from 'zod';
 
 const yaml = `agents:

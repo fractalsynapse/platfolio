@@ -10,9 +10,9 @@ import { createIdentityFixture, marketplacePlatformDescriptorDigest, signToken }
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
-import { customerRegistryKeys } from '../../../scripts/customer-registry-keys.ts';
+import { customerRegistryKeys } from '../../../packages/deployments/src/artifacts/customer-registry-keys.ts';
 import { productGateway } from '../src/product.ts';
-import { createRegistryGateway } from '../../control-plane/src/artifact-gateway.ts';
+import { createRegistryGateway } from '../../../packages/deployments/src/artifacts/artifact-gateway.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 
 test('a spoke owner can issue and revoke a pull key for an exact retained public upstream image', async (t) => {
@@ -61,7 +61,7 @@ test('a spoke owner can issue and revoke a pull key for an exact retained public
       images: [{ published: image, retained: new URL(registry).host + '/' + repository + ':' + tag + '@' + digest }] });
   const workerOrigin = 'http://127.0.0.1:39281';
   const workerKey = 'w'.repeat(43);
-  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-registry-key', PLATFOLIO_INSTALLATION_ROLE: 'private',
+  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-registry-key', PLATFOLIO_DEPLOY_PROFILE: 'spoke',
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
     PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
     PLATFOLIO_LAUNCH_WORKER_URL: workerOrigin, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,

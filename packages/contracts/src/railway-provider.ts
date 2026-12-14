@@ -1,3 +1,6 @@
+import { templateReference } from './railway-template-service.ts';
+import { reconcileWorkloads, verifiedWorkload } from './workload-evidence.ts';
+import { namedRailwayHostnames } from './railway-hostname.ts';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { deployRailwayTemplate, railwayPostgresTemplate, readPrivateRailwayDatabase } from './railway-template.ts';
@@ -214,6 +217,14 @@ domainRecords: Record<string, NonNullable<StateSnapshot['domains'][number]['reco
 }
 
 
+function railwayGeneratedIngress(host: string) {
+  return host.endsWith('.generated.invalid') || host.endsWith('.up.railway.app');
+}
+
+const hasPreDeploy = (environment: EnvironmentPlan) => environment.services.some(({ preDeployCommand }) => Boolean(preDeployCommand));
+
+type PlacementOutput = Pick<ApplyResult, 'services' | 'domains' | 'failures'> & { notes: NonNullable<ApplyResult['notes']> };
+
 export class RailwayInfraProvider implements InfraProvider {
   // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
   // `string`, which widens a public field consumers narrow on -- a tightening for them even though it reads
@@ -279,6 +290,8 @@ export class RailwayInfraProvider implements InfraProvider {
     };
   }
 
+  nameGeneratedDomains = namedRailwayHostnames;
+
   validatePlan(plan: InfraPlan): Issue[] {
     const issues: Issue[] = planIssues(plan);
     const parsed = InfraPlanSchema.safeParse(plan);
@@ -335,8 +348,6 @@ export class RailwayInfraProvider implements InfraProvider {
 
     const failures: ApplyResult['failures'] = [];
     const notes: NonNullable<ApplyResult['notes']> = [];
-    const serviceIds = new Map<string, string>();
-    const resources: string[] = [];
     const services: StateSnapshot['services'] = [];
     const domains: ApplyResult['domains'] = [];
 
@@ -373,7 +384,6 @@ export class RailwayInfraProvider implements InfraProvider {
       !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
     }
-    const hasPreDeploy = (environment: EnvironmentPlan) => environment.services.some(({ preDeployCommand }) => Boolean(preDeployCommand));
     const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) ||
       plan.environments.some((environment) => hasPreDeploy(environment) || environment.services.some(({ bundledPostgres }) => bundledPostgres)) ||
       Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
@@ -404,12 +414,16 @@ export class RailwayInfraProvider implements InfraProvider {
     if (previousHash === plan.planHash) {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
-      const healthy = state.services.length > 0 && state.services.every((s) => s.status === 'live');
-      if (coverage.covered && (!deployAfterResources || healthy)) {
+      const sourcesMatch = this.matchesWorkloads(plan, state.services, false, false);
+      const running = sourcesMatch && this.matchesWorkloads(plan, state.services, true, false);
+      if (coverage.covered && sourcesMatch && (!deployAfterResources || running)) {
+        const verified = running && this.matchesWorkloads(plan, state.services);
+        if (running && !verified) failures.push({ step: 'verify', code: 'workload-image-drift',
+          message: 'The active deployment differs from the reviewed image. Review a redeploy before retrying.' });
         return {
           instanceId: plan.instanceId,
           planHash: plan.planHash,
-          verified: healthy,
+          verified,
           services: state.services,
           domains: state.domains,
           failures,
@@ -426,233 +440,23 @@ export class RailwayInfraProvider implements InfraProvider {
       });
     }
 
-    for (const environment of parsed.data.environments) {
-      const environmentId = bound?.id ?? await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
-      const token = await this.credentials.forEnvironment(projectId, environment.name);
-      const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
-      // Stage the runtime configuration before attaching a source that Railway could start automatically.
-      const postgresServices = new Set(environment.services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
-      const deployOrder = postgresServices.size
-        ? [...environment.services.filter(({ name }) => postgresServices.has(name)), ...environment.services.filter(({ name }) => !postgresServices.has(name))]
-        : environment.services;
-      const deferSource = hasPreDeploy(environment) || postgresServices.size > 0 || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
-
-      const placed = await this.environmentInstances(projectId, environmentId, token);
-      const projectServices = await this.listServices(projectId, workspaceCredential);
-      // The names are a projection of the plan, not of the project: what this environment will hold is
-      // answerable before anything is read. The read that remains (`projectServices`) exists for the
-      // legacy-shape path below and for the create/update decision, never to decide a name.
-      const physical = physicalNames(
-        environment.name,
-        [...environment.services.map((s) => s.name), ...environment.databases.map((d) => d.name)],
-      );
-
-      const previousFailures = failures.length;
-      const deployService = async (service: ServicePlan, name: string, serviceId: string) => {
-        const deployed = await this.deploy(serviceId, environmentId, token, failures);
-        const outcome = deployed ? await this.awaitDeployment(projectId, environmentId, serviceId, token, failures, notes) : { status: 'pending' as const, instanceId: serviceId };
-        // A deployment that does not come up is often a pull authorization problem, and the tenant -- not
-        // platfolio -- is the only party who can fix it. We cannot pull-test their image (we hold no registry
-        // credential by design) and must not read Railway build logs (they contain resolved environment
-        // values), so this is a hint attached to a real failure, never a claimed diagnosis.
-        if (outcome.status !== 'live') {
-          const hint = registryPullHint(service.image);
-          if (hint) {
-            notes.push({ step: `services.${service.name}`, code: 'image-pull-authorization-hint', message: hint });
-          }
+    const expected = { projectId, workloads: this.expectedWorkloads(plan) };
+    const verified = await reconcileWorkloads(expected, {
+      apply: async () => {
+        for (const environment of parsed.data.environments) {
+          const environmentId = bound?.id ?? await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
+          await this.placeEnvironment({ projectId, environmentId, environment, workspaceCredential, deployAfterResources },
+            { services, domains, failures, notes });
         }
-        services.push({
-          // The PHYSICAL name (D57), because this list is compared against `readState`, and readState can only
-          // report what the provider calls the service. Reporting the plan's logical name here would give one
-          // service two identities depending on which method produced the row.
-          name,
-          environment: environment.name,
-          externalId: outcome.instanceId,
-          status: outcome.status,
-          image: `${service.image}@${service.digest}`,
-          numReplicas: service.replicas,
-        });
-        return outcome.status;
-      };
-
-      for (const service of environment.services) {
-        const name = physical.get(service.name) ?? service.name;
-        let known = projectServices.find((s) => s.name === name);
-        if (!known) {
-          const legacy = await this.renameLegacyRow(projectId, environmentId, environment.name, service.name, name, projectServices, placed, workspaceCredential, notes, failures);
-          if (legacy.blocked) continue;
-          // The rename returned the SAME row id under its new name; `placed` is keyed by id, so the placement
-          // read still answers for it and nothing has to be re-read here.
-          known = legacy.row ? { id: legacy.row.id, name } : undefined;
-        }
-        let placedHere = known !== undefined && placed.has(known.id);
-        if (known && !placedHere) {
-          // `serviceCreate` refuses a name the project already holds (measured), and there is no
-          // `serviceInstanceCreate` in the captured schema, so a row that exists under the name this
-          // environment needs but runs nowhere cannot be given an instance: deleting it is the only way to
-          // free the name for the create that will place one. That is the D55 resume case -- the residue of an
-          // interrupted apply. A row that DOES run somewhere else is somebody's compute and is reported, never
-          // deleted to make room.
-          if (await this.reclaimUnplacedService(projectId, environmentId, known, workspaceCredential)) {
-            notes.push({
-              step: `services.${name}@${environment.name}`,
-              code: 'service-row-reclaimed',
-              message: `"${name}" existed in the project with no instance in any environment; the row was deleted so "${environment.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`,
-            });
-            known = undefined;
-            placedHere = false;
-          } else {
-            failures.push({
-              step: `services.${service.name}@${environment.name}`,
-              code: 'instance-missing-in-environment',
-              message: `"${service.name}" resolves to "${known.name}" in "${environment.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`,
-            });
-            continue;
-          }
-        }
-        const serviceId = await this.ensureService(projectId, environmentId, service, name, known, placedHere, token, notes, deferSource);
-        // Domain and instance placement take the *service* id; readState reports the *instance* id,
-        // because the instance is the per-environment thing that exists. Passing one where the other
-        // belongs silently drops the domain, which is what an earlier revision of this line did.
-        //
-        // The key stays the plan's logical name: every consumer below (domains, volumes, references) was
-        // written against the declaration, and the VALUE is the id of whichever physical service this
-        // environment resolved to (D57). Names are how the two environments stay apart; ids are how the plan
-        // keeps addressing one thing.
-        serviceIds.set(`${environment.name}/${service.name}`, serviceId);
-
-        for (const entry of service.env) {
-          if (entry.literal === undefined) continue;
-          await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
-        }
-        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment.name, failures, token);
-        if (reporting.has(service.name) && !(placed.get(serviceId)?.domainHosts.length)) {
-          await this.placeWorkerReport(projectId, environmentId, serviceId, environment.name, service.name, token);
-        }
-
-        // Measured on 2026-11-08: ceilings ARE reachable through `serviceInstanceLimitsUpdate`, even
-        // though the IaC graph has no field for them. An earlier revision of this provider reported them
-        // as deferred, which was a documentation limit (the renderer cannot emit them) mistaken for a
-        // provider limit. A failure to apply is reported, never swallowed.
-        if (service.limits) {
-          try {
-            await configureRailwayServiceLimits({ transport: this.transport, credential: token }, { environmentId, serviceId }, service.limits);
-          } catch (error) {
-            failures.push({ step: `services.${service.name}.limits`, code: 'ceilings-not-applied', message: `${(error as Error).message.slice(0, 120)} — the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
-          }
-        }
-
-        if (deployAfterResources && !deferSource && serviceId !== known?.id) {
-          await this.updateService(serviceId, environmentId, service, token);
-        }
-        if (!deployAfterResources) await deployService(service, name, serviceId);
-      }
-
-      // Managed database templates can start automatically. Verify the app's inputs before provisioning one.
-      if (failures.length > previousFailures && deferSource) continue;
-      for (const database of environment.databases) {
-        await this.provisionDatabase(projectId, environmentId, environment.name, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
-      }
-
-      for (const volume of environment.volumes ?? []) {
-        const serviceId = serviceIds.get(`${environment.name}/${volume.service}`);
-        const source = serviceId && placed.get(serviceId);
-        const initializePostgres = Boolean(serviceId && postgresServices.has(volume.service) &&
-          volume.mountPath === '/var/lib/postgresql/data' && (!source || !source.image && !source.deploymentId && !source.hasRepository));
-        await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes,
-          initializePostgres && serviceId ? async () => {
-            // The provider's filesystem can contain lost+found at the mount root.
-            // Only a new disk on a service without a running source is eligible.
-            const names = await this.configVariableNames(projectId, environmentId, serviceId);
-            if (!names.includes('PGDATA')) {
-              await this.upsertVariable(projectId, environmentId, serviceId, 'PGDATA', volume.mountPath + '/pgdata', token);
-            }
-          } : undefined);
-      }
-
-      if (deployAfterResources) {
-        if (failures.length > previousFailures) continue;
-        for (const { name, sourceService, targetService } of this.secretReferences) {
-          const sourceName = physical.get(sourceService);
-          const sourceId = serviceIds.get(`${environment.name}/${sourceService}`);
-          const targetId = serviceIds.get(`${environment.name}/${targetService}`);
-          if (!sourceName || !sourceId || !targetId) throw new Error('Could not verify the placement for a Railway secret reference.');
-          // Railway can retain a reference that resolved empty before its source was created.
-          await this.upsertVariable(projectId, environmentId, targetId, name, '${{' + sourceName + '.' + name + '}}', token);
-        }
-        await this.wireBundledPostgres(projectId, environmentId, environment, serviceIds, physical, token, failures);
-        if (failures.length > previousFailures) continue;
-        if (deferSource && !postgresServices.size) {
-          for (const service of deployOrder) {
-            await this.updateService(serviceIds.get(`${environment.name}/${service.name}`)!, environmentId, service, token);
-          }
-        }
-        const readyPostgres = new Set<string>();
-        for (const service of deployOrder) {
-          const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
-          if (!serviceId) continue;
-          if (service.bundledPostgres && !readyPostgres.has(service.bundledPostgres.service)) {
-            failures.push({ step: `services.${service.name}.bundledPostgres`, code: 'database-not-deployed',
-              message: 'The bundled PostgreSQL deployment is not healthy.' });
-            continue;
-          }
-          if (postgresServices.size) await this.updateService(serviceId, environmentId, service, token);
-          const outcome = await deployService(service, physical.get(service.name) ?? service.name, serviceId);
-          if (postgresServices.has(service.name) && outcome === 'live') readyPostgres.add(service.name);
-        }
-      }
-
-      for (const domain of environment.domains) {
-        const targetServiceId = serviceIds.get(`${environment.name}/${domain.service}`);
-        const domainServiceName = physical.get(domain.service) ?? domain.service;
-        const target = services.find((s) => s.name === domainServiceName && s.environment === environment.name);
-        if (!target || !targetServiceId) {
-          failures.push({ step: `domains.${domain.host}`, code: 'unknown-service', message: `domain targets "${domain.service}", which this plan does not define in "${environment.name}"` });
-          continue;
-        }
-        // Measured: serviceDomainCreate is NOT idempotent -- re-applying created a second hostname for the
-        // same service, so the plan looked satisfied while the tenant had two URLs. Check first.
-        const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
-        const named = domain.host.startsWith('platfolio-') && railwayIngress(domain.host);
-        const reused = already?.domainHosts.find((h) => h === domain.host)
-          ?? (!named && domain.host.endsWith('.up.railway.app') ? already?.domainHosts.find((h) => h.endsWith('.up.railway.app')) : undefined);
-        const placed = reused
-          ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? ('pending' as const) }
-          : named ? await this.placeNamedAppDomain(projectId, environmentId, targetServiceId, domain, token, failures)
-          : await this.createDomain(projectId, environmentId, targetServiceId, domain, token, failures);
-        // Read the provider's state rather than assuming issuance follows creation: a custom domain waits
-        // on DNS the tenant owns, and a Railway one waits on the deployment settling.
-        const settled = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
-        const state = settled?.domainStates[placed.host];
-        domains.push({
-          host: placed.host,
-          dnsStatus: state?.dnsStatus ?? placed.dnsStatus,
-          certificateStatus: state?.certificateStatus ?? 'pending',
-          ...(settled?.domainRecords[placed.host] ? { records: settled.domainRecords[placed.host] } : {}),
-          targetService: domainServiceName,
-        });
-      }
-
-      for (const bucket of environment.buckets) {
-        // E28: bucketCreate works, but only with the workspace grant -- an environment-scoped project
-        // token is answered with "Bad Access", which is why this call cannot go through `token`.
-        try {
-          const created = await this.transport.graphql<{ bucketCreate: { id: string; name: string } }>({
-            operation: 'bucketCreate',
-            credential: workspaceCredential,
-            query: 'mutation ($input: BucketCreateInput!) { bucketCreate(input: $input) { id name } }',
-            variables: { input: { projectId, environmentId, name: bucket.name } },
-          });
-          resources.push(`bucket:${created.bucketCreate.name}`);
-          if (bucket.region) {
-            notes.push({ step: `buckets.${bucket.name}`, code: 'bucket-region-ignored', message: `the API takes no region on creation; "${bucket.region}" is not enforced` });
-          }
-        } catch (error) {
-          failures.push({ step: `buckets.${bucket.name}`, code: 'bucket-create-failed', message: (error as Error).message.slice(0, 160) });
-        }
-      }
-    }
-
+      },
+      read: async () => {
+        const workloads = failures.length ? [] : this.observedWorkloads((await this.snapshot(projectId)).services);
+        return { projectId, state: undefined, workloads };
+      },
+      verify: async () => failures.length ? undefined : true,
+    });
+    if (!failures.length && !verified) failures.push({ step: 'verify', code: 'workload-not-verified',
+      message: 'The reviewed workload and image were not observed after deployment.' });
     return {
       instanceId: plan.instanceId,
       planHash: plan.planHash,
@@ -663,6 +467,255 @@ export class RailwayInfraProvider implements InfraProvider {
       ...(notes.length ? { notes } : {}),
       noop: false,
     };
+  }
+
+  private async placeEnvironment(scope: { projectId: string; environmentId: string; environment: EnvironmentPlan;
+    workspaceCredential: RailwayCredential; deployAfterResources: boolean }, output: PlacementOutput) {
+    const { projectId, environmentId, environment, workspaceCredential, deployAfterResources } = scope;
+    const { services, domains, failures, notes } = output;
+    const serviceIds = new Map<string, string>();
+    const token = await this.credentials.forEnvironment(projectId, environment.name);
+    const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
+    // Stage the runtime configuration before attaching a source that Railway could start automatically.
+    const postgresServices = new Set(environment.services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
+    const deployOrder = postgresServices.size
+      ? [...environment.services.filter(({ name }) => postgresServices.has(name)), ...environment.services.filter(({ name }) => !postgresServices.has(name))]
+      : environment.services;
+    const deferSource = hasPreDeploy(environment) || postgresServices.size > 0 || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
+
+    const placed = await this.environmentInstances(projectId, environmentId, token);
+    const projectServices = await this.listServices(projectId, workspaceCredential);
+    // The names are a projection of the plan, not of the project: what this environment will hold is
+    // answerable before anything is read. The read that remains (`projectServices`) exists for the
+    // legacy-shape path below and for the create/update decision, never to decide a name.
+    const physical = physicalNames(
+      environment.name,
+      [...environment.services.map((s) => s.name), ...environment.databases.map((d) => d.name)],
+    );
+
+    const previousFailures = failures.length;
+    const deployService = async (service: ServicePlan, name: string, serviceId: string) => {
+      const deployed = await this.deploy(serviceId, environmentId, token, failures);
+      const outcome = deployed ? await this.awaitDeployment(projectId, environmentId, serviceId, token, failures, notes) : { status: 'pending' as const, instanceId: serviceId };
+      // A deployment that does not come up is often a pull authorization problem, and the tenant -- not
+      // platfolio -- is the only party who can fix it. We cannot pull-test their image (we hold no registry
+      // credential by design) and must not read Railway build logs (they contain resolved environment
+      // values), so this is a hint attached to a real failure, never a claimed diagnosis.
+      if (outcome.status !== 'live') {
+        const hint = registryPullHint(service.image);
+        if (hint) {
+          notes.push({ step: `services.${service.name}`, code: 'image-pull-authorization-hint', message: hint });
+        }
+      }
+      services.push({
+        // The PHYSICAL name (D57), because this list is compared against `readState`, and readState can only
+        // report what the provider calls the service. Reporting the plan's logical name here would give one
+        // service two identities depending on which method produced the row.
+        name,
+        environment: environment.name,
+        externalId: outcome.instanceId,
+        status: outcome.status,
+        image: `${service.image}@${service.digest}`,
+        numReplicas: service.replicas,
+      });
+      return outcome.status;
+    };
+
+    for (const service of environment.services) {
+      const name = physical.get(service.name) ?? service.name;
+      let known = projectServices.find((s) => s.name === name);
+      if (!known) {
+        const legacy = await this.renameLegacyRow(projectId, environmentId, environment.name, service.name, name, projectServices, placed, workspaceCredential, notes, failures);
+        if (legacy.blocked) continue;
+        // The rename returned the SAME row id under its new name; `placed` is keyed by id, so the placement
+        // read still answers for it and nothing has to be re-read here.
+        known = legacy.row ? { id: legacy.row.id, name } : undefined;
+      }
+      let placedHere = known !== undefined && placed.has(known.id);
+      if (known && !placedHere) {
+        // `serviceCreate` refuses a name the project already holds (measured), and there is no
+        // `serviceInstanceCreate` in the captured schema, so a row that exists under the name this
+        // environment needs but runs nowhere cannot be given an instance: deleting it is the only way to
+        // free the name for the create that will place one. That is the D55 resume case -- the residue of an
+        // interrupted apply. A row that DOES run somewhere else is somebody's compute and is reported, never
+        // deleted to make room.
+        if (await this.reclaimUnplacedService(projectId, environmentId, known, workspaceCredential)) {
+          notes.push({
+            step: `services.${name}@${environment.name}`,
+            code: 'service-row-reclaimed',
+            message: `"${name}" existed in the project with no instance in any environment; the row was deleted so "${environment.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`,
+          });
+          known = undefined;
+          placedHere = false;
+        } else {
+          failures.push({
+            step: `services.${service.name}@${environment.name}`,
+            code: 'instance-missing-in-environment',
+            message: `"${service.name}" resolves to "${known.name}" in "${environment.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`,
+          });
+          continue;
+        }
+      }
+      const serviceId = await this.ensureService(projectId, environmentId, service, name, known, placedHere, token, notes, deferSource);
+      // Domain and instance placement take the *service* id; readState reports the *instance* id,
+      // because the instance is the per-environment thing that exists. Passing one where the other
+      // belongs silently drops the domain, which is what an earlier revision of this line did.
+      //
+      // The key stays the plan's logical name: every consumer below (domains, volumes, references) was
+      // written against the declaration, and the VALUE is the id of whichever physical service this
+      // environment resolved to (D57). Names are how the two environments stay apart; ids are how the plan
+      // keeps addressing one thing.
+      serviceIds.set(`${environment.name}/${service.name}`, serviceId);
+
+      for (const entry of service.env) {
+        if (entry.literal === undefined) continue;
+        await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
+      }
+      await this.ensureSecrets(projectId, environmentId, serviceId, service, environment.name, failures, token);
+      if (reporting.has(service.name) && !(placed.get(serviceId)?.domainHosts.length)) {
+        await this.placeWorkerReport(projectId, environmentId, serviceId, environment.name, service.name, token);
+      }
+
+      // Measured on 2026-11-08: ceilings ARE reachable through `serviceInstanceLimitsUpdate`, even
+      // though the IaC graph has no field for them. An earlier revision of this provider reported them
+      // as deferred, which was a documentation limit (the renderer cannot emit them) mistaken for a
+      // provider limit. A failure to apply is reported, never swallowed.
+      if (service.limits) {
+        try {
+          await configureRailwayServiceLimits({ transport: this.transport, credential: token }, { environmentId, serviceId }, service.limits);
+        } catch (error) {
+          failures.push({ step: `services.${service.name}.limits`, code: 'ceilings-not-applied', message: `${(error as Error).message.slice(0, 120)} — the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
+        }
+      }
+
+      if (deployAfterResources && !deferSource && serviceId !== known?.id) {
+        await this.updateService(serviceId, environmentId, service, token);
+      }
+      if (!deployAfterResources) await deployService(service, name, serviceId);
+    }
+
+    // Managed database templates can start automatically. Verify the app's inputs before provisioning one.
+    if (failures.length > previousFailures && deferSource) return;
+    for (const database of environment.databases) {
+      await this.provisionDatabase(projectId, environmentId, environment.name, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
+    }
+
+    for (const volume of environment.volumes ?? []) {
+      const serviceId = serviceIds.get(`${environment.name}/${volume.service}`);
+      const source = serviceId && placed.get(serviceId);
+      const initializePostgres = Boolean(serviceId && postgresServices.has(volume.service) &&
+        volume.mountPath === '/var/lib/postgresql/data' && (!source || !source.image && !source.deploymentId && !source.hasRepository));
+      await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes,
+        initializePostgres && serviceId ? async () => {
+          // The provider's filesystem can contain lost+found at the mount root.
+          // Only a new disk on a service without a running source is eligible.
+          const names = await this.configVariableNames(projectId, environmentId, serviceId);
+          if (!names.includes('PGDATA')) {
+            await this.upsertVariable(projectId, environmentId, serviceId, 'PGDATA', volume.mountPath + '/pgdata', token);
+          }
+        } : undefined);
+    }
+
+    if (deployAfterResources) {
+      if (failures.length > previousFailures) return;
+      for (const { name, sourceService, targetService } of this.secretReferences) {
+        const sourceName = physical.get(sourceService);
+        const sourceId = serviceIds.get(`${environment.name}/${sourceService}`);
+        const targetId = serviceIds.get(`${environment.name}/${targetService}`);
+        if (!sourceName || !sourceId || !targetId) throw new Error('Could not verify the placement for a Railway secret reference.');
+        // Railway can retain a reference that resolved empty before its source was created.
+        await this.upsertVariable(projectId, environmentId, targetId, name, templateReference(sourceName, name), token);
+      }
+      await this.wireBundledPostgres(projectId, environmentId, environment, serviceIds, physical, token, failures);
+      if (failures.length > previousFailures) return;
+      if (deferSource && !postgresServices.size) {
+        for (const service of deployOrder) {
+          await this.updateService(serviceIds.get(`${environment.name}/${service.name}`)!, environmentId, service, token);
+        }
+      }
+      const readyPostgres = new Set<string>();
+      for (const service of deployOrder) {
+        const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
+        if (!serviceId) continue;
+        if (service.bundledPostgres && !readyPostgres.has(service.bundledPostgres.service)) {
+          failures.push({ step: `services.${service.name}.bundledPostgres`, code: 'database-not-deployed',
+            message: 'The bundled PostgreSQL deployment is not healthy.' });
+          continue;
+        }
+        if (postgresServices.size) await this.updateService(serviceId, environmentId, service, token);
+        const outcome = await deployService(service, physical.get(service.name) ?? service.name, serviceId);
+        if (postgresServices.has(service.name) && outcome === 'live') readyPostgres.add(service.name);
+      }
+    }
+
+    for (const domain of environment.domains) {
+      const targetServiceId = serviceIds.get(`${environment.name}/${domain.service}`);
+      const domainServiceName = physical.get(domain.service) ?? domain.service;
+      const target = services.find((s) => s.name === domainServiceName && s.environment === environment.name);
+      if (!target || !targetServiceId) {
+        failures.push({ step: `domains.${domain.host}`, code: 'unknown-service', message: `domain targets "${domain.service}", which this plan does not define in "${environment.name}"` });
+        continue;
+      }
+      // Measured: serviceDomainCreate is NOT idempotent -- re-applying created a second hostname for the
+      // same service, so the plan looked satisfied while the tenant had two URLs. Check first.
+      const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
+      const named = domain.host.startsWith('platfolio-') && railwayIngress(domain.host);
+      const reused = already?.domainHosts.find((h) => h === domain.host)
+        ?? (!named && railwayGeneratedIngress(domain.host) ? already?.domainHosts.find((h) => h.endsWith('.up.railway.app')) : undefined);
+      const placed = reused
+        ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? ('pending' as const) }
+        : named ? await this.placeNamedAppDomain(projectId, environmentId, targetServiceId, domain, token, failures)
+        : await this.createDomain(projectId, environmentId, targetServiceId, domain, token, failures);
+      // Read the provider's state rather than assuming issuance follows creation: a custom domain waits
+      // on DNS the tenant owns, and a Railway one waits on the deployment settling.
+      const settled = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
+      const state = settled?.domainStates[placed.host];
+      domains.push({
+        host: placed.host,
+        dnsStatus: state?.dnsStatus ?? placed.dnsStatus,
+        certificateStatus: state?.certificateStatus ?? 'pending',
+        ...(settled?.domainRecords[placed.host] ? { records: settled.domainRecords[placed.host] } : {}),
+        targetService: domainServiceName,
+      });
+    }
+
+    for (const bucket of environment.buckets) {
+      // E28: bucketCreate works, but only with the workspace grant -- an environment-scoped project
+      // token is answered with "Bad Access", which is why this call cannot go through `token`.
+      try {
+        await this.transport.graphql<{ bucketCreate: { id: string; name: string } }>({
+          operation: 'bucketCreate',
+          credential: workspaceCredential,
+          query: 'mutation ($input: BucketCreateInput!) { bucketCreate(input: $input) { id name } }',
+          variables: { input: { projectId, environmentId, name: bucket.name } },
+        });
+        if (bucket.region) {
+          notes.push({ step: `buckets.${bucket.name}`, code: 'bucket-region-ignored', message: `the API takes no region on creation; "${bucket.region}" is not enforced` });
+        }
+      } catch (error) {
+        failures.push({ step: `buckets.${bucket.name}`, code: 'bucket-create-failed', message: (error as Error).message.slice(0, 160) });
+      }
+    }
+  }
+
+  private expectedWorkloads(plan: InfraPlan) {
+    return plan.environments.flatMap((environment) => {
+      const names = physicalNames(environment.name, [
+        ...environment.services.map(({ name }) => name), ...environment.databases.map(({ name }) => name),
+      ]);
+      return environment.services.map(({ name, image, digest }) =>
+        ({ name: environment.name + '/' + (names.get(name) ?? name), image: image + '@' + digest, digest }));
+    });
+  }
+
+  private observedWorkloads(services: StateSnapshot['services'], requireReady = true, verifyDigest = true) {
+    return services.map(({ name, environment, image, externalId: id, status, deployedDigest }) =>
+      ({ name: environment + '/' + name, image, id, deployedDigest: verifyDigest ? deployedDigest : undefined, ready: !requireReady || status === 'live' }));
+  }
+
+  private matchesWorkloads(plan: InfraPlan, services: StateSnapshot['services'], requireReady = true, verifyDigest = true) {
+    const observed = this.observedWorkloads(services, requireReady, verifyDigest);
+    return this.expectedWorkloads(plan).every((workload) => verifiedWorkload(workload, observed));
   }
 
   async readState(instanceId: string): Promise<StateSnapshot> {
@@ -2615,7 +2668,7 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async createDomain(projectId: string, environmentId: string, serviceId: string, domain: { host: string; port: number }, credential: RailwayCredential, failures: ApplyResult['failures']): Promise<{ host: string; dnsStatus: 'pending' | 'verified' | 'failed' }> {
-    const isRailwayDomain = domain.host.endsWith('.up.railway.app');
+    const isRailwayDomain = railwayGeneratedIngress(domain.host);
     try {
       let actual = domain.host;
       if (isRailwayDomain) {
@@ -2842,7 +2895,7 @@ export class RailwayInfraProvider implements InfraProvider {
       let created: ServiceNode | undefined;
       for (;;) {
         const listed = await this.listServices(projectId, workspaceCredential);
-        const candidates = listed.filter((s) => s.name === databaseName || (s.name ?? '').toLowerCase().includes(database.kind));
+        const candidates = listed.filter((s) => s.name === databaseName);
         for (const candidate of candidates) {
           if (await this.instanceStatus(projectId, environmentId, candidate.id, token)) { created = candidate; break; }
         }
@@ -2921,7 +2974,7 @@ export class RailwayInfraProvider implements InfraProvider {
             message: `the database service's variable list could not be read, so "${output}" was written without checking it exists`,
           });
         }
-        const expression = '$' + `{{${databaseName}.${output}}}`;
+        const expression = templateReference(databaseName, output);
         await this.upsertVariable(projectId, environmentId, target, reference.variable, expression, credential);
         rewritten.push({ service: service.name, variable: reference.variable, expression });
       }
@@ -3240,20 +3293,12 @@ export class RailwayInfraProvider implements InfraProvider {
         }
       }
       for (const domain of environment.domains ?? []) {
-        // Two kinds of host, and they are not checked the same way. A custom domain is OUR assertion: the exact
-        // hostname must be bound in this environment. A `*.up.railway.app` host is provider-ASSIGNED -- Railway
-        // names generated domains itself, so demanding the literal would report a correctly applied plan as
-        // unfinished forever, which is precisely the false positive that makes a check get ignored. What the plan
-        // actually asserts for a generated host is that the service has traffic in this environment.
-        const assigned = /\.up\.railway\.app$/.test(domain.host);
-        if (assigned) {
-          const target = projectServices.find((s) => s.name === (physical.get(domain.service) ?? domain.service));
-          const info = target ? placed.get(target.id) : undefined;
-          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain.service}" in "${environment.name}" (plan asserted the generated host "${domain.host}")`);
-          continue;
+        const target = projectServices.find((s) => s.name === (physical.get(domain.service) ?? domain.service));
+        const hosts = (target && placed.get(target.id)?.domainHosts) || [];
+        const assigned = railwayGeneratedIngress(domain.host) && !domain.host.startsWith('platfolio-');
+        if (!(assigned ? hosts.some(railwayIngress) : hosts.includes(domain.host))) {
+          missing.push(`domain "${domain.host}" for "${domain.service}" in "${environment.name}"`);
         }
-        const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain.host));
-        if (!bound) missing.push(`domain "${domain.host}" in "${environment.name}"`);
       }
     }
     return { covered: missing.length === 0, missing };

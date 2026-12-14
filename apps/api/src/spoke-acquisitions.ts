@@ -13,7 +13,7 @@ import { bindRecordTool } from './record-tool.ts';
 
 export function bindSpokeAcquisitions(contract: ProductContract, context: KernelContext, config: BootConfig,
   request: typeof fetch, installationId: string, siteOrigin: string) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   const worker = customer && customerLaunch(customer, request);
   const scope = (personId: string, teamId: unknown) => ({ personId, teamId: String(teamId) });
   const retention = spokeRetention(context.store, installationId, siteOrigin, async (teamId, record, mode) => {

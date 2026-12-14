@@ -6,7 +6,7 @@ The hub team owner reviews marketplace-only access for an independently deployed
 
 | State | Desktop · 1440 px | Compact · 360 px |
 | --- | --- | --- |
-| Review marketplace access | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png) |
+| Review marketplace access · Repository CI | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png) |
 
 ## Maintainer hosting defaults candidate
 

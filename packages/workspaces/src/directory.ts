@@ -1,3 +1,4 @@
+import { admittedSpokePackage } from './spoke-packages.ts';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
@@ -19,7 +20,7 @@ export function presentSpoke(row: InstallationJournal): Spoke {
   };
 }
 
-export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview' | 'listMarketplaceInstallations'>, siteOrigin: string, marketplaceEnabled = false, request: typeof fetch = fetch) {
+export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview' | 'listMarketplaceInstallations' | 'spokePackages'>, siteOrigin: string, marketplaceEnabled = false, request: typeof fetch = fetch) {
   return {
     async list(personId: string, teamId: string, query: Record<string, unknown>) {
       const records = await store.readTeamSpokeJournals(teamId, personId);
@@ -33,11 +34,12 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'rea
       if (!row) return;
       const spoke = presentSpoke(row);
       const production = row.environments.find(({ name }) => name === 'production');
-      const [operation, links, setup] = await Promise.all([
+      const [operation, links, setup, admission] = await Promise.all([
         row.updateOperationId ? store.readWorkspaceReview(row.updateOperationId, personId) : undefined,
         marketplaceEnabled && row.projectId ? store.listMarketplaceInstallations(teamId) : undefined,
         row.personId === personId && row.managedFirstSignIn?.includes('production') && production?.apiOrigin
           ? readInstallationSetupStatus(production.apiOrigin, request).catch(() => undefined) : undefined,
+        row.packageReleaseId?.startsWith('spoke-custom-') ? store.spokePackages.read(teamId, row.packageReleaseId, true) : undefined,
       ]);
       const evidence = [...(spoke.evidence ?? [])];
       if ((row.removedAt || row.maintenance?.action === 'wipe') && row.updateOperationId) {
@@ -58,7 +60,8 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'rea
       if (setup?.smtpRequired && !setup.temporaryPasswordActive) {
         evidence.push({ source: 'platfolio', freshness: 'current', result: 'verified', reference: 'first-sign-in-password-retired' });
       }
-      return { ...spoke, evidence: evidence.slice(-100) };
+      const packageEvidence = admission && admittedSpokePackage(admission).release.buildEvidence;
+      return { ...spoke, ...(packageEvidence ? { spokePackage: packageEvidence } : {}), evidence: evidence.slice(-100) };
     },
   };
 }

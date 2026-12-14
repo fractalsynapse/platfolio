@@ -10,7 +10,7 @@ For [maintainer hosting defaults](design-index.md#proposed-maintainer-hosting-de
 
 | Layer | What belongs there | Reuse decision |
 | --- | --- | --- |
-| Shared Astro layouts | Document landmarks and metadata, global chrome, layout slots, and server-owned scope | Choose a shell and a content layout below. Compose the same shell for hub and spoke with their authorized navigation. |
+| Shared Astro layouts | Document landmarks and metadata, global chrome, layout slots, and server-owned scope | Choose a shell and a content layout below. Compose the same shell for hub and spoke with capabilities, navigation and presentation from [gateway page locals](design/28-installation-ci-role-audit.md#gateway-responsibilities). |
 | Shared React components | Accessible controls, rows, panels, and interactive compositions with explicit inputs and events | Reuse the same pattern wherever interaction and semantics match. Use a variant or slots for content, arrangement, and emphasis. |
 | Feature views | Workflow-specific content, form fields, view data, and permitted actions | Supply the domain data to shared components. A deployment plan and a refund plan share a review layout and have distinct feature fields. |
 | Route modules | Route, session, scope, data loading, and page composition | Resolve the contracted location and stitch together existing components. Keep provider behavior and authorization in feature packages. |

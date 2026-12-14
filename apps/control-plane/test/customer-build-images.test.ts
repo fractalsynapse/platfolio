@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { registryBuildNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
-import { verifyBuildImages } from '../../../scripts/customer-build-images.ts';
+import { verifyBuildImages } from '../../../packages/deployments/src/hosting/customer-build-images.ts';
 
 const sha = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 

@@ -4,7 +4,7 @@ import { EnvironmentRemovalCommandSchema, physicalServiceName, RailwayEnvironmen
   RailwayRetainedPlacementSchema, RetainedLifecycleCommandSchema, samplePlan,
   StateSnapshotSchema, type HostingTarget, type ImageSwitchPin } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 
 test('the spoke restarts a retained release and removes only its reviewed staging resources with the hub unavailable', async () => {
   const railway = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });

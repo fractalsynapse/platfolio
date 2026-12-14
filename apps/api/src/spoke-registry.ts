@@ -5,7 +5,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { marketplaceRetainedNamespace, marketplaceRetainedUpstreamRepository } from '../../../scripts/customer-marketplace-copy.ts';
+import { marketplaceRetainedNamespace, marketplaceRetainedUpstreamRepository } from '@platfolio/deployments/artifacts/customer-marketplace-copy';
 import { ManagedRegistryCredentialSchema, ManagedRegistryKeyInputSchema, ManagedRegistryKeySchema, RegistryUpstreamAttachSchema,
   RegistryUpstreamSchema, registryTeamNamespace }
   from '../../../packages/contracts/src/spoke-registry-key.ts';
@@ -21,7 +21,7 @@ export function registryStorageState(registry: Registry | undefined): NonNullabl
 
 export function bindSpokeRegistry(contract: ProductContract, context: KernelContext, config: BootConfig, request: typeof fetch,
   operations: ReturnType<typeof setupOperations>) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   if (!customer) return;
   const worker = customerLaunch(customer, request);
   const membership = async (teamId: unknown, personId: string) => {

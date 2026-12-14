@@ -1,3 +1,4 @@
+import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
 import type { AgentTool, DevelopmentPeriod } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -8,9 +9,9 @@ import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken, ty
 import type { ProposalBallot, ProposalRanking, ProposalReviewQueue, SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
-import { supportWorkflow } from '../src/support-worker/workflow.ts';
+import { supportWorkflow } from '../../support-worker/src/workflow.ts';
 import type { supportWorkerClient } from '../src/support-worker-client.ts';
-import { supportConfigFromEnv, supportIssuesFromEnv, type SupportConfig } from '../src/support-config.ts';
+import { supportConfigFromEnv, supportIssuesFromEnv, type SupportConfig } from '../../../packages/workspaces/src/support-config.ts';
 
 const dbUrl = process.env.PLATFOLIO_DB_URL;
 const build = { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() };
@@ -307,14 +308,14 @@ for (const driver of ['memory', 'postgres'] as const) {
 }
 
 test('support configuration is explicit and scoped to HTTPS or loopback origins', () => {
-  assert.equal(supportConfigFromEnv({}, 'hub'), undefined);
+  assert.equal(supportConfigFromEnv({}, gatewayProfile('hub')), undefined);
   const project = { ...config, hubApiOrigin: site.hub };
   const env = { PLATFOLIO_SUPPORT_PROJECT: JSON.stringify(project), PLATFOLIO_SUPPORT_PUBLISHER: publisherDigest };
-  assert.equal(supportConfigFromEnv(env, 'hub')?.id, config.id);
-  assert.throws(() => supportConfigFromEnv(env, 'private'), /scoped publisher credential/);
-  assert.throws(() => supportIssuesFromEnv({ PLATFOLIO_SUPPORT_GITHUB: '{}' }, supportConfigFromEnv(env, 'hub')), /publisher spoke/);
+  assert.equal(supportConfigFromEnv(env, gatewayProfile('hub'))?.id, config.id);
+  assert.throws(() => supportConfigFromEnv(env, gatewayProfile('private')), /scoped publisher credential/);
+  assert.throws(() => supportIssuesFromEnv({ PLATFOLIO_SUPPORT_GITHUB: '{}' }, supportConfigFromEnv(env, gatewayProfile('hub'))), /publisher spoke/);
   assert.throws(() => supportConfigFromEnv({ ...env, PLATFOLIO_SUPPORT_PROJECT: JSON.stringify({
-    ...project, hubApiOrigin: 'https://hub.example.test/another-path', }) }, 'hub'), /approved origins/);
+    ...project, hubApiOrigin: 'https://hub.example.test/another-path', }) }, gatewayProfile('hub')), /approved origins/);
 });
 
 for (const driver of ['memory', 'postgres'] as const) {

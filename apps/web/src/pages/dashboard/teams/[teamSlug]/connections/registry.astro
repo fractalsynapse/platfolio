@@ -10,9 +10,7 @@ import RegistryPullInstructions from '../../../../../features/deployment/Registr
 import { UpstreamRegistryForm } from '../../../../../features/deployment/UpstreamRegistryForm.tsx';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
-import { installationRole } from '../../../../../server/installation.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();

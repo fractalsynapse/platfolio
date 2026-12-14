@@ -1,24 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { buildPlan, parseCompose, parseComposeDeploymentConfiguration, validateManifest, type Manifest } from '@platfolio/manifest';
-import { installationIssuer } from '@platfolio/contracts/installation-runtime';
+import { installationIssuer, type DeploymentProfile } from '@platfolio/contracts/installation-runtime';
 
 type Environment = 'production' | 'staging';
-type Profile = { role: 'hub' | 'spoke'; environment: Environment; name: string; registry: boolean };
+type Profile = { role: DeploymentProfile; environment: Environment; name: string; registry: boolean };
 type ResolveArtifact = (service: string) => string | undefined;
 type InstallationDefinition = { compose: string; hosting: string };
 
 export const installationInternalHttp = (host: string, port: number) => `http://${host}:${port}`;
 
 export function installationRuntimeVariables(origins: { site: string; api: string; identity: string; internalApi: string },
-  role: 'hub' | 'private') {
-  const installationRole = { PLATFOLIO_INSTALLATION_ROLE: role };
+  profile: DeploymentProfile) {
+  const selection = { PLATFOLIO_DEPLOY_PROFILE: profile };
   const issuer = installationIssuer(origins.identity);
   return {
-    api: { ...installationRole, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
+    api: { ...selection, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs' },
-    site: { ...installationRole, PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_URL: origins.api,
+    site: { ...selection, PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_URL: origins.api,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_INTERNAL_API_ORIGIN: origins.internalApi },
-    identity: { ...(role === 'hub' ? { ...installationRole, PLATFOLIO_ACCOUNT_POLICY: 'public' } : {}),
+    identity: { ...selection, ...(profile === 'hub' ? { PLATFOLIO_ACCOUNT_POLICY: 'public' } : {}),
       PLATFOLIO_SITE_ORIGIN: origins.site, KC_HOSTNAME: origins.identity, KC_HOSTNAME_STRICT: 'true' },
   };
 }
@@ -43,7 +43,7 @@ function installationManifest(profile: Profile, resolve: ResolveArtifact, defini
   if (environment === 'production') manifest.metadata.mode = 'hosted';
   manifest.spec.environments.production.enabled = environment === 'production';
   manifest.spec.environments.staging.enabled = environment === 'staging';
-  if (manifest.spec.environments.preview.enabled) throw new Error('Select exactly one Railway environment.');
+  if (manifest.spec.environments.preview.enabled) throw new Error('Select exactly one installation environment.');
   const other = environment === 'production' ? 'staging' : 'production';
   for (const service of Object.values(manifest.spec.services)) {
     delete service.environmentDomains?.[other];
@@ -52,7 +52,7 @@ function installationManifest(profile: Profile, resolve: ResolveArtifact, defini
   return manifest;
 }
 
-export function compileInstallationTemplate(profile: Profile & { instanceId: string; generatedDomains?: boolean },
+export function compileInstallationTemplate(profile: Profile & { instanceId: string; generatedDomains?: boolean; provider?: string },
   resolve: ResolveArtifact, configure?: (manifest: Manifest) => void, definition?: InstallationDefinition) {
   const { environment, instanceId, generatedDomains } = profile;
   const manifest = installationManifest(profile, resolve, definition);
@@ -62,7 +62,7 @@ export function compileInstallationTemplate(profile: Profile & { instanceId: str
     (!generatedDomains || code !== 'kind-web-unreachable'));
   if (problems.length) throw new Error('Installation manifest did not validate: ' +
     problems.map(({ path, code }) => path + ' ' + code).join(', '));
-  const plan = buildPlan(manifest, { environment, teamId: 'platfolio', instanceId,
+  const plan = buildPlan(manifest, { environment, teamId: 'platfolio', instanceId, ...(profile.provider ? { provider: profile.provider } : {}),
     ...(generatedDomains ? { domains: 'generated-public' } : {}) });
   if (plan.environments.length !== 1 || plan.environments[0]?.name !== environment) {
     throw new Error('The installation plan must contain only the selected environment.');

@@ -1,11 +1,9 @@
 ---
 import { receiptLabel } from '../../../../../../features/deployment/receipt-label.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
-import { installationRole } from '../../../../../../server/installation.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();

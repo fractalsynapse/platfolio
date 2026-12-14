@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
-import * as outbound from '../../../../scripts/public-https.ts';
+import * as outbound from '../../../../packages/deployments/src/hosting/public-https.ts';
 
 const fixtureOrigin = new URL(process.env.PLATFOLIO_TEST_UPSTREAM_ORIGIN!);
 const registryBackend = new URL(process.env.PLATFOLIO_RETAINED_REGISTRY!);
@@ -12,7 +12,7 @@ assert.match(repository, /^platfolio\/[a-f0-9]{64}\/projects\/compose-from-githu
 
 // Keep the production transport for every other origin. The fixture uses the ordinary worker,
 // including real credential decryption and Vault writes, against an isolated authenticated registry.
-const source = new URL('../../../../scripts/public-https.ts', import.meta.url);
+const source = new URL('../../../../packages/deployments/src/hosting/public-https.ts', import.meta.url);
 mock.module(source, { namedExports: { ...outbound, publicHttpsRequest: (...args: Parameters<typeof outbound.publicHttpsRequest>) => {
   const request = outbound.publicHttpsRequest(...args);
   const [methods] = args;

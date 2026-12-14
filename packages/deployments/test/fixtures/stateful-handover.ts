@@ -8,8 +8,8 @@ import { promisify } from 'node:util';
 import { renderProdOverlay, SHARED_IDENTITY_RELEASE } from '@platfolio/manifest';
 import type { AppDraft } from '../../../contracts/src/app-draft.ts';
 import type { AppCheckpointJob } from '../../../contracts/src/app-checkpoint-journal.ts';
-import { artifactImages } from '../../../../apps/control-plane/src/marketplace-artifacts.ts';
-import { copyImage, verifyCustomerCopy } from '../../../../scripts/customer-marketplace-retention.ts';
+import { artifactImages } from '../../src/artifacts/marketplace-artifacts.ts';
+import { copyImage, verifyCustomerCopy } from '../../src/artifacts/customer-marketplace-retention.ts';
 import { appHandoverFiles, handoverSource } from '../../src/handover-package.ts';
 import { prepareHandoverIdentity, verifyHandoverIdentity, waitForHandoverIdentity } from './handover-identity.ts';
 

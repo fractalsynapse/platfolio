@@ -6,7 +6,7 @@ import { composeControlPlane } from '../apps/control-plane/src/index.ts';
 import { capabilitiesForRole } from '../apps/control-plane/src/routes.ts';
 import { hubProofHeader } from '../apps/control-plane/src/hub-sign-in.ts';
 import { SHARED_IDENTITY_RELEASE } from '../packages/manifest/src/index.ts';
-import { browserClientShape } from './keycloak-browser-client.ts';
+import { browserClientShape } from '../apps/identity/src/keycloak-browser-client.ts';
 
 // The two pinned Keycloak servers and the database are disposable and bound to loopback.
 const containers: string[] = [];

@@ -27,12 +27,16 @@
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",
     "./release-publications": "./src/release-publications.ts",
-    "./starter-review": "./src/starter-review.ts"
+    "./starter-review": "./src/starter-review.ts",
+    "./hosting/*": "./src/hosting/*.ts",
+    "./artifacts/*": "./src/artifacts/*.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",
+    "@platfolio/kernel": "workspace:*",
     "@platfolio/manifest": "workspace:*",
+    "@platfolio/workspaces": "workspace:*",
     "yaml": "^2.7.0",
     "zod": "^4.6.7"
   }

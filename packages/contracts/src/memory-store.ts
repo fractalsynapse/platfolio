@@ -1,3 +1,4 @@
+import { memorySpokePackages } from './memory-spoke-packages.ts';
 import type { MarketplacePairing } from './marketplace-pairing.ts';
 import { effectiveCoverage, nextCoverageGrant, publisherCoverage, type CoverageChange,
   type CoverageScope, type SavedCoverageGrant } from './marketplace-coverage.ts';
@@ -110,6 +111,7 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  readonly spokePackages = memorySpokePackages((event) => this.appendAudit(event));
   readonly appCheckpoints = memoryAppCheckpoints();
   readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());
   readonly serviceDrafts = memoryServiceDrafts(this, () => this.clock());

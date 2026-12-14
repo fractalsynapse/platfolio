@@ -5,15 +5,15 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { productGateway } from '../src/product.ts';
-import { customerMarketplacePairing, type PendingMarketplacePairing } from '../../../scripts/customer-marketplace-pairing.ts';
-import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
-import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
+import { spokeMarketplacePairing, type PendingMarketplacePairing } from '../../../packages/deployments/src/hosting/spoke-marketplace-pairing.ts';
+import { customerMarketplaceConnection } from '../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import type { MarketplaceGrant } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 import { signMarketplacePairing } from '../../../packages/contracts/src/marketplace-pairing.ts';
 
 test('an independently installed spoke pairs through a verified team owner, resumes, and revokes its marketplace grant', async (t) => {
   const identity = createIdentityFixture();
   const hub = 'https://hub.fixture.test';
-  const env = { PLATFOLIO_INSTALLATION_ID: 'pairing-hub', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  const env = { PLATFOLIO_INSTALLATION_ID: 'pairing-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub, PLATFOLIO_IDENTITY_ISSUER: identity.issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: identity.audience, PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
     PLATFOLIO_HUB_BOOTSTRAP_KEY: randomBytes(32).toString('base64url'), HOST: '127.0.0.1', PORT: '0' };
@@ -62,7 +62,7 @@ test('an independently installed spoke pairs through a verified team owner, resu
       grant = value;
     },
   };
-  const pairingWorker = () => customerMarketplacePairing({ hub, hubSite: hub, spokeId, workspaceName: 'Private rehearsal', vault, request });
+  const pairingWorker = () => spokeMarketplacePairing({ hub, hubSite: hub, spokeId, workspaceName: 'Private rehearsal', vault, request });
   const worker = () => customerMarketplaceConnection(hub, vault, request, undefined, undefined, pairingWorker());
   const started = await worker().startPairing();
   assert.ok(started);
@@ -99,7 +99,7 @@ test('an independently installed spoke pairs through a verified team owner, resu
     const spokeOrigin = 'https://spoke.fixture.test';
     const spokeSubject = randomUUID();
     const spokeTeamId = 'team-' + spokeSubject;
-    const spokeEnv = { ...env, PLATFOLIO_INSTALLATION_ID: spokeId, PLATFOLIO_INSTALLATION_ROLE: 'private',
+    const spokeEnv = { ...env, PLATFOLIO_INSTALLATION_ID: spokeId, PLATFOLIO_DEPLOY_PROFILE: 'spoke',
       PLATFOLIO_SITE_ORIGIN: spokeOrigin, PLATFOLIO_API_ORIGIN: spokeOrigin, PLATFOLIO_ALLOWED_ORIGINS: spokeOrigin, PLATFOLIO_HUB_BOOTSTRAP_KEY: undefined,
       PLATFOLIO_INSTALL_OWNER_SUBJECT: spokeSubject, PLATFOLIO_PRIVATE_SETUP_KEY: 'p'.repeat(43),
       PLATFOLIO_LAUNCH_TEAM: spokeTeamId, PLATFOLIO_LAUNCH_WORKER_URL: 'http://127.0.0.1:39183',

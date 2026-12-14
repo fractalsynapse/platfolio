@@ -45,9 +45,9 @@ export {
 import { parse as parseYaml } from 'yaml';
 
 
-import { normalizeUiOrigins } from './keycloak-browser-client.ts';
+import { normalizeUiOrigins } from '../apps/identity/src/keycloak-browser-client.ts';
 export { PKCE_CHALLENGE_ATTRIBUTE, browserClientMappers, browserClientShape, normalizeUiOrigins,
-  type BrowserClientShape, type ProtocolMapperShape } from './keycloak-browser-client.ts';
+  type BrowserClientShape, type ProtocolMapperShape } from '../apps/identity/src/keycloak-browser-client.ts';
 
 /* ------------------------------------------------------------------ which realm, which UI */
 

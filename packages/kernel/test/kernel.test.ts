@@ -1,3 +1,4 @@
+import { RailwayInfraProvider } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { InfraService, ProviderConfigSchema, createKernel, disposeKernel } from '../src/index.ts';
@@ -44,9 +45,9 @@ test('installation composition selects a registered provider for both bound entr
   });
   const kernel = await createKernel({ installationDeployment: { providers: [register] } });
   t.after(() => disposeKernel(kernel));
-  const provider = kernel.installationDeployment.forProvider('fixture');
+  const provider = kernel.infra.installation('fixture');
   assert.ok(provider?.deployHub && provider.workspace);
-  assert.equal(kernel.installationDeployment.forProvider('railway'), undefined);
+  assert.equal(kernel.infra.installation('railway'), undefined);
   const plan = samplePlan({ instanceId: 'hub-fixture' });
   const hub = await provider.deployHub(plan, revision);
   assert.ok(hub.length > 0);
@@ -60,10 +61,10 @@ test('installation composition selects a registered provider for both bound entr
 test('the railway selection refuses to boot without wiring, then works with it', async () => {
   // Booting the real provider without a workspace and credential source must fail at composition,
   // not during a tenant's first apply.
-  await assert.rejects(() => createKernel({ provider: 'railway' }), /requires options.railway/);
+  await assert.rejects(() => createKernel({ provider: 'railway' }), /is not configured/);
 
   const mock = new RailwayMock();
-  const ctx = await createKernel({ provider: 'railway', railway: { workspaceId: 'ws-1', credentials: mock, transport: mock } });
+  const ctx = await createKernel({ provider: 'railway', infrastructure: [new RailwayInfraProvider({ workspaceId: 'ws-1', credentials: mock, transport: mock })] });
   try {
     const info = ctx.infra.describe();
     assert.equal(info.provider, 'railway');

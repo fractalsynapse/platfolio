@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.19
+version: 0.1.20
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -541,7 +541,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: registry
   platfolio_list_spoke_packages:
-    description: List verified versions of the dedicated private Platfolio package
+    description: List verified private Platfolio packages. Omit teamId to use first-party packages. Custom packages
+      require active membership in the named team and its package grant.
     audience: product
     operationId: listSpokePackages
     installation: hub
@@ -551,9 +552,10 @@ tools:
       type: object
       additionalProperties: false
       properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
         cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
         limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
-    argumentBindings: { cursor: query:cursor, limit: query:limit }
+    argumentBindings: { teamId: query:teamId, cursor: query:cursor, limit: query:limit }
     outputSchema:
       oneOf:
         - type: object
@@ -570,7 +572,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: new-spoke
   platfolio_get_spoke_package:
-    description: Read the exact production installer package
+    description: Read an exact private Platfolio package. Omit teamId to use first-party packages. Custom packages
+      require active membership in the named team and its package grant.
     audience: product
     operationId: getSpokePackage
     installation: hub
@@ -581,8 +584,9 @@ tools:
       additionalProperties: false
       required: [ releaseId ]
       properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
         releaseId: { $ref: openapi.yaml#/components/schemas/Id }
-    argumentBindings: { releaseId: path:releaseId }
+    argumentBindings: { teamId: query:teamId, releaseId: path:releaseId }
     outputSchema:
       oneOf:
         - type: object
@@ -1857,7 +1861,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: operation
   platfolio_plan_spoke_change:
-    description: Review launch, update, or removal for a pinned spoke
+    description: Review launch, update, or removal for a pinned spoke. For custom packages, use the evidence
+      digest from the team-scoped package read. An approved attempt resumes from that saved review.
     audience: product
     operationId: planSpokeChange
     installation: hub

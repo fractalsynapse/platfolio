@@ -4,9 +4,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { customerRegistryKeys } from '../../../scripts/customer-registry-keys.ts';
+import { customerRegistryKeys } from '../../../packages/deployments/src/artifacts/customer-registry-keys.ts';
 import type { MarketplacePlatformAcquisition } from '../../../packages/contracts/src/marketplace-release.ts';
-import { marketplaceRetainedNamespace } from '../../../scripts/customer-marketplace-copy.ts';
+import { marketplaceRetainedNamespace } from '../../../packages/deployments/src/artifacts/customer-marketplace-copy.ts';
 import { registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 
 test('managed registry keys issue once and survive restart with their expiry, scope and revocation intact', async (t) => {

@@ -15,16 +15,16 @@ import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarke
 import { approvedArtifactNamespace, marketplacePublicationDigest as digest } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { registryBuildNamespace, registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { installRecipeDigest } from '../../../packages/manifest/src/install-recipe.ts';
-import { createArtifactGateway, createRegistryGateway } from '../../control-plane/src/artifact-gateway.ts';
-import { copyImage, verifyCustomerCopy } from '../../control-plane/src/artifact-transfer.ts';
-import { registryAuthorization } from '../../control-plane/src/marketplace-artifacts.ts';
+import { createArtifactGateway, createRegistryGateway } from '../../../packages/deployments/src/artifacts/artifact-gateway.ts';
+import { copyImage, verifyCustomerCopy } from '../../../packages/deployments/src/artifacts/artifact-transfer.ts';
+import { registryAuthorization } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { buildCapabilities } from '../../control-plane/src/capabilities.ts';
-import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
-import { customerRegistryUpstream } from '../../../scripts/customer-registry-upstream.ts';
-import { checkPublicSourceImage, retainSourceImage } from '../../../scripts/customer-source-images.ts';
-import { customerPublicationImages } from '../../../scripts/customer-publication-images.ts';
-import { customerMarketplaceRetention } from '../../../scripts/customer-marketplace-retention.ts';
-import { marketplaceRetainedUpstreamRepository } from '../../../scripts/customer-marketplace-copy.ts';
+import { customerMarketplaceConnection } from '../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import { customerRegistryUpstream } from '../../../packages/deployments/src/artifacts/customer-registry-upstream.ts';
+import { checkPublicSourceImage, retainSourceImage } from '../../../packages/deployments/src/artifacts/customer-source-images.ts';
+import { customerPublicationImages } from '../../../packages/deployments/src/artifacts/customer-publication-images.ts';
+import { customerMarketplaceRetention } from '../../../packages/deployments/src/artifacts/customer-marketplace-retention.ts';
+import { marketplaceRetainedUpstreamRepository } from '../../../packages/deployments/src/artifacts/customer-marketplace-copy.ts';
 import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
 import { bindMarketplacePublicationBridge } from '../src/marketplace-publication-bridge.ts';
 

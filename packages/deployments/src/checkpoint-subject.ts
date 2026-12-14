@@ -20,12 +20,12 @@ export async function checkpointSubject(store: Reads, hosting: ReadConnection, s
   if (!app || current?.id !== deploymentId || !matched) return { reason: 'pin' as const };
   const { review } = matched;
   const workspaceId = review.providerTarget;
-  if (!workspaceId || connection?.id !== review.plan.targetConnection || connection?.status !== 'verified' ||
+  if (!workspaceId || connection?.integrationId !== review.providerPlan.provider || connection.id !== review.plan.targetConnection || connection?.status !== 'verified' ||
       !connection.allowedResources?.includes(workspaceId)) return { reason: 'provider' as const };
   const plan = review.providerPlan;
   const pin = switchEvidence(current, plan);
   if (!pin) return { reason: 'pin' as const };
-  const target: HostingTarget = { id: app.id, teamId, name: app.slug, provider: 'railway', workspaceId };
+  const target: HostingTarget = { id: app.id, teamId, name: app.slug, provider: plan.provider, workspaceId };
   if (app.acquisition) {
     const acquired = await store.readSpokeAcquisition(teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
     const release = acquired && acquiredDeployment(acquired);

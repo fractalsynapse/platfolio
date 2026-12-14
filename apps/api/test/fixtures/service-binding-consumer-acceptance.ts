@@ -7,9 +7,9 @@ import type { createIdentityFixture, Store } from '@platfolio/contracts';
 import { signToken } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import type { AppDomainTarget } from '../../../../packages/contracts/src/customer-hosting-commands.ts';
-import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
-import type { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
-import { customerServiceBindingConsumer } from '../../../../scripts/customer-service-binding-consumer.ts';
+import type { customerMarketplaceConnection } from '../../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import type { customerOpenBao } from '../../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerServiceBindingConsumer } from '../../../../packages/deployments/src/hosting/customer-service-binding-consumer.ts';
 import { fixtureCallback, issuer } from './service-binding-provider-acceptance.ts';
 
 type Plan = components['schemas']['Plan'];

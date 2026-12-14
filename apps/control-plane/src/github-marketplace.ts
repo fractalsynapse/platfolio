@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MarketplaceArtifactVersionSchema, MarketplaceBundlePublicationSchema, MarketplacePlatformCreationSchema } from '@platfolio/contracts';
 import type { ExtensionDescriptor, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
-import { artifactNamespace, issueArtifactGrant, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactNamespace, issueArtifactGrant, type ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import { publishArtifactBundle } from './platform-catalog.ts';
 import { badRequest, bearerToken, notFound, send } from './respond.ts';
 import { githubActionsIdentity, matchesGithubWorkflow } from './github-actions-identity.ts';

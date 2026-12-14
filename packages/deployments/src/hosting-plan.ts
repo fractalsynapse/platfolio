@@ -1,9 +1,8 @@
-import { namedRailwayHostnames } from '../../contracts/src/railway-hostname.ts';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
-import { managedPostgresOutputs as outputs } from '../../contracts/src/infra.ts';
+import { managedPostgresOutputs as outputs, type GeneratedDomainNamer } from '../../contracts/src/infra.ts';
 import { buildPlan, composeHostMounts, enabledEnvironments, inspectComposeSource, literalComposeDefault, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
 import { composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
@@ -86,25 +85,28 @@ export function matchesApprovedPlan(current: InfraPlan | undefined, approved: In
 }
 
 export function nameDeploymentDomains(plan: InfraPlan | undefined, team: string, app: string,
-  previous?: Placement): InfraPlan | undefined {
+  previous?: Placement, name?: GeneratedDomainNamer): InfraPlan | undefined {
   if (!plan) return;
+  let unavailable = false;
   const environments = plan.environments.map((environment) => {
-    const services = environment.domains.map(({ service }) => service);
-    const primary = services.find((name) => name === 'web' || name === 'site') ?? services[0];
-    const names = previous ? undefined : namedRailwayHostnames(team, app, environment.name, services, primary);
+    const services = environment.domains.filter(({ host, service, port }) => host.endsWith('.generated.invalid') &&
+      !previous?.domains.some((domain) => domain.service === service && domain.port === port)).map(({ service }) => service);
+    const primary = services.find((service) => service === 'web' || service === 'site') ?? services[0];
+    const names = services.length ? name?.(team, app, environment.name, services, primary) : undefined;
+    if (name && services.length && !names) unavailable = true;
     const domains = environment.domains.map((domain) => {
       const retained = previous?.domains.find(({ service, port }) => service === domain.service && port === domain.port);
       return { ...domain, host: retained?.host ?? names?.[domain.service] ?? domain.host };
     });
     return { ...environment, domains };
   });
-  if (!previous && environments.some(({ domains }) => domains.some(({ host }) => host.includes('.generated.up.railway.app')))) return;
+  if (unavailable) return;
   const { template: platform, version } = plan.manifestRef;
   return { ...plan, environments,
     planHash: createHash('sha256').update(JSON.stringify({ platform, version, environments })).digest('hex') };
 }
 
-function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDraft, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
+function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDraft, provider: string | undefined, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
   for (const mapping of draft.mappings.services) {
     if (mapping.healthPath === undefined) continue;
     const service = Object.hasOwn(manifest.spec.services, mapping.service) ? manifest.spec.services[mapping.service] : undefined;
@@ -118,7 +120,7 @@ function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDr
     const existingVolumes = draft.mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
       volume.storage === 'existing' ? [{ name: volume.volume, service, resourceId: volume.resourceId }] : []));
     const sharedIdentityService = draft.mappings.services.find(({ sharedIdentity }) => sharedIdentity)?.service;
-    const plan = buildPlan(manifest, { instanceId: app.id, teamId: app.teamId, provider: 'railway',
+    const plan = buildPlan(manifest, { instanceId: app.id, teamId: app.teamId, ...(provider ? { provider } : {}),
       ...(sharedIdentityService ? { sharedIdentityService } : {}),
       environment: draft.name, domains: 'generated-public', existingVolumes, ...(inventory ? { inventory } : {}) });
     const problems = planIssues(plan);
@@ -132,7 +134,7 @@ function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDr
   }
 }
 
-export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDraft, release: ReturnType<typeof acquiredDeployment>): Compilation {
+export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDraft, release: ReturnType<typeof acquiredDeployment>, provider?: string): Compilation {
   if (!release || !app.acquisition || app.teamId !== environment.teamId || app.id !== environment.appId ||
     app.acquisition.recipeDigest !== release.definition.definitionDigest ||
     app.acquisition.releaseId !== release.definition.releaseId || environment.mappings.definitionDigest !== app.acquisition.recipeDigest) {
@@ -179,7 +181,7 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
       service.environmentValues = { ...service.environmentValues, [name]: { ...service.environmentValues?.[name], [variable]: value } };
     }
   }
-  return providerPlan(manifest, app, environment, release.inventory);
+  return providerPlan(manifest, app, environment, provider, release.inventory);
 }
 
 function configuredValues(environment: AppEnvironmentDraft) {
@@ -231,7 +233,7 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
   }
 }
 
-export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact'], prepared = false): Compilation {
+export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact'], prepared = false, provider?: string): Compilation {
   const { compose } = app;
   const { name } = environment;
   if (!compose || environment.appId !== app.id || environment.teamId !== app.teamId ||
@@ -277,7 +279,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
     if (placementIssue) issues.push(issue(placementIssue, field + '.placement'));
     if (mapping.placement) continue;
     if (mapping.runtime === 'managed_redis') {
-      issues.push(issue('This Railway connection cannot provision managed Redis. Use a digest-pinned Redis container.', field,
+      issues.push(issue('This Compose mapping cannot prepare a managed Redis plan. Use a digest-pinned Redis container.', field,
         'unsupported_capability'));
     }
     if (mapping.containerPort !== undefined && !service.containerPorts.includes(mapping.containerPort) ||
@@ -360,5 +362,5 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   issues.push(...validateManifest(manifest).filter(({ code }) => code !== 'kind-web-unreachable' || !publicService)
     .map(({ path }) => issue('Check this setting before deployment.', path, 'unsupported_capability')));
   if (issues.length) return { issues: issues.slice(0, 100) };
-  return providerPlan(manifest, app, environment);
+  return providerPlan(manifest, app, environment, provider);
 }

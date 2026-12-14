@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { physicalServiceName, samplePlan } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 
 test('the Shared Identity bootstrap secret gates provisioning of its managed database', async () => {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true });

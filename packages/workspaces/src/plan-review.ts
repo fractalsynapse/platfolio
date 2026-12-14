@@ -1,7 +1,7 @@
 import { workspaceRailwayHostnames } from '../../contracts/src/railway-installation-addresses.ts';
 import { createHash, createHmac } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { InstallationTarget } from '../../contracts/src/installation-provider.ts';
+import type { InstallationRecipePin, InstallationTarget } from '../../contracts/src/installation-provider.ts';
 
 type SpokePackage = components['schemas']['SpokePackage'];
 type SpokeLaunch = components['schemas']['SpokeLaunch'];
@@ -9,7 +9,7 @@ type SpokeUpdate = components['schemas']['SpokeUpdate'];
 type Plan = components['schemas']['Plan'];
 type WorkspaceReviewInput = {
   id: string; installationId: string; teamId: string; actorId: string;
-  release: SpokePackage; workspaceName: string; createdAt: string;
+  release: SpokePackage; recipe?: InstallationRecipePin; workspaceName: string; createdAt: string;
 } & ({ intent: SpokeLaunch; ownerAddressFingerprint: string; teamSlug?: string }
   | { intent: SpokeUpdate; target: InstallationTarget; expected: SpokePackage['pin']; hostingConnectionId: string });
 export type WorkspaceReview = WorkspaceReviewInput & { digest: string; expiresAt: string };
@@ -31,22 +31,22 @@ const serviceKinds: Record<string, NonNullable<Plan['services']>[number]['kind']
 
 export function createWorkspaceReview(input: WorkspaceReviewInput): WorkspaceReview {
   const { release, id, installationId, teamId, actorId, workspaceName } = input;
-  if (release.id !== input.intent.packageReleaseId || release.pin.kind !== 'release' || !release.pin.recipeDigest) {
+  if (release.id !== input.intent.packageReleaseId || release.pin.kind !== 'release' || !release.pin.recipeDigest || release.buildEvidence?.digest !== input.intent.packageEvidenceDigest) {
     throw new Error('The review needs the exact verified release');
   }
   const expiresAt = new Date(Date.parse(input.createdAt) + reviewLifetime).toISOString();
   let normalized: WorkspaceReviewInput;
   let placement: unknown[];
   if ('target' in input) {
-    const { action, spokeId, expectedReleaseId, packageReleaseId } = input.intent;
+    const { action, spokeId, expectedReleaseId, packageReleaseId, packageEvidenceDigest } = input.intent;
     const { id: targetId, projectId, workspaceId, name, requested } = input.target;
     if (spokeId !== targetId || expectedReleaseId !== input.expected.releaseId || packageReleaseId === expectedReleaseId ||
       requested.length !== 1 || requested[0] !== 'production') throw new Error('Review the original production workspace and its installed pin');
-    normalized = { ...input, intent: { action, spokeId, expectedReleaseId, packageReleaseId } };
+    normalized = { ...input, intent: { action, spokeId, expectedReleaseId, packageReleaseId, ...(packageEvidenceDigest ? { packageEvidenceDigest } : {}) } };
     placement = [targetId, projectId, workspaceId, name, requested, input.hostingConnectionId, input.expected];
   } else {
-    const { action, name, packageReleaseId, hostingConnectionId, providerWorkspace } = input.intent;
-    normalized = { ...input, intent: { action, name, packageReleaseId, hostingConnectionId, providerWorkspace } };
+    const { action, name, packageReleaseId, hostingConnectionId, providerWorkspace, packageEvidenceDigest } = input.intent;
+    normalized = { ...input, intent: { action, name, packageReleaseId, hostingConnectionId, providerWorkspace, ...(packageEvidenceDigest ? { packageEvidenceDigest } : {}) } };
     placement = [input.ownerAddressFingerprint, input.teamSlug];
   }
   const binding = [id, installationId, teamId, actorId, expiresAt, workspaceName,
@@ -67,6 +67,7 @@ export function presentWorkspaceReview(review: WorkspaceReview, siteOrigin: stri
       ...additions.map((service) => `Add ${service} as a private service.`)]
       : [`Create ${review.intent.name} in ${review.workspaceName}.`, 'Deploy one production environment.',
         ...Object.values(hosts || {}).map((host) => `Reserve ${host}.`)],
+    ...(review.release.buildEvidence ? { spokePackage: review.release.buildEvidence } : {}),
     proposed: review.release.pin, ...(update ? { expected: review.expected } : {}),
     targetConnection: update ? review.hostingConnectionId : review.intent.hostingConnectionId,
     services: (review.release.pin.images ?? []).map(({ service, digest }) => ({ service, kind: serviceKinds[service] ?? 'worker',

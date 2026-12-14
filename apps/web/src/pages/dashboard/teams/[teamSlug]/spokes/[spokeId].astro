@@ -6,13 +6,13 @@ import Workspace from '../../../../../layouts/Workspace.astro';
 import SpokeFirstSignIn from '../../../../../features/setup/SpokeFirstSignIn.astro';
 import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
 import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
-import { installationRole, spokePackageLabel } from '../../../../../server/installation.ts';
+import SpokeInstallerSelect from '../../../../../features/setup/SpokeInstallerSelect.astro';
+import { installerChoice, installerLabel, readSpokePackages, spokePackageLabel } from '../../../../../server/installation.ts';
 import { confirmFirstSignIn, firstSignInActionKey, redirect, resumeFirstSignIn, sessionActionKey, sessionUnavailable, type FirstSignInPurpose } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 import { marketplaceWorkspaceHref, recalledMarketplaceSelection } from '../../../../../server/marketplace-deployment.ts';
 
-if (installationRole() !== 'hub') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -39,8 +39,8 @@ const adminSetupKey = owner && spoke.site && !removal && spoke.state === 'succee
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
 const [installed, available, domains] = await Promise.all([
-  client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId } } }).then(({ data }) => data).catch(() => undefined),
-  owner && !removal && spoke.state === 'succeeded' ? client.GET('/spoke-packages').then(({ data }) => data?.items[0]).catch(() => undefined) : undefined,
+  client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId }, query: { teamId: team.id } } }).then(({ data }) => data).catch(() => undefined),
+  owner && !removal && spoke.state === 'succeeded' ? readSpokePackages(client, team.id).catch(() => []) : [],
   adminSetupKey ? client.GET('/teams/{teamId}/spokes/{spokeId}/domains', { params: { path: { teamId: team.id, spokeId: spoke.id } } })
     .then(({ data }) => data).catch(() => undefined) : undefined,
 ]);
@@ -48,11 +48,11 @@ const identityAddress = domains?.activeAddresses?.find(({ service }) => service 
 const siteCandidate = domains?.items.find(({ service, hostname }) => service === 'site' && 'https://' + hostname !== spoke.site);
 const consoleUrl = identityAddress ? new URL('/admin/master/console/', identityAddress).href : undefined;
 const revision = (installed?.pin ?? recordedSpokePin(spoke.packageReleaseId))?.sourceCommit;
-const installer = spokePackageLabel(installed?.version, revision);
+const installer = installed ? installerLabel(installed) : spokePackageLabel(spoke.spokePackage?.releaseTag, revision);
 const deploymentLabels: Partial<Record<typeof spoke.state, string>> = { succeeded: 'Deployment verified', failed: 'Deployment failed',
   cancelled: 'Deployment cancelled', uncertain: 'Deployment needs attention' };
 const deployment = retired ? 'Removed' : removal ? 'Removal in progress' : deploymentLabels[spoke.state] ?? 'Deployment in progress';
-const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
+const updates = available.filter(({ id }) => id !== spoke.packageReleaseId);
 let error: string | undefined;
 let firstSignInError: string | undefined;
 const railwayExpired = owner && !retired && Astro.url.searchParams.get('railway') === 'expired';
@@ -127,8 +127,11 @@ if (owner && Astro.request.method === 'POST') {
     error = review?.error?.detail ?? review?.error?.title ?? 'Platfolio couldn’t verify the workspace for removal.';
     reconnect = review?.error?.code === 'provider_authorization_required';
   } else if (action === 'update') {
-    const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
-      spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: String(form?.get('proposed') ?? '') } }).catch(() => null);
+    const selected = updates.find((item) => installerChoice(item) === form?.get('installer')) ??
+      (updates.length === 1 && !updates[0]?.buildEvidence && form?.get('proposed') === updates[0]?.id ? updates[0] : undefined);
+    const review = selected ? await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
+      spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: selected.id,
+      ...(selected.buildEvidence ? { packageEvidenceDigest: selected.buildEvidence.digest } : {}) } }).catch(() => null) : null;
     if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
     error = review?.error?.title ?? 'Platfolio couldn’t prepare the update.';
     reconnect = review?.response.status === 422;
@@ -172,16 +175,16 @@ if (owner && Astro.request.method === 'POST') {
       <div><dt>Installer</dt><dd>{installer}</dd></div>
     </WorkspaceFacts>
     {error && !reconnect && <p class="workspace-error" role="alert">{error}</p>}
-    {update && <p>A Platfolio update is available for this workspace.</p>}
+    {updates.length > 0 && <p>A Platfolio update is available for this workspace.</p>}
     <div class="workspace-actions">
       {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site}>Open private workspace</a>}
       {owner && !removal && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
         <button type="submit" name="action" value="reauthorize-marketplace" class="button secondary">Reconnect marketplace</button>
       </form>}
-      {update && <form method="post">
+      {updates.length > 0 && <form class="workspace-form" method="post">
         <input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="expected" value={spoke.packageReleaseId} />
-        <input type="hidden" name="proposed" value={update.id} />
+        <SpokeInstallerSelect packages={updates} />
         <button type="submit" name="action" value="update" class="button secondary">Review update</button>
       </form>}
       {owner && !removal && spoke.state === 'succeeded' && <form method="post">

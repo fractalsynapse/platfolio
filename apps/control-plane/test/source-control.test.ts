@@ -130,7 +130,7 @@ function must<T>(result: StoreResult<T>, label: string): T {
 async function start(options: { scmConfigured?: boolean } = {}) {
   process.env.PLATFOLIO_RECONCILE_INTERVAL_MS = '120';
   const ctx: KernelContext = await createKernel({
-    provider: 'fake',
+    provider: 'fake', providerAliases: { railway: 'fake' },
     custody: 'strict',
     identity: defaultIdentityConfig(fixture),
     identityKeys: [fixture.jwk],
@@ -382,7 +382,7 @@ test('GitHub’s refusal is forwarded, because a run that never started leaves n
     assert.equal(trigger.status, 502, trigger.text);
     const body = trigger.body as { error: string; message: string };
     assert.equal(body.error, 'workflow-not-found');
-    assert.match(body.message, /default branch/, 'the #149 cause has to be said: an unmerged install PR and a typo are the same 404');
+    assert.match(body.message, /default branch/, 'GitHub resolves workflow files from the repository default branch');
   } finally {
     github.restore();
     await disposeKernel(app.ctx);

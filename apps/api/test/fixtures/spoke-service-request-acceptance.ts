@@ -8,8 +8,8 @@ import { CustomerHostingCommandSchema, createIdentityFixture, dropSchema, signTo
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { encryptRealmManager } from '../../../../packages/workspaces/src/recovery-crypto.ts';
-import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
-import { customerServiceRelay, type ServiceRelayCommand } from '../../../../scripts/customer-service-relay.ts';
+import type { customerMarketplaceConnection } from '../../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import { customerServiceRelay, type ServiceRelayCommand } from '../../../../packages/deployments/src/hosting/customer-service-relay.ts';
 import { productGateway } from '../../src/product.ts';
 import { adminSecret, fixtureBindingProvider, fixtureCallback, issuer, providerOrigin, verifyBindingPeer } from './service-binding-provider-acceptance.ts';
 import { fixtureConsumerDelivery, verifyConsumerDelivery } from './service-binding-consumer-acceptance.ts';
@@ -34,7 +34,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   const site = 'https://' + type + '.fixture.test';
   const workerUrl = 'http://127.0.0.1:6018';
   const workerKey = 'fixture-service-requests-worker-rpc-only';
-  const env = { PLATFOLIO_INSTALLATION_ID: installationId, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
+  const env = { PLATFOLIO_INSTALLATION_ID: installationId, PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_API_ORIGIN: api, PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_ALLOWED_ORIGINS: site,
     PLATFOLIO_LAUNCH_TEAM: teamId, PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,

@@ -7,12 +7,10 @@ import InboxReturn from '../../../../../features/notifications/InboxReturn.astro
 import ListingRetiredNotice from '../../../../../features/public/ListingRetiredNotice.astro';
 import ReleaseEntry from '../../../../../features/public/ReleaseEntry.astro';
 import '../../../../../features/public/catalog.css';
-import { installationRole } from '../../../../../server/installation.ts';
 import { applyPlatformFollow, readPlatformFollows } from '../../../../../server/notification-settings.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();

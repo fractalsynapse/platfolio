@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import type { customerOpenBao } from '../../../scripts/customer-openbao.ts';
-import { customerAppAccessAuthority } from '../../../scripts/customer-app-access-authority.ts';
-import { customerBindingScope } from '../../../scripts/customer-binding-transport.ts';
+import type { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerAppAccessAuthority } from '../../../packages/deployments/src/hosting/customer-app-access-authority.ts';
+import { customerBindingScope } from '../../../packages/deployments/src/hosting/customer-binding-transport.ts';
 import { AppAccessGrantIntentSchema, AppAccessReadSchema, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature } from '../../../packages/contracts/src/app-access-authority.ts';
 import { AppAccessWorkerCommandSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';

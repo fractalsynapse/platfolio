@@ -40,6 +40,6 @@ test('reconciliation rejects a different project and validates the plan before a
   };
   await assert.rejects(reconcileInstallation.run({ ...plan, workloads: [...plan.workloads, ...plan.workloads] }, operation));
   assert.equal(writes, 0);
-  await assert.rejects(reconcileInstallation.run(plan, operation), /different installation project/);
+  await assert.rejects(reconcileInstallation.run(plan, operation), /different project/);
   assert.equal(writes, 1);
 });

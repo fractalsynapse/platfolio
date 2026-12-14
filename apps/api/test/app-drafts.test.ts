@@ -40,7 +40,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const teamId = 'draft-team-' + randomUUID();
   const workerUrl = 'http://127.0.0.1:6001';
   const workerKey = 'local-test-worker-key-at-least-thirty-two-characters';
-  const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_INSTALLATION_ROLE: 'private',
+  const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_DEPLOY_PROFILE: 'spoke',
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: 'https://' + publicationRegistry,
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',

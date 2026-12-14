@@ -1,0 +1,178 @@
+name: Deploy Platfolio installation
+description: Resolve the GitHub environment profile and apply the exact tested installation candidate.
+inputs:
+  environment:
+    description: Railway staging or production environment
+    required: true
+  artifact-id:
+    description: The tested candidate artifact from this run
+    required: true
+  release-tag:
+    description: Exact stable production tag
+  railway-token:
+    description: Railway workspace token
+  owner-password:
+    description: Initial installation owner password
+  keycloak-admin-password:
+    description: Initial Keycloak administrator password
+  r2-access-key:
+    description: Hub registry R2 access key
+  r2-secret-key:
+    description: Hub registry R2 secret key
+  smtp-password:
+    description: Staging hub SMTP password
+  stripe-api-key:
+    description: Hub Stripe API key when enabled
+  stripe-webhook-secret:
+    description: Hub Stripe webhook secret when enabled
+  stripe-connect-webhook-secret:
+    description: Staging Connect webhook secret when enabled
+runs:
+  using: composite
+  steps:
+    - name: Select the installation profile
+      id: profile
+      env:
+        PLATFOLIO_DEPLOY_ENABLED: ${{ vars.PLATFOLIO_DEPLOY_ENABLED }}
+        PLATFOLIO_DEPLOY_PROFILE: ${{ vars.PLATFOLIO_DEPLOY_PROFILE }}
+      shell: bash
+      run: |
+        case "$PLATFOLIO_DEPLOY_ENABLED" in
+          ''|false)
+            echo 'Deployment is disabled in this GitHub environment.'
+            exit 0
+            ;;
+          true) ;;
+          *) echo 'Set PLATFOLIO_DEPLOY_ENABLED to true or false.' >&2; exit 1 ;;
+        esac
+        profile="${PLATFOLIO_DEPLOY_PROFILE:-spoke}"
+        case "$profile" in
+          hub|spoke) echo "name=$profile" >> "$GITHUB_OUTPUT" ;;
+          *) echo 'Set PLATFOLIO_DEPLOY_PROFILE to hub or spoke.' >&2; exit 1 ;;
+        esac
+
+    - name: Download the verified candidate
+      if: steps.profile.outputs.name != ''
+      uses: actions/download-artifact@v8
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/installation-candidate
+
+    - name: Bind the staging candidate to this run
+      if: steps.profile.outputs.name != '' && inputs.environment == 'staging'
+      shell: bash
+      run: |
+        jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" '
+          .runId == $run and .sourceCommit == $sha
+        ' "$RUNNER_TEMP/installation-candidate/release-candidate.json" > /dev/null
+
+    # Railway must be able to pull these digests on later restarts as well.
+    - name: Verify Railway can pull the candidate images
+      if: steps.profile.outputs.name != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        inventory="$RUNNER_TEMP/installation-candidate/release-candidate.json"
+        refs=$(jq -er '.images | [.api, .site, .identity][] | .image + "@" + .digest' "$inventory")
+        config=$(mktemp -d "$RUNNER_TEMP/platfolio-public-registry.XXXXXX")
+        trap 'rm -rf "$config"' EXIT
+        while IFS= read -r ref; do
+          if ! docker --config "$config" manifest inspect "$ref" > /dev/null; then
+            echo "Railway cannot pull $ref anonymously. Check the candidate’s GitHub Packages visibility." >&2
+            exit 1
+          fi
+        done <<< "$refs"
+
+    - uses: actions/setup-node@v7
+      if: steps.profile.outputs.name != ''
+      with:
+        node-version-file: .nvmrc
+
+    - name: Install deployment runner dependencies
+      if: steps.profile.outputs.name != ''
+      shell: bash
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile
+
+    - name: Deploy and verify the hub
+      if: steps.profile.outputs.name == 'hub'
+      env:
+        DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        RAILWAY_TOKEN: ${{ inputs.railway-token }}
+        PLATFOLIO_INSTALL_OWNER_PASSWORD: ${{ inputs.owner-password }}
+        KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ inputs.keycloak-admin-password }}
+        RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+        PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
+        PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ vars.PLATFOLIO_HUB_ENVIRONMENT_ID }}
+        PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
+        PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
+        PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
+        PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ vars.PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
+        PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
+        PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ inputs.r2-access-key }}
+        PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-key }}
+        PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
+        PLATFOLIO_STRIPE_MODE: ${{ vars.PLATFOLIO_STRIPE_MODE || 'off' }}
+        PLATFOLIO_STRIPE_CHECKOUT: ${{ vars.PLATFOLIO_STRIPE_CHECKOUT || (inputs.environment == 'production' && 'paused' || '') }}
+        PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ vars.PLATFOLIO_STRIPE_RELEASE_PILOT || '' }}
+        PLATFOLIO_STRIPE_ACCOUNT: ${{ vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
+        PLATFOLIO_STRIPE_KEY: ${{ inputs.stripe-api-key }}
+        PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
+        PLATFOLIO_STRIPE_CONNECT_PILOT: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STRIPE_MODE == 'sandbox' && vars.PLATFOLIO_STRIPE_CONNECT_PILOT || '' }}
+        PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STRIPE_MODE == 'sandbox' && inputs.stripe-connect-webhook-secret || '' }}
+        PLATFOLIO_HUB_ARTIFACT_HOST: ${{ vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
+        PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
+        PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
+        PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
+        PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
+        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
+        PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
+        PLATFOLIO_SMTP_HOST: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_SMTP_HOST || '' }}
+        PLATFOLIO_SMTP_PORT: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_SMTP_PORT || '' }}
+        PLATFOLIO_SMTP_USER: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_SMTP_USER || '' }}
+        PLATFOLIO_EMAIL_FROM: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_EMAIL_FROM || '' }}
+        PLATFOLIO_SMTP_PASSWORD: ${{ inputs.environment == 'staging' && inputs.smtp-password || '' }}
+        PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
+        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        pnpm exec tsx scripts/check-r2-registry.ts
+        args=(--target="$DEPLOY_ENVIRONMENT" --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
+        if [ -n "$RELEASE_TAG" ]; then args+=(--release-tag="$RELEASE_TAG"); fi
+        pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"
+
+    - name: Deploy and verify the spoke
+      if: steps.profile.outputs.name == 'spoke'
+      env:
+        DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        GH_TOKEN: ${{ github.token }}
+        PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT: ${{ inputs.environment == 'staging' && (vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging') || (vars.PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT || 'production') }}
+        RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+        RAILWAY_TOKEN: ${{ inputs.railway-token }}
+        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
+        PLATFOLIO_INSTALL_OWNER_PASSWORD: ${{ inputs.owner-password }}
+        KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ inputs.keycloak-admin-password }}
+        PLATFOLIO_SPOKE_NAME: ${{ vars.PLATFOLIO_SPOKE_NAME }}
+        PLATFOLIO_SPOKE_TEAM: ${{ vars.PLATFOLIO_SPOKE_TEAM }}
+        PLATFOLIO_SPOKE_HUB_API: ${{ vars.PLATFOLIO_SPOKE_HUB_API }}
+        PLATFOLIO_SPOKE_HUB_REGISTRY: ${{ vars.PLATFOLIO_SPOKE_HUB_REGISTRY }}
+        PLATFOLIO_SPOKE_HUB_SITE: ${{ vars.PLATFOLIO_SPOKE_HUB_SITE }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        args=("$DEPLOY_ENVIRONMENT" "$RUNNER_TEMP/installation-candidate/release-candidate.json")
+        if [ -n "$RELEASE_TAG" ]; then args+=("$RELEASE_TAG"); fi
+        pnpm exec tsx scripts/deploy-spoke-ci.ts "${args[@]}"
+
+    - name: Upload Railway DNS requirements
+      if: always() && steps.profile.outputs.name == 'hub'
+      uses: actions/upload-artifact@v7
+      with:
+        name: hub-dns-${{ inputs.environment }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/hub-dns.json
+        if-no-files-found: ignore

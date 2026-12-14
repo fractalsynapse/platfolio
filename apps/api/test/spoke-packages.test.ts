@@ -27,7 +27,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       PLATFOLIO_API_ORIGIN: apiOrigin,
       PLATFOLIO_SITE_ORIGIN: 'https://fixture.example.test',
       PLATFOLIO_INSTALLATION_ID: 'installation-fixture',
-      PLATFOLIO_INSTALLATION_ROLE: privateRole ? 'private' : 'hub',
+      PLATFOLIO_DEPLOY_PROFILE: privateRole ? 'spoke' : 'hub',
       PLATFOLIO_IDENTITY_ISSUER: identity.issuer,
       PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
       PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
 import { reconcileInstallation, type InstallationDeploymentPlan } from '../src/installation-deployment.ts';
 import { inspectRailwayInstaller, railwayInstallationAccess, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
-import { spokeRegistryBackendName, spokeRegistryPort } from '../src/customer-installation-services.ts';
+import { spokeRegistryBackendName, spokeRegistryPort, workerStart } from '../src/customer-installation-services.ts';
 import { railwayIssuer } from '../src/railway-oauth.ts';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railway-template.ts';
 import { RailwayAuthorizationDenied, type RailwayTransport } from '../src/railway-transport.ts';
@@ -28,7 +28,7 @@ const raw = { services: Object.fromEntries(names.map((name, index) => [index, {
     ...(name === 'private-site' ? {
       PLATFOLIO_INTERNAL_API_ORIGIN: { defaultValue: 'http://${{private-api-staging.RAILWAY_PRIVATE_DOMAIN}}:8080' },
     } : {}) },
-  deploy: name === 'installation-worker' ? { healthcheckPath: '/readyz' } : {},
+  deploy: name === 'installation-worker' ? { healthcheckPath: '/readyz', startCommand: workerStart } : {},
 }])) };
 const callback = 'https://api.example.test/api/v1/hosting/installation-authorization/callback';
 const workspaceId = 'workspace-owned';
@@ -144,8 +144,9 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           const config = deployments.get(String(variables?.environmentId));
           const service = Object.values(config?.services ?? {}).find(({ name }) => name === variables?.serviceId);
           assert.ok(service?.source);
-          const { source } = variables?.input as { source: { image: string } };
+          const { source, startCommand } = variables?.input as { source: { image: string }; startCommand?: string };
           Object.assign(service.source, source);
+          if (startCommand) Object.assign(service.deploy as object, { startCommand });
           return { serviceInstanceUpdate: true } as T;
         }
         case 'variableCollectionUpsert': {
@@ -153,7 +154,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
             replace: boolean; skipDeploys: boolean; variables: Record<string, string> };
           assert.equal(update.projectId, projectId);
           if (update.environmentId === 'env-staging') {
-            assert.ok(['private-api-staging', 'installation-worker-staging', 'private-site-staging'].includes(update.serviceId));
+            assert.ok(['private-api-staging', 'installation-worker-staging', 'private-site-staging', 'private-identity-staging'].includes(update.serviceId));
             assert.equal(update.replace, false);
             assert.equal(update.skipDeploys, true);
             assert.equal(revisions.has(update.serviceId), false);
@@ -621,7 +622,7 @@ test('maintenance updates the installed environment in place and wipes only the 
   const production = structuredClone(run.deployments.get('env-production'));
   const site = Object.values(staging?.services ?? {}).find(({ name }) => name === 'private-site-staging');
   assert.ok(site?.source);
-  assert.equal(Object.hasOwn(site.variables ?? {}, 'PLATFOLIO_INSTALLATION_ROLE'), false);
+  assert.equal(Object.hasOwn(site.variables ?? {}, 'PLATFOLIO_DEPLOY_PROFILE'), false);
   const siteVariables = site.variables as Record<string, unknown>;
   delete siteVariables.PLATFOLIO_INTERNAL_API_ORIGIN;
   siteVariables.PLATFOLIO_DB_URL = { defaultValue: '${{private-db-staging.DATABASE_URL}}' };
@@ -659,6 +660,8 @@ test('maintenance updates the installed environment in place and wipes only the 
   delete apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES;
   delete apiVariables.PLATFOLIO_WEB_SESSION_KEY;
   const workerVariables = worker.variables as Record<string, unknown>;
+  const installedWorkerSettings = worker.deploy as { startCommand: string };
+  installedWorkerSettings.startCommand = 'node /app/scripts/previous-worker.ts';
   delete apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   delete workerVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
@@ -672,12 +675,16 @@ test('maintenance updates the installed environment in place and wipes only the 
   assert.deepEqual(legacyDatabase, preservedDatabase);
   assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);
+  assert.equal(installedWorkerSettings.startCommand, workerStart);
   assert.equal(installedSource.image, image);
   assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
-    PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' },
+    PLATFOLIO_DEPLOY_PROFILE: { defaultValue: 'spoke' },
     PLATFOLIO_INTERNAL_API_ORIGIN: { defaultValue: 'http://${{private-api-staging.RAILWAY_PRIVATE_DOMAIN}}:8080' } });
   assert.deepEqual(apiVariables.PLATFOLIO_WEB_SESSION_KEY, { defaultValue: '${{private-site-staging.PLATFOLIO_WEB_SESSION_KEY}}' });
-  assert.equal(run.calls.filter((name) => name === 'variableCollectionUpsert').length, 3);
+  assert.deepEqual(apiVariables.PLATFOLIO_DEPLOY_PROFILE, { defaultValue: 'spoke' });
+  const identity = Object.values(stagingServices).find(({ name }) => name === 'private-identity-staging');
+  assert.deepEqual((identity?.variables as Record<string, unknown>).PLATFOLIO_DEPLOY_PROFILE, { defaultValue: 'spoke' });
+  assert.equal(run.calls.filter((name) => name === 'variableCollectionUpsert').length, 4);
   assert.equal(run.calls.filter((name) => name === 'variableDelete').length, 1);
   assert.deepEqual(apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES, { defaultValue: 'on' });
   assert.deepEqual(apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN, { defaultValue: registryOrigin });

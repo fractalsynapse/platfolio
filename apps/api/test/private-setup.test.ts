@@ -19,7 +19,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const schema = 'spoke_setup_' + id.replaceAll('-', '');
   process.env.PLATFOLIO_DB_SCHEMA = schema;
   process.env.PLATFOLIO_DB_MIGRATE = 'true';
-  const env = { PLATFOLIO_INSTALLATION_ID: id, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_API_ORIGIN: 'https://api.fixture.test',
+  const env = { PLATFOLIO_INSTALLATION_ID: id, PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_API_ORIGIN: 'https://api.fixture.test',
     PLATFOLIO_SITE_ORIGIN: 'https://site.fixture.test', PLATFOLIO_ALLOWED_ORIGINS: 'https://site.fixture.test',
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner, PLATFOLIO_PRIVATE_SETUP_KEY: 'h'.repeat(43),

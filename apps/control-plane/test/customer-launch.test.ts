@@ -7,8 +7,8 @@ import { FREE_STARTER_RELEASE, SHARED_IDENTITY_RELEASE, STARTER_WORKER_RELEASE }
 import { hostedStarterObservation } from '../src/hosted-starter.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
 import { customerLaunch, customerLaunchConfig, privateHostingPlugin } from '../src/customer-launch.ts';
-import { customerRailwayOAuth } from '../../../scripts/customer-railway-oauth.ts';
-import type { RailwayGrantRecord } from '../../../scripts/customer-openbao.ts';
+import { customerRailwayOAuth } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
+import type { RailwayGrantRecord } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 
 test('a saved Railway grant that cannot refresh offers reconnection with the original workspace scope', async () => {
   let saved: RailwayGrantRecord = { access: 'fixture-expired', refresh: 'fixture-refused', expires: 0 };
@@ -318,7 +318,7 @@ test('customer launch is owner scoped and passes only the intended fields to a p
   } finally { await disposeKernel(kernel); }
 });
 
-test('a hub or an external worker origin cannot configure customer launch', () => {
+test('an external worker origin cannot configure private app hosting', () => {
   assert.equal(customerLaunchConfig({}, []), undefined);
   const env = {
     PLATFOLIO_LAUNCH_WORKER_URL: 'https://public.example.test',
@@ -326,7 +326,6 @@ test('a hub or an external worker origin cannot configure customer launch', () =
     PLATFOLIO_LAUNCH_TEAM: 'local-team',
   };
   assert.throws(() => customerLaunchConfig(env, ['https://private.example.test']), /private network/);
-  assert.throws(() => customerLaunchConfig({ ...env, PLATFOLIO_LAUNCH_WORKER_URL: 'http://worker.railway.internal', PLATFOLIO_MARKETPLACE_ENABLED: 'true' }, ['https://private.example.test']));
 });
 
 

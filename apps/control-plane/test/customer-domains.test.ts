@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { customerRailway } from '../../../scripts/customer-railway.ts';
+import { customerRailway } from '../../../packages/deployments/src/hosting/customer-railway.ts';
 import type { RailwayTransport } from '../../../packages/contracts/src/railway-transport.ts';
 import { readRailwayCustomDomain } from '../../../packages/contracts/src/railway-domains.ts';
 

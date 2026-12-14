@@ -4,7 +4,7 @@ import { isLoopback, LOOPBACK_CREDENTIAL, resolveCredential } from './identity-c
 import { operatorDisplayName } from '../apps/identity/src/operator-profile.ts';
 import { operatorSessionSettings } from '../apps/identity/src/operator-session.ts';
 import { passwordResetAttributes } from '../apps/identity/src/password-recovery.ts';
-import { accountProfileMappers, keycloakAccountClient, keycloakManageOwnAccount } from './keycloak-browser-client.ts';
+import { accountProfileMappers, keycloakAccountClient, keycloakManageOwnAccount } from '../apps/identity/src/keycloak-browser-client.ts';
 
 const { values } = parseArgs({ options: {
   base: { type: 'string', default: process.env.KC_BASE ?? 'http://localhost:8081' },

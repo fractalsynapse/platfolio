@@ -70,7 +70,7 @@ to one selected app environment and use the workspace's provider connection.
 Keycloak and OpenBao are local to the installation. The workspace owner keeps
 the recovery material. OpenBao runtime credentials and sealed key custody stay
 in the responsible workspace. Use the role-scoped local setup and recovery
-operations. The [OpenBao worker](../../scripts/customer-openbao.ts) contains the
+operations. The [OpenBao worker](../../packages/deployments/src/hosting/customer-openbao.ts) contains the
 implemented placement, recovery, and migration paths.
 
 App secrets and connection credentials belong in the private workspace's Vault.
@@ -84,7 +84,7 @@ updates the policy without reinitializing Vault or rotating the app's secrets.
 ### Railway static auto-unseal
 
 The spoke can keep a static seal key on its own Railway OpenBao service.
-Review the configuration from the [topology helper](../../scripts/customer-installation-topology.ts)
+Review the configuration from the [topology helper](../../packages/workspaces/src/installation-topology.ts)
 and preserve the existing Raft volume and node identity. For an initialized
 Shamir vault, preserve its original recovery file and a verified backup first.
 Complete recovery through the spoke's worker, then verify access after a

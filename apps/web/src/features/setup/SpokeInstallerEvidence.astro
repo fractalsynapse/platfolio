@@ -1,0 +1,17 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+interface Props { evidence: components['schemas']['SpokePackageEvidence'] }
+const { evidence } = Astro.props;
+---
+<p>Release <strong>{evidence.releaseTag}</strong></p>
+{evidence.plugins.length > 0 && <>
+  <h3>Included plugins</h3>
+  <ul>{evidence.plugins.map(({ id, version }) => <li>{id} <code>{version}</code></li>)}</ul>
+</>}
+<details>
+  <summary>Show plugin profile and recipe</summary>
+  <dl class="workspace-wrap-code">
+    <dt>Plugin profile</dt><dd><code>{evidence.profileDigest}</code></dd>
+    <dt>Installer recipe</dt><dd><code>{evidence.recipeDigest}</code></dd>
+  </dl>
+</details>

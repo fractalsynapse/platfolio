@@ -1,0 +1,11 @@
+- insert:
+    - id: marketplace
+      name: marketplace-hub
+    - id: workspaces
+      name: workspace-launch
+    - id: team-profile
+      name: public-team-profile
+    - id: email-addresses
+      name: account-email-addresses
+    - id: support
+      name: support-intake

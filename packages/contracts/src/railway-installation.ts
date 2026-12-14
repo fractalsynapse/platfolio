@@ -6,7 +6,7 @@ import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames } from './ra
 import type { InstallationAuthorization, InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
-import { customerInstallationNames, customerInstallationServices as services, installationReadiness as healthPaths, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
+import { customerInstallationNames, customerInstallationServices as services, installationReadiness as healthPaths, installationWorkerReadiness, spokeInstallationProfile, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
 import { railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
 import { waitForInstallationDeployment, writeRailwayInstallation, type RailwayInstallationWriter } from './railway-installation-write.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
@@ -133,6 +133,14 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
 
 /** Restore an older image inventory only when it reproduces the entire approved template. */
 export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: InstallationRecipePin) {
+  if (pin.installer) {
+    const replay = { ...config, installer: pin.installer, revision: pin.revision, templateDigest: pin.templateDigest };
+    const inspected = inspectRailwayInstaller(replay);
+    if (!inspected || inspected.length !== pin.images.length ||
+        inspected.some((image) => !pin.images.some((item) => item.service === image.service &&
+          item.repository === image.repository && item.digest === image.digest))) return;
+    return replay;
+  }
   if (!config.installer || !/^[a-f0-9]{40}$/.test(pin.revision) || !/^[a-f0-9]{64}$/.test(pin.templateDigest) ||
       railwayTemplateDigest(config.installer) !== config.templateDigest) return;
   if (!inspectRailwayInstaller(config)) return;
@@ -290,6 +298,8 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
     const origin = await reconcileRailwayInstallation(reconciler, access, { projectId: id, environmentId },
       plan.deployment, request, sleep, {
         verifySignIn: Boolean(plan.hostnames),
+        ...(recovery?.recipe?.profileDigest ? { profileDigest: recovery.recipe.profileDigest } : {}),
+        ...(recovery?.recipe?.releaseTag ? { releaseTag: recovery.recipe.releaseTag } : {}),
         ...(!submitted || plan.hostnames ? { async apply() {
           if (!submitted) {
             const enrollment = plan.name === 'production' ? recovery?.marketplaceEnrollment?.(id) : undefined;
@@ -367,7 +377,9 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
 
   const placement = placements.find(({ name }) => name === action.environment);
   if (!placement) throw new Error('The requested environment does not exist');
-  const { serializedConfig, templateId } = await pinnedInstaller(access, config);
+  const selectedConfig = action.recipe ? replayRailwayInstaller(config, action.recipe) : config;
+  if (!selectedConfig) throw new Error('The approved installer cannot be reproduced');
+  const { serializedConfig, templateId } = await pinnedInstaller(access, selectedConfig);
   const plan = forEnvironment(serializedConfig, action.environment);
   const desired = Object.values(plan.services);
   const names = customerInstallationNames(action.environment);
@@ -427,20 +439,22 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
     throw new Error('The environment contains a different service layout');
   }
-  const deployment = planRailwayInstallation(action.environment, config.revision, config.templateDigest, desired, {
+  const deployment = planRailwayInstallation(action.environment, selectedConfig.revision, selectedConfig.templateDigest, desired, {
     services: new Map(core.map(({ serviceName, serviceId }) => [serviceName, serviceId])),
     database: { serviceId: database.serviceId, image: databaseImage },
   });
   const independentPairing = reviewedPairingSettings(worker?.variables);
+  const reviewedWorkerCommand = (worker?.deploy as { startCommand?: unknown } | undefined)?.startCommand;
   const releaseTag = (api?.variables?.PLATFOLIO_RELEASE_TAG as { defaultValue?: string } | undefined)?.defaultValue;
   const updates = [...upgrade].map((name) => {
     const current = core.find(({ serviceName }) => serviceName === name)!;
     const selected = desired.find((item) => item.name === name)!;
     const variables = {
-      ...(name === names.worker ? independentPairing : {}),
+      ...(name === names.worker ? independentPairing : {
+        [spokeInstallationProfile.name]: spokeInstallationProfile.value,
+      }),
       ...(name === names.identity ? identityAdminSettings(target.identityAdministrator) : {}),
       ...(name === names.site ? {
-        [privateInstallationRole.name]: privateInstallationRole.value,
         ...(sessionsBehindApi ? { PLATFOLIO_INTERNAL_API_ORIGIN: privateApiOrigin } : {}),
       } : {}),
       ...(name === names.api ? {
@@ -452,10 +466,14 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
       ...((name === names.api || name === names.worker) && typeof apiArtifactOrigin === 'string'
         ? { [artifactOriginKey]: apiArtifactOrigin } : {}),
     };
-    return { name, id: current.serviceId, image: selected.source.image, variables };
+    const settings = name === names.worker && typeof reviewedWorkerCommand === 'string'
+      ? { numReplicas: 1, startCommand: reviewedWorkerCommand } : undefined;
+    return { name, id: current.serviceId, image: selected.source.image, variables, ...(settings ? { settings } : {}) };
   });
   const origin = await reconcileRailwayInstallation(reconciler, access, scope, deployment, request, sleep, {
     update: true,
+    ...(action.recipe?.profileDigest ? { profileDigest: action.recipe.profileDigest } : {}),
+    ...(action.recipe?.releaseTag ? { releaseTag: action.recipe.releaseTag } : {}),
     async apply() {
       await write(access, scope, { kind: 'update', services: updates }, {
         beforeWrite, sleep,

@@ -358,11 +358,16 @@ export type Issue = z.infer<typeof IssueSchema>;
 
 /* ------------------------------------------------------------------- interface */
 
+/** Project provider-assigned ingress into optional exact names for human review. */
+export type GeneratedDomainNamer = (team: string, app: string, environment: string,
+  services: readonly string[], primary: string | undefined) => Readonly<Record<string, string>> | undefined;
+
 export interface InfraProvider {
   /** The provider's identity and supported subset. Must not throw. */
   describe(): CapabilityInfo;
   /** Pure check: no writes, no external calls. Empty array means the plan is valid. */
   validatePlan(plan: InfraPlan): Issue[];
+  nameGeneratedDomains?: GeneratedDomainNamer;
   /** Idempotent for the same planHash; must verify by read-back before reporting success. */
   applyPlan(plan: InfraPlan): Promise<ApplyResult>;
   /** Throw HostingProjectNotFound only when the provider confirms the project is absent. */

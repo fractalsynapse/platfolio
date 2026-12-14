@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
-import { hubPlan } from '../../../scripts/deploy-hub.ts';
+import { hubPlan } from '../../deployments/src/hosting/railway-hub-plan.ts';
 import { inspectComposeSource, parseCompose, renderProdOverlay } from '../src/compose.ts';
 import { marketplaceBundleManifest } from '../src/marketplace-bundle.ts';
 import { validateManifest } from '../src/validate.ts';
@@ -229,7 +229,7 @@ test('an unknown managed kind is refused, not provisioned as a plain container',
 test('a Compose document reaches the same plan the manifest format does', () => {
   const parsed = parseCompose([BASE, overlay()]);
   const plan = buildPlan(parsed.manifest!, { instanceId: 'i-1', teamId: 't-1' });
-  assert.equal(plan.provider, 'railway');
+  assert.equal(plan.provider, 'unbound');
   assert.deepEqual(plan.environments[0]!.services.map((s) => s.name), ['web', 'worker']);
   assert.deepEqual(plan.environments[0]!.databases, [{ name: 'db', kind: 'postgres' }]);
   assert.deepEqual(plan.environments[0]!.volumes, [{ name: 'cache', service: 'web', mountPath: '/data' }]);

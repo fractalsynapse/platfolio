@@ -1,3 +1,4 @@
+import type { GeneratedDomainNamer } from '../../contracts/src/infra.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, type Issue, type RailwayRetainedPlacement, type ReviewedImageRollback, type Store } from '@platfolio/contracts';
@@ -68,7 +69,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
   checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>, checkVolumes?: CheckVolumes,
   checkRollback?: (review: DeploymentReview, personId: string) => Promise<{ witness: ImageRollbackResult['witness'] } | { blocker: Plan['blockers'][number] }>,
   checkRestore?: CheckRestore, inspectRetainedLifecycle?: InspectRetainedLifecycle,
-  validateProviderPlan?: (provider: string, plan: InfraPlan) => Issue[]) {
+  providers?: (provider: string) => { validatePlan(plan: InfraPlan): Issue[]; nameGeneratedDomains?: GeneratedDomainNamer } | undefined) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
 
@@ -304,7 +305,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return { status: 422, reason: 'Deploy and verify the app’s own source build in staging before promotion.' } as const;
     }
     const images = new Map(verified.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
-    const compiled = compileHostingPlan(app, settings, (name) => images.get(name), Boolean(build.preparation));
+    const compiled = compileHostingPlan(app, settings, (name) => images.get(name), Boolean(build.preparation), applied.providerPlan?.provider);
     const blockers = [...compiled.issues];
     const original = applied.providerPlan?.environments[0];
     const providerPlan = original && nameDeploymentDomains(compiled.plan, '', app.slug, original);
@@ -374,37 +375,45 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return { status: 422, reason: 'Staging already runs this verified build.' } as const;
     }
 
-    const observed = connection === 'railway' ? await readConnection(address) : undefined;
+    const available = connection ? await readConnection(address) : undefined;
+    const observed = available?.id === connection ? available : undefined;
     const target = observed?.status === 'verified' ? observed.allowedResources?.[0] : undefined;
     const packageRecord = app.acquisition && await store.readSpokeAcquisition(teamId, app.acquisition.receiptId);
     let release: ReturnType<typeof acquiredDeployment>;
     try { release = packageRecord ? acquiredDeployment(packageRecord) : undefined; }
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
     const images = new Map(verified?.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
-    const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release) : compileHostingPlan(app, settings, (name) => images?.get(name), Boolean(build?.preparation && verified));
+    const provider = observed?.integrationId;
+    const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release, provider) :
+      compileHostingPlan(app, settings, (name) => images?.get(name), Boolean(build?.preparation && verified), provider);
     const team = await store.getTeam(teamId);
     if (!team.ok) return { status: 404 } as const;
     const configured = applied?.providerPlan?.environments[0];
-    const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured);
+    const adapter = provider && providers?.(provider);
+    const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured,
+      adapter ? adapter.nameGeneratedDomains?.bind(adapter) : undefined);
     const blockers = [...compiled.issues];
-    if (observed?.status === 'verified' && named && validateProviderPlan) {
-      for (const issue of validateProviderPlan(observed.integrationId, named)) {
+    if (target && providers && !adapter) {
+      blockers.push({ code: 'provider_unavailable', message: 'Connect a registered hosting provider.' });
+    }
+    if (target && named && adapter) {
+      for (const issue of adapter.validatePlan(named)) {
         blockers.push({ code: 'unsupported_capability', field: issue.path.join('.').slice(0, 160), message: issue.message });
       }
     }
     if (!app.acquisition && requiresPreparation && !verified) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Prepare and verify the selected images in the private registry before deploying.' });
     }
-    if (compiled.plan && !named) blockers.push({ code: 'invalid_request', message: 'Shorten the team or service name to fit the Railway address.' });
+    if (compiled.plan && !named) blockers.push({ code: 'invalid_request', message: 'Shorten the team or service name to fit the provider address.' });
     if (verified && compiled.plan && !buildImagesMatchPlan(compiled.plan, environment, verified.images)) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Match each verified build image to a container in this environment.' });
     }
     if (!target || settings.mappings.connectionId && connection !== settings.mappings.connectionId) {
-      blockers.unshift({ code: 'provider_authorization_required', message: 'Verify the selected Railway connection and save it in the environment settings.' });
+      blockers.unshift({ code: 'provider_authorization_required', message: 'Verify the selected hosting connection and save it in the environment settings.' });
     }
     if (prior) {
       if (!verified) blockers.push({ code: 'artifact_verification_failed', message: 'Build and verify the source images for staging first.' });
-      if (target !== applied?.providerTarget) blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by staging.' });
+      if (target !== applied?.providerTarget || provider !== applied?.providerPlan?.provider) blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by staging.' });
       if (compiled.plan && !sameDeploymentRecipe(applied?.providerPlan?.environments[0], named?.environments[0])) {
         blockers.push({ code: 'unsupported_capability', message: 'This build changes the staging recipe. Review its configuration and storage before upgrading.' });
       }
@@ -422,7 +431,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       const { filename, digest } = app.compose.hostingDefaults;
       changes.push(`Hosting defaults from ${filename} · ${digest}`);
     }
-    if (target && observed?.label) changes.unshift(`Use the verified Railway connection ${observed.label}.`);
+    if (target && observed?.label) changes.unshift(`Use the verified hosting connection ${observed.label}.`);
     const proposed = release?.source ?? verified ?? source;
     const providerPlan = named;
     if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
@@ -438,7 +447,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
         if (service.bundledPostgres) changes.push(`Connect ${service.name} to ${service.bundledPostgres.service} using its Vault password.`);
         if (service.sharedIdentity) changes.push(`${service.name} reserves Shared Identity. Credentials require a separate binding approval.`);
       }
-      for (const { host, service } of providerPlan.environments[0]!.domains) changes.push(`Reserve ${host} for ${service}.`);
+      for (const { host, service } of providerPlan.environments[0]!.domains) {
+        changes.push(host.endsWith('.generated.invalid') ? `Assign a provider address to ${service}.` : `Reserve ${host} for ${service}.`);
+      }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }
     const artifactReceiptId = release && packageRecord?.receipt.id;

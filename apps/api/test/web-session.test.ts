@@ -6,7 +6,7 @@ import { webSessionGateway } from '../src/web-session.ts';
 
 test('the internal session service refuses public callers before opening its store', async () => {
   const key = randomBytes(32).toString('hex');
-  const gateway = webSessionGateway({ PLATFOLIO_DB_URL: 'postgres://127.0.0.1:1/unused', PLATFOLIO_WEB_SESSION_KEY: key })!;
+  const gateway = webSessionGateway({ PLATFOLIO_DB_URL: 'postgres://127.0.0.1:1/unused', PLATFOLIO_WEB_SESSION_KEY: key }, false)!;
   const headers = { 'content-type': 'application/json', authorization: webSessionAuthorization(key) };
   const body = JSON.stringify({ action: 'active', handle: opaqueCredential() });
   try {

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { EnvironmentPlanSchema, InfraPlanSchema, planIssues } from '@platfolio/contracts';
-import { RailwayInfraProvider } from '@platfolio/contracts';
+import { FakeInfraProvider, RailwayInfraProvider } from '@platfolio/contracts';
+import { withHosting } from '../../kernel/src/hosting.ts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { buildPlan, parse, sameImageReleaseRecipe, validateManifest } from '../src/index.ts';
 
@@ -34,9 +35,48 @@ test('a manifest becomes a plan the contract accepts', () => {
   const plan = buildPlan(webApp, { instanceId: 'inst-a1', teamId: 'team-a1', images: pinned(['api', 'worker']) });
   assert.doesNotThrow(() => InfraPlanSchema.parse(plan));
   assert.deepEqual(planIssues(plan), [], JSON.stringify(planIssues(plan)));
-  assert.equal(plan.provider, 'railway');
+  assert.equal(plan.provider, 'unbound');
   assert.equal(plan.manifestRef.template, 'example-web-app');
   assert.match(plan.planHash, /^[a-f0-9]{16,64}$/, 'planHash is a real digest, so re-applies are idempotent');
+});
+
+test('the same placement binds to either provider and supports private workloads without ingress', () => {
+  const placement = { instanceId: 'app-one', teamId: 'team-one', environment: 'production', images: pinned(['api', 'worker']) };
+  const preview = buildPlan(webApp, { ...placement, domains: 'generated-public' });
+  const first = buildPlan(webApp, { ...placement, domains: 'generated-public', provider: 'railway' });
+  const second = buildPlan(webApp, { ...placement, domains: 'generated-public', provider: 'local' });
+  assert.equal(preview.provider, 'unbound');
+  assert.deepEqual(first, { ...second, provider: 'railway' });
+  assert.deepEqual(preview.environments[0]?.domains.map(({ host, service }) => [host, service]), [['api.generated.invalid', 'api']]);
+  const privatePlan = buildPlan(webApp, { ...placement, domains: 'omit', provider: 'local' });
+  assert.deepEqual(privatePlan.environments[0]?.domains, []);
+  assert.deepEqual(privatePlan.environments[0]?.databases, preview.environments[0]?.databases);
+  assert.deepEqual(privatePlan.environments[0]?.volumes, preview.environments[0]?.volumes);
+});
+
+test('Cordis applies the same private database placement with a different provider and rejects missing support', async () => {
+  const config = { instanceId: 'fixture-db', teamId: 'team-a1', environment: 'production',
+    images: pinned(['api', 'worker']), domains: 'omit' as const };
+  const local = new FakeInfraProvider({ name: 'local', managedDatabaseKinds: ['postgres'] });
+  const restricted = new FakeInfraProvider({ name: 'restricted', managedDatabaseKinds: [] });
+  for (const adapter of [local, restricted]) {
+    const provider = adapter.describe().provider;
+    const plan = buildPlan(webApp, { ...config, provider });
+    await withHosting({ provider, infrastructure: [adapter] }, async ({ infra }) => {
+      const validation = infra.validatePlan(plan);
+      if (adapter === restricted) {
+        assert.ok(validation.some(({ path }) => path.includes('databases')));
+        assert.equal((await infra.applyPlan(plan)).verified, false);
+        await assert.rejects(infra.readState(plan.instanceId), /No hosting project/);
+      } else {
+        assert.deepEqual(validation, []);
+        assert.equal((await infra.applyPlan(plan)).verified, true);
+        const state = await infra.readState(plan.instanceId);
+        assert.ok(state.services.some(({ externalId }) => externalId.includes('/managed/app-db')));
+        assert.deepEqual(state.domains, []);
+      }
+    });
+  }
 });
 
 test('image-only release comparison accepts new pins and refuses changes to deployment behavior', () => {
@@ -167,6 +207,7 @@ test('the whole chain composes: manifest -> plan -> provider wires the reference
   const plan = buildPlan(webApp, {
     instanceId: 'inst-e1',
     teamId: 'team-e1',
+    provider: 'railway',
     images: pinned(Object.keys(webApp.spec.services)),
   });
   const mock = new RailwayMock();

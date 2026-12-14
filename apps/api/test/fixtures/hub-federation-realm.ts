@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { browserClientShape } from '../../../../scripts/keycloak-browser-client.ts';
+import { browserClientShape } from '../../../identity/src/keycloak-browser-client.ts';
 import { hubSignInScope } from '../../../control-plane/src/hub-sign-in-service.ts';
 import { verifyManagedRegistration } from './hub-federation-registration.ts';
 import { fixtureSpokeOrigin } from './marketplace-launch.ts';

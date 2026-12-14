@@ -13,8 +13,8 @@ import { createIdentityFixture } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceEnrollmentPath, sharedServiceDiscoveryPath } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
-import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
-import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
+import { customerOpenBao } from '../../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { openBaoConfig, openBaoData, openBaoImage } from '../../../../packages/workspaces/src/installation-topology.ts';
 import { productGateway } from '../../src/product.ts';
 import { fixtureMarketplaceOci } from './oci-marketplace.ts';
 import { marketplaceFixtureControls, seedMarketplaceLaunch } from './marketplace-launch.ts';
@@ -139,7 +139,7 @@ async function rehearse() {
     healthcheck: { test: ['CMD', 'pg_isready', '-U', 'postgres', '-d', 'platfolio'], interval: '1s', timeout: '2s', retries: 30 } },
     identity: { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ports: publish(identityPort, 8080),
       command: ['start-private', '--http-enabled=true', '--db=dev-file', '--hostname=' + origin(identityPort)],
-      environment: { PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
+      environment: { PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
         PLATFOLIO_INSTALL_OWNER_EMAIL: ownerAddress, PLATFOLIO_INSTALL_OWNER_PASSWORD: ownerPassword,
         PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_SITE_ORIGIN: origin(sitePort),
         PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin,
@@ -160,7 +160,7 @@ async function rehearse() {
       volumes: ['hub-registry:/var/lib/registry'] },
     ...(federationTls ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ...federationTls.service,
       environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword,
-        PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
+        PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
     ...(appIdentity ? { 'shared-identity': appIdentity.compose } : {}),
   }, volumes: { main: {}, vault: {}, registry: {}, 'hub-registry': {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
@@ -186,7 +186,7 @@ async function rehearse() {
   const hubSecret = randomBytes(32).toString('base64url');
   marketplaceOci = fixtureMarketplaceOci(origin(hubRegistryPort), origin(hubRegistryBackendPort));
   await marketplaceOci.start();
-  const hubEnv = { HOST: '127.0.0.1', PORT: '0', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  const hubEnv = { HOST: '127.0.0.1', PORT: '0', PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_API_ORIGIN: hubOrigin, PLATFOLIO_SITE_ORIGIN: hubOrigin,
     PLATFOLIO_IDENTITY_ISSUER: hubIdentity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: hubIdentity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: hubIdentity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: hubSecret,
@@ -250,7 +250,7 @@ async function rehearse() {
   });
   proxy = server;
   await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(hubPort, '127.0.0.1', done); });
-  const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
+  const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
     ...(federationHub && federationTls ? { PLATFOLIO_HUB_IDENTITY_ISSUER: federationHub.issuer, PLATFOLIO_HUB_IDENTITY_CLIENT: federationHub.clientId, ...federationTls.env } : {}),
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
@@ -300,7 +300,7 @@ async function rehearse() {
     runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
       '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
       ...(upstream ? ['--experimental-test-module-mocks', '--import', './apps/api/test/fixtures/spoke-upstream-registry.ts'] : []),
-      'scripts/customer-installation-worker.ts'], { ...state, PORT: String(workerPort),
+      'apps/installation-worker/src/index.ts'], { ...state, PORT: String(workerPort),
       PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
       PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
       ...(upstream ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: upstream.username,

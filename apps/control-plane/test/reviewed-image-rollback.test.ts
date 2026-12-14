@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { physicalServiceName, samplePlan, type HostingTarget, type ImageSwitchPin, type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 
 test('the spoke rechecks rollback volume placement and data before changing only production images', async (t) => {
   const railway = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });

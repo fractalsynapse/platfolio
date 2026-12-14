@@ -1,0 +1,17 @@
+- insert:
+    - id: marketplace
+      name: marketplace-spoke
+    - id: applications
+      name: app-hosting
+    - id: connections
+      name: local-connections
+    - id: setup
+      name: workspace-setup
+    - id: federation
+      name: hub-federation
+    - id: domains
+      name: domain-sign-in
+    - id: recovery
+      name: workspace-recovery
+    - id: support
+      name: support-publishing

@@ -17,7 +17,7 @@ type MarketplaceConnection = components['schemas']['MarketplaceConnection'];
 export function bindPrivateSetup(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   apiOrigin: string, request: typeof fetch, operations: ReturnType<typeof setupOperations>,
   registry?: NonNullable<ReturnType<typeof bindSpokeRegistry>>['status']) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   const owner = customer?.ownerSubject;
   const clientSecret = config.privateSetupKey;
   if (!customer || !owner || !clientSecret) return;

@@ -2,7 +2,6 @@ export { parseCompose, inspectComposeSource, parseComposeDeploymentConfiguration
 export { parseComposeYaml } from './compose-yaml.ts';
 export { ManifestSchema, RENDERER_VERSION, SUPPORTED_API_VERSIONS, type Manifest, type ServiceSpec } from './schema.ts';
 export { validateManifest, requiredSecrets, type Issue } from './validate.ts';
-export { renderInstallPullRequest, WORKFLOW_PATH, ACTION_PATH, WORKFLOW_PERMISSIONS, type InstallFiles, type InstallOptions } from './render-install.ts';
 export { parse } from './parse.ts';
 export { enabledEnvironments, serviceEnvironments, presentIn, stagingHost, effectiveDomains, type EnvName } from './environments.ts';
 export * from './build-plan.ts';

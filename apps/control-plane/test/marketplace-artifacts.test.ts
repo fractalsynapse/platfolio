@@ -13,13 +13,13 @@ import {
   MarketplaceBundlePublicationSchema, signToken,
 } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
-import { customerMarketplaceCopy } from '../../../scripts/customer-marketplace-copy.ts';
-import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
-import { createArtifactGateway } from '../src/artifact-gateway.ts';
-import { copyImage, copyIntakeImage } from '../src/artifact-transfer.ts';
-import { artifactIntakeAuthorization, issueArtifactIntakeGrant } from '../src/artifact-intake-grant.ts';
+import { customerMarketplaceCopy } from '../../../packages/deployments/src/artifacts/customer-marketplace-copy.ts';
+import { verifyMarketplaceInstall } from '../../../packages/deployments/src/hosting/customer-marketplace-install.ts';
+import { createArtifactGateway } from '../../../packages/deployments/src/artifacts/artifact-gateway.ts';
+import { copyImage, copyIntakeImage } from '../../../packages/deployments/src/artifacts/artifact-transfer.ts';
+import { artifactIntakeAuthorization, issueArtifactIntakeGrant } from '../../../packages/deployments/src/artifacts/artifact-intake-grant.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
-import { artifactBlobRedirect, issueArtifactGrant, loadArtifactGraph, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, issueArtifactGrant, loadArtifactGraph, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';

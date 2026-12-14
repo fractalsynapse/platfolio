@@ -29,7 +29,7 @@ function must<T>(result: StoreResult<T>, label: string): T {
 
 async function startApp(withoutRedeploy = false) {
   const ctx = await createKernel({
-    provider: 'fake',
+    provider: 'fake', providerAliases: { railway: 'fake' },
     ...(withoutRedeploy ? { infrastructure: [new FakeInfraProvider({ name: 'railway', without: ['redeploy'] })] } : {}),
     custody: 'strict',
     identity: defaultIdentityConfig(fixture),
@@ -131,7 +131,7 @@ test('a member may refresh: restarting is a deployment, and members may already 
   // The authority claim is in the policy table, so the test asks the table AND the route: a member must get
   // through (not 403), and the reason must be the role, not the absence of a check.
   const ctx = await createKernel({
-    provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
+    provider: 'fake', providerAliases: { railway: 'fake' }, custody: 'strict', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
     store: { driver: 'memory' }, server: { port: 0 }, extensions: buildCapabilities({ build }),
     requiredServices: ['identity', 'server', 'store', 'extensions', 'infra'],
   });

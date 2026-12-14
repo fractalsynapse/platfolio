@@ -3,8 +3,8 @@
  *
  * ## Why the split, and which line it follows
  *
- * `scripts/browser-auth.ts` is the operator's file. It opens with `node:crypto` and `yaml`, writes a realm client
- * and drives the flow from a shell, and its own header states the consequence: *"nothing a deployed service
+ * `scripts/browser-auth.ts` is the operator's file. It opens with `node:crypto` and `yaml` and supports realm configuration
+ * and verification from a shell, and its own header states the consequence: *"nothing a deployed service
  * imports may depend on this file."* Until D65 there was no deployed UI to test that sentence. The first
  * `astro build` of the dashboard island did, and it failed exactly where the sentence points: a client bundle
  * that reaches the operator script reaches `node:crypto`, and Vite refuses to answer for it
@@ -12,9 +12,9 @@
  *
  * So the declarations divide along the line the dependency direction already drew. **What a browser must obey is
  * here** — the client's name, its scope, its callback path, the PKCE method, where a token may live, when to
- * refresh, what logout clears, which field names would mean a credential is arriving. **What an operator writes
- * into a realm stays in the script** — `BrowserClientShape`, the protocol mappers, the composition readers,
- * `createPkcePair`/`codeChallenge` with their `node:crypto`, and the audit allowlist. The script imports and
+ * refresh, what logout clears, which field names would mean a credential is arriving. **Keycloak client definitions and protocol mappers** live in `keycloak-browser-client.ts`.
+ * The CLI helper holds composition readers, `createPkcePair`/`codeChallenge` with their `node:crypto`,
+ * and the audit allowlist. The script imports and
  * re-exports everything below, so its three existing consumers (the seeder, the smoke run,
  * `packages/contracts/test/browser-auth.test.ts`) still read one name for one fact, and `packages/contracts/test/
  * browser-auth-parity.test.ts` is the gate that refuses a fourth spelling.

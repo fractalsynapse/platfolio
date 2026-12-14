@@ -76,11 +76,11 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
   await once(gateway, 'listening');
   const address = gateway.address();
   assertAddress(address);
-  const processes = (['hub', 'private'] as const).map((role, index) => {
+  const processes = (['hub', 'spoke'] as const).map((role, index) => {
     const port = index ? spokePort : hubPort;
     return spawn('pnpm', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
       cwd, detached: true, stdio: 'ignore',
-      env: { ...process.env, PLATFOLIO_INSTALLATION_ROLE: role, PLATFOLIO_SITE_ORIGIN: site(port),
+      env: { ...process.env, PLATFOLIO_DEPLOY_PROFILE: role, PLATFOLIO_SITE_ORIGIN: site(port),
         PLATFOLIO_INTERNAL_API_ORIGIN: site(address.port), PLATFOLIO_WEB_SESSION_KEY: 'c'.repeat(64),
         PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_WEB_CACHE_DIR: join(cache, role) },
     });
@@ -90,13 +90,16 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
       await expect.poll(async () => (await fetch(origin + '/status').catch(() => undefined))?.status, { timeout: 35_000 }).toBe(200);
     }
     await context.addCookies([{ name: 'platfolio-session', value: sessionKey, domain: '127.0.0.1', path: '/' }]);
+    for (const path of [hub + ownerSetup, spoke + '/marketplace', spoke + pairPath]) {
+      expect((await context.request.get(path, { maxRedirects: 0 })).status()).toBe(404);
+    }
     await page.goto(spoke + ownerSetup);
     await expect(page.getByRole('heading', { name: 'Connect to the Platfolio marketplace' })).toBeVisible();
     const [hubPage] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'Continue to the hub' }).click()]);
     await hubPage.locator('a[href="' + pairPath + '"]').click();
     await expect(hubPage).toHaveURL(hub + pairPath);
     await expect(hubPage.getByText('Marketplace only', { exact: true })).toBeVisible();
-    await expect(hubPage.getByText('Customer CI', { exact: true })).toBeVisible();
+    await expect(hubPage.getByText('Repository CI', { exact: true })).toBeVisible();
     await hubPage.screenshot({ path: info.outputPath('marketplace-pairing-review.png'), fullPage: true });
     expect(await hubPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     await hubPage.getByRole('button', { name: 'Approve marketplace access' }).click();

@@ -3,32 +3,26 @@ import '@platfolio/ui/styles/tokens.css';
 import '@platfolio/ui/styles/public.css';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
 import SignInControl from '../features/account/SignInControl.astro';
-import { installationRole } from '../server/installation.ts';
 import '../../../identity/themes/platfolio/login/resources/css/brand.css';
 import favicon from '../../../identity/themes/platfolio/login/resources/img/favicon.ico?url';
 
 interface Props {
   title: string;
   description?: string | undefined;
-  role?: 'hub' | 'spoke';
   workspace?: boolean;
   setup?: boolean | undefined;
   administration?: boolean | undefined;
   account?: { name: string; avatar?: string | undefined } | undefined;
 }
 
-const { title, description, role = installationRole(), workspace, setup, administration, account } = Astro.props;
+const { title, description, workspace, setup, administration, account } = Astro.props;
+const gateway = Astro.locals.gateway;
 const navigation = workspace ? [
-  ...(role === 'hub' ? [{ label: 'Marketplace', href: '/marketplace' }] : []),
+  ...gateway.workspaceNavigation,
   { label: 'Integrations', href: '/integrations' },
   { label: 'Invitations', href: '/dashboard/invitations' },
 ] : [
-  ...(role === 'hub' ? [
-    { label: 'Marketplace', href: '/marketplace' },
-    { label: 'How it works', href: '/#how-it-works' },
-    { label: 'Hosting & privacy', href: '/#hosting' },
-    { label: 'For publishers', href: '/#publishing' },
-  ] : []),
+  ...gateway.publicNavigation,
   { label: 'Integrations', href: '/integrations' },
 ];
 const current = Astro.url.pathname;
@@ -60,7 +54,7 @@ const active = (href: string) => current === href || href === '/integrations' &&
             <a href={workspace ? '/dashboard' : '/'}>{workspace ? 'Dashboard' : 'Home'}</a>
             {navigation.map(({ label, href }) => <a href={href} aria-current={active(href) ? 'page' : undefined}>{label}</a>)}
             <slot name="workspace-menu" />
-            {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
+            {gateway.launchLink && !workspace && <a href={gateway.launchLink.href}>{gateway.launchLink.label}</a>}
             <a href="/docs">Help and documentation</a>
           </nav>
         </details>}

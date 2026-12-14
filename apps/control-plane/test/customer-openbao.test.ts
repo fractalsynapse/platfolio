@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { customerOpenBao } from '../../../scripts/customer-openbao.ts';
-import { openBaoConfig } from '../../../scripts/customer-installation-topology.ts';
+import { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { openBaoConfig } from '../../../packages/workspaces/src/installation-topology.ts';
 
 const encryption = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 const shares = [1, 2, 3].map((byte) => Buffer.alloc(32, byte).toString('base64'));

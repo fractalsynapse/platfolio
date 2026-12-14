@@ -25,7 +25,7 @@ test('only the interactive local owner can read signed whole-spoke backup eviden
   t.after(() => rm(directory, { recursive: true, force: true }));
   const prepared = await prepareRecoveryInventory(directory);
   const env = {
-    PLATFOLIO_INSTALLATION_ID: installation, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALL_OWNER_SUBJECT: subject,
+    PLATFOLIO_INSTALLATION_ID: installation, PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALL_OWNER_SUBJECT: subject,
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
     PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
     PLATFOLIO_LAUNCH_WORKER_URL: 'http://127.0.0.1:6001', PLATFOLIO_LAUNCH_WORKER_KEY: 'fixture-worker-key-at-least-thirty-two-characters',

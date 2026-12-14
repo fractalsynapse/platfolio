@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { createIdentityFixture, signToken } from '@platfolio/contracts';
 import { githubFixtureCommit, githubFixtureNextCommit, githubFixtureRepo, githubFixtureUpdateCommit } from '../../../control-plane/test/fixtures-github-connection.ts';
-import { artifactImages, artifactNamespace } from '../../../control-plane/src/marketplace-artifacts.ts';
+import { artifactImages, artifactNamespace } from '../../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { registryBuildNamespace } from '../../../../packages/contracts/src/spoke-registry-key.ts';
-import { copyImage } from '../../../../scripts/customer-marketplace-retention.ts';
+import { copyImage } from '../../../../packages/deployments/src/artifacts/customer-marketplace-retention.ts';
 
 export async function browserBuildReport(options: {
   api: string; team: string; source: string; registry: string; image: string; platformId: string; version: string;

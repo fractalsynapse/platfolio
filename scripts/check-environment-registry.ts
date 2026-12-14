@@ -83,7 +83,7 @@ const OURS = /^(PLATFOLIO|RAILWAY|KEYCLOAK|KC_|MP_|MAILPIT|SESSION_|APP_|POSTGRE
  * `packages/manifest/test/templates.test.ts` reads each repository's own `environment.yaml` through the
  * source-control seam and applies the same obligation predicate.
  */
-const IN_SCOPE = /^(apps\/|packages\/(contracts|kernel|manifest|api-contract)\/src\/|scripts\/|\.github\/|db\/)/;
+const IN_SCOPE = /^(apps\/|packages\/(contracts|kernel|manifest|api-contract|deployments|workspaces)\/src\/|scripts\/|\.github\/|db\/)/;
 /**
  * Files at the repository root whose contents are configuration.
  *
@@ -228,21 +228,26 @@ function loadRegistry(): { entries: Entry[]; error?: string } {
  * regenerated. Each one is a claim about custody, so each says why.
  */
 const HUMAN: Record<string, Partial<Entry>> = {
-  PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'ci:env', note: 'Permits a reviewed branch dispatch to publish and deploy an isolated preview hub.' },
-  PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['production'], deployedTo: 'ci:env', note: 'Permits a stable tag that passed the release policy to deploy the production hub.' },
+  PLATFOLIO_DEPLOY_ENABLED: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', default: 'false', enum: ['true', 'false'], note: 'Explicitly enables deployments for the selected GitHub environment.' },
+  PLATFOLIO_DEPLOY_PROFILE: { secret: false, environments: 'all', deployedTo: 'ci:env', default: 'spoke', enum: ['spoke', 'hub'], note: 'Selects provisioning and the running gateway profile. CI defaults to spoke and passes the same value to Railway. Local Compose defaults to hub for development.' },
+  PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Records the bound GitHub environment in the installation journal.' },
+  PLATFOLIO_STAGING_GITHUB_ENVIRONMENT: { secret: false, environments: ['staging'], deployedTo: 'ci:env', default: 'staging', note: 'Optional repository variable selecting the GitHub environment used by Integration.' },
+  PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT: { secret: false, environments: ['production'], deployedTo: 'ci:env', default: 'production', note: 'Optional repository variable selecting the GitHub environment used by Release.' },
+  PLATFOLIO_SPOKE_NAME: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Short name of the shared Railway project for a repository-managed spoke.' },
+  PLATFOLIO_SPOKE_TEAM: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Short team slug for the spoke ingress hostnames.' },
+  PLATFOLIO_SPOKE_HUB_API: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Optional marketplace API HTTPS origin for spoke enrollment.' },
+  PLATFOLIO_SPOKE_HUB_REGISTRY: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Optional marketplace registry HTTPS origin for spoke enrollment.' },
+  PLATFOLIO_SPOKE_HUB_SITE: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Optional marketplace site HTTPS origin for spoke enrollment.' },
   PLATFOLIO_MARKETPLACE_PAIRING_SITE: { secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Exact HTTPS hub site where an independent spoke owner approves marketplace pairing.' },
   PLATFOLIO_MARKETPLACE_PAIRING_NAME: { secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Public display slug for the workspace shown in the marketplace pairing review.' },
-  PLATFOLIO_WORKFLOW_REVISION: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Exact reusable workflow revision recorded in a customer CI spoke review.' },
   RAILWAY_PROJECT_ID: { secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Railway supplies the project ID to its installation services.' },
-  PLATFOLIO_PREVIEW_RAILWAY_TOKEN: { kind: 'secret', secret: true, environments: ['staging'], deployedTo: 'github:environment-secret', note: 'Dedicated Railway workspace grant for the reviewed preview environment.' },
   PLATFOLIO_STAGING_RECOVERY_SPOKE: { kind: 'value', secret: false, environments: ['staging'], required: false, deployedTo: 'railway:variable', note: 'Existing Fractal Synapse staging spoke project ID for the reviewed Starter Web OCI 0.1.1 catalog recovery.' },
   PLATFOLIO_STAGING_SHARED_IDENTITY: { kind: 'value', secret: false, environments: ['staging'], required: false, enum: ['on', 'off'], deployedTo: 'railway:variable', note: 'Prepare the reviewed unlisted Shared Identity release in the staging hub registry.' },
   PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset.' },
-  PLATFOLIO_MARKETPLACE_ENABLED: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof.' },
   PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: { kind: 'value', secret: false, required: false, environments: ['production'], deployedTo: 'railway:variable', note: 'Approved hub OCI origin configured on the spoke API and worker for retained release transfers.' },
   PLATFOLIO_MARKETPLACE_ENROLLMENT: { kind: 'secret', secret: true, required: false, environments: ['production'], deployedTo: 'railway:variable', note: 'Placement-bound marketplace grant injected only on the private worker during the approved launch.' },
   PLATFOLIO_CUSTOM_DOMAINS: { kind: 'value', secret: false, environments: 'all', required: false, enum: ['on', 'off'], deployedTo: 'railway:variable', note: 'Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable.' },
-  PLATFOLIO_OPENBAO_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Private OpenBao service origin, supplied to the customer installation worker.' },
+  PLATFOLIO_OPENBAO_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Private OpenBao service origin, supplied to the installation worker.' },
   PLATFOLIO_STARTER_HEALTH_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Optional private starter runtime health URL for the pilot worker.' },
   RAILWAY_RUN_UID: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Allows the OpenBao entrypoint to prepare its volume before dropping privileges.' },
   BAO_LOCAL_CONFIG: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'OpenBao private listener and Raft storage settings. Contains no recovery material.' },

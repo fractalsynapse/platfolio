@@ -1,3 +1,6 @@
+import type { InstallationReconciler } from '@platfolio/contracts/installation-deployment';
+import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
+import { configuredInstallationRole } from '@platfolio/contracts/installation-runtime';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../../../packages/contracts/src/railway-template.ts';
 import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kernel';
 import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
@@ -6,17 +9,17 @@ import type { InstallationProvider } from '../../../packages/contracts/src/insta
 import { CONTRACT_VERSION, EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
 import { hostingIngress, type InstallationRole } from './routes.ts';
 import { describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
-import type { StarterLaunch } from './starter-launch.ts';
+import type { StarterLaunch } from '@platfolio/deployments/hosting/starter-launch';
 import { customerLaunch, customerLaunchConfig, privateHostingPlugin, type CustomerLaunchConfig } from './customer-launch.ts';
-import { isReleaseTag } from './release-tag.ts';
+import { isReleaseTag } from '../../../packages/manifest/src/release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
-import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactConfigFromEnv, type ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import { stagingCatalogRecovery } from './catalog-recovery.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { configuredHubSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { configuredIdentityMail } from './identity-mail.ts';
 export { configuredIdentityMail } from './identity-mail.ts';
-import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
+import { supportConfigFromEnv, type SupportConfig } from '@platfolio/workspaces/support-config';
 import { supportWorkerClient, supportWorkerFromEnv, type SupportWorkerConnection } from './support-worker-client.ts';
 import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
@@ -43,6 +46,7 @@ export interface BootConfig {
   installation?: { configuration: RailwayInstallationConfig; returnTo: string };
   installationProvider?: { provider: InstallationProvider; returnTo: string };
   starterLaunch?: StarterLaunch;
+  plugins?: Pick<Awaited<ReturnType<typeof import('../../../packages/kernel/src/plugin-loader.ts').loadPlugins>>, 'digest' | 'hosting' | 'installation'>;
   infrastructure?: readonly import('@platfolio/kernel').HostingPlugin[];
   customerLaunch?: CustomerLaunchConfig;
   hubIdentity?: HubSignInTrust;
@@ -83,15 +87,16 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   // variables by scanning configuration for that shape, and a name that only ever appears as a constant is a
   // name the registry cannot see. The constant and this spelling are kept identical by the test that uses both.
   const allowedOrigins = parseAllowedOrigins(env.PLATFOLIO_ALLOWED_ORIGINS);
-  const role = env.PLATFOLIO_INSTALLATION_ROLE;
-  if (role !== undefined && role !== 'hub' && role !== 'private') throw new Error('PLATFOLIO_INSTALLATION_ROLE must be hub or private');
-  if (role === 'hub' && (env.PLATFOLIO_LAUNCH_WORKER_URL || env.PLATFOLIO_LAUNCH_WORKER_KEY || env.PLATFOLIO_LAUNCH_TEAM)) {
+  const role = configuredInstallationRole(env);
+  const profile = role && gatewayProfile(role);
+  const launchesWorkspaces = profile && profile.has('workspace-launch');
+  if (launchesWorkspaces && (env.PLATFOLIO_LAUNCH_WORKER_URL || env.PLATFOLIO_LAUNCH_WORKER_KEY || env.PLATFOLIO_LAUNCH_TEAM)) {
     throw new Error('The hub cannot use a private deployment worker');
   }
-  const marketplaceEnabled = role ? role === 'hub' : env.PLATFOLIO_MARKETPLACE_ENABLED === 'true';
-  const support = supportConfigFromEnv(env, role);
-  const supportWorker = supportWorkerFromEnv(env, role);
-  if (supportWorker && support?.role !== 'private') throw new Error('Configure private feedback before connecting its support worker');
+  const marketplaceEnabled = profile?.has('marketplace-hub') ?? false;
+  const support = supportConfigFromEnv(env, profile);
+  const supportWorker = profile ? profile.bind('support-publishing', () => supportWorkerFromEnv(env)) : undefined;
+  if (supportWorker && (!support || !('publisherKey' in support))) throw new Error('Configure private feedback before connecting its support worker');
   const stripe = stripeCheckoutConfig(env, allowedOrigins[0]);
   if (stripe && !marketplaceEnabled) throw new Error('Stripe Checkout is available only on the marketplace hub.');
   const launcher = customerLaunchConfig(env, allowedOrigins);
@@ -107,7 +112,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   let installation: BootConfig['installation'];
   if (templateDigest || clientId || callbackValue || installerJson) {
     const callback = callbackValue && new URL(callbackValue);
-    if (!marketplaceEnabled || (role === 'hub' && !installerJson) || !returnTo || !clientId || !callback ||
+    if (!marketplaceEnabled || (launchesWorkspaces && !installerJson) || !returnTo || !clientId || !callback ||
         callback.protocol !== 'https:' || callback.username || callback.password || callback.search || callback.hash ||
         callback.pathname !== installationAuthorizationCallback || !templateCode || !/^[a-zA-Z0-9_-]{6,64}$/.test(templateCode) ||
         !templateDigest || !/^[0-9a-f]{64}$/.test(templateDigest) || !revision || !/^[0-9a-f]{40}$/.test(revision)) {
@@ -271,14 +276,20 @@ export function describeBootFailure(error: unknown): string {
 export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
   gateways: readonly import('@platfolio/kernel').ExtensionDescriptor[] = []) {
   return composeControlPlane(config, fetchImpl, (...args) => [
-    ...hostingIngress(...args), ...gateways, ...stagingCatalogRecovery(config.role, config.artifacts, process.env, fetchImpl),
+    ...hostingIngress(...args), ...gateways, ...stagingCatalogRecovery(config.role && gatewayProfile(config.role).has('marketplace-hub'), config.artifacts, process.env, fetchImpl),
   ]);
 }
 
 function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
-  return config.installationProvider ?? (config.installation && {
-    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
-  });
+  if (config.installationProvider) {
+    const installed = config.installationProvider;
+    return { id: installed.provider.id, returnTo: installed.returnTo, bind: () => installed.provider };
+  }
+  if (config.installation) {
+    const { configuration, returnTo } = config.installation;
+    return { id: 'railway', returnTo, bind: (reconciler: InstallationReconciler) =>
+      railwayInstallationProvider(configuration, fetchImpl, undefined, undefined, reconciler) };
+  }
 }
 
 export async function composeControlPlane(config: BootConfig, fetchImpl: typeof fetch, extensions: typeof hostingIngress) {
@@ -286,6 +297,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   // holding a port, which is worse than not starting.
   if (!config.jwksUri) throw new Error('control-plane cannot start: PLATFOLIO_IDENTITY_JWKS_URI is not set -- identity would refuse every token, and starting in order to refuse everything is not the same as being able to serve');
 
+  const profile = config.role && gatewayProfile(config.role);
   const { previousIdentityIssuer } = config;
   if (previousIdentityIssuer) {
     const realm = '/realms/platfolio';
@@ -294,7 +306,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
       const url = URL.parse(value);
       return url?.protocol === 'https:' && url.port === '' && url.origin + realm === value;
     };
-    if (config.role !== 'private' || config.issuer === previousIdentityIssuer || !issuers.every(isExactRealm) ||
+    if (!profile || !profile.has('domain-sign-in') || config.issuer === previousIdentityIssuer || !issuers.every(isExactRealm) ||
         !issuers.some((value) => /^https:\/\/[a-z0-9-]+\.up\.railway\.app\/realms\/platfolio$/.test(value))) {
       throw new Error('The private workspace identity address change is invalid');
     }
@@ -305,15 +317,17 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     ...(config.jwksUri ? { jwksUri: config.jwksUri } : {}),
     allowedAlgorithms: ['RS256'],
   });
-  const marketplaceEnabled = config.role ? config.role === 'hub' : config.marketplaceEnabled ?? false;
-  if (config.role === 'hub' && (config.customerLaunch || config.starterLaunch || config.hubIdentity || config.infrastructure?.length)) {
+  const launchesWorkspaces = profile && profile.has('workspace-launch');
+  const marketplaceEnabled = profile ? profile.has('marketplace-hub') : config.marketplaceEnabled ?? false;
+  if (launchesWorkspaces && (config.customerLaunch || config.starterLaunch || config.hubIdentity || config.infrastructure?.length)) {
     throw new Error('The hub cannot use private deployment or identity capabilities');
   }
-  if (config.role === 'private' && (config.installation || config.installationProvider || config.artifacts)) {
+  if (profile && profile.has('app-hosting') && (config.installation || config.installationProvider || config.artifacts)) {
     throw new Error('Private installations cannot provide hub launch or artifact services');
   }
   const storeUrl = process.env.PLATFOLIO_DB_URL;
-  if (config.support && (config.support.role !== config.role || !storeUrl)) {
+  const supportsFeedback = profile && profile.has(config.support && 'publisherKey' in config.support ? 'support-publishing' : 'support-intake');
+  if (config.support && (!supportsFeedback || config.support.role !== config.role || !storeUrl)) {
     throw new Error('Project feedback requires its configured installation role and persistent storage.');
   }
   if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
@@ -355,7 +369,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
   const connectedSeller = marketplaceEnabled && config.stripeCheckout ? stripeConnect(config.stripeCheckout, fetchImpl) : undefined;
   let running: KernelContext | undefined;
-  const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance, environment) => {
+  const infrastructure = [...(config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance, environment) => {
     if (!running) throw new Error('The private installation is starting');
     const saved = await running.store.getMarketplaceInstall(instance.teamId, instance.name);
     if (!saved || saved.instance.id !== instance.id || !saved.receipt.release.bundle) return;
@@ -367,15 +381,21 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     const release = receipt.release;
     const { platformId, version, descriptorDigest, images } = release;
     return { selection: { platformId, version, descriptorDigest }, images, receiptId: receipt.id };
-  })] : []);
+  })] : [])), ...(config.plugins?.hosting ?? [])];
   const relay = configuredIdentityMail(config, fetchImpl);
+  const defaultProvider = infrastructure[0]?.describe().provider;
   const ctx = await createKernel({
-    ...(config.role !== 'hub' && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
-      ? { provider: 'fake' }
-      : { provider: 'railway', infrastructure }),
-    ...(installation ? { installationDeployment: { providers: [() => ({
-      id: installation.provider.id, contract: CONTRACT_VERSION, workspace: installation.provider,
-    })] } } : {}),
+    ...(profile ? { gatewayProfile: profile } : {}),
+    ...(!launchesWorkspaces && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
+      ? { provider: 'fake', providerAliases: { railway: 'fake' } }
+      : { ...(defaultProvider ? { provider: defaultProvider } : {}), infrastructure }),
+    installationDeployment: { providers: [
+      ...config.plugins?.installation ?? [],
+      ...installation ? [(reconciler: InstallationReconciler) => {
+        const workspace = installation.bind(reconciler);
+        return { id: workspace.id, contract: CONTRACT_VERSION, workspace };
+      }] : [],
+    ] },
     custody: 'strict',
     identity,
     store: storeConfig,
@@ -416,17 +436,19 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
       }] : []),
       ...extensions({
         build: config.build,
+        ...(config.plugins ? { pluginProfileDigest: config.plugins.digest } : {}),
         ...(config.role ? { installationRole: config.role } : {}),
+        ...(profile && profile.has('domain-sign-in') ? { domainSignInReady: true } : {}),
         marketplaceEnabled,
         ...(config.support ? { support: config.support } : {}),
-        ...(config.role === 'private' && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),
+        ...(profile && profile.has('support-publishing') && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl),
           marketplaceCheckoutPolicy: config.stripeCheckout.checkout ?? { paused: config.stripeCheckout.mode === 'live' } } : {}),
         ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),
-        ...(marketplaceEnabled && installation ? { installation } : {}),
+        ...(marketplaceEnabled && installation ? { installation: { providerId: installation.id, returnTo: installation.returnTo } } : {}),
         ...(marketplaceEnabled && config.hubBootstrapKey ? { hubBootstrapKey: config.hubBootstrapKey } : {}),
         accountIssuer: { issuer: config.issuer, request: fetchImpl },
         ...(relay ? { notificationDirectory: relay.directory } : config.notificationDirectory ? { notificationDirectory: keycloakNotificationDirectory(config.issuer,

@@ -3,11 +3,10 @@ import {
   parseDispatchIntent,
   redactCredentialShaped,
   staleIntent,
-  type ApplyResult,
   type Attestation,
   type DispatchIntent,
-  type InfraPlan,
-} from '../../../packages/contracts/src/index.ts';
+} from '../../../packages/contracts/src/managed-action.ts';
+import type { ApplyResult, InfraPlan } from '../../../packages/contracts/src/infra.ts';
 
 /**
  * The executor side of the actor/executor split (D30, #123).
@@ -21,7 +20,7 @@ import {
 
 export interface RunnerDeps {
   env: Record<string, string | undefined>;
-  missingCredentials(): readonly string[];
+  missingCredentials(plan: InfraPlan): readonly string[];
   /** Fetch the plan platfolio intends this dispatch to apply, with the digest platfolio computed for it. */
   fetchDispatch(intent: DispatchIntent): Promise<{ plan: InfraPlan; planHash: string }>;
   applyPlan(plan: InfraPlan, intent: DispatchIntent): Promise<ApplyResult>;
@@ -77,21 +76,6 @@ export async function runManagedAction(deps: RunnerDeps): Promise<RunResult> {
   const intent = readIntent(deps.env);
   const startedAt = deps.now();
 
-  const missing = deps.missingCredentials();
-  if (missing.length > 0) {
-    const refusal = attestationFromApply({
-      intent, appliedPlanHash: intent.planHash, durationMs: 0, finishedAt: new Date(deps.now()).toISOString(), release: RELEASE,
-      result: {
-        instanceId: intent.instanceId, planHash: intent.planHash, verified: false, noop: true, services: [], domains: [],
-        failures: missing.map((name) => ({ step: 'credentials', code: 'credential-missing', message: `${name} is not available to this job; the environment secret may not be set, or the job did not run in that environment` })),
-      },
-    });
-    deps.setOutput('outcome', refusal.result);
-    deps.log(`refused: ${missing.join(', ')} unavailable (no provider call attempted)`);
-    await deps.postAttestation(refusal);
-    return { status: refusal.result, attestation: refusal };
-  }
-
   let fetched: { plan: InfraPlan; planHash: string };
   try {
     fetched = await deps.fetchDispatch(intent);
@@ -120,7 +104,26 @@ export async function runManagedAction(deps: RunnerDeps): Promise<RunResult> {
     return { status: stale.result, attestation: stale };
   }
 
-  const result = await deps.applyPlan(fetched.plan, intent);
+  const missing = deps.missingCredentials(fetched.plan);
+  if (missing.length > 0) {
+    const refusal = attestationFromApply({
+      intent, appliedPlanHash: intent.planHash, durationMs: 0, finishedAt: new Date(deps.now()).toISOString(), release: RELEASE,
+      result: {
+        instanceId: intent.instanceId, planHash: intent.planHash, verified: false, noop: true, services: [], domains: [],
+        failures: missing.map((name) => ({ step: 'credentials', code: 'credential-missing', message: `${name} is not available to this job; the environment secret may not be set, or the job did not run in that environment` })),
+      },
+    });
+    deps.setOutput('outcome', refusal.result);
+    deps.log(`refused: ${missing.join(', ')} unavailable (no provider call attempted)`);
+    await deps.postAttestation(refusal);
+    return { status: refusal.result, attestation: refusal };
+  }
+
+  const result: ApplyResult = await deps.applyPlan(fetched.plan, intent).catch((error: unknown) => ({
+    instanceId: intent.instanceId, planHash: fetched.planHash, verified: false, noop: false, services: [], domains: [],
+    failures: [{ step: 'apply', code: 'provider-execution-failed',
+      message: redactCredentialShaped(error instanceof Error ? error.message : String(error)).slice(0, 200) }],
+  }));
   const changed = result.services.filter((s) => s.status === 'live').map((s) => `${s.environment ?? intent.environment}/${s.name}`);
   const attestation = attestationFromApply({
     intent,

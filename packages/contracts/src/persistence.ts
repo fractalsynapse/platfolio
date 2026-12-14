@@ -559,6 +559,7 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly spokePackages: import('./spoke-package-catalog.ts').SpokePackageCatalog;
   readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
   readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
   readonly serviceDrafts: import('./service-drafts.ts').ServiceDrafts;

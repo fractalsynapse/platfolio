@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { customerGithubConnection, type GithubGrantRecord } from '../../../scripts/customer-github-connection.ts';
+import { customerGithubConnection, type GithubGrantRecord } from '../../../packages/deployments/src/hosting/customer-github-connection.ts';
 import { githubConnectionFixture, githubFixtureAccount, githubFixtureCode, githubFixtureCommit, githubFixtureNextCommit, githubFixtureNextTag, githubFixtureTag, githubFixtureUpdateTag, githubFixtureCompose, githubFixtureRepo, githubFixtureSlug }
   from './fixtures-github-connection.ts';
 

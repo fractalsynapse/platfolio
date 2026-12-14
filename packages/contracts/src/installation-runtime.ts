@@ -1,10 +1,21 @@
+export const pluginProfileHeader = 'x-platfolio-plugin-profile';
 export const installationWorkerReadiness = '/readyz';
 export const installationReadiness = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
 export const workerData = '/launch-state';
-export const workerStart = 'sh -c \"chown node:node /launch-state && exec su -s /bin/sh node -c \'node /app/scripts/customer-installation-worker.ts\'\"';
-export const privateInstallationRole = { name: 'PLATFOLIO_INSTALLATION_ROLE', value: 'private' } as const;
+export const workerStart = 'sh /app/apps/installation-worker/start.sh';
+export const spokeInstallationProfile = { name: 'PLATFOLIO_DEPLOY_PROFILE', value: 'spoke' } as const;
 export const spokeRegistryPort = 8081;
 
+export type DeploymentProfile = 'hub' | 'spoke';
+export type RuntimeInstallationRole = 'hub' | 'private';
+
+export function configuredInstallationRole(env: NodeJS.ProcessEnv): RuntimeInstallationRole | undefined {
+  const profile = env.PLATFOLIO_DEPLOY_PROFILE;
+  // The machine API reports a spoke as private.
+  if (profile === 'spoke') return 'private';
+  if (profile === undefined || profile === 'hub') return profile;
+  throw new Error('PLATFOLIO_DEPLOY_PROFILE must be hub or spoke');
+}
 
 type Origins = { site: string; api: string; identity: string; registry?: string };
 
@@ -15,10 +26,11 @@ type RuntimeEvidence = {
   revision: string;
   role: 'hub' | 'private';
   releaseTag?: string | null;
+  profileDigest?: string;
   identityAliases?: readonly string[];
 };
 
-export function installationPublicChecks({ origins, revision, role, releaseTag, identityAliases = [] }: RuntimeEvidence,
+export function installationPublicChecks({ origins, revision, role, releaseTag, profileDigest, identityAliases = [] }: RuntimeEvidence,
   request: typeof fetch = fetch, timeout = 8000) {
   const issuer = installationIssuer(origins.identity);
   const probe = (label: string, url: string, matches: (response: Response) => boolean | Promise<boolean>) => ({
@@ -34,11 +46,11 @@ export function installationPublicChecks({ origins, revision, role, releaseTag, 
     },
   });
   const json = (label: string, url: string, fields: Record<string, unknown>,
-    check?: (body: Record<string, unknown>) => boolean) =>
+    check?: (body: Record<string, unknown>, response: Response) => boolean) =>
     probe(label, url, async (response) => {
       if (!response.ok) return false;
       const body = await response.json() as Record<string, unknown>;
-      return Object.entries(fields).every(([key, value]) => body[key] === value) && (!check || check(body));
+      return Object.entries(fields).every(([key, value]) => body[key] === value) && (!check || check(body, response));
     });
   return [
     json('site readiness', origins.site + installationReadiness.site, { status: 'ok' }),
@@ -48,7 +60,7 @@ export function installationPublicChecks({ origins, revision, role, releaseTag, 
         checks.some((item) => item?.name === name && item.status === 'ok'))),
     json('API version', origins.api + '/version', {
       commit: revision, installationRole: role, ...(releaseTag !== undefined ? { version: releaseTag } : {}),
-    }),
+    }, (_body, response) => !profileDigest || response.headers.get(pluginProfileHeader) === profileDigest),
     json('Keycloak discovery', issuer + '/.well-known/openid-configuration', {}, (body) =>
       body.issuer === issuer || identityAliases.some((alias) => body.issuer === installationIssuer(alias))),
     ...(origins.registry ? [

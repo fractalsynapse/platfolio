@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { checkRecoveredPublication, hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
+import { checkRecoveredPublication, stagingHubMail } from '../../../scripts/deploy-hub.ts';
+import { hubPlan } from '../../deployments/src/hosting/railway-hub-plan.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName, resolveRailwayHubTarget } from '../../workspaces/src/railway-hub-target.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
 import { railwayHubDeploymentProvider } from '../../workspaces/src/railway-hub-provisioning.ts';
@@ -131,7 +132,7 @@ test('hub template placement, lost reply recovery, and in-place updates share on
       });
     const runtime = await createKernel({ installationDeployment: { providers: [provider] } });
     try {
-      const observed = await runtime.installationDeployment.forProvider(desired.provider)!.deployHub!(desired, 'a'.repeat(40));
+      const observed = await runtime.infra.installation(desired.provider)!.deployHub!(desired, 'a'.repeat(40));
       await target.verify(observed);
       return observed;
     } finally {

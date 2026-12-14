@@ -1,6 +1,5 @@
 ---
 import Workspace from './Workspace.astro';
-import { installationRole } from '../server/installation.ts';
 import { productClient } from '../server/product.ts';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
 import '../features/account/account.css';
@@ -11,10 +10,10 @@ const profile = !Astro.props.name && identity.state === 'authenticated'
   ? (await productClient(Astro.request, identity.access).GET('/account/profile').catch(() => null))?.data : undefined;
 const name = Astro.props.name ?? profile?.displayName ?? 'Personal account';
 const avatar = Astro.props.avatar ?? profile?.avatarUrl;
-const role = installationRole() === 'hub' ? 'Hub account' : 'Private workspace account';
+const scope = Astro.locals.gateway.accountScope;
 ---
 <Workspace title={title} account={{ name, avatar }} accountLayout>
   <ScopeHeader slot="scope" parent="Workspace" back="/dashboard" label="Account" {name} {avatar} personal
-    description={'Personal account · ' + role} />
+    description={'Personal account · ' + scope} />
   <slot />
 </Workspace>

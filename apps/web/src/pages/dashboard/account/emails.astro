@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto';
 import EmailAddress from '../../../features/account/EmailAddress.astro';
 import Account from '../../../layouts/Account.astro';
-import { installationRole } from '../../../server/installation.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 
@@ -11,7 +10,7 @@ const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const client = productClient(Astro.request, identity.access);
 const loaded = await client.GET('/account/emails').catch(() => null);
-const canAdd = installationRole() === 'hub';
+const canAdd = Astro.locals.gateway.has('account-email-addresses');
 const entries = [...(loaded?.data?.items ?? [])].sort((a, b) => Number(b.primary) - Number(a.primary) || a.address.localeCompare(b.address));
 const selected = entries.find(({ id, primary, verified }) => !primary && verified && id === Astro.url.searchParams.get('primary'));
 let error = loaded?.data ? undefined : 'Platfolio couldn’t load your email addresses. Try again in a moment.';

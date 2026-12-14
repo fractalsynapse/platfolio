@@ -6,12 +6,10 @@ import PublishedRelease from '../../../../../features/publishing/PublishedReleas
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import { installationRole } from '../../../../../server/installation.ts';
 import { productClient } from '../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready' || Astro.locals.identity.state !== 'authenticated') return sessionUnavailable();

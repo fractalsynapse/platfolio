@@ -11,9 +11,8 @@ type ConnectionCreate = components['schemas']['ConnectionCreate'];
 
 export function bindWorkspaceConnections(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string) {
-  if (config.role !== 'hub') return;
   const providerId = config.installationProvider?.provider.id ?? 'railway';
-  const installer = context.installationDeployment.forProvider(providerId)?.workspace;
+  const installer = context.infra.installation(providerId)?.workspace;
   const connections = installer && workspaceConnections(installer);
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
 

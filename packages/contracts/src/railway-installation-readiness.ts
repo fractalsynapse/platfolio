@@ -1,4 +1,4 @@
-import { customerInstallationNames, installationReadiness, privateInstallationRole, spokeRegistryPort } from './customer-installation-services.ts';
+import { customerInstallationNames, installationReadiness, spokeRegistryPort } from './customer-installation-services.ts';
 import type { InstallationEnvironment } from './installation-provider.ts';
 import { installationPublicChecks } from './installation-runtime.ts';
 import { customHostname } from './railway-domains.ts';
@@ -26,10 +26,12 @@ export async function reconcileRailwayInstallation(reconciler: InstallationRecon
     apply?: () => Promise<void>;
     update?: boolean;
     verifySignIn?: boolean;
+    profileDigest?: string;
+    releaseTag?: string;
   } = {}) {
   const { projectId, environmentId } = target;
   const { environment, workloads } = plan;
-  const { apply, update, verifySignIn } = options;
+  const { apply, update, verifySignIn, profileDigest, releaseTag } = options;
   const names = customerInstallationNames(environment);
   const apiImage = workloads.find(({ name }) => name === names.api)?.image;
   return reconciler.run({ ...plan, projectId }, {
@@ -74,7 +76,8 @@ export async function reconcileRailwayInstallation(reconciler: InstallationRecon
         const origins = { site, api, identity, registry };
         const identityAliases = identityService?.domains.customDomains.flatMap(({ domain }) =>
           domain && customHostname(domain) === domain ? ['https://' + domain] : []) ?? [];
-        const checks = installationPublicChecks({ origins, revision: plan.revision, role: privateInstallationRole.value, identityAliases }, request, 5000);
+        const checks = installationPublicChecks({ origins, revision: plan.revision, role: 'private', identityAliases,
+          ...(profileDigest ? { profileDigest } : {}), ...(releaseTag ? { releaseTag } : {}) }, request, 5000);
         const verified = (await Promise.all(checks.map(({ read }) => read()))).every(Boolean);
         if (verified && (!verifySignIn || await workspaceSignInReady(site, identity, request))) return origins;
       }

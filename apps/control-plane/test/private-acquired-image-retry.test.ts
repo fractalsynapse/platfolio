@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { samplePlan, type HostingTarget, type RailwayProviderOptions } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 
 test('a retained OCI release applies only after verification and reuses the service prepared for a missing secret', async () => {
   const railway = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });

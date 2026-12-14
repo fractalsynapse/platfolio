@@ -1,9 +1,9 @@
 import { appendFileSync } from 'node:fs';
-import { HttpRailwayTransport, MintingRailwayCredentials, RailwayInfraProvider, hostingProviders, type ApplyResult, type Attestation, type DispatchIntent, type InfraPlan } from '../../../packages/contracts/src/index.ts';
+import type { ApplyResult, Attestation, DispatchIntent, InfraPlan } from '../../../packages/contracts/src/index.ts';
+import { railwayManagedRunner } from '../../../packages/deployments/src/hosting/railway-managed-runner.ts';
+import { withHosting } from '../../../packages/kernel/src/hosting.ts';
+import { loadPlugins, type PluginSnapshot } from '../../../packages/kernel/src/plugin-loader.ts';
 import { runManagedAction } from './runner.ts';
-
-/** Named per instance so a tenant can see which workflow minted what, in their own token list. */
-const intentName = (env: Record<string, string | undefined>): string => (env.INPUT_INSTANCE_ID ?? 'dispatch').slice(0, 24).replace(/[^A-Za-z0-9_-]/g, '-');
 
 /**
  * Wiring only, on purpose (D30).
@@ -43,9 +43,15 @@ const headers = {
   'user-agent': 'platfolio-managed-action',
 };
 
+declare const __PLATFOLIO_PLUGIN_SNAPSHOT__: PluginSnapshot;
+const plugins = await loadPlugins('spoke', 'managed-action', __PLATFOLIO_PLUGIN_SNAPSHOT__);
+const registrations = [railwayManagedRunner, ...plugins.runners];
+const providers = new Map(registrations.map((plugin) => [plugin.id, plugin]));
+if (providers.size !== registrations.length) throw new Error('Managed runner provider IDs must be unique');
+
 await runManagedAction({
   env: process.env as Record<string, string | undefined>,
-  missingCredentials: () => ['RAILWAY_TOKEN', 'RAILWAY_WORKSPACE_ID'].filter((name) => !process.env[name]),
+  missingCredentials: (plan) => providers.get(plan.provider)?.missingCredentials(process.env) ?? [],
   async fetchDispatch(intent: DispatchIntent): Promise<{ plan: InfraPlan; planHash: string }> {
     const response = await fetch(`${url}/api/v1/instances/${encodeURIComponent(intent.instanceId)}/dispatches/${encodeURIComponent(intent.dispatchId)}`, { headers });
     if (!response.ok) throw new Error(`plan fetch failed (${String(response.status)}); refusing to act on a plan we could not read`);
@@ -53,21 +59,15 @@ await runManagedAction({
     return { plan: body.plan, planHash: String(body.planHash).replace(/^sha256:/, '') };
   },
   async applyPlan(plan: InfraPlan, intent: DispatchIntent): Promise<ApplyResult> {
-    const credentials = new MintingRailwayCredentials({
-      workspaceCredential: { kind: 'workspace', token: process.env.RAILWAY_TOKEN ?? '' },
-      transport: new HttpRailwayTransport({ requestTimeoutMs: 25_000 }),
-      tokenName: `platfolio-${intentName(process.env)}-${intent.dispatchId.slice(0, 8)}`,
-    });
-    const provider = new RailwayInfraProvider({
-      credentials,
-      transport: new HttpRailwayTransport({ requestTimeoutMs: 60_000 }),
-      workspaceId: process.env.RAILWAY_WORKSPACE_ID ?? '',
-      deployBudget: Number(process.env.PLATFOLIO_DEPLOY_BUDGET ?? '12'),
-      deployTimeoutMs: Number(process.env.PLATFOLIO_DEPLOY_TIMEOUT_MS ?? '600000'),
-      pollIntervalMs: 10_000,
-    });
-    try { return await hostingProviders([provider]).require(plan.provider).applyPlan(plan); }
-    finally { await credentials.revokeAll(); }
+    const plugin = providers.get(plan.provider);
+    if (!plugin) throw new Error('The reviewed hosting provider is unavailable to this runner.');
+    const binding = plugin.bind(process.env, intent.dispatchId);
+    try {
+      return await withHosting({ provider: plan.provider, infrastructure: [binding.provider] },
+        ({ infra }) => infra.applyPlan(plan));
+    } finally {
+      await binding.dispose();
+    }
   },
   async postAttestation(attestation: Attestation): Promise<void> {
     const response = await fetch(`${url}/api/v1/attestations`, { method: 'POST', headers, body: JSON.stringify(attestation) });

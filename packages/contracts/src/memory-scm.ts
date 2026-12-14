@@ -16,7 +16,7 @@ import { RepositoryReadError } from './scm-github.ts';
 const INLINE_LIMIT = 1_048_576;
 
 const WORKFLOW_NOT_FOUND = (repo: string, workflow: string, ref: string): string =>
-  `${repo} has no workflow "${workflow}" on ${ref}. GitHub enumerates workflows from the default branch only (#149) -- an install PR that has not been merged looks identical to a typo.`;
+  `${repo} has no workflow "${workflow}" on ${ref}. Check the workflow filename and confirm it exists on the default branch.`;
 
 export interface MemoryScmOptions {
   /** Contents keyed `repo@ref:path`. */

@@ -1,4 +1,4 @@
-import type { ProposalDeliveryStore, ProposalVotingStore, SupportAgentStore, SupportStore } from '@platfolio/contracts';
+import type { AgentJournal, ProposalDeliveryStore, ProposalVotingStore, SupportAgentStore, SupportStore } from '@platfolio/contracts';
 import { Context, Service } from 'cordis';
 import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult } from '@platfolio/contracts';
 import { z } from 'zod';
@@ -30,6 +30,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   readonly inner: Store;
   private readonly feedback: Store & SupportAgentStore & ProposalVotingStore & ProposalDeliveryStore;
+  readonly supportWorkerStorage?: SupportAgentStore & AgentJournal & Pick<Store, 'ping'>;
   readonly config: z.infer<typeof StoreConfigSchema>;
 
   constructor(ctx: Context, config: z.infer<typeof StoreConfigSchema>) {
@@ -37,11 +38,17 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     this.config = config;
     if (config.driver === 'postgres') {
       if (!config.connectionString) throw new Error('store driver "postgres" requires a connectionString (PLATFOLIO_DB_URL) -- refusing to fall back to memory, because silently losing records is worse than failing to start');
-      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema) });
+      const store = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema) });
+      this.feedback = store;
+      this.supportWorkerStorage = store;
     } else {
       this.feedback = new MemoryStore();
     }
     this.inner = this.feedback;
+  }
+
+  *[Service.init]() {
+    yield () => this.close();
   }
 
   /** Migration is explicit and separate from construction; boot order belongs to the composition root. */
@@ -59,6 +66,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     return this.inner.describe();
   }
 
+  get spokePackages() { return this.inner.spokePackages; }
   get appCheckpoints() { return this.inner.appCheckpoints; }
   get registryHandovers() { return this.inner.registryHandovers; }
   get serviceDrafts() { return this.inner.serviceDrafts; }

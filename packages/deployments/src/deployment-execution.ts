@@ -93,7 +93,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const { action, scope, targetConnection, blockers } = review.plan;
     const plan = review.providerPlan;
     if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length || !plan ||
-      plan.teamId !== teamId || plan.instanceId !== scope.appId || plan.provider !== 'railway' ||
+      plan.teamId !== teamId || plan.instanceId !== scope.appId ||
       plan.environments.length !== 1 || plan.environments[0]?.name !== scope.environment) return 'settings_changed';
     const owner = await store.getTeamMember(teamId, actorId);
     if (!owner.ok || owner.value.role !== 'owner') return 'settings_changed';
@@ -115,9 +115,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       review.configurationWrite.value !== review.plan.configurationChange?.value)) return 'pin_changed';
     const connection = await readConnection({ teamId, personId: actorId });
     const workspace = review.providerTarget;
-    if (!workspace || targetConnection !== 'railway' || connection?.id !== targetConnection || connection.status !== 'verified' ||
+    if (!workspace || connection?.integrationId !== plan.provider || connection.id !== targetConnection || connection.status !== 'verified' ||
       !connection.allowedResources?.includes(workspace)) return 'connection_changed';
-    const target: HostingTarget = { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: workspace };
+    const target: HostingTarget = { id: app.id, name: app.slug, teamId, provider: plan.provider, workspaceId: workspace };
     if (review.buildId) {
       const build = await store.readAppBuild(review.buildId);
       const origin = scope.environment === 'production' && review.stagingDeploymentId ? 'staging' : scope.environment;
@@ -141,7 +141,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       // A new draft revision can describe the same deployment. An already started acquisition may
       // resume only after rebuilding the exact approved provider plan for the same connection.
       if (settingsChanged && (settings.mappings.connectionId !== targetConnection ||
-        !matchesApprovedPlan(nameDeploymentDomains(compileAcquiredPlan(app, settings, receipt).plan, '', app.slug, plan.environments[0]), plan))) return 'settings_changed';
+        !matchesApprovedPlan(nameDeploymentDomains(compileAcquiredPlan(app, settings, receipt, plan.provider).plan, '', app.slug, plan.environments[0]), plan))) return 'settings_changed';
       const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
       candidate = acquired;
       target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };

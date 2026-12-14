@@ -25,7 +25,8 @@ import { redirect, safeDestination, sessionUnavailable } from '../../../server/s
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
-import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import SpokeInstallerEvidence from '../../../features/setup/SpokeInstallerEvidence.astro';
+import { installerLabel, spokePackageLabel } from '../../../server/installation.ts';
 import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
 import ReleasePublicationProgress from '../../../features/publishing/ReleasePublicationProgress.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
@@ -95,7 +96,7 @@ const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
 if (!team && !setup && !workspaceBackup && !federation) return Astro.rewrite('/404');
-const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
+const fromSetup = setup && Astro.locals.gateway.has('workspace-setup') && Astro.url.searchParams.get('from') === 'setup';
 const vaultRepair = fromSetup && operation.action === 'unlock_vault' && Astro.url.searchParams.get('repairVault') === '1';
 const vaultReturn = vaultRepair ? safeDestination(Astro.url.searchParams.get('returnTo'), '/dashboard/setup') : undefined;
 const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
@@ -178,8 +179,7 @@ const description = imagePreparation ? 'Platfolio verifies the selected images i
   : disconnectName === 'Marketplace'
   ? 'The hub confirmed revocation. Installed apps, receipts, and verified retained releases stay available in this workspace.'
   : disconnectName === 'GitHub' ? 'GitHub confirmed removal and the spoke retired the App key. Running apps keep their current deployments.'
-  : disconnect ? (installationRole() === 'hub' ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
-    : 'The spoke removed its active Railway grant. Running deployments keep their current services and storage.')
+  : disconnect ? Astro.locals.gateway.railwayDisconnected
   : starter ? (ready ? 'GitHub confirmed the starter commit and its CI workflows in the selected repository.'
     : 'Review the repository change before Platfolio creates the starter commit.')
   : preparedApp ? (ready ? 'The source is available to review in this workspace.' : 'Review the source issues before setting up deployment.')
@@ -312,12 +312,12 @@ const workspacePin = launch || update ? operation.observed ?? (reviewed ? review
 const releaseId = workspacePin?.releaseId ?? (launch ? workspace?.packageReleaseId : undefined);
 const launchConnectionId = launch && reviewed && reviewed.data?.targetConnection;
 const [workspaceRelease, launchConnection] = await Promise.all([
-  releaseId && client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId } } }).then(({ data }) => data).catch(() => undefined),
+  releaseId && client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId }, ...(team ? { query: { teamId: team.id } } : {}) } }).then(({ data }) => data).catch(() => undefined),
   team && launchConnectionId && client.GET('/teams/{teamId}/connections/{connectionId}', {
     params: { path: { teamId: team.id, connectionId: launchConnectionId } },
   }).then(({ data }) => data).catch(() => undefined),
 ]);
-const workspacePackage = spokePackageLabel(workspaceRelease ? workspaceRelease.version : undefined, workspacePin?.sourceCommit);
+const workspacePackage = workspaceRelease ? installerLabel(workspaceRelease) : spokePackageLabel(operation.spokePackage?.releaseTag, workspacePin?.sourceCommit);
 const removalName = removingSpoke && workspace ? workspace.name : undefined;
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
 const schemaCheckpoint = stage && reviewed && reviewed.data?.stagingSchemaUpgrade ? reviewed.data.restorePointId : undefined;
@@ -368,11 +368,13 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
   <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}
     installer={workspacePackage} {workspacePage} teamPage={base} {operationUrl} {revision}
     {working} canRetry={canRetry && team.role === 'owner'} {error} />
+  {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
 </Workspace>
 : update && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceUpdateProgress {operation} spoke={workspace} team={{ displayName: team.displayName, href: base }} {workspacePage} {operationUrl}
     packageLabel={workspacePackage} {revision} {working} {...(error ? { error } : {})}
     canRetry={canRetry === true && team.role === 'owner'} />
+  {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
 </Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>

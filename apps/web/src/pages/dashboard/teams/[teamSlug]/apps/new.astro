@@ -9,11 +9,9 @@ import ComposeFilePicker from '../../../../../features/deployment/ComposeFilePic
 import { readGithubTags } from '../../../../../server/github-tags.ts';
 import RepositorySelect from '../../../../../features/deployment/RepositorySelect.astro';
 import ComposeSource from '../../../../../features/deployment/ComposeSource.astro';
-import { installationRole } from '../../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();

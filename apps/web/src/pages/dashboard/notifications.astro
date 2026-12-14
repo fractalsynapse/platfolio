@@ -4,7 +4,6 @@ import WorkspaceHeading from '../../features/account/WorkspaceHeading.astro';
 import NotificationRows from '../../features/notifications/NotificationRows.astro';
 import { eventLabels, settingsHref } from '../../features/notifications/options.ts';
 import { productClient } from '../../server/product.ts';
-import { installationRole } from '../../server/installation.ts';
 import { filteredInbox, inboxFilters, readCriticalNotifications, submitInboxAction } from '../../server/notification-inbox.ts';
 import { siteOrigin } from '../../server/oidc.ts';
 import { sessionUnavailable } from '../../server/session.ts';
@@ -33,12 +32,12 @@ const active = (critical ?? []).filter(({ event, read }) => (!filters.event || e
 const updates = page?.data?.items.filter(({ alertState }) => alertState !== 'open') ?? [];
 const next = page?.data?.nextCursor;
 if (!page?.data || !critical) Astro.response.status = 503;
-const privateWorkspace = installationRole() !== 'hub';
+const gateway = Astro.locals.gateway;
 ---
 <Workspace title="Notifications" teams={teams ?? []}>
   <div class="inbox-page">
-    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">{privateWorkspace ? 'Private workspace' : 'Platfolio Hub'}</a> / <span aria-current="page">Notifications</span></nav>
-    <WorkspaceHeading title="Notifications" description={privateWorkspace ? 'Alerts from your workspace and updates from platforms you follow.' : 'Alerts about workspace launches and updates from platforms you follow.'}>
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">{gateway.notificationScope}</a> / <span aria-current="page">Notifications</span></nav>
+    <WorkspaceHeading title="Notifications" description={gateway.notificationDescription}>
       <a href={settingsHref + '#notification-rules'} class="button secondary inbox-heading-button">Notification rules</a>
     </WorkspaceHeading>
     <div class="inbox-toolbar">

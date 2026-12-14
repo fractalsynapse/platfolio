@@ -7,7 +7,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie } from 'hono/cookie';
 import { listSpokeRecoveryEntries } from '../../../../packages/workspaces/src/recovery-inventory.ts';
 import { SpokeRecoveryIndexSchema } from '../../../../packages/contracts/src/spoke-recovery-bundle.ts';
-import type { composeSpokeRestore } from '../../../../scripts/spoke-compose-restore.ts';
+import type { composeSpokeRestore } from '../../../../packages/workspaces/src/spoke-compose-restore.ts';
 import { ownerEntry, pointPage, refused, restorePoints, restoreProgress, restoreResult } from './pages.ts';
 
 type RecoverySelection = ReturnType<typeof composeSpokeRestore>;

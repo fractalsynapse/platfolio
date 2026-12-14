@@ -6,16 +6,15 @@ import StatusChip from '../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import Account from '../../../layouts/Account.astro';
 import { rememberHubLink, signInMethodsPath } from '../../../server/hub-sign-in.ts';
-import { installationRole } from '../../../server/installation.ts';
 import { siteOrigin } from '../../../server/oidc.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
-const isSpoke = installationRole() === 'spoke';
+const federationAvailable = Astro.locals.gateway.has('hub-federation');
 const client = productClient(Astro.request, identity.access);
-const result = isSpoke ? await client.GET('/identity/federation').catch(() => null) : null;
+const result = federationAvailable ? await client.GET('/identity/federation').catch(() => null) : null;
 const federation = result?.data;
 const linked = federation?.hubAccountLinked === true;
 const local = identity.session.issuer === process.env.PLATFOLIO_IDENTITY_ISSUER;
@@ -25,7 +24,7 @@ const outcome = Astro.url.searchParams.get('link');
 const verified = linked && outcome === 'linked' || !linked && outcome === 'unlinked';
 let error = outcome === 'retry' ? 'The hub sign-in could not finish. Start linking again from this page.' : undefined;
 
-if (Astro.request.method === 'POST' && isSpoke) {
+if (Astro.request.method === 'POST' && federationAvailable) {
   const form = await Astro.request.formData().catch(() => null);
   const key = form?.get('requestKey');
   if (!local || typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key)) {
@@ -49,7 +48,7 @@ if (Astro.request.method === 'POST' && isSpoke) {
     } else error = 'Refresh the current settings before making this change.';
   }
 }
-const showFederation = isSpoke && (federation || result?.response.status === 404);
+const showFederation = federationAvailable && (federation || result?.response.status === 404);
 ---
 <Account title="Sign-in methods">
   <WorkspaceHeading title="Sign-in methods" description="Manage how you sign in to this installation." />
@@ -57,8 +56,8 @@ const showFederation = isSpoke && (federation || result?.response.status === 404
   {verified && <p class="account-saved" role="status">{linked ? 'Hub account linked.' : 'Hub account unlinked.'}</p>}
   <div class="panel sign-in-methods">
     <ul>
-      <SignInMethod kind="password" title={isSpoke ? 'Private workspace password' : 'Platfolio Hub password'}
-        description={isSpoke ? 'Sign in directly to this workspace, including when the hub is unavailable.' : 'Sign in to your Platfolio Hub account.'}>
+      <SignInMethod kind="password" title={federationAvailable ? 'Private workspace password' : 'Platfolio Hub password'}
+        description={federationAvailable ? 'Sign in directly to this workspace, including when the hub is unavailable.' : 'Sign in to your Platfolio Hub account.'}>
         <a slot="action" class="button secondary" href="/dashboard/account/password">Reset password</a>
       </SignInMethod>
       {showFederation && <SignInMethod kind="hub" title="Platfolio Hub account"
@@ -77,10 +76,10 @@ const showFederation = isSpoke && (federation || result?.response.status === 404
         {!linked && federation?.enabled && local && !canonical && <a slot="action" href={new URL(signInMethodsPath, siteOrigin()).href}>Open the workspace’s original address</a>}
       </SignInMethod>}
     </ul>
-    {isSpoke && (linked || federation?.enabled) && <p class="method-note">Workspace membership controls access. Linking keeps your existing access and local password.</p>}
+    {federationAvailable && (linked || federation?.enabled) && <p class="method-note">Workspace membership controls access. Linking keeps your existing access and local password.</p>}
   </div>
-  {isSpoke && !local && <p class="workspace-notice">Sign out and use your private workspace password to change the link.</p>}
-  {isSpoke && !showFederation && <p class="workspace-error" role="status">Platfolio couldn’t check hub sign-in. <a href={signInMethodsPath}>Check again</a></p>}
+  {federationAvailable && !local && <p class="workspace-notice">Sign out and use your private workspace password to change the link.</p>}
+  {federationAvailable && !showFederation && <p class="workspace-error" role="status">Platfolio couldn’t check hub sign-in. <a href={signInMethodsPath}>Check again</a></p>}
 </Account>
 
 <style>
