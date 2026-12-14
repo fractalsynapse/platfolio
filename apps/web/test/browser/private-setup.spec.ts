@@ -187,6 +187,18 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
+  const teamNavigation = page.getByRole('navigation', { name: 'Team navigation' });
+  await expect(teamNavigation.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('region', { name: 'Apps in this team' })).toContainText('No apps yet');
+  const teamViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: teamViewport.height });
+  const teamSection = teamNavigation.getByLabel('Team section: Overview');
+  await teamSection.focus();
+  await teamSection.press('Enter');
+  await expect(teamNavigation.getByRole('link', { name: 'Connections' })).toBeVisible();
+  await teamSection.press('Escape');
+  await expect(teamNavigation.getByRole('link', { name: 'Connections' })).toBeHidden();
+  await page.setViewportSize(teamViewport);
   await openSection(page, 'Team', 'Connections');
   await expect(page.getByRole('heading', { name: 'Connected providers' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Included services' })).toBeVisible();

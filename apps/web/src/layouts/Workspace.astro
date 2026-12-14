@@ -59,7 +59,7 @@ const teamLinks = [
       aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><LineIcon name="bell" /></a>}
   </Fragment>
   <Fragment slot="workspace-menu">
-    {!setup && team && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
+    {!setup && team && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} menu />}
     {!setup && client && <div class="compact-team-picker">
       <MenuLinks label="Switch team" links={teamLinks} />
     </div>}
@@ -75,7 +75,8 @@ const teamLinks = [
   {team && !setup ? <ScopeHeader name={team.displayName} home={'/dashboard/teams/' + encodeURIComponent(team.slug)}
     avatar={team.profile.avatarUrl} description={(role === 'hub' ? 'Hub team' : 'Private workspace team') + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={role === 'hub' && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
-  <div class:list={['wrap workspace-content', Astro.props.accountLayout && 'account-layout']}>
+  <div class:list={['wrap workspace-content', team && !setup && 'workspace-with-rail', Astro.props.accountLayout && 'account-layout']}>
+    {team && !setup && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
     <div class="workspace-page">
       <slot />
     </div>
