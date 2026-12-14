@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.7
+version: 0.1.8
 governance:
   state: locked
   approval:
@@ -670,6 +670,8 @@ routes:
     mutationAccess: team_owner
     description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
       each service. Include separate planned managed databases and their consumers before the deployment review.
+      A maintainer hosting file is pinned with the selected Compose source. Show detected defaults and workspace
+      overrides together, with an option to use the file's defaults for an overridden setting.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
       to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
