@@ -67,13 +67,14 @@ async function run() {
   const mounts = Object.values(serializedConfig.services).flatMap(({ name, volumeMounts }) =>
     Object.values((volumeMounts ?? {}) as Record<string, { mountPath: string }>).map(({ mountPath }) => ({ service: String(name), path: mountPath })));
   const kernel = await createKernel({ requiredServices: ['installationDeployment'], installationDeployment: {
-    providers: [(reconciler) => ({
-      id: 'railway', contract: CONTRACT_VERSION, bindWorkspace: railwayInstallationAccess(config, fetch, transport, undefined, reconciler),
-    })],
+    providers: [(reconciler) => {
+      const bind = railwayInstallationAccess(config, fetch, transport, undefined, reconciler);
+      return { id: 'railway', contract: CONTRACT_VERSION, bindWorkspace: (token, scope) => bind(token, undefined, scope) };
+    }],
   } });
   try {
     const commit = env('GITHUB_SHA');
-    const authorization = await kernel.installationDeployment.forProvider('railway')!.bindWorkspace!(token);
+    const authorization = await kernel.installationDeployment.forProvider('railway')!.bindWorkspace!(token, workspaceId);
     const journal = githubInstallationJournal({ repository: env('GITHUB_REPOSITORY'), commit, token: env('GH_TOKEN'),
       target: workspaceId + '/' + selected.name, validate: readCiInstallationSnapshot });
     const result = await runCiSpokeOperation({ command, ...(reviewId ? { expectedReview: reviewId } : {}), commit,

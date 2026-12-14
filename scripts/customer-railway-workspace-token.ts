@@ -1,3 +1,4 @@
+import { railwayIsWorkspaceToken, railwayWorkspaceTokenHasScope } from '../packages/contracts/src/railway-workspace-token.ts';
 import { createHash } from 'node:crypto';
 import { HttpRailwayTransport, RailwayAuthorizationDenied } from '../packages/contracts/src/railway-transport.ts';
 import { railwayWorkspaceTokenPurpose } from '../packages/workspaces/src/recovery-crypto.ts';
@@ -26,16 +27,7 @@ export function customerRailwayWorkspaceTokens(workspaceId: string, vault: Vault
 
   async function proveWorkspace(token: string): Promise<Access> {
     try {
-      // Both fields must agree. A workspace read by itself also accepts personal account tokens.
-      const { apiToken, workspace } = await transport.graphql<{
-        apiToken: { workspaces: { id: string }[] }; workspace: { id: string };
-      }>({
-        operation: 'verifyWorkspaceToken',
-        query: 'query ($workspaceId: String!) { apiToken { workspaces { id } } workspace(workspaceId: $workspaceId) { id } }',
-        variables: { workspaceId }, credential: { kind: 'workspace', token },
-      });
-      return workspace?.id === workspaceId && apiToken?.workspaces?.length === 1 && apiToken.workspaces[0]?.id === workspaceId
-        ? 'connected' : 'expired';
+      return await railwayWorkspaceTokenHasScope(transport, token, workspaceId) ? 'connected' : 'expired';
     } catch (error) {
       return error instanceof RailwayAuthorizationDenied ? 'expired' : 'unavailable';
     }
@@ -64,12 +56,9 @@ export function customerRailwayWorkspaceTokens(workspaceId: string, vault: Vault
 
   async function isWorkspaceToken(token: string) {
     try {
-      // Railway documents this read as available only to account credentials.
-      await transport.graphql({ operation: 'excludeAccountToken', query: 'query { me { id } }',
-        credential: { kind: 'workspace', token } });
-      return 'refused';
-    } catch (error) {
-      return error instanceof RailwayAuthorizationDenied ? 'verified' : 'unavailable';
+      return await railwayIsWorkspaceToken(transport, token) ? 'verified' : 'refused';
+    } catch {
+      return 'unavailable';
     }
   }
 

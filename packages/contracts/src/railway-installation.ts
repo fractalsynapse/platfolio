@@ -1,3 +1,4 @@
+import { railwayIsWorkspaceToken, railwayWorkspaceTokenHasScope } from './railway-workspace-token.ts';
 import { reviewedPairingSettings } from './railway-installation-pairing.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identityBootstrapVerifier, installationPublicServices } from './installation-provider.ts';
@@ -18,7 +19,6 @@ import { planRailwayInstallation, reconcileRailwayInstallation } from './railway
 import { reconcileInstallation, type InstallationReconciler } from './installation-deployment.ts';
 import { physicalServiceName } from './railway-provider.ts';
 import { placeReviewedInstallationServices } from './railway-installation-additions.ts';
-
 const scope = 'workspace:admin';
 const registrationKey = 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION';
 const roles = Object.keys(services) as (keyof typeof services)[];
@@ -38,7 +38,6 @@ function installerServiceNames(config: RailwayTemplateConfig, environment: Insta
   }
   return names;
 }
-
 function identityAdminSettings(input?: InstallationTarget['identityAdministrator']) {
   if (!input) return {};
   const { verifier, salt } = identityBootstrapVerifier.parse(input);
@@ -48,7 +47,6 @@ function identityAdminSettings(input?: InstallationTarget['identityAdministrator
 function setTemplateValue(variables: Record<string, unknown>, name: string, defaultValue: string) {
   variables[name] = { defaultValue };
 }
-
 export interface RailwayInstallationConfig {
   clientId: string;
   callback: string;
@@ -59,7 +57,6 @@ export interface RailwayInstallationConfig {
   installer?: RailwayTemplateConfig;
   verifyServiceAddress?: typeof verifyRuntimeAddress;
 }
-
 function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment,
   input?: InstallationLaunchInput & Pick<InstallationTarget, 'identityAdministrator'>, hubSignInRegistration?: string, hostnames?: Record<string, string>) {
   const names = installerServiceNames(config, environment);
@@ -180,8 +177,13 @@ export function railwayInstallationAccess(config: RailwayInstallationConfig, req
   sleep: (ms: number) => Promise<unknown> = delay, reconciler: InstallationReconciler = reconcileInstallation,
   write: RailwayInstallationWriter = writeRailwayInstallation) {
   const active = new Set<string>();
-  return async (token: string, expires = Number.POSITIVE_INFINITY): Promise<InstallationAuthorization> => {
-    const workspaces = await railwayAuthorizedWorkspaces(token, transport);
+  return async (token: string, expires = Number.POSITIVE_INFINITY, workspaceId?: string): Promise<InstallationAuthorization> => {
+    const readWorkspaces = async () => {
+      if (workspaceId === undefined) return railwayAuthorizedWorkspaces(token, transport);
+      return await railwayWorkspaceTokenHasScope(transport, token, workspaceId) && await railwayIsWorkspaceToken(transport, token)
+        ? [{ id: workspaceId, name: workspaceId }] : [];
+    };
+    const workspaces = await readWorkspaces();
     const access: RailwayAccess = { transport, credential: { kind: 'workspace', token } };
     const authorized = (workspaceId: string) => expires > Date.now() && workspaces.some(({ id }) => id === workspaceId);
     async function launch(input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
@@ -203,7 +205,7 @@ export function railwayInstallationAccess(config: RailwayInstallationConfig, req
       expires, workspaces, launch, recover: launch,
       async inspectRemoval(target) {
         requireWorkspace(target);
-        if (!(await railwayAuthorizedWorkspaces(token, transport)).some(({ id }) => id === target.workspaceId)) {
+        if (!(await readWorkspaces()).some(({ id }) => id === target.workspaceId)) {
           throw new Error('The original workspace was not authorized');
         }
         return readInstallationRemovalInventory(access, target);
@@ -214,7 +216,7 @@ export function railwayInstallationAccess(config: RailwayInstallationConfig, req
       },
       async maintain(target, action, observe, beforeWrite) {
         requireWorkspace(target);
-        await maintainInstallation(reconciler, write, access, config, target, action, observe, beforeWrite, request, sleep);
+        await maintainInstallation(reconciler, write, access, config, target, action, observe, beforeWrite, request, sleep, readWorkspaces);
       },
     };
   };
@@ -324,10 +326,10 @@ async function pinnedInstaller(access: RailwayAccess, config: RailwayInstallatio
 
 async function maintainInstallation(reconciler: InstallationReconciler, write: RailwayInstallationWriter, access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
   action: InstallationMaintenance, observe: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
-  request: typeof fetch, sleep: (ms: number) => Promise<unknown>) {
+  request: typeof fetch, sleep: (ms: number) => Promise<unknown>, readWorkspaces: () => Promise<InstallationAuthorization['workspaces']>) {
   const projects = async () => {
     if (action.action === 'wipe' && action.inventoryDigest &&
-      !(await railwayAuthorizedWorkspaces(access.credential.token, access.transport)).some(({ id }) => id === target.workspaceId)) {
+      !(await readWorkspaces()).some(({ id }) => id === target.workspaceId)) {
       throw new Error('The original workspace was not authorized');
     }
     return listRailwayProjects(access, target.workspaceId);
@@ -476,7 +478,6 @@ function waitForServiceDeployment(access: RailwayAccess, projectId: string, scop
   previous: string | undefined, image: string, sleep: (ms: number) => Promise<unknown>) {
   return waitForInstallationDeployment(() => readServices(access, projectId, scope.environmentId), scope.serviceId, previous, image, sleep);
 }
-
 function installationPlacement(target: InstallationTarget,
   project: Awaited<ReturnType<typeof listRailwayProjects>>[number] | undefined) {
   if (!project || project.id !== target.projectId || project.workspaceId !== target.workspaceId || project.name !== target.name ||

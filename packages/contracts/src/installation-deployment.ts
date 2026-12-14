@@ -37,7 +37,7 @@ export interface InstallationDeploymentProvider {
   id: string;
   contract: string;
   workspace?: InstallationProvider;
-  bindWorkspace?(token: string): Promise<InstallationAuthorization>;
+  bindWorkspace?(token: string, workspaceId: string): Promise<InstallationAuthorization>;
   deployHub?(plan: InfraPlan, revision: string): Promise<readonly {
     name: string; id: string; image?: string | undefined;
   }[]>;
