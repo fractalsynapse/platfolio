@@ -40,7 +40,7 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   const draft = page.url();
   await page.reload();
   await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
   await page.getByRole('link', { name: 'View preparation' }).click();
   await expect(page.getByRole('heading', { name: 'App source prepared' })).toBeVisible();
   await page.getByRole('link', { name: 'Inspect Compose' }).click();
