@@ -21,7 +21,7 @@ const { definition, source, defaultsSource, expanded = false } = Astro.props;
     <ComposeCode text={source.text} label="Original Compose source" />
   </details>}
   {definition.hostingDefaults && <details>
-    <summary><code>{definition.hostingDefaults.filename}</code></summary>
+    <summary aria-label="View maintainer hosting defaults"><code>{definition.hostingDefaults.filename}</code></summary>
     <p class="workspace-wrap-code"><code>{definition.hostingDefaults.digest}</code></p>
     {defaultsSource && <ComposeCode text={defaultsSource.text} label="Maintainer hosting defaults" />}
   </details>}
