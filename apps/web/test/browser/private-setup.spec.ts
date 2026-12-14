@@ -187,10 +187,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
+  const teamViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: teamViewport.height });
   const teamNavigation = page.getByRole('navigation', { name: 'Team navigation' });
   await expect(teamNavigation.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('region', { name: 'Apps in this team' })).toContainText('No apps yet');
-  const teamViewport = page.viewportSize()!;
   await page.setViewportSize({ width: 360, height: teamViewport.height });
   const teamSection = teamNavigation.getByLabel('Team section: Overview');
   await teamSection.focus();
