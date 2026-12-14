@@ -13,6 +13,8 @@ registry authentication evidence, and scoped Site database-reference cleanup.
 Both roles compile the same Compose installation template. Hub CI and the
 spoke launch and update workflows use one deployment plan and reconciliation
 plugin for template placement, in-place updates, readback, and verification.
+The shared Railway helpers advance the internal provider contract to 53.5.0.
+The public Sitemap, OpenAPI, and MCP contracts are unchanged.
 
 ### Fixed — Finish reviewed app removal inside Platfolio (#288)
 
