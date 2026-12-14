@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import type { EnvName } from '../packages/manifest/src/environments.ts';
-import { installationInternalHttp, installationManifest, installationPlan, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
+import { installationInternalHttp, compileInstallationTemplate, installationRuntimeVariables } from '../packages/workspaces/src/installation-plan.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { parseSourceImage, resolveSourceImage } from './customer-source-images.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
@@ -74,11 +74,12 @@ export async function managedInstallerDatabase(access: RailwayAccess, resolve = 
 
 function customerControlPlanePlan(candidateFile: string) {
   const candidate = readReleaseCandidate(candidateFile);
-  const manifest = installationManifest({ role: 'spoke', environment: 'production', name: 'platfolio', registry: true }, (name) => {
+  const { environments: [placement] } = compileInstallationTemplate({
+    role: 'spoke', environment: 'production', name: 'platfolio', registry: true, instanceId: 'platfolio', generatedDomains: true,
+  }, (name) => {
     const image = candidate.images[name];
     return image && image.image + '@' + image.digest;
   });
-  const { environments: [placement] } = installationPlan(manifest, 'production', 'platfolio', true);
   if (placement!.databases.length !== 1 || placement!.databases[0]?.kind !== 'postgres') {
     throw new Error('The installation must declare its PostgreSQL database.');
   }

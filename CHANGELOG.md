@@ -10,6 +10,9 @@ change; entries describe merged intent, not aspirations.
 Hub CI uses the same Cordis hosting registry as the private worker. Hub and
 spoke installations share public runtime settings, build and sign-in checks,
 registry authentication evidence, and scoped Site database-reference cleanup.
+Both roles compile the same Compose installation template. Hub CI and the
+spoke launch and update workflows use one deployment plan and reconciliation
+plugin for apply, readback, and verification.
 
 ### Fixed — Finish reviewed app removal inside Platfolio (#288)
 

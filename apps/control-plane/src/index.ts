@@ -1,5 +1,6 @@
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../../../packages/contracts/src/railway-template.ts';
 import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kernel';
+import type { InstallationReconciler } from '@platfolio/contracts/installation-deployment';
 import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
@@ -275,9 +276,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
   ]);
 }
 
-export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
+export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch, reconciler?: InstallationReconciler) {
   return config.installationProvider ?? (config.installation && {
-    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
+    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl, undefined, undefined, reconciler), returnTo: config.installation.returnTo,
   });
 }
 

@@ -12,7 +12,7 @@ type ConnectionCreate = components['schemas']['ConnectionCreate'];
 export function bindWorkspaceConnections(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, request: typeof fetch) {
   if (config.role !== 'hub') return;
-  const installer = hubInstallationProvider(config, request);
+  const installer = hubInstallationProvider(config, request, context.installationDeployment.reconciler);
   const connections = installer && workspaceConnections(installer.provider);
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
 

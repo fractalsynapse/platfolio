@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
+import { reconcileInstallation, type InstallationDeploymentPlan } from '../src/installation-deployment.ts';
 import { inspectRailwayInstaller, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
 import { spokeRegistryBackendName, spokeRegistryPort } from '../src/customer-installation-services.ts';
 import { railwayIssuer } from '../src/railway-oauth.ts';
@@ -275,6 +276,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       }
     },
   };
+  const plans: InstallationDeploymentPlan[] = [];
   const provider = railwayInstallationProvider({ clientId: 'fixture-client', templateCode: 'pinned-template', templateDigest: railwayTemplateDigest(raw),
     revision: 'a'.repeat(40), callback,
     async verifyServiceAddress(role, ingress, selected, siteDomainId) {
@@ -283,7 +285,12 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.equal(siteDomainId, 'domain-owned');
       return selected === ingress || selected === 'https://workspace.example.com';
     },
-  }, request, transport, async () => undefined);
+  }, request, transport, async () => undefined, {
+    run(plan, operation) {
+      plans.push(plan);
+      return reconcileInstallation.run(plan, operation);
+    },
+  });
   const auth = provider.authorize();
   const consent = new URL(auth.url);
   assert.ok(consent.searchParams.get('scope')?.includes('workspace:admin'));
@@ -294,7 +301,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+  return { grant, plans, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
     setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
     issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
 }
@@ -568,6 +575,13 @@ test('maintenance updates the installed environment in place and wipes only the 
   delete apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   delete workerVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
+  assert.deepEqual(run.plans.map(({ environment }) => environment), ['staging', 'production', 'staging']);
+  const [first, , upgraded] = run.plans;
+  assert.equal(first!.recipeDigest, railwayTemplateDigest(raw));
+  assert.equal(first!.workloads.some(({ id }) => Boolean(id)), false);
+  assert.equal(upgraded!.projectId, projectId);
+  assert.equal(upgraded!.workloads.length, names.length);
+  assert.ok(upgraded!.workloads.every(({ id: serviceId }) => serviceId));
   assert.deepEqual(legacyDatabase, preservedDatabase);
   assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);

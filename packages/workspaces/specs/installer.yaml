@@ -36,6 +36,8 @@ policy:
   journals: Active product installations are visible through current team membership. Checkpoints and leases fence concurrent or resumed work.
   authorization: The initiating owner and team scope the Railway grant. Provider authorization is single-use, with credentials held in memory until expiry or process restart.
   review: Bind the exact pinned release, target workspace, initiating owner, and production scope. Repeated applications reuse the saved operation.
+  deploymentPlan: Hub and spoke compile the same Compose installation template. The deployment reconciler accepts one environment, the release revision, the recipe digest, and expected workloads with any already-bound service IDs.
+  deploymentExecution: Apply the approved placement once per run. After submission, poll provider state and readiness without repeating the write. On resumed launch, observe the saved placement.
   runtimeEvidence: The same checks verify Site and API revision, role, database and identity readiness, Keycloak issuer, and OCI authentication for CI and the installed workspace.
   domainReview: Finish an existing attachment using the same hostname, service, and current provider domain ID. Preview may use MCP. An interactive owner approves and applies the change.
   domainEvidence: Observe DNS ownership, certificate, pinned endpoint, and sign-in separately. The HTTPS version probe asks for a result scoped to the exact provider domain ID.

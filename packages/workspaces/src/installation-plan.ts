@@ -23,9 +23,9 @@ export function installationRuntimeVariables(origins: { site: string; api: strin
   };
 }
 
-export function installationManifest(profile: Profile, resolve: ResolveArtifact) {
+function installationManifest(profile: Profile, resolve: ResolveArtifact) {
   const source = readFileSync(new URL('../../../compose.yaml', import.meta.url), 'utf8');
-  const configuration = parseComposeDeploymentConfiguration(stringify(parse(source)['x-platfolio-hub']));
+  const configuration = parseComposeDeploymentConfiguration(stringify(parse(source)['x-platfolio-installation']));
   if (profile.registry) {
     configuration.services = { ...configuration.services, 'artifact-gateway': { hosting: { public: true } } };
   } else configuration.omitServices = ['artifact-backend', 'artifact-gateway'];
@@ -60,7 +60,11 @@ export function installationManifest(profile: Profile, resolve: ResolveArtifact)
   return manifest;
 }
 
-export function installationPlan(manifest: Manifest, environment: Environment, instanceId: string, generatedDomains = false) {
+export function compileInstallationTemplate(profile: Profile & { instanceId: string; generatedDomains?: boolean },
+  resolve: ResolveArtifact, configure?: (manifest: Manifest) => void) {
+  const { environment, instanceId, generatedDomains } = profile;
+  const manifest = installationManifest(profile, resolve);
+  configure?.(manifest);
   const problems = validateManifest(manifest).filter(({ code }) =>
     (environment === 'production' || code !== 'no-production') &&
     (!generatedDomains || code !== 'kind-web-unreachable'));

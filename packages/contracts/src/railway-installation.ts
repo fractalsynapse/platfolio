@@ -13,7 +13,8 @@ import { installationRegistryImage as registryImage, isSpokeSupportWorker, readI
 import { HttpRailwayTransport } from './railway-transport.ts';
 import { workspaceServiceDomains } from './railway-installation-domains.ts';
 import type { verifyRuntimeAddress } from './railway-workspace-address-change.ts';
-import { readyInstallationOrigin } from './railway-installation-readiness.ts';
+import { planRailwayInstallation, reconcileRailwayInstallation } from './railway-installation-readiness.ts';
+import { reconcileInstallation, type InstallationReconciler } from './installation-deployment.ts';
 
 const scope = 'workspace:admin';
 const roles = Object.keys(services) as (keyof typeof services)[];
@@ -135,7 +136,7 @@ export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: I
 }
 
 export function railwayInstallationProvider(config: RailwayInstallationConfig, request: typeof fetch = fetch,
-  transport = new HttpRailwayTransport({ fetch: request }) as RailwayAccess['transport'], sleep: (ms: number) => Promise<unknown> = delay): InstallationProvider {
+  transport = new HttpRailwayTransport({ fetch: request }) as RailwayAccess['transport'], sleep: (ms: number) => Promise<unknown> = delay, reconciler: InstallationReconciler = reconcileInstallation): InstallationProvider {
   const active = new Set<string>();
   return {
     id: 'railway', revision: config.revision,
@@ -156,7 +157,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
             if (active.has(key)) throw new Error('A launch is already creating this project');
             active.add(key);
             try {
-              await createInstallation(access, config, input, observe, request, sleep, recovery);
+              await createInstallation(reconciler, access, config, input, observe, request, sleep, recovery);
             } finally {
               active.delete(key);
             }
@@ -180,7 +181,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
                 throw new Error('The original workspace was not authorized');
               }
-              await maintainInstallation(access, config, target, action, observe, beforeWrite, request, sleep);
+              await maintainInstallation(reconciler, access, config, target, action, observe, beforeWrite, request, sleep);
             },
           };
         },
@@ -189,7 +190,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
   };
 }
 
-async function createInstallation(access: RailwayAccess, config: RailwayInstallationConfig, input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
+async function createInstallation(reconciler: InstallationReconciler, access: RailwayAccess, config: RailwayInstallationConfig, input: InstallationLaunchInput, observe: InstallationObserver | InstallationCheckpointObserver,
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>, recovery?: InstallationRecovery) {
   const { step, project, environment } = observe;
   await step('Verify the pinned installer', 'WORKING');
@@ -201,9 +202,11 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
       const hostnames = recovery?.teamSlug && workspaceRailwayHostnames(recovery.teamSlug, input.name, name);
       if (recovery?.teamSlug && !hostnames) throw new Error('Choose a shorter team or workspace name for the Railway addresses');
       const [owner, identityAdministrator] = await Promise.all([recovery?.firstSignIn?.(name), recovery?.identityAdministrator?.(name)]);
-      return { name, hostnames, config: forEnvironment(serializedConfig, name,
+      const config = forEnvironment(serializedConfig, name,
         { ...input, ...owner, ...(identityAdministrator ? { identityAdministrator } : {}) },
-        recovery?.hubSignInRegistration?.(name), hostnames || undefined) };
+        recovery?.hubSignInRegistration?.(name), hostnames || undefined);
+      const deployment = planRailwayInstallation(name, installer.revision, installer.templateDigest, Object.values(config.services));
+      return { name, hostnames, config, deployment };
     }));
   // Railway authorizes the exact rename in the created project. Its global availability query is outside the installation grant.
   await step('Verify the pinned installer', 'READY');
@@ -247,21 +250,27 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
       placement = await createRailwayEnvironment(access, id, plan.name);
     }
     if (placement.name !== plan.name || !placement.id) throw new Error('The provider returned a different environment');
-    if (!submitted) {
-      if ((await readServices(access, id, placement.id)).length !== 0) throw new Error('The environment already contains services');
-      const enrollment = plan.name === 'production' ? recovery?.marketplaceEnrollment?.(id) : undefined;
-      if (enrollment) {
-        const worker = Object.values(plan.config.services).find(({ name }) => name === customerInstallationNames(plan.name).worker)!;
-        setTemplateValue(worker.variables ??= {}, 'PLATFOLIO_MARKETPLACE_ENROLLMENT', enrollment);
-      }
-      await recovery?.beforeWrite(plan.name);
-      await deployRailwayTemplate(access, { projectId: id, environmentId: placement.id, workspaceId, templateId, serializedConfig: plan.config });
-      await step('Deploy ' + plan.name + ' services', 'READY');
-    }
-    if (plan.hostnames && recovery) {
-      await verifyWorkspaceRailwayHostnames(access, id, placement.id, plan.hostnames, () => recovery.beforeWrite(), sleep);
-    }
-    const origin = await readyInstallationOrigin(access, id, placement.id, plan.name, Object.values(plan.config.services), request, sleep, installer.revision, undefined, Boolean(plan.hostnames));
+    const environmentId = placement.id;
+    const origin = await reconcileRailwayInstallation(reconciler, access, { projectId: id, environmentId },
+      plan.deployment, request, sleep, {
+        verifySignIn: Boolean(plan.hostnames),
+        ...(!submitted || plan.hostnames ? { async apply() {
+          if (!submitted) {
+            if ((await readServices(access, id, environmentId)).length !== 0) throw new Error('The environment already contains services');
+            const enrollment = plan.name === 'production' ? recovery?.marketplaceEnrollment?.(id) : undefined;
+            if (enrollment) {
+              const worker = Object.values(plan.config.services).find(({ name }) => name === customerInstallationNames(plan.name).worker)!;
+              setTemplateValue(worker.variables ??= {}, 'PLATFOLIO_MARKETPLACE_ENROLLMENT', enrollment);
+            }
+            await recovery?.beforeWrite(plan.name);
+            await deployRailwayTemplate(access, { projectId: id, environmentId, workspaceId, templateId, serializedConfig: plan.config });
+            await step('Deploy ' + plan.name + ' services', 'READY');
+          }
+          if (plan.hostnames && recovery) {
+            await verifyWorkspaceRailwayHostnames(access, id, environmentId, plan.hostnames, () => recovery.beforeWrite(), sleep);
+          }
+        } } : {}),
+      });
     recovery?.observeApiOrigin?.(plan.name, origin.api);
     await environment(plan.name, origin.site);
     await observe.addresses?.(plan.name, origin);
@@ -277,7 +286,7 @@ async function pinnedInstaller(access: RailwayAccess, config: RailwayInstallatio
   return { templateId, serializedConfig };
 }
 
-async function maintainInstallation(access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
+async function maintainInstallation(reconciler: InstallationReconciler, access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
   action: InstallationMaintenance, observe: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
   request: typeof fetch, sleep: (ms: number) => Promise<unknown>) {
   const projects = async () => {
@@ -365,58 +374,66 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
       throw new Error('Database, secret storage, and registry changes require a separate upgrade procedure');
     }
   }
-  // Preserve customer configuration, service identities, storage and networking.
-  for (const name of upgrade) {
-    const current = existing.find(({ serviceName }) => serviceName === name)!;
-    const image = desired.find((item) => item.name === name)!.source!.image!;
-    const scope = { environmentId: placement.id, serviceId: current.serviceId };
-    const label = `Update ${name}`;
-    await observe.step(label, 'WORKING');
-    if (name === names.identity && target.identityAdministrator) {
-      await beforeWrite();
-      await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope }, identityAdminSettings(target.identityAdministrator));
-    }
-    if (name === names.site) {
-      await beforeWrite();
-      await writeRailwayVariable(access, { projectId: verified.id, ...scope, ...privateInstallationRole });
-    }
-    if (sessionsBehindApi && name === names.api) {
-      await beforeWrite();
-      await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope },
-        { [sessionKeyName]: sessionKeyReference, HOST: '::' });
-    }
-    if (sessionsBehindApi && name === names.site) {
-      await beforeWrite();
-      await writeRailwayVariable(access, { projectId: verified.id, ...scope,
-        name: 'PLATFOLIO_INTERNAL_API_ORIGIN', value: privateApiOrigin });
-    }
-    if (name === names.api && target.hubSignInRegistration) {
-      await beforeWrite();
-      await writeRailwayVariable(access, { projectId: verified.id, ...scope,
-        name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: target.hubSignInRegistration });
-    }
-    if (name === names.api && (sharedServicesSetting === 'on' || sharedServicesSetting === 'off')) {
-      await beforeWrite();
-      await writeRailwayVariable(access, { projectId: verified.id, ...scope,
-        name: 'PLATFOLIO_CROSS_SPOKE_SERVICES', value: sharedServicesSetting });
-    }
-    if ((name === names.api || name === names.worker) && typeof apiArtifactOrigin === 'string') {
-      await beforeWrite();
-      await writeRailwayVariable(access, { projectId: verified.id, ...scope, name: artifactOriginKey, value: apiArtifactOrigin });
-    }
-    await beforeWrite();
-    if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });
-    await beforeWrite();
-    await deployRailwayService(access, scope);
-    await waitForServiceDeployment(access, verified.id, scope, current.latestDeployment?.id, image, sleep);
-    if (sessionsBehindApi && name === names.site) {
-      await retireInstallationSiteDatabaseReference(access, { projectId: verified.id, environmentId: placement.id,
-        siteName: name, siteId: current.serviceId, siteImage: image }, beforeWrite);
-    }
-    await observe.step(label, 'READY');
-  }
-  const origin = await readyInstallationOrigin(access, verified.id, placement.id, action.environment, desired, request, sleep, config.revision,
-    { serviceId: database.serviceId, image: databaseImage });
+  const deployment = planRailwayInstallation(action.environment, config.revision, config.templateDigest, desired, {
+    services: new Map(core.map(({ serviceName, serviceId }) => [serviceName, serviceId])),
+    database: { serviceId: database.serviceId, image: databaseImage },
+  });
+  const origin = await reconcileRailwayInstallation(reconciler, access, { projectId: verified.id, environmentId: placement.id },
+    deployment, request, sleep, {
+      update: true,
+      async apply() {
+        // Preserve customer configuration, service identities, storage and networking.
+        for (const name of upgrade) {
+          const current = existing.find(({ serviceName }) => serviceName === name)!;
+          const image = desired.find((item) => item.name === name)!.source!.image!;
+          const scope = { environmentId: placement.id, serviceId: current.serviceId };
+          const label = `Update ${name}`;
+          await observe.step(label, 'WORKING');
+          if (name === names.identity && target.identityAdministrator) {
+            await beforeWrite();
+            await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope }, identityAdminSettings(target.identityAdministrator));
+          }
+          if (name === names.site) {
+            await beforeWrite();
+            await writeRailwayVariable(access, { projectId: verified.id, ...scope, ...privateInstallationRole });
+          }
+          if (sessionsBehindApi && name === names.api) {
+            await beforeWrite();
+            await writeRailwayServiceVariables(access, { projectId: verified.id, ...scope },
+              { [sessionKeyName]: sessionKeyReference, HOST: '::' });
+          }
+          if (sessionsBehindApi && name === names.site) {
+            await beforeWrite();
+            await writeRailwayVariable(access, { projectId: verified.id, ...scope,
+              name: 'PLATFOLIO_INTERNAL_API_ORIGIN', value: privateApiOrigin });
+          }
+          if (name === names.api && target.hubSignInRegistration) {
+            await beforeWrite();
+            await writeRailwayVariable(access, { projectId: verified.id, ...scope,
+              name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: target.hubSignInRegistration });
+          }
+          if (name === names.api && (sharedServicesSetting === 'on' || sharedServicesSetting === 'off')) {
+            await beforeWrite();
+            await writeRailwayVariable(access, { projectId: verified.id, ...scope,
+              name: 'PLATFOLIO_CROSS_SPOKE_SERVICES', value: sharedServicesSetting });
+          }
+          if ((name === names.api || name === names.worker) && typeof apiArtifactOrigin === 'string') {
+            await beforeWrite();
+            await writeRailwayVariable(access, { projectId: verified.id, ...scope, name: artifactOriginKey, value: apiArtifactOrigin });
+          }
+          await beforeWrite();
+          if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });
+          await beforeWrite();
+          await deployRailwayService(access, scope);
+          await waitForServiceDeployment(access, verified.id, scope, current.latestDeployment?.id, image, sleep);
+          if (sessionsBehindApi && name === names.site) {
+            await retireInstallationSiteDatabaseReference(access, { projectId: verified.id, environmentId: placement.id,
+              siteName: name, siteId: current.serviceId, siteImage: image }, beforeWrite);
+          }
+          await observe.step(label, 'READY');
+        }
+      },
+    });
   await observe.environment(action.environment, origin.site);
   await observe.addresses?.(action.environment, origin);
 }

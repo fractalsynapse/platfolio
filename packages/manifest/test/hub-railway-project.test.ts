@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { checkRecoveredPublication, hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
+import { applyHubPlan, checkRecoveredPublication, hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName } from '../../../scripts/hub-railway-project.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
 import { RailwayInfraProvider } from '../../contracts/src/railway-provider.ts';
@@ -124,15 +124,12 @@ test('the two hub plans deploy through the registered hosting plugin and retry i
   await assert.rejects(staging.applyPlan(prod), /approved Railway project and environment/);
   assert.equal(mock.services.size, 0);
 
-  const appliedStage = await staging.applyPlan(stage);
-  assert.deepEqual(appliedStage.failures, []);
-  assert.equal(appliedStage.verified, true);
-  const stageReadback = await staging.readState(hubProjectName);
+  const revision = 'a'.repeat(40);
+  const stageReadback = await applyHubPlan(stageRuntime.installationDeployment.reconciler, staging, stage, 'staging', revision, projectId);
   const scopedVariables = (id: string) => [...mock.variableValues].filter(([key]) => key.startsWith(id + ':'));
   const stageVariables = scopedVariables(stagingId);
   assert.ok(stageVariables.length);
-  assert.deepEqual((await production.applyPlan(prod)).failures, []);
-  const prodReadback = await production.readState(hubProjectName);
+  const prodReadback = await applyHubPlan(prodRuntime.installationDeployment.reconciler, production, prod, 'production', revision, projectId);
   assert.deepEqual((await staging.readState(hubProjectName)).services, stageReadback.services);
   assert.deepEqual((await staging.readState(hubProjectName)).domains, stageReadback.domains);
   assert.deepEqual(scopedVariables(stagingId), stageVariables);
@@ -157,7 +154,7 @@ test('the two hub plans deploy through the registered hosting plugin and retry i
   prodInstance.status = previousStatus;
   const prodVariables = scopedVariables(productionId);
   assert.ok(prodVariables.length);
-  assert.deepEqual((await staging.applyPlan(plan('staging', 'c'))).failures, []);
+  await applyHubPlan(stageRuntime.installationDeployment.reconciler, staging, plan('staging', 'c'), 'staging', 'c'.repeat(40), projectId);
   assert.deepEqual((await production.readState(hubProjectName)).services, prodReadback.services);
   assert.deepEqual((await production.readState(hubProjectName)).domains, prodReadback.domains);
   assert.deepEqual(scopedVariables(productionId), prodVariables);

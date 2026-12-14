@@ -22,7 +22,7 @@ The [Compose adapter](../../packages/manifest/src/compose.ts) owns the accepted
 fields, precedence, and validation errors. It reads the original source and
 applies changes in memory. Existing repositories and acquired recipes can
 still carry embedded `x-platfolio` metadata. Platfolio's own hub settings are
-read from `x-platfolio-hub` in [the first-party Compose file](../../compose.yaml).
+read from `x-platfolio-installation` in [the first-party Compose file](../../compose.yaml).
 The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.
