@@ -203,6 +203,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/platfolio-installation
         with:
+          configuration: ${{ toJSON(vars) }}
           environment: production
           artifact-id: ${{ needs.release_notes.outputs.artifact-id }}
           release-tag: ${{ github.ref_name }}

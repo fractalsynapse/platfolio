@@ -72,6 +72,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/platfolio-installation
         with:
+          configuration: ${{ toJSON(vars) }}
           environment: staging
           artifact-id: ${{ needs.candidate.outputs.artifact-id }}
           railway-token: ${{ secrets.RAILWAY_TOKEN }}

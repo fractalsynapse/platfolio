@@ -1,6 +1,9 @@
 name: Deploy Platfolio installation
 description: Resolve the GitHub environment profile and apply the exact tested installation candidate.
 inputs:
+  configuration:
+    description: Non-secret configuration variables resolved by the calling workflow
+    required: true
   environment:
     description: Railway staging or production environment
     required: true
@@ -33,8 +36,8 @@ runs:
     - name: Select the installation profile
       id: profile
       env:
-        PLATFOLIO_DEPLOY_ENABLED: ${{ vars.PLATFOLIO_DEPLOY_ENABLED }}
-        PLATFOLIO_DEPLOY_PROFILE: ${{ vars.PLATFOLIO_DEPLOY_PROFILE }}
+        PLATFOLIO_DEPLOY_ENABLED: ${{ fromJSON(inputs.configuration).PLATFOLIO_DEPLOY_ENABLED }}
+        PLATFOLIO_DEPLOY_PROFILE: ${{ fromJSON(inputs.configuration).PLATFOLIO_DEPLOY_PROFILE }}
       shell: bash
       run: |
         case "$PLATFOLIO_DEPLOY_ENABLED" in
@@ -103,39 +106,39 @@ runs:
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
         PLATFOLIO_INSTALL_OWNER_PASSWORD: ${{ inputs.owner-password }}
         KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ inputs.keycloak-admin-password }}
-        RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
-        PLATFOLIO_HUB_PROJECT_ID: ${{ vars.PLATFOLIO_HUB_PROJECT_ID }}
-        PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ vars.PLATFOLIO_HUB_ENVIRONMENT_ID }}
-        PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
-        PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
-        PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
-        PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ vars.PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
-        PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
+        RAILWAY_WORKSPACE_ID: ${{ fromJSON(inputs.configuration).RAILWAY_WORKSPACE_ID }}
+        PLATFOLIO_HUB_PROJECT_ID: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_PROJECT_ID }}
+        PLATFOLIO_HUB_ENVIRONMENT_ID: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_ENVIRONMENT_ID }}
+        PLATFOLIO_HUB_SITE_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_SITE_HOST }}
+        PLATFOLIO_HUB_API_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_API_HOST }}
+        PLATFOLIO_HUB_AUTH_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_AUTH_HOST }}
+        PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ fromJSON(inputs.configuration).PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
+        PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ fromJSON(inputs.configuration).PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
         PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ inputs.r2-access-key }}
         PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-key }}
-        PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
-        PLATFOLIO_STRIPE_MODE: ${{ vars.PLATFOLIO_STRIPE_MODE || 'off' }}
-        PLATFOLIO_STRIPE_CHECKOUT: ${{ vars.PLATFOLIO_STRIPE_CHECKOUT || (inputs.environment == 'production' && 'paused' || '') }}
-        PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ vars.PLATFOLIO_STRIPE_RELEASE_PILOT || '' }}
-        PLATFOLIO_STRIPE_ACCOUNT: ${{ vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
+        PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
+        PLATFOLIO_STRIPE_MODE: ${{ fromJSON(inputs.configuration).PLATFOLIO_STRIPE_MODE || 'off' }}
+        PLATFOLIO_STRIPE_CHECKOUT: ${{ fromJSON(inputs.configuration).PLATFOLIO_STRIPE_CHECKOUT || (inputs.environment == 'production' && 'paused' || '') }}
+        PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ fromJSON(inputs.configuration).PLATFOLIO_STRIPE_RELEASE_PILOT || '' }}
+        PLATFOLIO_STRIPE_ACCOUNT: ${{ fromJSON(inputs.configuration).PLATFOLIO_STRIPE_ACCOUNT || '' }}
         PLATFOLIO_STRIPE_KEY: ${{ inputs.stripe-api-key }}
         PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
-        PLATFOLIO_STRIPE_CONNECT_PILOT: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STRIPE_MODE == 'sandbox' && vars.PLATFOLIO_STRIPE_CONNECT_PILOT || '' }}
-        PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STRIPE_MODE == 'sandbox' && inputs.stripe-connect-webhook-secret || '' }}
-        PLATFOLIO_HUB_ARTIFACT_HOST: ${{ vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
-        PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
-        PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
-        PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
-        PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
-        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
-        PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
-        PLATFOLIO_SMTP_HOST: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_SMTP_HOST || '' }}
-        PLATFOLIO_SMTP_PORT: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_SMTP_PORT || '' }}
-        PLATFOLIO_SMTP_USER: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_SMTP_USER || '' }}
-        PLATFOLIO_EMAIL_FROM: ${{ inputs.environment == 'staging' && vars.PLATFOLIO_EMAIL_FROM || '' }}
+        PLATFOLIO_STRIPE_CONNECT_PILOT: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STRIPE_MODE == 'sandbox' && fromJSON(inputs.configuration).PLATFOLIO_STRIPE_CONNECT_PILOT || '' }}
+        PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STRIPE_MODE == 'sandbox' && inputs.stripe-connect-webhook-secret || '' }}
+        PLATFOLIO_HUB_ARTIFACT_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
+        PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ fromJSON(inputs.configuration).PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
+        PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
+        PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
+        PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
+        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ fromJSON(inputs.configuration).PLATFOLIO_INSTALL_OWNER_EMAIL }}
+        PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ fromJSON(inputs.configuration).PLATFOLIO_MAIL_ADMIN_SUBJECT }}
+        PLATFOLIO_SMTP_HOST: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SMTP_HOST || '' }}
+        PLATFOLIO_SMTP_PORT: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SMTP_PORT || '' }}
+        PLATFOLIO_SMTP_USER: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SMTP_USER || '' }}
+        PLATFOLIO_EMAIL_FROM: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_EMAIL_FROM || '' }}
         PLATFOLIO_SMTP_PASSWORD: ${{ inputs.environment == 'staging' && inputs.smtp-password || '' }}
-        PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
-        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+        PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
+        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ fromJSON(inputs.configuration).PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
       shell: bash
       run: |
         set -euo pipefail
@@ -150,18 +153,18 @@ runs:
         DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         GH_TOKEN: ${{ github.token }}
-        PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT: ${{ inputs.environment == 'staging' && (vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging') || (vars.PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT || 'production') }}
-        RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+        PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT: ${{ inputs.environment == 'staging' && (fromJSON(inputs.configuration).PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging') || (fromJSON(inputs.configuration).PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT || 'production') }}
+        RAILWAY_WORKSPACE_ID: ${{ fromJSON(inputs.configuration).RAILWAY_WORKSPACE_ID }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
-        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
-        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
+        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ fromJSON(inputs.configuration).PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ fromJSON(inputs.configuration).PLATFOLIO_INSTALL_OWNER_EMAIL }}
         PLATFOLIO_INSTALL_OWNER_PASSWORD: ${{ inputs.owner-password }}
         KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ inputs.keycloak-admin-password }}
-        PLATFOLIO_SPOKE_NAME: ${{ vars.PLATFOLIO_SPOKE_NAME }}
-        PLATFOLIO_SPOKE_TEAM: ${{ vars.PLATFOLIO_SPOKE_TEAM }}
-        PLATFOLIO_SPOKE_HUB_API: ${{ vars.PLATFOLIO_SPOKE_HUB_API }}
-        PLATFOLIO_SPOKE_HUB_REGISTRY: ${{ vars.PLATFOLIO_SPOKE_HUB_REGISTRY }}
-        PLATFOLIO_SPOKE_HUB_SITE: ${{ vars.PLATFOLIO_SPOKE_HUB_SITE }}
+        PLATFOLIO_SPOKE_NAME: ${{ fromJSON(inputs.configuration).PLATFOLIO_SPOKE_NAME }}
+        PLATFOLIO_SPOKE_TEAM: ${{ fromJSON(inputs.configuration).PLATFOLIO_SPOKE_TEAM }}
+        PLATFOLIO_SPOKE_HUB_API: ${{ fromJSON(inputs.configuration).PLATFOLIO_SPOKE_HUB_API }}
+        PLATFOLIO_SPOKE_HUB_REGISTRY: ${{ fromJSON(inputs.configuration).PLATFOLIO_SPOKE_HUB_REGISTRY }}
+        PLATFOLIO_SPOKE_HUB_SITE: ${{ fromJSON(inputs.configuration).PLATFOLIO_SPOKE_HUB_SITE }}
       shell: bash
       run: |
         set -euo pipefail

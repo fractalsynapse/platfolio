@@ -483,6 +483,9 @@ async function checkActionManifests(): Promise<string[]> {
     }
     for (const match of text.matchAll(/\$\{\{([^{}]*)\}\}/g)) {
       if (!(match[1] ?? 'x').trim()) problems.push(`${name}: empty expression placeholder`);
+      if (using === 'composite' && /(?:^|[^\w.])(?:vars|secrets)\s*(?:\.|\[)/i.test(match[1] ?? '')) {
+        problems.push(`${name}: pass workflow variables and secrets to the composite action through inputs`);
+      }
     }
     const opens = (text.match(/\$\{\{/g) ?? []).length;
     const closes = (text.match(/\}\}/g) ?? []).length;
