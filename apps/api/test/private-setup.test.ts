@@ -137,9 +137,11 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
       if (command.action === 'github-compose-source') {
         const { repository, tag, composePath } = command.body;
         const commit = githubFixtureCommit;
+        const path = 'hostingDefaultsPath' in command.body ? command.body.hostingDefaultsPath : undefined;
         githubReads++;
         return githubInstalled && repository === githubFixtureRepo && tag === githubFixtureTag && composePath === 'infra/compose.yaml'
-          ? Response.json({ repository, tag, commit, composePath, text: githubFixtureCompose }) : new Response(null, { status: 422 });
+          ? Response.json({ repository, tag, commit, composePath, text: githubFixtureCompose,
+            ...(path ? { hostingDefaults: { state: 'missing', filename: path } } : {}) }) : new Response(null, { status: 422 });
       }
       if (command.action === 'github-register') {
         assert.equal(command.body.account, 'platfolio-fixtures');

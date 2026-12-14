@@ -13,6 +13,7 @@ import { workerProcessingEvidence } from './worker-processing.ts';
 import { compileAcquiredPlan, compileHostingPlan, declaredHostingInput, readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { withDiscoveredInputs } from './configuration-inputs.ts';
+import { composeHostingBase, hostingOrigins, maintainerHosting, rebaseHostingMappings } from './maintainer-hosting.ts';
 import { placementMappingIssue } from './compose-placement.ts';
 
 type Environment = components['schemas']['Environment'];
@@ -53,10 +54,10 @@ function describe(draft: AppEnvironmentDraft): Environment {
 }
 
 function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = [], eligibleVolumes?: MappingView['eligibleVolumes'],
-  managedDatabases?: MappingView['managedDatabases']) {
+  managedDatabases?: MappingView['managedDatabases'], settingOrigins?: MappingView['settingOrigins']) {
   return { status: 200, etag: draft.revision,
     body: { revision: draft.revision, mappings: draft.mappings, issues, ...(eligibleVolumes ? { eligibleVolumes } : {}),
-      ...(managedDatabases ? { managedDatabases } : {}) } } as const;
+      ...(managedDatabases ? { managedDatabases } : {}), ...(settingOrigins ? { settingOrigins } : {}) } } as const;
 }
 
 function failure(result: Exclude<AppEnvironmentWriteResult, { status: 'saved' }>) {
@@ -253,10 +254,17 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     if (!source) return { status: 404 } as const;
     const creating = 'name' in input;
     const name = creating ? input.name : target!.environment;
-    const selected = AppHostingMappingsSchema.safeParse(creating ? { definitionDigest: source.definitionDigest, services: [],
+    const app = source.hostingDefaults ? await store.findAppDefinition(address.teamId, address.appId, source.definitionDigest) : undefined;
+    const defaults = maintainerHosting(app, name);
+    const selected = AppHostingMappingsSchema.safeParse(creating ? { definitionDigest: source.definitionDigest, services: defaults?.services ?? [],
       ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input);
     if (!selected.success) return { status: 422, reason: 'Check the saved hosting settings and try again.' } as const;
     const mappings = selected.data;
+    if (!creating && defaults) for (const mapping of mappings.services) {
+      const original = defaults.services.find(({ service }) => service === mapping.service);
+      if (mapping.healthPath === undefined && original?.healthPath && mapping.runtime === 'container' &&
+          mapping.exposure === 'https' && mapping.containerPort) mapping.healthPath = original.healthPath;
+    }
     if (!creating && source.definitionDigest !== mappings.definitionDigest) return failure({ status: 'stale' });
     const reason = mappingIssue(source, mappings) ?? await connectionIssue(address, mappings.connectionId) ??
       await volumeIssue({ ...address, environment: name }, source, mappings);
@@ -340,22 +348,34 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       if (!draft) return { status: 404 } as const;
       const source = await inspect(address, address.appId);
       if (!source) return { status: 404 } as const;
-      const mappingProblem = source.definitionDigest !== draft.mappings.definitionDigest
-        ? 'Review the mappings against the current Compose source.'
-        : mappingIssue(source, draft.mappings);
-      const reason = mappingProblem ?? await connectionIssue(address, draft.mappings.connectionId);
-      const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, draft.mappings.connectionId) : undefined;
-      const app = !mappingProblem && await store.findAppDefinition(address.teamId, address.appId, draft.mappings.definitionDigest);
-      const effective = app && app.compose && !reason ? withDiscoveredInputs(draft, app) : draft;
-      const saved = app && app.acquisition && await store.readSpokeAcquisition(address.teamId, app.acquisition.receiptId);
-      const managedDatabases = app && app.compose ? compileHostingPlan(app, effective).managedDatabases
-        : app && saved ? compileAcquiredPlan(app, effective, acquiredDeployment(saved)).managedDatabases : undefined;
-      return mappingResponse(effective, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible, managedDatabases);
+      const savedDigest = draft.mappings.definitionDigest;
+      const current = await store.findAppDefinition(address.teamId, address.appId, source.definitionDigest);
+      const previous = savedDigest === source.definitionDigest ? current
+        : await store.findAppDefinition(address.teamId, address.appId, savedDigest);
+      const imported = maintainerHosting(current, address.environment);
+      const base = imported ?? (previous?.compose?.hostingDefaults ? composeHostingBase(current, address.environment) : undefined);
+      const revised = base && savedDigest !== source.definitionDigest ? rebaseHostingMappings(draft.mappings,
+        composeHostingBase(previous, address.environment), base, source.definitionDigest) : undefined;
+      const projected = revised ? { ...draft, mappings: revised.mappings } : draft;
+      const mappingProblem = revised?.removed.length ? 'Review overrides for services removed from Compose: ' + revised.removed.join(', ')
+        : source.definitionDigest !== projected.mappings.definitionDigest ? 'Review the mappings against the current Compose source.'
+          : mappingIssue(source, projected.mappings);
+      const reason = mappingProblem ?? await connectionIssue(address, projected.mappings.connectionId);
+      const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, projected.mappings.connectionId) : undefined;
+      const effective = current?.compose && !reason ? withDiscoveredInputs(projected, current) : projected;
+      const saved = current?.acquisition && await store.readSpokeAcquisition(address.teamId, current.acquisition.receiptId);
+      const managedDatabases = !mappingProblem && current ? current.compose ? compileHostingPlan(current, effective).managedDatabases
+        : saved ? compileAcquiredPlan(current, effective, acquiredDeployment(saved)).managedDatabases : undefined : undefined;
+      return mappingResponse(effective, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible, managedDatabases,
+        base && hostingOrigins(effective.mappings, base));
     },
     async saveMappings(address: Address, input: Mappings, key: string, revision: string) {
       const result = await write(address, input, key, { environment: address.environment, revision });
       if ('reason' in result || typeof result.status === 'number') return result;
-      return result.status === 'saved' ? mappingResponse(result.draft) : failure(result);
+      if (result.status !== 'saved') return failure(result);
+      const app = await store.findAppDefinition(address.teamId, address.appId, result.draft.mappings.definitionDigest);
+      const base = maintainerHosting(app, address.environment);
+      return mappingResponse(result.draft, [], undefined, undefined, base && hostingOrigins(result.draft.mappings, base));
     },
   };
 }

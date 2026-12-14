@@ -13,8 +13,9 @@ interface Props {
   teams: Pick<components['schemas']['Team'], 'id' | 'displayName'>[];
   critical?: boolean;
   dashboard?: boolean;
+  showAlertState?: boolean;
 }
-const { items, teams, critical, dashboard } = Astro.props;
+const { items, teams, critical, dashboard, showAlertState = !dashboard } = Astro.props;
 const descriptions: Record<string, string> = {
   incident_opened: 'The hosting provider reported two failed availability checks.',
   incident_resolved: 'The hosting provider verified the applied workloads are running again.',
@@ -42,7 +43,7 @@ const alertTypes = {
           <div class="notification-item-title">
             {!read && <span class="notification-unread" aria-label="Unread" role="img"></span>}
             {event.link ? <button type="submit" class="notification-link" name="action" value="open">{event.summary}</button> : <strong>{event.summary}</strong>}
-            {alertState === 'open' && !dashboard && <StatusChip tone="danger">{workspace?.label ?? 'Active outage'}</StatusChip>}
+            {alertState === 'open' && showAlertState && <StatusChip tone="danger">{workspace?.label ?? 'Active outage'}</StatusChip>}
             {alertState === 'resolved' && <StatusChip tone="success">Resolved</StatusChip>}
           </div>
           {scope && <p class="muted">{scope}</p>}

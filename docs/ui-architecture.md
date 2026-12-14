@@ -4,6 +4,8 @@ Use this guide to assemble new pages from patterns in the reviewed mockups. Star
 
 The [draft Hosting settings view](design-index.md#proposed-recipe-inspection-and-shared-provisioning) reuses the source and settings comparison for both imported Compose and acquired recipes. Use the same read-only code viewer for each exact file and the same service group for a container, job, or managed resource. On compact layouts, keep links to all planned resources above the bounded recipe pane. Show provider credentials and secret inputs by reference or presence.
 
+For [maintainer hosting defaults](design-index.md#proposed-maintainer-hosting-defaults), reuse the import form, file notice, bounded recipe pane, and per-service settings. Show one source label beside each effective setting. Remove an override through the same field and show the resulting default immediately.
+
 ## Reuse decisions
 
 | Layer | What belongs there | Reuse decision |

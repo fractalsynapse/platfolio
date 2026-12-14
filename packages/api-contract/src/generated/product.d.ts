@@ -4452,6 +4452,8 @@ export interface components {
             /** @constant */
             kind: "compose";
             composePath: components["schemas"]["ComposePath"];
+            /** @description Omit to discover .platfolio/hosting.yaml relative to the primary Compose file. Select an alternate file in the same tagged tree or pass null to continue without repository defaults. */
+            hostingDefaultsPath?: components["schemas"]["ComposePath"] | null;
             /** @description Optional explicitly selected files at the same tag, applied in the listed order using Compose merge rules. */
             overrides?: components["schemas"]["ComposePath"][];
             /** @description Explicitly enabled Compose profiles. Omission uses the default active services. */
@@ -4467,6 +4469,12 @@ export interface components {
             /** @description Standard Compose text without inline secret values. Referenced build contexts and auxiliary files must be accessible from the approved source. */
             text: string;
             source?: components["schemas"]["ComposeInput"];
+            hostingDefaults?: components["schemas"]["HostingDefaultsDocument"];
+        };
+        HostingDefaultsDocument: {
+            filename: string;
+            /** @description Separate hosting YAML for a file-only import. Use named credential references and public defaults. Linked imports use the file from the resolved Git tree. */
+            text: string;
         };
         StarterInput: {
             /** @constant */
@@ -4524,6 +4532,7 @@ export interface components {
             /** @enum {string} */
             sourceKind: "compose" | "compose_document" | "starter" | "acquisition";
             compose?: components["schemas"]["ComposeSourceReference"];
+            hostingDefaults?: components["schemas"]["ComposeSourceReference"];
             /** @description Exact overlay inputs in merge order, with their original text digests. */
             overrides?: components["schemas"]["ComposeSourceReference"][];
             availableProfiles?: string[];
@@ -4623,6 +4632,12 @@ export interface components {
         EnvironmentHostingMappings: {
             revision: components["schemas"]["HostingMappingRevision"];
             mappings: components["schemas"]["HostingMappings"];
+            /** @description Sources for effective settings when an imported configuration contributes defaults. Fields use JSON Pointers into mappings. Saved workspace overrides take precedence within the selected environment. */
+            settingOrigins?: {
+                field: string;
+                /** @enum {string} */
+                origin: "compose" | "hosting_defaults" | "workspace";
+            }[];
             issues: components["schemas"]["Issue"][];
             /** @description Planned resources for mappings.definitionDigest and this revision. An empty list confirms no managed database in the resolved draft. Omit if the selected definition cannot resolve resources. */
             managedDatabases?: components["schemas"]["HostingManagedDatabase"][];

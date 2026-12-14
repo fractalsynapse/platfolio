@@ -78,6 +78,10 @@ test('the spoke lists scoped tags and reads unchanged Compose at the exact tagge
   const tagged = await connection.readCompose({ repository: githubFixtureRepo, tag: githubFixtureNextTag, composePath: 'infra/compose.yaml' });
   assert.deepEqual(tagged, { repository: githubFixtureRepo, tag: githubFixtureNextTag, commit: githubFixtureNextCommit,
     composePath: 'infra/compose.yaml', text: githubFixtureCompose });
+  const withDefaults = await connection.readCompose({ repository: githubFixtureRepo, tag: githubFixtureNextTag,
+    composePath: 'infra/compose.yaml', hostingDefaultsPath: 'infra/.platfolio/hosting.yaml' });
+  assert.deepEqual(withDefaults?.hostingDefaults, { state: 'missing', filename: 'infra/.platfolio/hosting.yaml' });
+  assert.equal(withDefaults?.commit, githubFixtureNextCommit);
   const source = { repository: githubFixtureRepo, commit: githubFixtureCommit, composePath: 'infra/compose.yaml' };
   assert.deepEqual(await connection.readCompose(source), { ...source, text: githubFixtureCompose });
   assert.equal(await connection.readCompose({ ...source, repository: githubFixtureAccount + '/not-selected' }), undefined);

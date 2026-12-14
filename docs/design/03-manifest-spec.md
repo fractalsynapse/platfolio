@@ -27,8 +27,13 @@ still carry embedded `x-platfolio` metadata. Platfolio's own hub and spoke
 read the same [hosting file](../../.platfolio/hosting.yaml) alongside standard
 [Compose](../../compose.yaml). The first-party hosting file's
 `developmentOnlyServices` also records which services the local overlay adds.
-Importing that file as an app maintainer's defaults is under
-[contract review](../design-index.md#proposed-maintainer-hosting-defaults).
+A spoke app can import that file as [maintainer defaults](../design-index.md#proposed-maintainer-hosting-defaults).
+Put it alongside the Compose project or attach it to a file import. App defaults
+can describe exposure, a public readiness path, managed database references,
+Vault input names, public variable defaults, and local services and settings to
+omit. The `production` and `staging` profiles can supply per-environment
+settings. The workspace still chooses its provider connection, existing disk
+IDs, approved runtime image pins, and secret values.
 The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.

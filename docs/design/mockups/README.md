@@ -1,5 +1,17 @@
 # Platfolio page mockups
 
+## Maintainer hosting defaults candidate
+
+These draft states use the existing Add app, Configuration, and Review change routes. They show Starter Web in a private workspace. The [interactive preview](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/preview.html) opens on a detected tagged file. [Contract review](../../design-index.md#proposed-maintainer-hosting-defaults)
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Detected in the selected tag | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-dark.png) |
+| Optional file alongside a Compose upload | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-dark.png) |
+| Invalid service mapping | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-dark.png) |
+| Prefilled settings, workspace override, and Vault input | [Light](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-dark.png) |
+| Reviewed defaults and effective deployment | [Light](dashboard/changes/starter-web-hosting-defaults/light.png) · [Dark](dashboard/changes/starter-web-hosting-defaults/dark.png) | [Light](dashboard/changes/starter-web-hosting-defaults/compact-light.png) · [Dark](dashboard/changes/starter-web-hosting-defaults/compact-dark.png) |
+
 ## Compose-to-release candidate
 
 These draft TreeDX screens show changes to the previously reviewed Compose import, configuration, operation, and publication screens. They are states of existing sitemap routes. The folder names identify mockup states. [Contract review](../../design-index.md#proposed-compose-to-release-contract)

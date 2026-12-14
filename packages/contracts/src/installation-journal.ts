@@ -45,6 +45,7 @@ export const InstallationJournalSchema = z.object({
     z.object({ action: z.literal('wipe') }).strict(),
     z.object({ action: z.literal('domain') }).strict(),
     z.object({ action: z.literal('update'), environment: installationEnvironment, revision: z.string().regex(/^[a-f0-9]{40}$/),
+      additionsSubmitted: z.boolean().optional(),
       packageReleaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional() }).strict(),
   ]).optional(),
   state: z.enum(['running', 'failed', 'ready']),

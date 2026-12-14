@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.29
+  version: 0.1.30
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10489,6 +10489,12 @@ components:
       properties:
         kind: { const: compose }
         composePath: { $ref: "#/components/schemas/ComposePath" }
+        hostingDefaultsPath:
+          description: Omit to discover .platfolio/hosting.yaml relative to the primary Compose file. Select an
+            alternate file in the same tagged tree or pass null to continue without repository defaults.
+          oneOf:
+            - { $ref: "#/components/schemas/ComposePath" }
+            - { type: "null" }
         overrides:
           type: array
           maxItems: 8
@@ -10518,6 +10524,21 @@ components:
           description: Standard Compose text without inline secret values. Referenced build contexts and auxiliary
             files must be accessible from the approved source.
         source: { $ref: "#/components/schemas/ComposeInput" }
+        hostingDefaults: { $ref: "#/components/schemas/HostingDefaultsDocument" }
+      not: { required: [ source, hostingDefaults ] }
+    HostingDefaultsDocument:
+      type: object
+      additionalProperties: false
+      required: [ filename, text ]
+      properties:
+        filename: { type: string, minLength: 1, maxLength: 160 }
+        text:
+          type: string
+          minLength: 1
+          maxLength: 131072
+          writeOnly: true
+          description: Separate hosting YAML for a file-only import. Use named credential references and public defaults.
+            Linked imports use the file from the resolved Git tree.
     StarterInput:
       type: object
       additionalProperties: false
@@ -10628,6 +10649,7 @@ components:
         definitionDigest: { $ref: "#/components/schemas/Digest" }
         sourceKind: { type: string, enum: [ compose, compose_document, starter, acquisition ] }
         compose: { $ref: "#/components/schemas/ComposeSourceReference" }
+        hostingDefaults: { $ref: "#/components/schemas/ComposeSourceReference" }
         overrides:
           type: array
           maxItems: 8
@@ -10824,6 +10846,18 @@ components:
       properties:
         revision: { $ref: "#/components/schemas/HostingMappingRevision" }
         mappings: { $ref: "#/components/schemas/HostingMappings" }
+        settingOrigins:
+          type: array
+          maxItems: 2000
+          description: Sources for effective settings when an imported configuration contributes defaults. Fields
+            use JSON Pointers into mappings. Saved workspace overrides take precedence within the selected environment.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ field, origin ]
+            properties:
+              field: { type: string, minLength: 1, maxLength: 300, pattern: '^/' }
+              origin: { type: string, enum: [ compose, hosting_defaults, workspace ] }
         issues:
           type: array
           maxItems: 100

@@ -5,6 +5,7 @@ import { appDraftDefinitionDigest } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } from './configuration-inputs.ts';
+import { maintainerHosting } from './maintainer-hosting.ts';
 import { appSecrets, secretDeclarations, type AppSecretWorker, type SecretStore } from './app-secrets.ts';
 export type { AppSecretWorker } from './app-secrets.ts';
 
@@ -12,17 +13,21 @@ type Address = { personId: string; teamId: string; appId: string; environment: s
 type Configuration = components['schemas']['Configuration'];
 type ConfigurationStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'readSpokeAcquisition' |
   'writeAppEnvironment'> & SecretStore;
-type LoadedConfiguration = { draft: AppEnvironmentDraft; appName: string; inputs: ReturnType<typeof configurationInputs> } |
+type LoadedConfiguration = { draft: AppEnvironmentDraft; appName: string; inputs: ReturnType<typeof configurationInputs>; defaults: Map<string, string> } |
   { status: 403 | 404 | 503; reason?: string };
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export function appConfiguration(store: ConfigurationStore, worker?: AppSecretWorker) {
   const secrets = appSecrets(store, worker);
-  async function view(address: Address, appName: string, draft: AppEnvironmentDraft, inputs: ReturnType<typeof configurationInputs>) {
+  async function view(address: Address, appName: string, draft: AppEnvironmentDraft, inputs: ReturnType<typeof configurationInputs>,
+    defaults: Map<string, string>) {
+    const values = new Map(defaults);
+    for (const { name, value } of draft.nonsecretValues ?? []) if (inputs.variables.has(name) && safeConfigurationValue(name, value)) {
+      values.set(name, value);
+    }
     const body: Configuration = {
-      nonsecretValues: (draft.nonsecretValues ?? []).filter(({ name, value }) =>
-        inputs.variables.has(name) && safeConfigurationValue(name, value)),
+      nonsecretValues: [...values].map(([name, value]) => ({ name, value })),
       secrets: await secrets.presence(address, appName, draft, secretDeclarations(inputs.secrets)),
     };
     return { status: 200, etag: draft.revision, body } as const;
@@ -44,18 +49,31 @@ export function appConfiguration(store: ConfigurationStore, worker?: AppSecretWo
       release.definition.releaseId !== app.acquisition.releaseId)) {
       return { status: 503, reason: 'The saved release inventory could not be verified' } as const;
     }
-    return { draft, appName: app.slug, inputs: configurationInputs(withDiscoveredInputs(draft, app), release) };
+    const settings = withDiscoveredInputs(draft, app);
+    const inputs = configurationInputs(settings, release);
+    const literals = maintainerHosting(app, draft.name)?.literals;
+    const defaults = new Map<string, string>();
+    if (literals) for (const [name, services] of inputs.variables) {
+      const entries = [...services].map((service) => {
+        const target = settings.mappings.services.find((mapping) => mapping.service === service)?.inputs
+          .filter((mapping) => mapping.source === 'variable' && mapping.name === name) ?? [];
+        return target.length === 1 ? literals.get(service)?.get(target[0]!.input) : undefined;
+      });
+      const [value] = entries;
+      if (value !== undefined && entries.every((entry) => entry === value)) defaults.set(name, value);
+    }
+    return { draft, appName: app.slug, inputs, defaults };
   }
 
   return {
     async read(address: Address) {
       const loaded = await load(address, false);
-      return 'status' in loaded ? loaded : view(address, loaded.appName, loaded.draft, loaded.inputs);
+      return 'status' in loaded ? loaded : view(address, loaded.appName, loaded.draft, loaded.inputs, loaded.defaults);
     },
     async save(address: Address, input: components['schemas']['ConfigWrite'], revision: string, key: string) {
       const loaded = await load(address, true);
       if ('status' in loaded) return loaded;
-      const { draft, inputs } = loaded;
+      const { draft, inputs, defaults } = loaded;
       if (input.identityBindingId) return { status: 422, reason: 'Use the app access settings to configure identity' } as const;
       const values = [...input.nonsecretValues].sort((a, b) => a.name.localeCompare(b.name));
       if (new Set(values.map(({ name }) => name)).size !== values.length ||
@@ -63,11 +81,11 @@ export function appConfiguration(store: ConfigurationStore, worker?: AppSecretWo
         return { status: 422, reason: 'Use a declared nonsensitive variable name and a plain value. Send credentials through secret placement.' } as const;
       }
       const result = await store.writeAppEnvironment({
-        draft: { ...draft, nonsecretValues: values, revision: '"' + randomUUID() + '"' },
+        draft: { ...draft, nonsecretValues: values.filter(({ name, value }) => defaults.get(name) !== value), revision: '"' + randomUUID() + '"' },
         actorId: address.personId, previousRevision: revision,
         key: hash(['configuration', key]), requestHash: hash([draft.name, revision, values]),
       });
-      if (result.status === 'saved') return view(address, loaded.appName, result.draft, inputs);
+      if (result.status === 'saved') return view(address, loaded.appName, result.draft, inputs, defaults);
       if (result.status === 'stale') return { status: 412, reason: 'Configuration changed. Reload before saving again.' } as const;
       if (result.status === 'conflict') return { status: 409, reason: 'This request already saved different settings.' } as const;
       return { status: result.status === 'missing' ? 404 : result.status === 'forbidden' ? 403 : 422 } as const;

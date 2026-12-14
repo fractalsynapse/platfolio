@@ -182,7 +182,7 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 ##### Proposed maintainer hosting defaults
 
-**Status.** Draft for exact contract review. The locked sitemap, OpenAPI and MCP are unchanged. Use the existing Add app, Configuration and Review change routes. Update their mockups for detected defaults, overrides and invalid files before implementation, and link the revised assets from the inventory and these routes. [Implementation task](plan.md#hosting-extensibility-before-production)
+**Status.** The maintainer approved exact revision `899b29e6d0d45f72f34cb21300350bebf3edb4a8` on December 13, 2026. The approved revision updates the sitemap, OpenAPI and MCP together. Use the existing [Add app](#app-new), [Configuration](#configuration), and [Review change](#review-plan) routes. The draft screens below are linked in the [mockup inventory](design/mockups/README.md#maintainer-hosting-defaults-candidate).
 
 **Import.** Platform maintainers can ship an optional `.platfolio/hosting.yaml` in the project directory. For a repository import, try that path relative to the selected primary Compose file's directory. Offer an explicit alternate path for monorepos, scoped to the same authorized repository. Read both files from the exact commit resolved from the selected tag. For direct Compose upload, offer a separate optional YAML attachment. If automatic lookup confirms the file is absent, open the normal settings flow. Report an explicitly selected missing file, inaccessible repository, invalid YAML, or invalid service mapping at import. Keep the draft editable and block review until the file is corrected or the operator chooses to continue without it. [GitHub repository contents](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
@@ -191,6 +191,14 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 **Contract scope.** Extend the existing draft preparation operations to accept or resolve the optional file. Return safe filename, digest and per-setting provenance through the definition and hosting mappings reads and MCP bindings. Keep raw private source under the existing browser-only source access boundary. Bind the original Compose and hosting file digests, selected environment, effective mappings and reviewed images to the definition and deployment review. An import or source update produces a draft revision. Only the existing explicit review and approval can apply that revision. Keep imported defaults within the spoke during authoring, and send only the explicitly reviewed portable recipe and artifacts if the publisher later submits a release. Existing acquisitions keep their verified recipe.
 
 **Acceptance.** Import the same supported Compose project and hosting defaults from a tagged repository and as a file pair. Verify identical effective settings and plan content when inputs match. Cover monorepo path selection, missing versus unreadable files, unsupported settings, a required Vault input, and overrides after a second tag changes the defaults. Verify stale reviews fail before provider writes and the running deployment retains its previous pin until approval.
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Detected in the selected tag | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-dark.png) |
+| Optional file alongside a Compose upload | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-dark.png) |
+| Invalid service mapping | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-dark.png) |
+| Prefilled settings, workspace override, and Vault input | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-dark.png) |
+| Reviewed defaults and effective deployment | [Light](design/mockups/dashboard/changes/starter-web-hosting-defaults/light.png) · [Dark](design/mockups/dashboard/changes/starter-web-hosting-defaults/dark.png) | [Light](design/mockups/dashboard/changes/starter-web-hosting-defaults/compact-light.png) · [Dark](design/mockups/dashboard/changes/starter-web-hosting-defaults/compact-dark.png) |
 
 #### 3.3 Acquire and prepare a shared service or hosted application
 
@@ -1398,7 +1406,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 **MCP tools pointing to this surface** [`platfolio_get_installation`](mcp.yaml#L110) · [`platfolio_list_teams`](mcp.yaml#L137) · [`platfolio_search`](mcp.yaml#L195)
 
-**Related surfaces** [Search or go to](#global-search) · [App environment](#environment). Recently opened uses the browser session and rechecks access before displaying a shortcut.
+**Related surfaces** [Search or go to](#global-search) · [Team overview](#team) · [App environment](#environment). The spoke dashboard gets its workspace name from [`getInstallation`](openapi.yaml#L122). Recently opened uses the browser session and rechecks access before displaying a shortcut.
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -1697,7 +1705,9 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 **OpenAPI operations** [`resolveTeam`](openapi.yaml#L788) · [`getTeam`](openapi.yaml#L814) · [`listActivity`](openapi.yaml#L1276)
 
-**spoke operations** [`listApps`](openapi.yaml#L2931)
+**spoke operations** [`listApps`](openapi.yaml#L3079) · [`getEnvironment`](openapi.yaml#L3385) · [`listDeployments`](openapi.yaml#L3867) · [`getApp`](openapi.yaml#L3186) · [`listNotifications`](openapi.yaml#L1308)
+
+The team section rail and compact section picker share the team destinations. The spoke Overview summarizes apps, environment health, the latest verified deployment, and open critical notifications scoped to this team. The account-wide dashboard continues to show teams and recent environments.
 
 **hub operations** [`listSpokes`](openapi.yaml#L1758)
 
@@ -1900,6 +1910,8 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 | Create a scoped registry key | `/dashboard/teams/product-engineering/connections/registry/create-key` | [Light](design/mockups/dashboard/teams/product-engineering/connections/registry/create-key/light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/connections/registry/create-key/dark.webp) | [Light](design/mockups/dashboard/teams/product-engineering/connections/registry/create-key/compact-light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/connections/registry/create-key/compact-dark.webp) |
 
 #### review-plan
+
+[Defaults file and effective deployment review · Draft](#proposed-maintainer-hosting-defaults)
 
 [Compose-to-release candidate and mockups](#proposed-compose-to-release-contract)
 
@@ -2415,6 +2427,8 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### app-new
 
+[Tagged file discovery, optional upload, and invalid-file recovery · Draft](#proposed-maintainer-hosting-defaults)
+
 [Compose-to-release candidate and mockups](#proposed-compose-to-release-contract)
 
 **Add app** · `/dashboard/teams/{teamSlug}/apps/new` · [Sitemap route](sitemap.yaml#L558)
@@ -2609,6 +2623,8 @@ Show the first recorded blocker and its next action when the viewer can read the
 | Verified running environment evidence | `/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained` | [Light](design/mockups/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/dark.webp) | [Light](design/mockups/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/compact-light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/compact-dark.webp) |
 
 #### configuration
+
+[Prefilled values, override source, and required Vault input · Draft](#proposed-maintainer-hosting-defaults)
 
 [Compose-to-release candidate and mockups](#proposed-compose-to-release-contract)
 

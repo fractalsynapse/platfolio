@@ -33,6 +33,7 @@
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",
     "@platfolio/manifest": "workspace:*",
-    "yaml": "^2.7.0"
+    "yaml": "^2.7.0",
+    "zod": "^4.6.7"
   }
 }

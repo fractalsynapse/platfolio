@@ -72,6 +72,8 @@ let tag = '';
 let composePath = 'compose.yaml';
 let overrideText = '';
 let profileText = '';
+let hostingDefaultsPath = '';
+let skipHostingDefaults = false;
 let requestKey = randomUUID().toString();
 
 if (Astro.request.method === 'POST' && !appId && !chooseSource) {
@@ -102,20 +104,27 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
     composePath = String(form?.get('composePath') ?? '').trim();
     overrideText = String(form?.get('overrides') ?? '');
     profileText = String(form?.get('profiles') ?? '');
+    hostingDefaultsPath = String(form?.get('hostingDefaultsPath') ?? '').trim();
+    skipHostingDefaults = form?.get('skipHostingDefaults') === 'on';
     const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     const overrides = lines(overrideText);
     const profiles = lines(profileText);
     if (repos.includes(repository) && tag && composePath) {
       selected = { kind: 'compose', connectionId: 'github', repository, tag, composePath,
-        ...(overrides.length ? { overrides } : {}), ...(profiles.length ? { profiles } : {}) };
+        ...(overrides.length ? { overrides } : {}), ...(profiles.length ? { profiles } : {}),
+        ...(skipHostingDefaults ? { hostingDefaultsPath: null } : hostingDefaultsPath ? { hostingDefaultsPath } : {}) };
     } else error = 'Choose an approved repository, Git tag, and Compose path.';
   } else {
     const file = form?.get('compose');
+    const defaults = form?.get('hostingDefaults');
     if (file instanceof File && file.size > 0 && file.size <= 1_048_576) {
       try {
         const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
-        selected = { kind: 'compose_document', filename: file.name, text };
-      } catch { error = 'Choose a Compose file encoded as UTF-8.'; }
+        if (defaults instanceof File && defaults.size > 131072) error = 'Choose hosting YAML up to 128 KiB.';
+        else selected = { kind: 'compose_document', filename: file.name, text,
+          ...(defaults instanceof File && defaults.size > 0 ? { hostingDefaults: { filename: defaults.name,
+            text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await defaults.arrayBuffer()) } } : {}) };
+      } catch { error = 'Choose Compose and hosting files encoded as UTF-8.'; }
     }
     error ??= selected ? undefined : 'Choose a UTF-8 Compose file up to 1 MiB.';
   }
@@ -155,6 +164,10 @@ if (appId) {
   }
 }
 const tags = githubSource && repos.includes(repository) ? await readGithubTags(client, team.id, repository) : undefined;
+const defaultsSource = appId && inspection?.hostingDefaults ? (await client.GET(
+  '/teams/{teamId}/apps/{appId}/deployment-definition/compose', {
+    params: { path: { teamId: team.id, appId }, query: { path: inspection.hostingDefaults.filename, definitionDigest: inspection.definitionDigest } },
+  }).catch(() => null))?.data : undefined;
 const fromAcquisition = inspection?.sourceKind === 'acquisition';
 const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect Compose services')
   : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : composeImport ? 'Import Docker Compose' : 'Add app';
@@ -185,7 +198,9 @@ const choices = [
     {inspection.issues.length ? <ul class="workspace-error" aria-label="Source issues">
       {inspection.issues.map(({ field, message }) => <li>{field && <strong>{field} </strong>}{message}</li>)}
     </ul> : <p class="workspace-notice" role="status">{fromAcquisition ? 'Release images verified.' : 'Compose inspected.'}
-      {' '}{inspection.services.length} {inspection.services.length === 1 ? 'service' : 'services'} found.</p>}
+      {' '}{inspection.services.length} {inspection.services.length === 1 ? 'service' : 'services'} found.
+      {inspection.hostingDefaults && <> <strong>Hosting defaults found</strong> · <code>{inspection.hostingDefaults.filename}</code></>}
+    </p>}
     <div class="workspace-launch-layout">
       <section class="workspace-block">
         <h2>Detected services</h2>
@@ -201,7 +216,7 @@ const choices = [
       {fromAcquisition ? <section class="panel">
         <h2>Acquired release</h2><p>{inspection.releaseId}</p>
         <p class="workspace-wrap-code"><code>{app?.source?.digest}</code></p>
-      </section> : <ComposeSource definition={inspection} source={source} />}
+      </section> : <ComposeSource definition={inspection} source={source} {defaultsSource} />}
     </div>
     {app && <>
       {app.environments.length > 0 && <ul class="workspace-actions" aria-label="App environments">
@@ -254,16 +269,21 @@ const choices = [
           <RepositorySelect repositories={repos} selected={repository} />
           <GithubTagSelect endpoint={tagsEndpoint} {repository} page={tags?.data} selected={tag} unavailable={Boolean(repository && !tags?.data)} />
           <ComposeFilePicker endpoint={filesEndpoint} value={composePath} />
-          <details open={Boolean(overrideText || profileText || slug)}>
+          <details open={Boolean(overrideText || profileText || slug || hostingDefaultsPath || skipHostingDefaults || error?.includes('hosting'))}>
             <summary>Compose options</summary>
             <label>Override files <textarea name="overrides" rows="2" maxlength="2400">{overrideText}</textarea>
               <small>Optional. Relative paths in the order to apply them, one per line.</small></label>
             <label>Profiles <textarea name="profiles" rows="2" maxlength="2600">{profileText}</textarea>
               <small>Optional. Enter one Compose profile per line.</small></label>
+            <label>Hosting file path <input name="hostingDefaultsPath" maxlength="300" value={hostingDefaultsPath}
+              placeholder=".platfolio/hosting.yaml" /><small>Optional. Enter a repository-relative path to use a different file.</small></label>
+            <label><input name="skipHostingDefaults" type="checkbox" checked={skipHostingDefaults} /> Continue without hosting defaults</label>
             {!editing && <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" />
               <small>Optional. Defaults to a URL-friendly version of the app name.</small></label>}
           </details>
-        </> : <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>}
+        </> : <><label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>
+          <label>Hosting defaults <input name="hostingDefaults" type="file" accept=".yaml,.yml" />
+            <small>Optional. Attach the matching .platfolio/hosting.yaml file.</small></label></>}
         <div class="workspace-actions">
           <button type="submit" class="button primary">{starter ? 'Review starter import' : receipt ? 'Verify release images' : 'Inspect Compose'}</button>
           {composeImport && <a href={editingHref || base + '/new'}>{editingHref ? 'Back to Configuration' : 'Back to Add app'}</a>}
@@ -274,7 +294,7 @@ const choices = [
     {composeImport && <aside class="panel source-pane">
       <h2>What Platfolio inspects</h2>
       <p class="muted">Services, images or builds, ports, storage, and required inputs.</p>
-      <p class="muted">Provide hosting settings after import. Keep secret values in your workspace vault.</p>
+      <p class="muted">Hosting defaults prefill settings for this app. You can adjust them before deployment.</p>
     </aside>}
   </div>}
 </Workspace>

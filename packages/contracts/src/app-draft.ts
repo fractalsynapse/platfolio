@@ -24,6 +24,7 @@ export const AppDraftSchema = z.object({
     repositorySource: GithubComposeSourceSchema.optional(),
     overrides: z.strictObject({ filename: GithubComposePathSchema, text: z.string().min(1).max(1048576), digest }).array().max(8).optional(),
     profiles: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20).optional(),
+    hostingDefaults: z.strictObject({ filename: GithubComposePathSchema, text: z.string().min(1).max(131072), digest }).optional(),
     effective: z.string().min(1).max(1048576).optional(),
     versioned: z.literal(true).optional(),
     availableProfiles: z.string().min(1).max(128).array().max(100).optional(),
@@ -48,7 +49,9 @@ export function hashComposeDefinition(compose: Omit<NonNullable<AppDraft['compos
   const repositorySource = source ? { repository: source.repository, commit: source.commit,
     composePath: source.composePath, ...(source.tag ? { tag: source.tag } : {}) } : null;
   const overrides = compose.overrides?.map(({ filename, text, digest }) => ({ filename, text, digest }));
-  const input = compose.versioned ? JSON.stringify([compose.filename, compose.text, repositorySource,
-    overrides ?? [], compose.profiles ?? [], compose.effective ?? null]) : compose.text;
+  const defaults = compose.hostingDefaults;
+  const input = compose.versioned || defaults ? JSON.stringify([compose.filename, compose.text, repositorySource,
+    overrides ?? [], compose.profiles ?? [], compose.effective ?? null,
+    ...(defaults ? [[defaults.filename, defaults.text, defaults.digest]] : [])]) : compose.text;
   return 'sha256:' + createHash('sha256').update(input).digest('hex');
 }

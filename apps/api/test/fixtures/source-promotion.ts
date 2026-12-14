@@ -93,7 +93,10 @@ export function sourceComposeForBuild(source: GithubComposeRead, repository: str
     : source.tag === changedComposeTag ? changedComposeCommit : undefined;
   if (!commit) return new Response(null, { status: 404 });
   if ('commit' in source) assert.equal(commit, source.commit);
-  return Response.json({ ...source, commit, text: commit === changedComposeCommit ? draftCompose + '\n# changed' : draftCompose });
+  const path = 'hostingDefaultsPath' in source ? source.hostingDefaultsPath : undefined;
+  return Response.json({ repository, commit, tag: source.tag, composePath: source.composePath,
+    ...(path ? { hostingDefaults: { state: 'missing', filename: path } } : {}),
+    text: commit === changedComposeCommit ? draftCompose + '\n# changed' : draftCompose });
 }
 
 type Plan = components['schemas']['Plan'];

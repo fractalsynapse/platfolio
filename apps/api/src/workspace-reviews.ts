@@ -71,10 +71,18 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     } else {
       const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === intent.spokeId);
       if (!row) return { status: 404 };
-      const expected = recordedSpokePin(row.packageReleaseId);
-      if (!row.projectId || row.state !== 'ready' || !expected || expected.releaseId !== intent.expectedReleaseId ||
-          expected.releaseId === release.id || !row.environments.some(({ name, revision }) => name === 'production' && revision === expected.sourceCommit)) {
+      const recorded = recordedSpokePin(row.packageReleaseId);
+      if (!row.projectId || row.state !== 'ready' || !recorded || recorded.releaseId !== intent.expectedReleaseId ||
+          recorded.releaseId === release.id || !row.environments.some(({ name, revision }) => name === 'production' && revision === recorded.sourceCommit)) {
         return { status: 409, reason: 'Reload the workspace and check the installed release before reviewing an update' };
+      }
+      const previous = await store.readWorkspaceReview(row.updateOperationId ?? row.id, owner.personId);
+      const pinned = (previous?.document as Partial<WorkspaceReview> | undefined)?.release?.pin;
+      const expected = previous?.operation?.id === row.id && previous.operation.projectId === row.projectId &&
+        previous.operation.packageReleaseId === recorded.releaseId && pinned?.digest === recorded.digest &&
+        pinned.recipeDigest === recorded.recipeDigest && pinned.sourceCommit === recorded.sourceCommit ? pinned : recorded;
+      if (expected.images?.some(({ service }) => !release.pin.images?.some((workload) => workload.service === service))) {
+        return { status: 422, reason: 'The offered package removes an installed service. Review its removal separately.' };
       }
       const connection = connections?.list(owner).find(({ status, allowedResources }) => status === 'verified' && allowedResources?.includes(row.workspaceId));
       if (!connection?.label) return { status: 422, reason: 'Reconnect the original Railway workspace before reviewing its update' };

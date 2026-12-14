@@ -12,10 +12,15 @@ interface Props {
   databases?: components['schemas']['HostingManagedDatabase'][] | undefined;
   allowSourceSettings: boolean;
   issues: components['schemas']['Issue'][];
+  origins?: components['schemas']['EnvironmentHostingMappings']['settingOrigins'] | undefined;
 }
-const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, databases, allowSourceSettings, issues } = Astro.props;
+const originLabels = { compose: 'Compose', hosting_defaults: 'Maintainer default', workspace: 'Workspace override' };
+const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, databases, allowSourceSettings, issues, origins } = Astro.props;
 ---
 {services.map((service, index) => {
+  const mappingIndex = mappings.findIndex(({ service: name }) => name === service.name);
+  const origin = (field: string) => origins?.find((entry) => entry.field === '/services/' + mappingIndex + '/' + field)?.origin;
+  const label = (field: string) => { const value = origin(field); return value && originLabels[value]; };
   const saved = mappings.find(({ service: name }) => name === service.name);
   const releaseImage = releaseImages?.find(({ service: name }) => name === service.name);
   const database = databases?.find(({ name }) => name === service.name);
@@ -30,7 +35,7 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
       {services.filter(({ name }) => name !== service.name)
         .map(({ name }) => <option value={'pre-deploy:' + name}
           selected={saved?.placement?.kind === 'pre_deploy' && saved.placement.consumerService === name}>Run before {name} deploys</option>)}
-    </select></label> : <>
+    </select>{label('runtime') && <small>{label('runtime')}</small>}</label> : <>
       <input type="hidden" name={index + '-runtime'} value="container" data-hosting-runtime />
       <p class="release-runtime">Runtime <strong>Container</strong> · From release</p>
       {releaseImage && <small>Image digest <code class="workspace-wrap-code">{releaseImage.digest}</code>
@@ -51,14 +56,16 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
     <label>Public access <select name={index + '-exposure'} data-hosting-exposure>
       <option value="private" selected={saved?.exposure === 'private'}>Private</option>
       {service.containerPorts.length > 0 && <option value="https" selected={saved?.exposure === 'https'}>Public HTTPS</option>}
-    </select></label>
+    </select>{label('exposure') && <small>{label('exposure')}</small>}</label>
     {service.containerPorts.length > 0 ? <label>Container port <select name={index + '-port'} data-hosting-port>
       <option value="">Choose a port</option>
       {service.containerPorts.map((port) => <option value={port} selected={port === saved?.containerPort}>{port}</option>)}
-    </select></label> : <input type="hidden" name={index + '-port'} value="" />}
+    </select>{label('containerPort') && <small>{label('containerPort')}</small>}</label> : <input type="hidden" name={index + '-port'} value="" />}
     {service.containerPorts.length > 0 && <label data-hosting-readiness>
       HTTP readiness path <input name={index + '-healthPath'} maxlength="256" value={saved?.healthPath}
         placeholder="Use Compose or release default" spellcheck="false" autocomplete="off" />
+      {label('healthPath') && <small>{label('healthPath')}</small>}
+      {origin('healthPath') === 'workspace' && <small>Clear the path to use the current default when you save.</small>}
       <small>Optional. Use a path on this public container, such as <code>/healthz</code>.</small>
     </label>}
     {allowSourceSettings && service.containerPorts.length > 0 && <div>
@@ -73,6 +80,8 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
     {allowSourceSettings && service.inputs.map((input, item) => {
       const entry = saved?.inputs.find((mapping) => mapping.input === input);
       const value = inputValue(entry);
+      const mappedIndex = saved?.inputs.findIndex((mapping) => mapping.input === input) ?? -1;
+      const provenance = label('inputs/' + mappedIndex);
       const field = index + '-input-' + item;
       return <div class="hosting-input">
         <label>Source for {input} <select name={field} data-hosting-input>
@@ -82,7 +91,7 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
           {services.filter(({ name }) => name !== service.name).flatMap(({ name }) =>
             inputOutputs.map(([output, label]) => <option value={name + ':' + output}
               selected={value === name + ':' + output}>{name} · {label}</option>))}
-        </select></label>
+        </select>{provenance && <small>{provenance}</small>}</label>
         <label data-hosting-name>Reference name for {input} <input name={field + '-name'} maxlength="128"
           value={entry && 'name' in entry ? entry.name : input} /></label>
       </div>;

@@ -33,7 +33,9 @@ export const GithubComposeSourceSchema = z.strictObject({
   tag: GithubTagNameSchema.optional(),
   composePath: GithubComposePathSchema,
 });
-export const GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true });
+export const GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true }).extend({
+  hostingDefaultsPath: GithubComposePathSchema.optional(),
+});
 export const GithubComposeReadSchema = z.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
 export const GithubPublicSourceReleaseSchema = GithubComposeSourceSchema.required({ tag: true }).extend({
   overrides: GithubComposePathSchema.array().max(8),
@@ -55,7 +57,13 @@ export const GithubComposeFilesPageSchema = z.strictObject({
   commit: GithubComposeSourceSchema.shape.commit,
 });
 
-export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: z.string().min(1).max(1048576) });
+export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({
+  text: z.string().min(1).max(1048576),
+  hostingDefaults: z.union([
+    z.strictObject({ state: z.literal('read'), filename: GithubComposePathSchema, text: z.string().min(1).max(131072) }),
+    z.strictObject({ state: z.enum(['missing', 'unreadable']), filename: GithubComposePathSchema }),
+  ]).optional(),
+});
 export type GithubComposeSource = z.infer<typeof GithubComposeSourceSchema>;
 export type GithubComposeRead = z.infer<typeof GithubComposeReadSchema>;
 export type GithubComposeFile = z.infer<typeof GithubComposeFileSchema>;

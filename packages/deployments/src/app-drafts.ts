@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { posix } from 'node:path';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
@@ -6,6 +7,7 @@ import { GithubComposePathSchema, GithubTaggedComposeSourceSchema, type GithubCo
 import { appDraftDefinitionDigest, composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { acquiredDeployment } from './acquired-release.ts';
+import { validateMaintainerHosting } from './maintainer-hosting.ts';
 import { exactAcquiredRecipe } from './acquired-recipe.ts';
 import { composeDefinition, inspectComposeSource, type ComposeIssue } from '@platfolio/manifest';
 
@@ -47,7 +49,9 @@ function inspectCompose(draft: NonNullable<AppDraft['compose']>): Definition {
   const { digest, repositorySource } = draft;
   const inspected = inspectComposeSource(composeRuntimeSource(draft));
   const compose = sourceReference(draft);
-  return { sourceKind: repositorySource ? 'compose' : 'compose_document', definitionDigest: digest, compose,
+  const defaults = draft.hostingDefaults;
+  const hostingDefaults = defaults && { ...compose, filename: defaults.filename, digest: defaults.digest };
+  return { sourceKind: repositorySource ? 'compose' : 'compose_document', definitionDigest: digest, compose, ...(hostingDefaults ? { hostingDefaults } : {}),
     ...(draft.overrides?.length ? { overrides: draft.overrides.map(({ filename, digest }) => ({ ...compose, filename, digest })) } : {}),
     ...(draft.availableProfiles?.length ? { availableProfiles: draft.availableProfiles } : {}),
     ...(draft.profiles?.length ? { profiles: draft.profiles } : {}),
@@ -147,6 +151,14 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     }
     const sourceInput = source?.success ? source.data : undefined;
     const uploaded = selected.kind === 'compose_document' ? { filename: selected.filename, text: selected.text } : undefined;
+    const attachment = selected.kind === 'compose_document' ? selected.hostingDefaults : undefined;
+    const requestedDefaults = linked?.hostingDefaultsPath;
+    const defaultsPath = sourceInput && requestedDefaults !== null
+      ? requestedDefaults ?? posix.join(posix.dirname(sourceInput.composePath), '.platfolio/hosting.yaml') : undefined;
+    if ((linked && attachment) || (defaultsPath && (!GithubComposePathSchema.safeParse(defaultsPath).success ||
+        !/\.ya?ml$/i.test(defaultsPath) || defaultsPath === sourceInput?.composePath || linked?.overrides?.includes(defaultsPath)))) {
+      return { status: 422, reason: 'Choose a separate hosting YAML file in the selected Compose project.' } as const;
+    }
     const overrides = linked?.overrides ?? [];
     const profiles = linked?.profiles ?? [];
     if (overrides.includes(sourceInput?.composePath ?? '') || overrides.some((path) => !GithubComposePathSchema.safeParse(path).success) ||
@@ -156,10 +168,11 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     const requestDigest = sha256(requestKey);
     const inputDigest = sha256(JSON.stringify([slug, displayName, uploaded ?? null, sourceInput
       ? [sourceInput.repository.toLowerCase(), sourceInput.tag, sourceInput.composePath] : null,
-      ...(current || overrides.length || profiles.length ? [current?.id, overrides, profiles] : [])]));
+      ...(current || overrides.length || profiles.length ? [current?.id, overrides, profiles] : []),
+      ...(requestedDefaults !== undefined || attachment ? [requestedDefaults, attachment] : [])]));
     const prior = await store.findAppDraftByRequest(scope.teamId, scope.personId, requestDigest);
     if (prior) return prior.inputDigest === inputDigest ? accepted(prior) : conflict();
-    const found = sourceInput && await inputs.readCompose?.(scope, sourceInput);
+    const found = sourceInput && await inputs.readCompose?.(scope, { ...sourceInput, ...(defaultsPath ? { hostingDefaultsPath: defaultsPath } : {}) });
     if (sourceInput && !found) {
       return { status: 422, reason: 'Check GitHub repository access, the selected Git tag, and the Compose path, then retry.' } as const;
     }
@@ -196,8 +209,25 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     }
     if (inspected.services.length > 100) return { status: 422, reason: 'Choose a Compose definition with up to 100 services.' } as const;
     const repositorySource = found && { repository: found.repository, commit: found.commit, composePath: found.composePath, ...(found.tag ? { tag: found.tag } : {}) };
-    const versioned = current || files.length || resolved.availableProfiles.length;
-    const definition = { filename, text, ...(repositorySource ? { repositorySource } : {}),
+    const repositoryDefaults = found?.hostingDefaults;
+    if (defaultsPath && (repositoryDefaults?.filename !== defaultsPath ||
+        repositoryDefaults?.state === 'unreadable' || typeof requestedDefaults === 'string' && repositoryDefaults?.state !== 'read')) {
+      return { status: 422, reason: 'Check the selected hosting YAML file and GitHub access, or continue without defaults.' } as const;
+    }
+    const attached = attachment ?? (defaultsPath && repositoryDefaults?.state === 'read' ? repositoryDefaults : undefined);
+    let hostingDefaults;
+    if (attached) {
+      const { filename: path, text: yaml } = attached;
+      if (!GithubComposePathSchema.safeParse(path).success || !/\.ya?ml$/i.test(path) || path === filename ||
+          Buffer.byteLength(yaml) > 131072 || Buffer.from(yaml).toString('utf8') !== yaml) {
+        return { status: 422, reason: 'Choose a separate UTF-8 hosting YAML file up to 128 KiB.' } as const;
+      }
+      const error = validateMaintainerHosting(yaml, resolved.text);
+      if (error) return { status: 422, reason: error } as const;
+      hostingDefaults = { filename: path, text: yaml, digest: sha256(yaml) };
+    }
+    const versioned = current || files.length || resolved.availableProfiles.length || hostingDefaults;
+    const definition = { filename, text, ...(hostingDefaults ? { hostingDefaults } : {}), ...(repositorySource ? { repositorySource } : {}),
       ...(versioned ? { versioned: true as const, effective: resolved.text, profiles, availableProfiles: resolved.availableProfiles,
         overrides: files.flatMap((file) => file ? [{ filename: file.composePath, text: file.text, digest: sha256(file.text) }] : []) } : {}) };
     const draft = { id: current?.id ?? randomUUID(), teamId: scope.teamId, authorId: scope.personId,
@@ -235,7 +265,7 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       const draft = digest ? await store.findAppDefinition(scope.teamId, appId, digest) : await store.findAppDraft(scope.teamId, { id: appId });
       if (!draft?.compose || hashComposeDefinition(draft.compose) !== draft.compose.digest) return { status: 404 } as const;
       const source = sourceReference(draft.compose);
-      const file = path && path !== source.filename ? draft.compose.overrides?.find(({ filename }) => filename === path) : undefined;
+      const file = path && path !== source.filename ? [...(draft.compose.overrides ?? []), ...(draft.compose.hostingDefaults ? [draft.compose.hostingDefaults] : [])].find(({ filename }) => filename === path) : undefined;
       if (path && path !== source.filename && !file) return { status: 404 } as const;
       return { status: 200, body: file ? { source: { ...source, filename: file.filename, digest: file.digest }, text: file.text }
         : { source, text: draft.compose.text } } as const;
