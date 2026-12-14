@@ -46,6 +46,7 @@ RUN pnpm install --frozen-lockfile --prod --filter @platfolio/api... --filter @p
 # so the layer that copies the app carries the spec -- which is the same fact the container had to learn the
 # hard way once already, when the document sat outside the app and the image omitted it.
 COPY db ./db
+COPY scripts/spoke-package-admission.ts ./scripts/spoke-package-admission.ts
 COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
 COPY packages/plugin-sdk ./packages/plugin-sdk

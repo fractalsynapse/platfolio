@@ -305,6 +305,12 @@ runs:
           --experimental-strip-types --input-type=module -e \
           'import { digestJson, readPluginSnapshot } from "./packages/kernel/src/plugin-loader.ts"; console.log(digestJson(readPluginSnapshot().lock))')"
         test "$plugin_profile_digest" = "$image_profile_digest"
+        if admission=$(docker run --rm --network none --entrypoint node platfolio-control-plane:build \
+            scripts/spoke-package-admission.ts 2>&1); then
+          echo 'The spoke package command accepted an empty invocation' >&2
+          exit 1
+        fi
+        grep -Fx 'Choose prepare, admit, or withdraw' <<< "$admission"
         printf 'digest=%s\n' "$plugin_profile_digest" >> "$GITHUB_OUTPUT"
 
     - name: Publish immutable image references
