@@ -8,6 +8,9 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./installation-deployment": "./src/installation-deployment.ts",
+    "./installation-runtime": "./src/installation-runtime.ts",
+    "./railway-installation-write": "./src/railway-installation-write.ts",
     "./railway-installation": "./src/railway-installation.ts"
   },
   "dependencies": {

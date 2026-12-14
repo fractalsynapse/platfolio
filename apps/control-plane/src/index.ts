@@ -275,9 +275,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
   ]);
 }
 
-export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
+export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch, deployment?: KernelContext['installationDeployment']) {
   return config.installationProvider ?? (config.installation && {
-    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
+    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl, undefined, undefined, deployment?.reconciler, deployment?.railwayWriter), returnTo: config.installation.returnTo,
   });
 }
 

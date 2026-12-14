@@ -338,9 +338,9 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, actions: undefined }, commit, null), /Apply the hub from CI/);
 });
 
-test('hub retirement checks the pinned site and scopes removal to its stable Railway service ID', async () => {
-  const { retireHubSiteDatabaseReference } = await import('../../../scripts/deploy-hub.ts');
-  const deployment = { projectId: 'platfolio-hub', environmentId: 'staging-id', environment: 'staging' as const,
+test('installation Site retirement checks the pin and scopes removal to its stable Railway service ID', async () => {
+  const { retireInstallationSiteDatabaseReference } = await import('../../contracts/src/railway-installation-inventory.ts');
+  const deployment = { projectId: 'platfolio-hub', environmentId: 'staging-id', siteName: 'site-staging',
     siteImage: image + '@' + digestA };
   const scope = { projectId: deployment.projectId, environmentId: deployment.environmentId };
   const site = { id: 'instance-site', serviceId: 'service-site', serviceName: 'site-staging',
@@ -353,7 +353,7 @@ test('hub retirement checks the pinned site and scopes removal to its stable Rai
       switch (operation) {
         case 'installationServices':
           assert.deepEqual(variables, scope);
-          return { environment: { serviceInstances: { edges: [{ node: site }], pageInfo: { hasNextPage: false } } } };
+          return { environment: { id: scope.environmentId, projectId: scope.projectId, serviceInstances: { edges: [{ node: site }], pageInfo: { hasNextPage: false } } } };
         case 'environment.config':
           assert.deepEqual(variables, scope);
           return { environment: { config: { services: {
@@ -368,10 +368,12 @@ test('hub retirement checks the pinned site and scopes removal to its stable Rai
     },
   } as RailwayTransport;
   const access = { transport, credential: { kind: 'workspace' as const, token: 'fixture-grant' } };
-  await assert.rejects(retireHubSiteDatabaseReference(access, { ...deployment, siteImage: image + '@' + digestB }),
+  await assert.rejects(retireInstallationSiteDatabaseReference(access, { ...deployment, siteImage: image + '@' + digestB }),
     /did not return the running site/);
-  await retireHubSiteDatabaseReference(access, deployment);
-  await retireHubSiteDatabaseReference(access, deployment);
+  await assert.rejects(retireInstallationSiteDatabaseReference(access, { ...deployment, siteId: 'different-site' }),
+    /did not return the running site/);
+  await retireInstallationSiteDatabaseReference(access, deployment);
+  await retireInstallationSiteDatabaseReference(access, { ...deployment, siteId: site.serviceId });
   assert.equal(calls.filter((operation) => operation === 'variableDelete').length, 1);
   assert.equal(attached, false);
 });

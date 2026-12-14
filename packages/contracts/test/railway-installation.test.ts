@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
+import { reconcileInstallation, type InstallationDeploymentPlan } from '../src/installation-deployment.ts';
 import { inspectRailwayInstaller, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
 import { spokeRegistryBackendName, spokeRegistryPort } from '../src/customer-installation-services.ts';
 import { railwayIssuer } from '../src/railway-oauth.ts';
@@ -58,13 +59,14 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       const authorization = new URL('https://platfolio-fractalsynapse-platfolio-identity-production.up.railway.app/realms/platfolio/protocol/openid-connect/auth');
       authorization.searchParams.set('client_id', 'platfolio-web');
       authorization.searchParams.set('redirect_uri', new URL('/callback', String(url)).href);
+      authorization.searchParams.set('code_challenge_method', 'S256');
       return new Response(null, { status: 303, headers: { location: authorization.href } });
     }
     if (String(url).includes('/protocol/openid-connect/auth?') && namedDomains.size) {
       assert.equal(options?.redirect, 'manual');
       return new Response('Keycloak sign-in');
     }
-    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio|v2\/)$/);
+    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio\/\.well-known\/openid-configuration|v2\/)$/);
     assert.equal(options?.redirect, 'error');
     assert.equal(options?.headers, undefined);
     if (String(url).endsWith('/v2/')) return new Response(null, { status: 401, headers: {
@@ -74,7 +76,13 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       const installationRole = String(url).endsWith('/version') && apiRole !== 'missing' ? apiRole : undefined;
       return Response.json({ commit: 'a'.repeat(40), installationRole });
     }
-    return String(url).endsWith('/readyz') ? Response.json({ checks: [{ name: 'database', status: 'ok' }] }) : new Response(null, { status: 200 });
+    const endpoint = new URL(String(url));
+    if (endpoint.pathname.endsWith('/openid-configuration')) {
+      return Response.json({ issuer: endpoint.origin + '/realms/platfolio' });
+    }
+    if (endpoint.pathname === '/readyz') return Response.json({ status: 'ready',
+      checks: [{ name: 'database', status: 'ok' }, { name: 'identity', status: 'ok' }] });
+    return Response.json({ status: 'ok' });
   };
   const transport: RailwayTransport = {
     async graphql<T>({ operation, variables, credential }: Parameters<RailwayTransport['graphql']>[0]): Promise<T> {
@@ -134,16 +142,13 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
             replace: boolean; skipDeploys: boolean; variables: Record<string, string> };
           assert.equal(update.projectId, projectId);
           if (update.environmentId === 'env-staging') {
-            assert.equal(update.serviceId, 'private-api-staging');
+            assert.ok(['private-api-staging', 'installation-worker-staging', 'private-site-staging'].includes(update.serviceId));
             assert.equal(update.replace, false);
             assert.equal(update.skipDeploys, true);
             assert.equal(revisions.has(update.serviceId), false);
-            assert.deepEqual(update.variables, {
-              PLATFOLIO_WEB_SESSION_KEY: '${{private-site-staging.PLATFOLIO_WEB_SESSION_KEY}}', HOST: '::',
-            });
-            const api = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === update.serviceId)!;
+            const service = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === update.serviceId)!;
             const placed = Object.fromEntries(Object.entries(update.variables).map(([name, value]) => [name, { defaultValue: value }]));
-            Object.assign(api.variables!, placed);
+            Object.assign(service.variables!, placed);
             return { variableCollectionUpsert: true } as T;
           }
           assert.equal(update.environmentId, 'env-production');
@@ -151,38 +156,6 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           assert.equal(update.skipDeploys, true);
           for (const [key, value] of Object.entries(update.variables)) domainUpdates.push([update.serviceId, key, value].join(' '));
           return { variableCollectionUpsert: true } as T;
-        }
-        case 'variableUpsert': {
-          const change = variables?.input as { name: string; value: string; projectId: string; serviceId: string; environmentId: string; skipDeploys: boolean };
-          if (change.name === 'PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN') {
-            assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: change.serviceId,
-              name: change.name, value: registryOrigin, skipDeploys: true });
-            assert.ok(['private-api-staging', 'installation-worker-staging'].includes(change.serviceId));
-            const service = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === change.serviceId);
-            assert.ok(service?.variables);
-            assert.equal(revisions.get(change.serviceId), undefined);
-            Object.assign(service.variables, { [change.name]: { defaultValue: change.value } });
-            return { variableUpsert: true } as T;
-          }
-          if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' || change.name === 'PLATFOLIO_CROSS_SPOKE_SERVICES') {
-            assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-api-staging',
-              name: change.name, value: change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION' ? 'fixture-upgrade-registration' : 'on', skipDeploys: true });
-            const api = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-api-staging');
-            assert.ok(api?.variables);
-            assert.equal(revisions.get('private-api-staging'), undefined);
-            Object.assign(api.variables, { [change.name]: { defaultValue: change.value } });
-            return { variableUpsert: true } as T;
-          }
-          const value = change.name === 'PLATFOLIO_INTERNAL_API_ORIGIN'
-            ? 'http://${{private-api-staging.RAILWAY_PRIVATE_DOMAIN}}:8080' : 'private';
-          assert.ok(['PLATFOLIO_INTERNAL_API_ORIGIN', 'PLATFOLIO_INSTALLATION_ROLE'].includes(change.name));
-          assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-site-staging',
-            name: change.name, value, skipDeploys: true });
-          const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging');
-          assert.ok(site?.variables);
-          assert.equal(revisions.get('private-site-staging'), undefined);
-          Object.assign(site.variables, { [change.name]: { defaultValue: value } });
-          return { variableUpsert: true } as T;
         }
         case 'environment.config': {
           assert.deepEqual(variables, { projectId, environmentId: 'env-staging' });
@@ -227,6 +200,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           namedDomains.set(serviceId!, domain!);
           return { serviceDomainUpdate: true } as T;
         }
+        case 'environment.volumeInstances':
+          return { environment: { volumeInstances: { edges: [], pageInfo: { hasNextPage: false } } } } as T;
         case 'installationServices': {
           assert.equal(variables?.projectId, projectId);
           const config = deployments.get(String(variables?.environmentId));
@@ -239,7 +214,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
                 targetPort: String(service.name).startsWith('installation-worker') ? spokeRegistryPort
                   : (service.networking as { targetPort?: number } | undefined)?.targetPort }] : [] },
           } }));
-          return { environment: { serviceInstances: { edges, pageInfo: { hasNextPage: false } } } } as T;
+          return { environment: { id: variables?.environmentId, projectId, serviceInstances: { edges, pageInfo: { hasNextPage: false } } } } as T;
         }
         case 'installationTcpIngress': return { tcpProxies: [] } as T;
         case 'workspace custom domain status': {
@@ -268,6 +243,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       }
     },
   };
+  const plans: InstallationDeploymentPlan[] = [];
   const provider = railwayInstallationProvider({ clientId: 'fixture-client', templateCode: 'pinned-template', templateDigest: railwayTemplateDigest(raw),
     revision: 'a'.repeat(40), callback,
     async verifyServiceAddress(role, ingress, selected, siteDomainId) {
@@ -276,7 +252,12 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.equal(siteDomainId, 'domain-owned');
       return selected === ingress || selected === 'https://workspace.example.com';
     },
-  }, request, transport, async () => undefined);
+  }, request, transport, async () => undefined, {
+    run(plan, operation) {
+      plans.push(plan);
+      return reconcileInstallation.run(plan, operation);
+    },
+  });
   const auth = provider.authorize();
   const consent = new URL(auth.url);
   assert.ok(consent.searchParams.get('scope')?.includes('workspace:admin'));
@@ -287,7 +268,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+  return { grant, plans, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
     setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
     issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
 }
@@ -481,7 +462,7 @@ test('recovery observes the existing deployment and expansion deploys only the n
     hubSignInRegistration: (environment) => 'fixture-registration-' + environment,
     async beforeWrite(name) { if (name) assert.equal(name, 'staging'); },
   };
-  await assert.rejects(grant.recover({ ...input, environments: ['staging'] }, observe, initial), /Connection lost/);
+  await assert.rejects(grant.recover({ ...input, environments: ['staging'] }, observe, initial), /Resume the saved installation/);
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
 
   const resumed = { ...initial, projectId, submitted: ['staging'] as const,
@@ -561,6 +542,13 @@ test('maintenance updates the installed environment in place and wipes only the 
   delete apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   delete workerVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN;
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
+  assert.deepEqual(run.plans.map(({ environment }) => environment), ['staging', 'production', 'staging']);
+  const [first, , upgraded] = run.plans;
+  assert.equal(first!.recipeDigest, railwayTemplateDigest(raw));
+  assert.equal(first!.workloads.some(({ id }) => Boolean(id)), false);
+  assert.equal(upgraded!.projectId, projectId);
+  assert.equal(upgraded!.workloads.length, names.length);
+  assert.ok(upgraded!.workloads.every(({ id: serviceId }) => serviceId));
   assert.deepEqual(legacyDatabase, preservedDatabase);
   assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);
@@ -569,7 +557,7 @@ test('maintenance updates the installed environment in place and wipes only the 
     PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' },
     PLATFOLIO_INTERNAL_API_ORIGIN: { defaultValue: 'http://${{private-api-staging.RAILWAY_PRIVATE_DOMAIN}}:8080' } });
   assert.deepEqual(apiVariables.PLATFOLIO_WEB_SESSION_KEY, { defaultValue: '${{private-site-staging.PLATFOLIO_WEB_SESSION_KEY}}' });
-  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 6);
+  assert.equal(run.calls.filter((name) => name === 'variableCollectionUpsert').length, 3);
   assert.equal(run.calls.filter((name) => name === 'variableDelete').length, 1);
   assert.deepEqual(apiVariables.PLATFOLIO_CROSS_SPOKE_SERVICES, { defaultValue: 'on' });
   assert.deepEqual(apiVariables.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN, { defaultValue: registryOrigin });

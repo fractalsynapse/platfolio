@@ -1,19 +1,31 @@
 import { readFileSync } from 'node:fs';
 import { parse, stringify } from 'yaml';
 import { buildPlan, parseCompose, parseComposeDeploymentConfiguration, validateManifest, type Manifest } from '@platfolio/manifest';
-import { installationReadiness, installationWorkerReadiness, spokeRegistryPort, workerData, workerStart } from '../../contracts/src/customer-installation-services.ts';
+import { installationIssuer, installationReadiness, installationWorkerReadiness, spokeRegistryPort, workerData, workerStart } from '@platfolio/contracts/installation-runtime';
 
 type Environment = 'production' | 'staging';
 type Profile = { role: 'hub' | 'spoke'; environment: Environment; name: string; registry: boolean };
 type ResolveArtifact = (service: string) => string | undefined;
 
-export const installationIssuer = (identityOrigin: string) => identityOrigin + installationReadiness.identity;
-export const installationKeySet = (issuer: string) => issuer + '/protocol/openid-connect/certs';
 export const installationInternalHttp = (host: string, port: number) => `http://${host}:${port}`;
 
-export function installationManifest(profile: Profile, resolve: ResolveArtifact) {
+export function installationRuntimeVariables(origins: { site: string; api: string; identity: string; internalApi: string },
+  role: 'hub' | 'private') {
+  const installationRole = { PLATFOLIO_INSTALLATION_ROLE: role };
+  const issuer = installationIssuer(origins.identity);
+  return {
+    api: { ...installationRole, HOST: '::', PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
+      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs' },
+    site: { ...installationRole, PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_URL: origins.api,
+      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_INTERNAL_API_ORIGIN: origins.internalApi },
+    identity: { ...(role === 'hub' ? { ...installationRole, PLATFOLIO_ACCOUNT_POLICY: 'public' } : {}),
+      PLATFOLIO_SITE_ORIGIN: origins.site, KC_HOSTNAME: origins.identity, KC_HOSTNAME_STRICT: 'true' },
+  };
+}
+
+function installationManifest(profile: Profile, resolve: ResolveArtifact) {
   const source = readFileSync(new URL('../../../compose.yaml', import.meta.url), 'utf8');
-  const configuration = parseComposeDeploymentConfiguration(stringify(parse(source)['x-platfolio-hub']));
+  const configuration = parseComposeDeploymentConfiguration(stringify(parse(source)['x-platfolio-installation']));
   if (profile.registry) {
     configuration.services = { ...configuration.services, 'artifact-gateway': { hosting: { public: true } } };
   } else configuration.omitServices = ['artifact-backend', 'artifact-gateway'];
@@ -48,7 +60,11 @@ export function installationManifest(profile: Profile, resolve: ResolveArtifact)
   return manifest;
 }
 
-export function installationPlan(manifest: Manifest, environment: Environment, instanceId: string, generatedDomains = false) {
+export function compileInstallationTemplate(profile: Profile & { instanceId: string; generatedDomains?: boolean },
+  resolve: ResolveArtifact, configure?: (manifest: Manifest) => void) {
+  const { environment, instanceId, generatedDomains } = profile;
+  const manifest = installationManifest(profile, resolve);
+  configure?.(manifest);
   const problems = validateManifest(manifest).filter(({ code }) =>
     (environment === 'production' || code !== 'no-production') &&
     (!generatedDomains || code !== 'kind-web-unreachable'));

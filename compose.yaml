@@ -177,8 +177,8 @@ x-platfolio:
     tagPattern: "{branch}"
 
 
-# Shared installation plan overrides for the hub and spoke renderers.
-x-platfolio-hub:
+# First-party installation template settings used by both role profiles.
+x-platfolio-installation:
   platform:
     metadata:
       name: platfolio-hub

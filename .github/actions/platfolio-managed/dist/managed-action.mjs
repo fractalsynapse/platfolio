@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "53.4.0";
+var CONTRACT_VERSION = "53.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26086,6 +26086,14 @@ async function writeRailwayServiceVariables({ transport, credential }, placement
   });
   if (result.variableCollectionUpsert !== true) throw new Error("Railway refused the service configuration");
 }
+async function configureRailwayServiceLimits({ transport, credential }, placement, limits) {
+  await transport.graphql({
+    operation: "serviceInstanceLimitsUpdate",
+    credential,
+    query: "mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }",
+    variables: { input: { ...placement, memoryGB: limits.memoryMB / 1024, vCPUs: limits.cpu } }
+  });
+}
 async function deployRailwayService({ transport, credential }, placement) {
   const result = await transport.graphql({
     operation: "serviceInstanceDeploy",
@@ -26285,6 +26293,15 @@ async function createRailwayProject({ transport, credential }, input2) {
     variables: { input: { ...input2, isPublic: false } }
   });
   return data.projectCreate.id;
+}
+async function updateRailwayProjectDescription({ transport, credential }, projectId, description) {
+  const result = await transport.graphql({
+    operation: "projectUpdate",
+    credential,
+    query: "mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }",
+    variables: { id: projectId, input: { description } }
+  });
+  if (result.projectUpdate?.id !== projectId) throw new Error("Railway did not confirm the project update");
 }
 async function createRailwayEnvironment({ transport, credential }, projectId, name2) {
   const data = await transport.graphql({
@@ -27525,15 +27542,7 @@ var RailwayInfraProvider = class {
         }
         if (service2.limits) {
           try {
-            await this.transport.graphql({
-              operation: "serviceInstanceLimitsUpdate",
-              credential: token,
-              query: "mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }",
-              // Introspected 2026-11-08: the input is { environmentId, serviceId, memoryGB, vCPUs }. An
-              // earlier draft guessed memoryMegabytes/cpuCount, which would have failed on the first live
-              // call; a plan states MB and cores, so the conversion happens here.
-              variables: { input: { environmentId, serviceId, memoryGB: service2.limits.memoryMB / 1024, vCPUs: service2.limits.cpu } }
-            });
+            await configureRailwayServiceLimits({ transport: this.transport, credential: token }, { environmentId, serviceId }, service2.limits);
           } catch (error62) {
             failures.push({ step: `services.${service2.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service2.limits.cpu} / ${service2.limits.memoryMB}MB and this is not enforced` });
           }
@@ -29930,15 +29939,7 @@ var RailwayInfraProvider = class {
     return bound ? `platfolio:plan-${bound.name}=` : railwayPlanMarker;
   }
   async writeMarker(projectId, planHash2, credential, previous) {
-    await this.transport.graphql({
-      operation: "projectUpdate",
-      credential,
-      // `projectUpdate` returns Project!, so it requires a sub-selection. Without one the API rejects
-      // the whole call at validation time -- which is what E26 hit, and because this write happens at the
-      // END of applyPlan, it meant the marker was never stored and every retry re-deployed everything.
-      query: "mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }",
-      variables: { id: projectId, input: { description: this.projectDescription(planHash2, previous) } }
-    });
+    await updateRailwayProjectDescription({ transport: this.transport, credential }, projectId, this.projectDescription(planHash2, previous));
   }
 };
 

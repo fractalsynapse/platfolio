@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import { checkRecoveredPublication, hubPlan, stagingHubMail } from '../../../scripts/deploy-hub.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName } from '../../../scripts/hub-railway-project.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
-import { RailwayInfraProvider } from '../../contracts/src/railway-provider.ts';
+import { deployHubInstallation } from '../../workspaces/src/railway-hub-provisioning.ts';
 import type { RailwayTransport } from '../../contracts/src/railway-transport.ts';
 import { RailwayMock } from '../../contracts/test/railway-mock.ts';
+import { createKernel, disposeKernel } from '../../kernel/src/index.ts';
 
 const workspace = 'ws-1';
 const names = ['staging', 'production'] as const;
@@ -72,13 +73,13 @@ test('routine hub deployment fails closed without the two exact environment bind
   assert.equal(mock.environments.size, 1);
 });
 
-function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<typeof stagingHubMail>>['settings']) {
+function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<typeof stagingHubMail>>['settings'], artifacts?: string) {
   const host = (service: string) => `${service}-${target}.example.com`;
   const pin = (image: string) => {
     const digest = createHash('sha256').update([target, image, revision].join('/')).digest('hex');
     return `ghcr.io/platfolio-fixtures/${image}:candidate@sha256:${digest}`;
   };
-  return hubPlan(target, pin, { site: host('site'), api: host('api'), identity: host('auth') },
+  return hubPlan(target, pin, { site: host('site'), api: host('api'), identity: host('auth'), ...(artifacts ? { artifacts } : {}) },
     'owner@example.com', undefined, undefined, target === 'production' ? '1.2.3' : undefined,
     undefined, undefined, undefined, undefined, { mail });
 }
@@ -99,63 +100,79 @@ test('staging bootstrap mail references its password only on Keycloak and refuse
   assert.equal(JSON.stringify(staging).includes(mail.password), false);
 });
 
-test('the two real hub plans deploy and retry independently in one bound project', async () => {
-  const mock = new RailwayMock();
-  const access = { transport: mock, credential: await mock.workspace() };
+test('hub template placement, lost reply recovery, and in-place updates share one plugin and preserve the other environment', async (t) => {
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
+  let interrupt = true;
+  const transport: RailwayTransport = {
+    async graphql<T>(request: Parameters<RailwayTransport['graphql']>[0]) {
+      const result = await mock.graphql<T>(request);
+      if (request.operation === 'templateDeployV2' && interrupt) {
+        interrupt = false;
+        throw new Error('Fixture lost the provider reply after template placement');
+      }
+      return result;
+    },
+  };
+  const access = { transport, credential: await mock.workspace() };
   const { projectId, stagingId, productionId } = await bootstrapHubProject(access, workspace);
-  const inventory = await listRailwayProjects(access, workspace);
-  const provider = (name: Name, id: string) => new RailwayInfraProvider({
-    transport: mock, credentials: mock, workspaceId: workspace, deployBudget: 14, deployAfterResources: true,
-    project: { name: hubProjectName, instanceId: hubProjectName, ...bindHubDeployment(inventory, workspace, name, projectId, id) },
-    initialSecret: ({ environment, name: key }) => `fixture-${environment}-${key}`,
-    sleep: async () => {},
+  const runtime = await createKernel({ requiredServices: ['installationDeployment'] });
+  t.after(() => disposeKernel(runtime));
+  const deploy = (environment: Name, envId: string, desired = plan(environment, 'a')) =>
+    deployHubInstallation(runtime.installationDeployment, access,
+      { projectId, environmentId: envId, workspaceId: workspace, projectName: hubProjectName, environment },
+      desired, 'a'.repeat(40), {
+        initialSecret: ({ name }) => 'fixture-' + name,
+        secretReferences: [{ sourceService: 'site', targetService: 'api', name: 'PLATFOLIO_WEB_SESSION_KEY' }],
+        async databaseTemplate() {
+          return { source: { image: 'postgres:17@sha256:' + 'a'.repeat(64) },
+            volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } } };
+        },
+        async sleep() {},
+        reportDomains(domains) { assert.equal(domains.length, desired.environments[0]!.domains.length); },
+      });
+  const calls = (name: string) => mock.operations.filter((entry) => entry.startsWith(name + ':')).length;
+  await assert.rejects(deploy('staging', productionId), /approved Railway hub target changed/);
+  assert.equal(calls('templateDeployV2'), 0);
+  await assert.rejects(deploy('staging', stagingId), /Resume the saved installation/);
+  assert.equal(calls('templateDeployV2'), 1);
+  await assert.rejects(deploy('staging', stagingId, plan('staging', 'different')), /Resume the original hub/);
+  const disk = { id: 'retained-prod', projectId, environmentId: productionId, serviceId: '',
+    name: 'fixture-retained', mountPath: '/var/lib/postgresql/data' };
+  mock.volumes.push(disk);
+  await assert.rejects(deploy('production', productionId), /contains retained storage/);
+  assert.equal(calls('templateDeployV2'), 1);
+  mock.volumes = mock.volumes.filter((row) => row.id !== disk.id);
+  const stage = await deploy('staging', stagingId);
+  assert.equal(calls('templateDeployV2'), 1);
+  assert.ok(stage.some(({ serviceName }) => serviceName === 'main-staging'));
+  const production = await deploy('production', productionId);
+  assert.ok(production.some(({ serviceName }) => serviceName === 'main-production'));
+  assert.equal(calls('templateDeployV2'), 2);
+  const snapshot = (id: string) => structuredClone({
+    services: [...mock.instances].filter(([key]) => key.startsWith(id + ':')),
+    variables: [...mock.variableValues].filter(([key]) => key.startsWith(id + ':')),
+    volumes: mock.volumes.filter(({ environmentId }) => environmentId === id),
   });
-  const staging = provider('staging', stagingId);
-  const production = provider('production', productionId);
-  const stage = plan('staging', 'a');
-  const prod = plan('production', 'b');
-  await assert.rejects(staging.applyPlan(prod), /approved Railway project and environment/);
-  assert.equal(mock.services.size, 0);
-
-  const appliedStage = await staging.applyPlan(stage);
-  assert.deepEqual(appliedStage.failures, []);
-  assert.equal(appliedStage.verified, true);
-  const stageReadback = await staging.readState(hubProjectName);
-  const scopedVariables = (id: string) => [...mock.variableValues].filter(([key]) => key.startsWith(id + ':'));
-  const stageVariables = scopedVariables(stagingId);
-  assert.ok(stageVariables.length);
-  assert.deepEqual((await production.applyPlan(prod)).failures, []);
-  const prodReadback = await production.readState(hubProjectName);
-  assert.deepEqual((await staging.readState(hubProjectName)).services, stageReadback.services);
-  assert.deepEqual((await staging.readState(hubProjectName)).domains, stageReadback.domains);
-  assert.deepEqual(scopedVariables(stagingId), stageVariables);
-  assert.deepEqual([...new Set(prodReadback.services.map(({ environment }) => environment))], ['production']);
-  assert.ok(stageReadback.services.some(({ name }) => name === 'main-staging'));
-  assert.ok(prodReadback.services.some(({ name }) => name === 'main-production'));
-  assert.deepEqual(mock.volumes.map(({ environmentId, mountPath }) => [environmentId, mountPath]).sort(),
-    [[productionId, '/openbao/file'], [stagingId, '/openbao/file']].sort());
-  const prodVolumes = mock.volumes.filter(({ environmentId }) => environmentId === productionId).map(({ id }) => id);
-
-  const deployments = mock.deploys;
-  assert.equal((await staging.applyPlan(stage)).noop, true);
-  assert.equal((await production.applyPlan(prod)).noop, true);
-  assert.equal(mock.deploys, deployments);
-  const prodService = [...mock.services.values()].find(({ name }) => name === 'api-production')!;
-  const prodInstance = mock.instances.get(`${productionId}:${prodService.id}`)!;
-  const previousStatus = prodInstance.status;
-  prodInstance.status = 'CRASHED';
-  assert.equal((await staging.applyPlan(stage)).noop, true);
-  assert.equal(prodInstance.status, 'CRASHED');
-  assert.equal(mock.deploys, deployments);
-  prodInstance.status = previousStatus;
-  const prodVariables = scopedVariables(productionId);
-  assert.ok(prodVariables.length);
-  assert.deepEqual((await staging.applyPlan(plan('staging', 'c'))).failures, []);
-  assert.deepEqual((await production.readState(hubProjectName)).services, prodReadback.services);
-  assert.deepEqual((await production.readState(hubProjectName)).domains, prodReadback.domains);
-  assert.deepEqual(scopedVariables(productionId), prodVariables);
-  assert.deepEqual(mock.volumes.filter(({ environmentId }) => environmentId === productionId).map(({ id }) => id), prodVolumes);
-  assert.equal((await production.applyPlan(prod)).noop, true);
+  const other = snapshot(productionId);
+  const original = snapshot(stagingId);
+  assert.ok(original.variables.some(([key, value]) => key.endsWith(':PLATFOLIO_WEB_SESSION_KEY') && value === '${{site-staging.PLATFOLIO_WEB_SESSION_KEY}}'));
+  await deploy('staging', stagingId);
+  assert.equal(mock.deploys, 0);
+  const changed = await deploy('staging', stagingId, plan('staging', 'c'));
+  assert.deepEqual(changed.map(({ serviceId }) => serviceId), stage.map(({ serviceId }) => serviceId));
+  assert.deepEqual(snapshot(stagingId).volumes, original.volumes);
+  assert.deepEqual(snapshot(productionId), other);
+  assert.deepEqual(snapshot(stagingId).variables.filter(([key]) => key.endsWith(':KC_BOOTSTRAP_ADMIN_PASSWORD')),
+    original.variables.filter(([key]) => key.endsWith(':KC_BOOTSTRAP_ADMIN_PASSWORD')));
+  assert.equal(calls('templateDeployV2'), 2);
+  const withRegistry = await deploy('staging', stagingId, plan('staging', 'c', undefined, 'registry.example.com'));
+  assert.ok(withRegistry.some(({ serviceName }) => serviceName === 'artifact-gateway-staging'));
+  assert.ok(snapshot(stagingId).variables.some(([key, value]) => key.endsWith(':PLATFOLIO_ARTIFACT_ORIGIN') &&
+    value === 'https://registry.example.com'));
+  assert.deepEqual(withRegistry.filter(({ serviceName }) => !serviceName.startsWith('artifact-')).map(({ serviceId }) => serviceId),
+    stage.map(({ serviceId }) => serviceId));
+  assert.deepEqual(snapshot(productionId), other);
+  assert.equal(calls('templateDeployV2'), 3);
   assert.equal(mock.projects.size, 1);
   assert.equal(mock.environments.size, names.length);
 });

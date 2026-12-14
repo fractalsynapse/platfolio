@@ -14,11 +14,11 @@ import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomai
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { appDomainReadinessProbe, observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
-import { configureRailwayService, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, configureRailwayServiceLimits, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
-  railwayProjectDescription, readRailwayProjectPlacement } from './railway-project.ts';
+  railwayProjectDescription, readRailwayProjectPlacement, updateRailwayProjectDescription } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
@@ -533,15 +533,7 @@ export class RailwayInfraProvider implements InfraProvider {
         // provider limit. A failure to apply is reported, never swallowed.
         if (service.limits) {
           try {
-            await this.transport.graphql({
-              operation: 'serviceInstanceLimitsUpdate',
-              credential: token,
-              query: 'mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }',
-              // Introspected 2026-11-08: the input is { environmentId, serviceId, memoryGB, vCPUs }. An
-              // earlier draft guessed memoryMegabytes/cpuCount, which would have failed on the first live
-              // call; a plan states MB and cores, so the conversion happens here.
-              variables: { input: { environmentId, serviceId, memoryGB: service.limits.memoryMB / 1024, vCPUs: service.limits.cpu } },
-            });
+            await configureRailwayServiceLimits({ transport: this.transport, credential: token }, { environmentId, serviceId }, service.limits);
           } catch (error) {
             failures.push({ step: `services.${service.name}.limits`, code: 'ceilings-not-applied', message: `${(error as Error).message.slice(0, 120)} — the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
           }
@@ -3281,14 +3273,6 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async writeMarker(projectId: string, planHash: string, credential: RailwayCredential, previous?: string): Promise<void> {
-    await this.transport.graphql({
-      operation: 'projectUpdate',
-      credential,
-      // `projectUpdate` returns Project!, so it requires a sub-selection. Without one the API rejects
-      // the whole call at validation time -- which is what E26 hit, and because this write happens at the
-      // END of applyPlan, it meant the marker was never stored and every retry re-deployed everything.
-      query: 'mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }',
-      variables: { id: projectId, input: { description: this.projectDescription(planHash, previous) } },
-    });
+    await updateRailwayProjectDescription({ transport: this.transport, credential }, projectId, this.projectDescription(planHash, previous));
   }
 }
