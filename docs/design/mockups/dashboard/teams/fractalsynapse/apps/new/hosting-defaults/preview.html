@@ -145,6 +145,7 @@ footer .shell { display: flex; justify-content: space-between; gap: .5rem; }
 const parameters = new URLSearchParams(location.search);
 const state = parameters.get('state') ?? 'import';
 const hasDefaults = parameters.get('defaults') !== 'off';
+const readinessUsesDefault = hasDefaults && parameters.get('readiness') === 'default';
 const content = document.getElementById('content');
 const template = (id) => document.getElementById(id).innerHTML;
 function renderImport() {
@@ -226,6 +227,10 @@ services:
     const origin = document.getElementById('readiness-origin');
     origin.previousElementSibling.textContent = '/health';
     origin.textContent = 'Maintainer default';
+    const review = document.getElementById('review');
+    const target = new URL(review.href);
+    target.searchParams.set('readiness', 'default');
+    review.href = target;
     event.target.hidden = true;
   });
   document.getElementById('save-secret').addEventListener('click', (event) => {
@@ -245,9 +250,14 @@ function renderReview() {
       <div class="actions"><button class="button" type="button">Approve and deploy</button><a href="?state=configuration">Back to Configuration</a></div>
     </section><section class="panel"><h2>Reviewed inputs</h2><dl class="facts">
       <dt>Git tag</dt><dd><code>0.1.0</code></dd><dt>Compose</dt><dd><code>compose.yaml</code></dd>
-      ${hasDefaults ? '<dt>Defaults</dt><dd><code>.platfolio/hosting.yaml</code></dd>' : ''}<dt>Override</dt><dd>Web readiness <code>/readyz</code></dd>
+      ${hasDefaults ? '<dt>Defaults</dt><dd><code>.platfolio/hosting.yaml</code></dd>' : ''}<dt>Readiness</dt><dd>Web <code>${readinessUsesDefault ? '/health' : '/readyz'}</code> · ${readinessUsesDefault ? 'Maintainer default' : 'Workspace override'}</dd>
     </dl></section></div>`;
   document.getElementById('secret-state').textContent = 'Saved in Vault';
+  if (readinessUsesDefault) {
+    const origin = document.getElementById('readiness-origin');
+    origin.previousElementSibling.textContent = '/health';
+    origin.textContent = 'Maintainer default';
+  }
   if (!hasDefaults) document.querySelector('.service dd .badge').textContent = 'Workspace setting';
 }
 if (state === 'configuration') renderConfiguration();
