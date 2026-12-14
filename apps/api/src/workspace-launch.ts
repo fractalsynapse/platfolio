@@ -4,7 +4,7 @@ import { configuredHubSignInRegistration, installationBootstrap, type BootConfig
 import type { KernelContext } from '@platfolio/kernel';
 import { presentSpoke, spokePackage } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
-import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
+import { addressFingerprint, reviewedWorkspaceAdditions, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
@@ -68,7 +68,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     }
     const grant = connections?.grant(owner, review.hostingConnectionId, target.workspaceId);
     if (!grant?.maintain) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
-    const maintenance = { action: 'update', environment: 'production', revision: review.release.pin.sourceCommit!, packageReleaseId: review.release.id } as const;
+    const additionsSubmitted = row.updateOperationId === review.id && row.maintenance?.action === 'update' &&
+      row.maintenance.additionsSubmitted === true;
+    const maintenance = { action: 'update', environment: 'production', revision: review.release.pin.sourceCommit!,
+      packageReleaseId: review.release.id, ...(additionsSubmitted ? { additionsSubmitted } : {}) } as const;
     const next: InstallationJournal = { ...row, state: 'running', leaseUntil: leaseDeadline(), version: row.version + 1,
       updateOperationId: review.id, maintenance, events: row.updateOperationId === review.id ? row.events : [] };
     if (!await store.saveInstallationJournal(next)) {
@@ -80,7 +83,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       ...(registration ? { hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : {}),
       ...(bootstrap ? { identityAdministrator: await bootstrap.verifier(row, maintenance.environment, 'identity-admin') } : {}),
     };
-    runInstallation(store, next, active, (observer, beforeWrite) => run(placement, maintenance, observer, beforeWrite));
+    const reviewed = { ...maintenance, addServices: reviewedWorkspaceAdditions(review) };
+    runInstallation(store, next, active, (observer, beforeWrite, checkpoint) => run(placement, {
+      ...reviewed, checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
+    }, observer, beforeWrite));
     return reply(review, next);
   }
 

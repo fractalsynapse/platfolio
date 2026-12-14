@@ -9,6 +9,9 @@ import { railwayIssuer } from '../src/railway-oauth.ts';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railway-template.ts';
 import type { RailwayTransport } from '../src/railway-transport.ts';
 import type { RailwayCustomDomain } from '../src/railway-domains.ts';
+import { placeReviewedInstallationServices } from '../src/railway-installation-additions.ts';
+import type { InstallationService } from '../src/railway-installation-inventory.ts';
+import type { RailwayInstallationWriter } from '../src/railway-installation-write.ts';
 
 const names = ['private-site', 'private-api', 'private-identity', 'private-db', 'openbao', 'installation-worker', 'spoke-registry-backend'];
 const image = 'example.test/private-site-staging@sha256:' + 'c'.repeat(64);
@@ -350,6 +353,50 @@ test('a lost project creation reply never creates a second project while the ori
   assert.equal(run.calls.filter((operation) => operation === 'projectCreate').length, 1);
 });
 
+test('a reviewed private workload addition resumes on the original services after a lost template reply', async () => {
+  const observation = (serviceName: string, serviceId: string): InstallationService => ({
+    serviceName, serviceId, source: { image }, activeDeployments: [{ status: 'SUCCESS' }],
+    domains: { serviceDomains: [], customDomains: [] },
+  });
+  const site = observation('private-site-production', 'original-site');
+  const added = observation('auxiliary-worker-production', 'new-worker');
+  let inventory = [site];
+  let submitted = false;
+  let attempts = 0;
+  const write: RailwayInstallationWriter = async (_access, scope, command, hooks) => {
+    assert.equal(scope.projectId, projectId);
+    assert.equal(scope.environmentId, 'env-production');
+    assert.equal(command.kind, 'place');
+    if (command.kind !== 'place') return;
+    assert.deepEqual(command.retained, [{ name: site.serviceName, id: site.serviceId }]);
+    assert.deepEqual(Object.values(command.template.services!), [{ name: added.serviceName, source: { image } }]);
+    await hooks.checkpointBeforePlacement?.();
+    assert.ok(submitted);
+    attempts++;
+    inventory = [site, added];
+    throw new Error('Placement reply lost');
+  };
+  const fixture = {
+    access: { credential: { kind: 'workspace' as const, token: 'fixture' }, transport: {
+      async graphql(): Promise<never> { throw new Error('The test must use the scoped writer'); },
+    } },
+    scope: { projectId, environmentId: 'env-production', workspaceId }, templateId: 'template',
+    template: { services: {
+      site: { name: site.serviceName, source: { image } },
+      worker: { name: added.serviceName, source: { image } },
+    } },
+    approved: new Set([added.serviceName]), initial: inventory,
+    async checkpointAddition() { submitted = true; },
+    async read() { return inventory; }, write, async sleep() {},
+  };
+  await assert.rejects(placeReviewedInstallationServices({ ...fixture, submitted }), /reply lost/);
+  await assert.rejects(placeReviewedInstallationServices({ ...fixture, submitted: false, initial: inventory }), /outside the saved operation/);
+  assert.deepEqual(await placeReviewedInstallationServices({ ...fixture, submitted }), [site, added]);
+  assert.equal(attempts, 1);
+  inventory = [observation(site.serviceName, 'different-site'), added];
+  await assert.rejects(placeReviewedInstallationServices({ ...fixture, submitted }), /changed a retained installation service/);
+});
+
 test('a reviewed installation removal rejects incomplete inventory and a changed volume, then reconciles exact absence', async () => {
   const run = fixture();
   const grant = await run.grant;
@@ -476,6 +523,8 @@ test('a hub upgrade can restore only an installer matching the approved recipe d
   newer.services[0]!.source.image = 'example.test/new-site@sha256:' + 'd'.repeat(64);
   const current = { ...prior, installer: newer, revision: 'd'.repeat(40), templateDigest: railwayTemplateDigest(newer) };
   assert.deepEqual(replayRailwayInstaller(current, pin), prior);
+  const expanded = { services: { ...newer.services, extra: { name: 'auxiliary-worker-staging', source: { image } } } };
+  assert.deepEqual(replayRailwayInstaller({ ...current, installer: expanded, templateDigest: railwayTemplateDigest(expanded) }, pin), prior);
   assert.equal(replayRailwayInstaller(current, { ...pin, templateDigest: current.templateDigest }), undefined);
   newer.services[0]!.variables.HOST_REFERENCE.defaultValue = 'changed-host-setting';
   assert.equal(replayRailwayInstaller({ ...current, templateDigest: railwayTemplateDigest(newer) }, pin), undefined);

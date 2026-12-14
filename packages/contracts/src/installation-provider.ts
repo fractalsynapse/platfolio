@@ -30,7 +30,8 @@ export interface InstallationTarget {
   identityAdministrator?: IdentityBootstrapVerifier;
 }
 export type InstallationMaintenance =
-  | { action: 'update'; environment: InstallationEnvironment }
+  | { action: 'update'; environment: InstallationEnvironment; addServices?: readonly string[];
+      additionsSubmitted?: boolean; checkpointAddition?(): Promise<void> }
   | { action: 'wipe'; inventoryDigest?: string };
 export interface InstallationRemovalInventory {
   digest: string;

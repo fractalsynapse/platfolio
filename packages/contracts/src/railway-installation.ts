@@ -16,6 +16,7 @@ import type { verifyRuntimeAddress } from './railway-workspace-address-change.ts
 import { planRailwayInstallation, reconcileRailwayInstallation } from './railway-installation-readiness.ts';
 import { reconcileInstallation, type InstallationReconciler } from './installation-deployment.ts';
 import { physicalServiceName } from './railway-provider.ts';
+import { placeReviewedInstallationServices } from './railway-installation-additions.ts';
 
 const scope = 'workspace:admin';
 const roles = Object.keys(services) as (keyof typeof services)[];
@@ -135,12 +136,15 @@ export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
 export function replayRailwayInstaller(config: RailwayInstallationConfig, pin: InstallationRecipePin) {
   if (!config.installer || !/^[a-f0-9]{40}$/.test(pin.revision) || !/^[a-f0-9]{64}$/.test(pin.templateDigest) ||
       railwayTemplateDigest(config.installer) !== config.templateDigest) return;
-  const current = inspectRailwayInstaller(config);
-  if (!current || pin.images.length !== current.length) return;
+  if (!inspectRailwayInstaller(config)) return;
   const names = installerServiceNames(config.installer, 'staging');
-  const sources = new Map([...names].map(([name, { role }]) => [name, pin.images.find(({ service }) => service === role)]));
-  const entries = Object.entries(config.installer.services ?? {});
-  if (entries.length !== sources.size || entries.some(([, service]) => !sources.get(String(service.name))?.repository)) return;
+  const pins = new Map(pin.images.map((image) => [image.service, image]));
+  const sources = new Map([...names].flatMap(([name, { role }]) => {
+    const pinned = pins.get(role);
+    return pinned?.repository ? [[name, pinned] as const] : [];
+  }));
+  if (sources.size !== pin.images.length) return;
+  const entries = Object.entries(config.installer.services ?? {}).filter(([, { name }]) => sources.has(String(name)));
   const installer = { ...config.installer, services: Object.fromEntries(entries.map(([id, service]) => {
     const pinned = sources.get(String(service.name))!;
     return [id, { ...service, source: { image: pinned.repository + '@' + pinned.digest } }];
@@ -349,7 +353,7 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
 
   const placement = placements.find(({ name }) => name === action.environment);
   if (!placement) throw new Error('The requested environment does not exist');
-  const { serializedConfig } = await pinnedInstaller(access, config);
+  const { serializedConfig, templateId } = await pinnedInstaller(access, config);
   const plan = forEnvironment(serializedConfig, action.environment);
   const desired = Object.values(plan.services);
   const names = customerInstallationNames(action.environment);
@@ -378,21 +382,36 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
       (typeof apiArtifactOrigin !== 'string' || !apiArtifactOrigin.startsWith('https://') || new URL(apiArtifactOrigin).origin !== apiArtifactOrigin))) {
     throw new Error('The reviewed installer has an invalid hub artifact registry origin');
   }
-  const existing = await readServices(access, verified.id, placement.id);
-  const core = existing.filter((entry) => !isSpokeSupportWorker(entry, action.environment, apiImage));
-  if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
+  const scope = { projectId: verified.id, environmentId: placement.id, workspaceId: target.workspaceId };
+  const approved = new Set((action.addServices ?? []).map((name) => physicalServiceName(name, action.environment)));
+  const upgrade = new Set<string>([names.identity, names.api, names.worker, names.site]);
+  if (Object.values(names).some((name) => approved.has(name))) throw new Error('Existing installation services require a separate review');
+  const read = () => readServices(access, verified.id, placement.id);
+  const current = await read();
+  const required = desired.filter(({ name }) => !approved.has(name));
+  if (new Set(current.map(({ serviceName }) => serviceName)).size !== current.length ||
+      new Set(current.map(({ serviceId }) => serviceId)).size !== current.length ||
+      required.some(({ name }) => !current.some(({ serviceName }) => serviceName === name)) ||
+      current.some((entry) => !desired.some(({ name }) => entry.serviceName === name) &&
+        !isSpokeSupportWorker(entry, action.environment, apiImage))) {
     throw new Error('The environment contains a different service layout');
   }
-  const upgrade = new Set<string>([names.identity, names.api, names.worker, names.site]);
-  const database = core.find(({ serviceName }) => serviceName === names.database);
+  const database = current.find(({ serviceName }) => serviceName === names.database);
   const databaseImage = database?.source?.image;
   if (!database || !databaseImage) throw new Error('Could not verify the existing installation database');
-  for (const item of desired) {
-    const source = existing.find(({ serviceName }) => serviceName === item.name)?.source?.image;
+  for (const item of required) {
+    const source = current.find(({ serviceName }) => serviceName === item.name)?.source?.image;
     if (!source || !/@sha256:[a-f0-9]{64}$/.test(source) ||
         (item.name !== names.database && !upgrade.has(item.name) && source !== item.source?.image)) {
       throw new Error('Database, secret storage, and registry changes require a separate upgrade procedure');
     }
+  }
+  const existing = approved.size ? await placeReviewedInstallationServices({ access, scope, templateId,
+    template: plan, approved, submitted: action.additionsSubmitted === true, initial: current,
+    checkpointAddition: action.checkpointAddition, read, write, sleep }) : current;
+  const core = existing.filter((entry) => !isSpokeSupportWorker(entry, action.environment, apiImage));
+  if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
+    throw new Error('The environment contains a different service layout');
   }
   const deployment = planRailwayInstallation(action.environment, config.revision, config.templateDigest, desired, {
     services: new Map(core.map(({ serviceName, serviceId }) => [serviceName, serviceId])),
@@ -418,7 +437,6 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
     };
     return { name, id: current.serviceId, image: selected.source.image, variables };
   });
-  const scope = { projectId: verified.id, environmentId: placement.id, workspaceId: target.workspaceId };
   const origin = await reconcileRailwayInstallation(reconciler, access, scope, deployment, request, sleep, {
     update: true,
     async apply() {
