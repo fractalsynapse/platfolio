@@ -77,6 +77,7 @@ export interface InstallationRecovery {
   id: string;
   teamSlug?: string;
   projectId?: string;
+  projectCreateSubmitted?: boolean;
   verified: readonly InstallationEnvironment[];
   submitted: readonly InstallationEnvironment[];
   firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;
@@ -85,6 +86,7 @@ export interface InstallationRecovery {
   marketplaceEnrollment?(projectId: string): string;
   observeApiOrigin?(environment: InstallationEnvironment, origin: string): void;
   beforeWrite(environment?: InstallationEnvironment): Promise<void>;
+  beforeProjectCreate?(): Promise<void>;
 }
 export interface InstallationAuthorizationRequest {
   state: string;

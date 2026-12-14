@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, HostingProjectNotFound, KEEP_DATA_FEATURE, OPERATIONS, planIssues, ProviderUnsupported, type CapabilityInfo, type Operation, type ApplyResult, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider, type RedeployResult, type SecretPresence, type SecretWriteResult, type Issue, type StateSnapshot } from './infra.ts';
+import { CONTRACT_VERSION, HostingProjectNotFound, KEEP_DATA_FEATURE, OPERATIONS, managedDatabaseIssues, planIssues, ProviderUnsupported, type CapabilityInfo, type Operation, type ApplyResult, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider, type RedeployResult, type SecretPresence, type SecretWriteResult, type Issue, type StateSnapshot } from './infra.ts';
 import { samplePlan } from './conformance.ts';
 
 export interface FakeOptions {
@@ -8,6 +8,7 @@ export interface FakeOptions {
   contract?: string;
   /** Drop an operation from the advertised set, e.g. to model a partial provider. */
   without?: readonly string[];
+  managedDatabaseKinds?: readonly string[];
   name?: string;
   /**
    * How many deployments this double may start before it reports `budgetSkipped`. Mirrors the Railway
@@ -52,7 +53,8 @@ export class FakeInfraProvider implements InfraProvider {
       provider: this.opts.name,
       contract: this.opts.contract,
       operations: OPERATIONS.filter((op) => !this.opts.without?.includes(op)) as CapabilityInfo['operations'],
-      features: [KEEP_DATA_FEATURE, 'volumes', 'preview-environments'],
+      features: [KEEP_DATA_FEATURE, 'volumes', 'preview-environments',
+        ...(this.opts.managedDatabaseKinds ?? ['postgres']).map((kind) => 'managed-' + kind)],
     };
   }
 
@@ -74,9 +76,8 @@ export class FakeInfraProvider implements InfraProvider {
   }
 
   validatePlan(plan: InfraPlan): Issue[] {
-    // Provider-specific rules would be appended here; the cross-field rules are shared so no two
-    // providers disagree about what a valid plan is.
-    return planIssues(plan);
+    const issues = planIssues(plan);
+    return issues.length ? issues : managedDatabaseIssues(plan, this.opts.managedDatabaseKinds ?? ['postgres']);
   }
 
   async applyPlan(plan: InfraPlan): Promise<ApplyResult> {
@@ -85,19 +86,31 @@ export class FakeInfraProvider implements InfraProvider {
       return { instanceId: plan.instanceId, planHash: plan.planHash, verified: false, services: [], domains: [], noop: false, failures: issues.map((i) => ({ step: 'validate', code: i.code, message: i.message })) };
     }
     const existing = this.instances.get(plan.instanceId);
-    if (existing && existing.applied.includes(plan.planHash)) {
+    const observed = existing?.services ?? [];
+    const current = plan.environments.every((environment) => {
+      const live = observed.filter(({ environment: name, status }) => name === environment.name && status === 'live');
+      return environment.services.every(({ name, image, digest }) =>
+        live.some((service) => service.name === name && service.image === `${image}@${digest}`)) &&
+        environment.databases.every(({ name }) => live.some((service) => service.name === name));
+    });
+    if (existing && existing.applied.includes(plan.planHash) && current) {
       return { instanceId: plan.instanceId, planHash: plan.planHash, verified: true, services: existing.services, domains: existing.domains, noop: true, failures: [] };
     }
     const services: StateSnapshot['services'] = [];
     const domains: StateSnapshot['domains'] = [];
     const failures: ApplyResult['failures'] = [];
     for (const env of plan.environments) {
+      for (const { name, kind } of env.databases) {
+        services.push({ name, environment: env.name, externalId: `${plan.instanceId}/${env.name}/managed/${name}`,
+          status: 'live', image: `platfolio-fixtures/managed:${kind}`, numReplicas: 1 });
+      }
       for (const s of env.services) {
         if (this.opts.failService && s.name === this.opts.failService) {
           failures.push({ step: `apply:${env.name}/${s.name}`, code: 'injected-failure', message: 'fake configured to fail this service' });
           continue;
         }
-        const externalId = `${env.name}/${s.name}@${plan.planHash.slice(0, 8)}`;
+        const old = observed.find(({ environment, name }) => environment === env.name && name === s.name);
+        const externalId = old?.externalId ?? `${plan.instanceId}/${env.name}/${s.name}`;
         if (!services.some((x) => x.externalId === externalId)) services.push({ name: s.name, environment: env.name, externalId, status: 'live', image: `${s.image}@${s.digest}`, numReplicas: s.replicas });
       }
       for (const d of env.domains) {
@@ -113,7 +126,7 @@ export class FakeInfraProvider implements InfraProvider {
     // Read-back: confirm the model reflects what we intended to create, exactly as the real
     // provider path must confirm via `latestDeployment`/`domains` rather than trusting a 2xx.
     const state = this.readStateSync(plan.instanceId);
-    const want = plan.environments.reduce((n, e) => n + e.services.length, 0);
+    const want = plan.environments.reduce((n, e) => n + e.services.length + e.databases.length, 0);
     const verified = failures.length === 0 && state.services.length >= want && state.services.every((s) => s.status === 'live');
     return { instanceId: plan.instanceId, planHash: plan.planHash, verified, services: state.services, domains: state.domains, noop: false, failures };
   }

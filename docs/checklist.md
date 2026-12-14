@@ -14,7 +14,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Latest local verification | The catalog fix at `81f23302` passed 872 tests with 33 environment-dependent skips. A separate Chromium rehearsal on the exact Starter Web `0.1.1-staging.3` source passed successor sign-in, scoped revocation, and email-verified enrollment against Keycloak, PostgreSQL, and Mailpit. [Local evidence](#rebuilt-staging-workspace-read-back) |
 | Latest hosted acceptance | The checkpoint-backed Starter Web schema upgrade, offline restore, and rollback to `0.1.4` verified the original record digest. Railway accepted deletion of the disposable schema test project and accounted for all three volumes. [Phase 6 evidence](#p63-staging-checkpoint) |
 | Remaining checks | P6.1 replacement and retirement passed. The disposable provider spoke is removed. P6.3 still has hosted app enrollment and selective revocation. Hosted callback revocation passed. Phase 5 still needs a completed scheduled backup and isolated environment removal with the sibling preserved. The hosted third-party registry check is carried forward under P4.2. [Phase 6](#p6-shared-services-and-application-identity) · [Phase 5](#p5-daily-operations-and-recovery) · [Phase 4](#p4-app-launch-ci-and-release-artifacts) |
-| Next checkpoint | Finish the outstanding Phase 6 hosted checks and verify the production hub, private spoke, and company platform before Phase 8. |
+| Next checkpoint | Finish the outstanding Phase 6 hosted checks and pass the [hosting extensibility gate](#hosting-extensibility-before-production) on staging. Then verify the production hub, private spoke, and company platform before Phase 8. |
 
 Update this table and the affected task boxes as each implementation slice or acceptance check lands. Include the exact commit, target, and evidence links in the same change where possible. Keep local, CI, and staging results separate. Record a failed or unavailable check with its reason and the task it blocks. Refresh the evidence after a change to the candidate, data, permission, or target.
 
@@ -1460,7 +1460,22 @@ returned HTTP 404.
 
 ### Private platform production pilot
 
-[Pilot plan](plan.md#private-platform-production-pilot)
+[Pilot plan](plan.md#private-platform-production-pilot) · [Hosting extensibility gate](#hosting-extensibility-before-production)
+
+#### Hosting extensibility before production
+
+[Work and acceptance criteria](plan.md#hosting-extensibility-before-production). Close these against the candidate before any production deployment. Record local, CI, and hosted results as they pass.
+
+- [ ] **HE.1** Keep both first-party Compose files vanilla. Compile them with the separate hosting configuration where applicable, and derive placement, update and readiness from the same service declarations. Show a service addition and profile selection locally. Verify the current installation graphs and exact approved recipe replay.
+  - [x] Extract the first-party hosting file, preserve the local Compose service configuration, and verify exact fixture replay for three hub plans and two spoke installers. A local profile test compiles and renders an additional private workload from its Compose declaration and hosting mapping.
+  - [ ] Verify a reviewed topology addition on an installed spoke. Fresh placement can render a declared private workload. In-place updates currently require the same service inventory.
+- [ ] **HE.1a** Approve the exact import contract and review the affected mockups. Import the shared hosting file from an authorized tagged repository and attach it to a direct Compose upload. Verify visible defaults, local overrides, missing and invalid file handling, secret isolation, exact review pins, and unchanged running deployments across a source update.
+- [ ] **HE.2** Boot both deployment entry points with the same registered lifecycle contract. Pass the Railway and stateful local provider conformance tests for scope, placement, interruption, resume, and in-place changes.
+  - [x] Select the bound installation provider through the Cordis registry in the CI and product entry points. Local tests cover provider registration, the Railway hub placement and update path, and a lost spoke project-create reply followed by recovery of the same project.
+- [ ] **HE.3** Demonstrate one hosting capability through the owning package, both provider implementations, and the existing UI, REST, and MCP workflows. Record the files a maintainer changes to add a service, capability, or provider.
+  - [x] Share the PostgreSQL output names between the recipe planner and installer. Verify that the stateful local provider and Railway validate managed PostgreSQL and reject unsupported managed database kinds before apply.
+- [ ] **HE.4** Pass the repository and assembled checks, update the existing hub through staging CI, and launch and update one approved staging spoke. Verify service and volume identity, recovery evidence, sign-in, domains, Vault, registry, and rehearsal inventory.
+  - [x] On the configuration-extraction slice, boot the isolated Compose stack and check live REST and MCP catalog agreement. Playwright passed 77 checks and skipped 43 in that configuration. The rehearsal's containers, volumes, and network were removed.
 
 #### Current cutover preflight
 

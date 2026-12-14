@@ -24,6 +24,8 @@ services:
     environment:
       PORT: '8080'
       HOST: '0.0.0.0'
+      NODE_ENV: production
+      PLATFOLIO_RELEASE_TAG: ''
       PLATFOLIO_IDENTITY_ISSUER: &development-issuer http://localhost:8081/realms/platfolio
       PLATFOLIO_IDENTITY_AUDIENCE: platfolio-api
       PLATFOLIO_IDENTITY_JWKS_URI: http://identity:8080/realms/platfolio/protocol/openid-connect/certs
@@ -119,6 +121,7 @@ services:
       - .:/workspace
     ports: ['127.0.0.1:5173:4321']
     environment:
+      PORT: '4321'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       PLATFOLIO_URL: http://localhost:8082
@@ -143,6 +146,7 @@ services:
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       KC_HOSTNAME_STRICT: 'false'
       KC_HOSTNAME: http://localhost:8081
+      KC_HTTP_ENABLED: 'true'
       KC_HEALTH_ENABLED: !reset null
       KC_PROXY_HEADERS: !reset null
     ports:
@@ -200,6 +204,3 @@ services:
 volumes:
   platfolio-pgdata:
   support-codex:
-
-x-platfolio:
-  devOnlyServices: [main, mailpit, support-worker]

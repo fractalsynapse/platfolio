@@ -3,7 +3,7 @@ import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kern
 import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
-import { EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
+import { CONTRACT_VERSION, EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
 import { hostingIngress, type InstallationRole } from './routes.ts';
 import { describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 import type { StarterLaunch } from './starter-launch.ts';
@@ -275,9 +275,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
   ]);
 }
 
-export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch, deployment?: KernelContext['installationDeployment']) {
+function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
   return config.installationProvider ?? (config.installation && {
-    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl, undefined, undefined, deployment?.reconciler, deployment?.railwayWriter), returnTo: config.installation.returnTo,
+    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
   });
 }
 
@@ -373,6 +373,9 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     ...(config.role !== 'hub' && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
       ? { provider: 'fake' }
       : { provider: 'railway', infrastructure }),
+    ...(installation ? { installationDeployment: { providers: [() => ({
+      id: installation.provider.id, contract: CONTRACT_VERSION, workspace: installation.provider,
+    })] } } : {}),
     custody: 'strict',
     identity,
     store: storeConfig,

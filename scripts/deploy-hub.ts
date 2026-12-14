@@ -10,7 +10,7 @@ import { physicalServiceName, redactCredentialShaped, type ApplyResult } from '.
 import { createRailwayProject, listRailwayProjects, railwayProjectDescription } from '../packages/contracts/src/railway-project.ts';
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { checkoutReleaseTags, resolveCheckoutCandidate } from './platform-candidate.ts';
-import { deployHubInstallation } from '../packages/workspaces/src/railway-hub-provisioning.ts';
+import { railwayHubDeploymentProvider } from '../packages/workspaces/src/railway-hub-provisioning.ts';
 import { managedInstallerDatabase, renderRailwayInstaller } from './render-railway-installer.ts';
 import { openBaoConfig } from './customer-installation-topology.ts';
 import { bindHubDeployment, hubProjectName } from './hub-railway-project.ts';
@@ -182,6 +182,12 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         service.domains = [host];
         service.environmentDomains = environment === 'staging' ? { staging: [host] } : {};
         Object.assign(service.env, env);
+        const overrides = service.environmentValues?.[environment];
+        if (overrides) {
+          for (const [key, value] of Object.entries(env)) {
+            if (Object.hasOwn(overrides, key)) overrides[key] = value;
+          }
+        }
       }
     });
 }
@@ -380,8 +386,7 @@ async function main() {
   })() : bindHubDeployment(workspace, workspaceId, environment, process.env.PLATFOLIO_HUB_PROJECT_ID,
     process.env.PLATFOLIO_HUB_ENVIRONMENT_ID);
   const scope = { projectId: binding.existingId, environmentId: binding.environment.id, workspaceId, projectName: project, environment };
-  const execution = await createKernel({ requiredServices: ['installationDeployment'] });
-  const snapshot = await deployHubInstallation(execution.installationDeployment, access, scope, plan, candidate.sourceCommit, {
+  const railway = railwayHubDeploymentProvider(access, scope, {
     templateCode: template,
     databaseTemplate,
     secretReferences,
@@ -402,7 +407,14 @@ async function main() {
       : name === 'PLATFOLIO_INSTALL_OWNER_PASSWORD' ? ownerPassword
       : name === 'PLATFOLIO_SMTP_PASSWORD' ? mail?.password
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
-  }).finally(() => disposeKernel(execution));
+  });
+  const execution = await createKernel({ requiredServices: ['installationDeployment'],
+    installationDeployment: { providers: [railway] } });
+  const snapshot = await (async () => {
+    const deployment = execution.installationDeployment.forProvider(plan.provider);
+    if (!deployment?.deployHub) throw new Error('The selected provider cannot deploy this hub');
+    return deployment.deployHub(plan, candidate.sourceCommit);
+  })().finally(() => disposeKernel(execution));
   if (target !== 'preview') {
     const priorIds = new Set(workspace.map(({ id }) => id));
     const after = await listRailwayProjects({ transport, credential }, workspaceId);
@@ -412,9 +424,11 @@ async function main() {
       throw new Error('Hub verification found a different project or a new Railway project in the workspace.');
     }
     const siteName = physicalServiceName('site', environment);
+    const siteImage = snapshot.find(({ name }) => name === siteName)?.image;
+    if (!siteImage) throw new Error('Could not verify the installed site image');
     await retireInstallationSiteDatabaseReference({ transport, credential }, {
       projectId: verified.existingId, environmentId: verified.environment.id, siteName,
-      siteImage: snapshot.find(({ serviceName }) => serviceName === siteName)!.source!.image!,
+      siteImage,
     });
     const databaseBoundary = 'Verified the site has no PostgreSQL reference in the selected environment.';
     console.log(databaseBoundary);

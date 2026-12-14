@@ -1,6 +1,7 @@
 import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, HostingProjectNotFound, RAILWAY_AUTHORIZATION_CALLBACK,
   PrivateLaunchTemplateSchema, RedeployResultSchema, StateSnapshotSchema, planIssues, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
+import { managedDatabaseIssues, type InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 
 export const privateOperationTimeoutMs = 720_000;
@@ -92,10 +93,15 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
 /** RPC adapter for the customer execution worker. The installation owns the provider grant. */
 export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
   loadArtifacts?: (instance: HostingTarget, environment?: string) => Promise<HostingTarget['artifact']>): HostingPlugin {
+  const managedDatabases = ['postgres'];
+  const validatePlan = (plan: InfraPlan) => {
+    const issues = planIssues(plan);
+    return issues.length ? issues : managedDatabaseIssues(plan, managedDatabases);
+  };
   const info = () => ({
     provider: 'railway', contract: CONTRACT_VERSION,
     operations: ['describe', 'validatePlan', 'applyPlan', 'readState', 'deleteInstance', 'redeploy'] as const,
-    features: [KEEP_DATA_FEATURE, 'volumes', PINNED_RELEASE_REDEPLOY_FEATURE],
+    features: [KEEP_DATA_FEATURE, 'volumes', PINNED_RELEASE_REDEPLOY_FEATURE, ...managedDatabases.map((kind) => 'managed-' + kind)],
   });
   const refuse = async (): Promise<never> => { throw new Error('Hosting operations require a bound instance'); };
   async function call(action: CustomerHostingCommand['action'], body: object) {
@@ -108,7 +114,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
   }
   return {
     describe: () => ({ ...info(), operations: [...info().operations] }),
-    validatePlan: planIssues,
+    validatePlan,
     applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
     bindInstance(instance) {
       if (instance.teamId !== launch.teamId || instance.provider !== 'railway') return undefined;
@@ -119,7 +125,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
       }
       return {
         describe: () => ({ ...info(), operations: [...info().operations] }),
-        validatePlan: planIssues,
+        validatePlan,
         applyPlan: async (plan) => ApplyResultSchema.parse(await call('hosting-apply', { target: await releaseTarget(), plan })),
         readState: async (id) => {
           if (target.id !== id) throw new Error('Hosting instance did not match the bound target');

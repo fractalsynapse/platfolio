@@ -30,6 +30,7 @@ export const InstallationJournalSchema = z.object({
   domains: z.array(domain).max(30).optional(),
   requested: z.array(installationEnvironment).min(1).max(2),
   projectId: safeId.optional(),
+  projectCreateSubmitted: z.boolean().optional(),
   submitted: z.array(installationEnvironment).max(2),
   environments: z.array(readyEnvironment).max(2),
   managedFirstSignIn: z.array(installationEnvironment).max(2).optional(),

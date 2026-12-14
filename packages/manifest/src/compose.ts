@@ -43,18 +43,43 @@ export interface ParsedCompose { manifest?: Manifest; issues: ComposeIssue[] }
  * the resolver is keyed by service name and returns either a full `image@digest` or nothing.
  */
 const record = z.record(z.string(), z.unknown());
+const deploymentService = z.object({
+  hosting: record.optional(),
+  compose: record.optional(),
+  unset: z.array(z.string().min(1)).optional(),
+  artifact: z.string().min(1).optional(),
+}).strict();
+const deploymentSettings = z.object({
+  omitServices: z.array(z.string().min(1)).optional(),
+  services: z.record(z.string(), deploymentService).optional(),
+}).strict();
 const deploymentConfiguration = z.object({
   platform: record,
-  omitServices: z.array(z.string().min(1)).optional(),
-  services: z.record(z.string(), z.object({
-    hosting: record.optional(),
-    compose: record.optional(),
-    unset: z.array(z.string().min(1)).optional(),
-  }).strict()).optional(),
+  ...deploymentSettings.shape,
+  profiles: z.record(z.string(), deploymentSettings).optional(),
+  developmentOnlyServices: z.array(z.string().min(1)).optional(),
 }).strict();
 
-export function parseComposeDeploymentConfiguration(text: string) {
-  return deploymentConfiguration.parse(parseYaml(text, { uniqueKeys: true }));
+export function parseComposeDeploymentConfiguration(text: string, profiles: readonly string[] = []) {
+  const configuration = deploymentConfiguration.parse(parseYaml(text, { uniqueKeys: true }));
+  if (!profiles.length) return configuration;
+  const omitted = new Set(configuration.omitServices);
+  const services = { ...configuration.services };
+  for (const profile of profiles) {
+    const settings = configuration.profiles?.[profile];
+    if (!settings) throw new Error('Unknown hosting profile ' + profile);
+    for (const name of settings.omitServices ?? []) omitted.add(name);
+    for (const [name, value] of Object.entries(settings.services ?? {})) {
+      const previous = services[name];
+      services[name] = {
+        ...previous, ...value,
+        hosting: { ...previous?.hosting, ...value.hosting },
+        compose: { ...previous?.compose, ...value.compose },
+      };
+    }
+  }
+  for (const name of omitted) delete services[name];
+  return { ...configuration, services, omitServices: [...omitted] };
 }
 
 export interface ComposeOptions {
@@ -325,7 +350,8 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     // A built service takes its artifact from the resolver when one exists. A committed digest is still
     // honoured, because the CLI and the plan cache have no resolver; what changed is that the committed digest
     // is no longer REQUIRED for a fork to be installable (D54).
-    const image = (isBuilt ? options.resolveArtifact?.(name) : options.resolvePreparedImage?.(name)) ?? committed;
+    const artifact = options.configuration?.services?.[name]?.artifact ?? name;
+    const image = (isBuilt ? options.resolveArtifact?.(artifact) : options.resolvePreparedImage?.(name)) ?? committed;
     if (!image) {
       issues.push({ path: `services.${name}.image`, code: isBuilt ? 'no-artifact' : 'compose-image-unpinned',
         message: isBuilt
