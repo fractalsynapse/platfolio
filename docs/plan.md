@@ -129,7 +129,16 @@ For P4.4, restore the approved first-party Starter Web OCI 0.1.1 publication fro
 
 ### Private platform production pilot
 
-Complete the [hosting extensibility gate](#hosting-extensibility-before-production) on staging before deploying the production hub or launching a production spoke.
+Verify the full CI/CD path on the production hub first. Complete the
+[hosting extensibility gate](#hosting-extensibility-before-production) on staging
+before launching the production spoke and deploying the company platform.
+
+For the hub-only verification, start the timer when the exact release candidate
+lands on remote `staging`. Record the staging deploy, promotion, Production
+checks, stable tag, DNS wait, and Release result. Finish when Release verifies
+the tagged hub over HTTPS in the existing Railway production environment.
+Track approval and DNS wait separately from workflow runtime. Existing spoke
+and application acceptance checks stay in the hosting pilot.
 
 The maintainer approved preparing a limited 0.10.0 production pilot for self-contained platform hosting while Phase 6 hosted acceptance continues on staging. The limited pilot starts with the production hub and Fractal Synapse private workspace. Keep Stripe off and checkout paused. Shared Identity replacement and stateful app recovery remain Phase 6 staging checks. Marketplace publishing, commerce, and support follow their existing plan phases.
 

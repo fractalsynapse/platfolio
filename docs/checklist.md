@@ -1492,6 +1492,16 @@ returned HTTP 404.
   - [x] Verify deployment of the rehearsal spoke. The workspace record reported Deployment verified on `5753a2a8`, and the maintainer confirmed successful local owner sign-in and completion of guided setup in Firefox. [Staging workspace record](https://preview.platfolio.dev/dashboard/teams/fractalsynapse/spokes/205513e9-7586-400b-b5c4-4e4b2b9e5352)
   - [ ] Record the approved spoke installer digest, verified launch resume, in-place upgrade, and cleanup evidence from the hosted rehearsal.
 
+#### Production hub CI/CD verification
+
+The first timed release verifies the hub pipeline through the existing Railway
+`production` environment. Spoke and application deployment follow this run.
+
+- [x] Verify the production target. Railway shows one `platfolio-hub` project, seven healthy staging services, and zero production services or volumes. GitHub selects `production-hub`, uses the hub profile, and pins the verified project and production environment IDs. The initial owner and Keycloak secrets are present. The Railway installer template resolves. Stripe is off and checkout is paused. Deployment stays disabled until the exact candidate is approved. [Railway project](https://railway.com/project/dcd5261a-f281-4510-a7af-b0381192c07a) · [GitHub environment](https://github.com/fractalsynapse/platfolio/settings/environments)
+- [ ] Land the `0.11.0` candidate on remote `staging` and verify its image build and staging rollout. Record the merge time as the start of the release clock.
+- [ ] Review the exact promotion candidate and pass the full Production suite on the protected `main` commit. Verify the immutable image artifact for that commit.
+- [ ] Enable the approved production deployment, push its stable tag, apply the DNS records emitted by Release, and verify HTTPS, build identity, issuer, and API readiness. Confirm Railway still has one hub project with separate staging and production environments. Record elapsed CI, approval, and DNS time. Registry, private workspaces, and app deployments have separate acceptance.
+
 #### Current cutover preflight
 
 On December 12, Railway reported zero service instances and zero mounted volumes in `platfolio-hub` → `production`. Staging shares the project and runs in its own environment. The production deployment flag is enabled, and GitHub reads back Stripe `off` and checkout `paused`. The approved release still needs `production-hub`'s missing `PLATFOLIO_HUB_ENVIRONMENT_ID` set to the existing production environment `537b18f1-ca92-4c7d-aa02-755696536ce2`. The CI target verifier requires this ID. The production Site, API, and Identity hostnames currently fail TLS hostname validation. No registry hostname is configured for this pilot. [Railway project](https://railway.com/project/c11f9082-7927-4f8a-8f12-1615c2ee2f7a) · [Production CI](../.github/workflows/production.yml) · [Target verifier](../scripts/hub-railway-project.ts)
