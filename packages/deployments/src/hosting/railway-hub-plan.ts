@@ -11,7 +11,7 @@ export const hubTargets = {
   production: { project: hubProjectName, environment: 'production', instance: hubProjectName, installation: 'platfolio-hub-production' },
 } as const;
 export type HubTarget = keyof typeof hubTargets;
-interface StagingOptions {
+interface HubOptions {
   recoverySpoke?: string | undefined;
   stageSharedIdentity?: boolean;
   crossSpokeServices?: 'on' | 'off' | undefined;
@@ -38,10 +38,10 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: HubStripeSettings, publisherTeam?: string,
-spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail }: StagingOptions = {}) {
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail }: HubOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision private workspaces.');
-  if (mail && target !== 'staging') throw new Error('Use the staging SMTP relay only on the staging hub.');
+  if (mail && target === 'preview') throw new Error('Preview does not configure the hub SMTP relay.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
     throw new Error('Stripe belongs to the staging sandbox or the live production hub.');
   }

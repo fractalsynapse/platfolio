@@ -23,7 +23,7 @@ inputs:
   r2-secret-key:
     description: Hub registry R2 secret key
   smtp-password:
-    description: Staging hub SMTP password
+    description: SMTP password for the selected hub environment
   stripe-api-key:
     description: Hub Stripe API key when enabled
   stripe-webhook-secret:
@@ -132,11 +132,11 @@ runs:
         PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
         PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ fromJSON(inputs.configuration).PLATFOLIO_INSTALL_OWNER_EMAIL }}
         PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ fromJSON(inputs.configuration).PLATFOLIO_MAIL_ADMIN_SUBJECT }}
-        PLATFOLIO_SMTP_HOST: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SMTP_HOST || '' }}
-        PLATFOLIO_SMTP_PORT: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SMTP_PORT || '' }}
-        PLATFOLIO_SMTP_USER: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SMTP_USER || '' }}
-        PLATFOLIO_EMAIL_FROM: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_EMAIL_FROM || '' }}
-        PLATFOLIO_SMTP_PASSWORD: ${{ inputs.environment == 'staging' && inputs.smtp-password || '' }}
+        PLATFOLIO_SMTP_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_SMTP_HOST }}
+        PLATFOLIO_SMTP_PORT: ${{ fromJSON(inputs.configuration).PLATFOLIO_SMTP_PORT }}
+        PLATFOLIO_SMTP_USER: ${{ fromJSON(inputs.configuration).PLATFOLIO_SMTP_USER }}
+        PLATFOLIO_EMAIL_FROM: ${{ fromJSON(inputs.configuration).PLATFOLIO_EMAIL_FROM }}
+        PLATFOLIO_SMTP_PASSWORD: ${{ inputs.smtp-password }}
         PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
         PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ fromJSON(inputs.configuration).PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
       shell: bash

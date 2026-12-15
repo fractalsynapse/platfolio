@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { checkRecoveredPublication, stagingHubMail } from '../../../scripts/deploy-hub.ts';
+import { checkRecoveredPublication, hubMail } from '../../../scripts/deploy-hub.ts';
 import { hubPlan } from '../../deployments/src/hosting/railway-hub-plan.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName, resolveRailwayHubTarget } from '../../workspaces/src/railway-hub-target.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
@@ -74,7 +74,7 @@ test('routine hub deployment fails closed without the two exact environment bind
   assert.equal(mock.environments.size, 1);
 });
 
-function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<typeof stagingHubMail>>['settings'], artifacts?: string) {
+function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<typeof hubMail>>['settings'], artifacts?: string) {
   const host = (service: string) => `${service}-${target}.example.com`;
   const pin = (image: string) => {
     const digest = createHash('sha256').update([target, image, revision].join('/')).digest('hex');
@@ -85,20 +85,24 @@ function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<type
     undefined, undefined, undefined, undefined, { mail });
 }
 
-test('staging bootstrap mail references its password only on Keycloak and refuses partial settings', () => {
-  assert.equal(stagingHubMail({}), undefined);
-  assert.throws(() => stagingHubMail({ PLATFOLIO_SMTP_PASSWORD: 'fixture-password' }), /complete staging hub SMTP/);
-  const mail = stagingHubMail({ PLATFOLIO_SMTP_HOST: 'smtp.example.com', PLATFOLIO_SMTP_PORT: '465',
+test('hub bootstrap mail references its password only on Keycloak in either environment', () => {
+  assert.equal(hubMail({}), undefined);
+  assert.throws(() => hubMail({ PLATFOLIO_SMTP_PASSWORD: 'fixture-password' }), /complete hub SMTP/);
+  const mail = hubMail({ PLATFOLIO_SMTP_HOST: 'smtp.example.com', PLATFOLIO_SMTP_PORT: '465',
     PLATFOLIO_SMTP_USER: 'sender@example.com', PLATFOLIO_EMAIL_FROM: 'sender@example.com',
     PLATFOLIO_SMTP_PASSWORD: 'fixture-password' })!;
-  assert.throws(() => plan('production', 'mail', mail.settings), /only on the staging hub/);
-  const staging = plan('staging', 'mail', mail.settings);
-  const services = staging.environments[0]!.services;
-  const identity = services.find(({ name }) => name === 'identity')!;
-  assert.equal(identity.env.find(({ name }) => name === 'PLATFOLIO_SMTP_HOST')?.literal, 'smtp.example.com');
-  assert.deepEqual(services.filter(({ secrets }) => secrets.some(({ name }) => name === 'PLATFOLIO_SMTP_PASSWORD'))
-    .map(({ name }) => name), ['identity']);
-  assert.equal(JSON.stringify(staging).includes(mail.password), false);
+  for (const target of ['staging', 'production'] as const) {
+    const deployment = plan(target, 'mail', mail.settings);
+    const services = deployment.environments[0]!.services;
+    const identity = services.find(({ name }) => name === 'identity')!;
+    for (const [key, value] of Object.entries(mail.settings)) {
+      assert.equal(identity.env.find(({ name }) => name === key)?.literal, value);
+      assert.ok(services.every((service) => service === identity || !service.env.some(({ name }) => name === key)));
+    }
+    assert.deepEqual(services.filter(({ secrets }) => secrets.some(({ name }) => name === 'PLATFOLIO_SMTP_PASSWORD'))
+      .map(({ name }) => name), ['identity']);
+    assert.equal(JSON.stringify(deployment).includes(mail.password), false);
+  }
 });
 
 test('hub template placement, lost reply recovery, and in-place updates share one plugin and preserve the other environment', async () => {

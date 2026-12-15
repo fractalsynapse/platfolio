@@ -130,6 +130,12 @@ runs:
     - shell: bash
       run: pnpm install --frozen-lockfile
 
+    - name: Verify hub SMTP bootstrap on a fresh identity realm
+      env:
+        IDENTITY_IMAGE: ${{ steps.identity.outputs.image }}
+      shell: bash
+      run: pnpm exec tsx scripts/smoke-hub-mail.ts "$IDENTITY_IMAGE"
+
     - name: Smoke test the imported operator account
       if: inputs.comprehensive == 'true'
       env:
