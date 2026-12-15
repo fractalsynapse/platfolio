@@ -27,6 +27,9 @@ const placement = hubPlan('production', pin,
   owner, undefined, undefined, '1.2.3', undefined, undefined, undefined, undefined, { mail: mail.settings }).environments[0]!;
 const settings = placement.services.find(({ name }) => name === 'identity')!;
 assert.ok(settings.secrets.some(({ name }) => name === 'PLATFOLIO_SMTP_PASSWORD'));
+const identityVariables = new Set([
+  'PLATFOLIO_DEPLOY_PROFILE', 'PLATFOLIO_ACCOUNT_POLICY', 'PLATFOLIO_INSTALL_OWNER_EMAIL', ...Object.keys(mail.settings),
+]);
 const directory = mkdtempSync(join(tmpdir(), 'platfolio-hub-mail-'));
 const cert = join(directory, 'cert.pem');
 const key = join(directory, 'key.pem');
@@ -48,7 +51,7 @@ const fixture = JSON.stringify({ services: {
     ports: ['127.0.0.1::8080'],
     command: ['start-private', '--db=dev-file', '--http-enabled=true', '--hostname-strict=false'],
     environment: {
-      ...Object.fromEntries(settings.env.filter(({ name }) => name.startsWith('PLATFOLIO_'))
+      ...Object.fromEntries(settings.env.filter(({ name }) => identityVariables.has(name))
         .map(({ name, literal }) => [name, literal])),
       PLATFOLIO_SITE_ORIGIN: site,
       PLATFOLIO_INSTALL_OWNER_PASSWORD: ownerPassword,
