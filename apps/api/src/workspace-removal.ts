@@ -4,6 +4,7 @@ import type { Store } from '@platfolio/contracts';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { createWorkspaceRemovalReview, workspaceRemovalResult, workspaceRemovalTarget, type WorkspaceRemovalReview } from '@platfolio/workspaces/removal';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
+import type { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
 
@@ -16,7 +17,7 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 const reconnect = { status: 422, code: 'provider_authorization_required', reason: 'Reconnect the original Railway workspace to continue.' } as const;
 
 export function workspaceRemoval(store: RemovalStore, connections: Connections | undefined, installationId: string,
-  siteOrigin: string, active: Set<() => void>) {
+  siteOrigin: string, active: Set<() => void>, installedPin: ReturnType<typeof workspacePackages>['installedPin']) {
   const connection = (owner: Owner, workspaceId: string) => connections?.list(owner).find(({ status, allowedResources }) =>
     status === 'verified' && allowedResources?.includes(workspaceId));
   const grant = (owner: Owner, workspaceId: string) => {
@@ -25,6 +26,8 @@ export function workspaceRemoval(store: RemovalStore, connections: Connections |
   };
   const rowFor = async (owner: Owner, id: string) =>
     (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find((row) => row.id === id);
+  const scopeFor = async (owner: Owner, row: InstallationJournal) =>
+    workspaceRemovalTarget(row, await installedPin(owner, row.packageReleaseId));
   const member = async (owner: Owner) => {
     const record = await store.getTeamMember(owner.teamId, owner.personId);
     return !record.ok ? 404 : record.value.role === 'owner' ? 200 : 403;
@@ -39,7 +42,7 @@ export function workspaceRemoval(store: RemovalStore, connections: Connections |
     const row = await rowFor(owner, intent.spokeId);
     if (!row) return { status: 404 } as const;
     if (intent.checkpointIds.length) return { status: 422, reason: 'Verify and export those checkpoints from the private workspace before removal.' } as const;
-    const scope = workspaceRemovalTarget(row);
+    const scope = await scopeFor(owner, row);
     if (!scope || row.state !== 'ready' || row.maintenance) return { status: 409, reason: 'Verify the installed production project and finish any pending workspace change first.' } as const;
     const requestKey = hash(key);
     const intentDigest = hash([installationId, intent, scope.target, scope.pin.releaseId]);
@@ -71,7 +74,7 @@ export function workspaceRemoval(store: RemovalStore, connections: Connections |
     if (!saved.approvalId || !retry && Date.parse(saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Approve a fresh workspace removal review.' } as const;
     const target = review.target;
     const row = await rowFor(owner, target.id);
-    const scope = row && workspaceRemovalTarget(row);
+    const scope = row && await scopeFor(owner, row);
     if (!row || !scope || row.projectId !== target.projectId || row.workspaceId !== target.workspaceId || row.name !== target.name ||
       scope.pin.releaseId !== review.plan.expected?.releaseId || (retry ? row.updateOperationId !== saved.id || row.maintenance?.action !== 'wipe'
         : row.state !== 'ready' || Boolean(row.maintenance))) return { status: 412, reason: 'The recorded workspace changed. Review the original project before retrying.' } as const;

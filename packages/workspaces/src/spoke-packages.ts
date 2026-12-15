@@ -6,6 +6,7 @@ import { inspectRailwayInstaller } from '../../contracts/src/railway-installatio
 import { customerInstallationNames } from '../../contracts/src/customer-installation-services.ts';
 import type { SpokePackageAdmission } from '../../contracts/src/spoke-package-catalog.ts';
 import { spokePackage } from './spoke-package.ts';
+import { recordedSpokePin } from './spoke-pin.ts';
 
 type Package = components['schemas']['SpokePackage'];
 type Scope = { teamId: string; personId: string };
@@ -38,6 +39,12 @@ export function workspacePackages(store: Pick<Store, 'getTeamMember' | 'spokePac
   ...firstParty: Parameters<typeof spokePackage>) {
   const standard = spokePackage(...firstParty);
   const mayRead = async (scope: Scope) => (await store.getTeamMember(scope.teamId, scope.personId)).ok;
+  async function get(scope: Scope | undefined, id: string, includeWithdrawn = false): Promise<{ release: Package; recipe?: InstallationRecipePin } | undefined> {
+    if (scope && !await mayRead(scope)) return;
+    if (standard?.id === id) return { release: standard };
+    const grant = scope && await store.spokePackages.read(scope.teamId, id, includeWithdrawn);
+    if (grant) return admittedSpokePackage(grant);
+  }
   return {
     standard,
     async list(scope: Scope | undefined, query: Record<string, unknown>) {
@@ -47,11 +54,10 @@ export function workspacePackages(store: Pick<Store, 'getTeamMember' | 'spokePac
       return paginateById(releases, typeof query.limit === 'number' ? query.limit : 30,
         typeof query.cursor === 'string' ? query.cursor : undefined, ['spoke-packages', scope?.teamId ?? null]);
     },
-    async get(scope: Scope | undefined, id: string, includeWithdrawn = false): Promise<{ release: Package; recipe?: InstallationRecipePin } | undefined> {
-      if (scope && !await mayRead(scope)) return;
-      if (standard?.id === id) return { release: standard };
-      const grant = scope && await store.spokePackages.read(scope.teamId, id, includeWithdrawn);
-      if (grant) return admittedSpokePackage(grant);
+    get,
+    async installedPin(scope: Scope, id: string | undefined) {
+      // Withdrawal closes new selections. Maintenance still needs the installed attestation.
+      return id?.startsWith('spoke-custom-') ? (await get(scope, id, true))?.release.pin : recordedSpokePin(id);
     },
   };
 }

@@ -2,12 +2,13 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { configuredHubSignInRegistration, installationBootstrap, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { presentSpoke, spokePackage } from '@platfolio/workspaces';
+import { presentSpoke } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, reviewedWorkspaceAdditions, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
+import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import { replayRailwayInstaller } from '@platfolio/contracts/railway-installation';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
@@ -28,9 +29,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
   const registration = configuredHubSignInRegistration(config);
-  const release = spokePackage(config.installation?.configuration, config.build);
+  const packages = workspacePackages(store, config.installation?.configuration, config.build);
+  const release = packages.standard;
   const active = new Set<() => void>();
-  const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active);
+  const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active, packages.installedPin);
   const domains = workspaceDomainOperations(context, connections, active, domainChecks);
 
   const reply = (review: WorkspaceReview | DomainReview | WorkspaceRemovalReview, row: InstallationJournal, actorId = row.personId) => {
