@@ -142,7 +142,6 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        pnpm exec tsx scripts/check-r2-registry.ts
         args=(--target="$DEPLOY_ENVIRONMENT" --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
         if [ -n "$RELEASE_TAG" ]; then args+=(--release-tag="$RELEASE_TAG"); fi
         pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"

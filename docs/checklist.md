@@ -1585,6 +1585,15 @@ With the approved settings, the original company Compose has three remaining pla
 
 The earlier `0.10.0` rollout verified the production hub before Railway was reset. It did not launch the private production workspace or company platform. On December 12, the current `platfolio-hub` project's `production` environment reported zero services, and the public production Site, API, and Identity checks failed TLS verification. GitHub's production environment still showed Stripe `off` and checkout `paused`. The new pilot requires a reviewed candidate for the current topology and a verified hosted recovery path. The maintainer directed completion of the remaining Phase 7 delivery check, then Phase 6 hosted acceptance and this pilot, before Phase 8.
 
+### Production hub registry
+
+The `0.11.1` Release omitted the artifact gateway and backend because production registry settings were absent. Its public check used the configured host list, so it passed after the Site, API, and Identity checks without requiring a registry. [Production Release](https://github.com/fractalsynapse/platfolio/actions/runs/49475577237)
+
+- [x] Create the separate `platfolio-marketplace-production` R2 bucket and verify public access is disabled. [R2 bucket](https://dash.cloudflare.com/bf5e29987a8968cae9f2a2cbd87ff966/r2/default/buckets/platfolio-marketplace-production)
+- [x] Verify locally that hub CI rejects missing registry configuration and that adding both registry services to an existing production environment preserves the five installed workloads, existing volumes, and staging inventory.
+- [ ] Save the production-only bucket credential in CI. Deploy through a reviewed stable release and verify both registry services, DNS, TLS, and Stripe off with checkout paused.
+- [ ] Pull and verify an exact Platfolio image digest through the production gateway with a short-lived pull grant. Record the digest and anonymous denial.
+
 ## P7 · Marketplace publishing and delivery
 
 [Phase plan](plan.md#p7-marketplace-publishing-and-delivery)
