@@ -1000,6 +1000,15 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.11.1]
+
+### Fixed — Bootstrap production hub mail through CI (#288)
+
+Production CI passes the selected hub's SMTP settings to Keycloak. A fresh
+realm tests the relay before saving it and enabling registration and password
+recovery. The image build verifies delivery on fresh Keycloak with a local
+authenticated TLS relay. Stripe remains off and checkout remains paused.
+
 ## [0.11.0]
 
 ### Changed — Verify the production hub through the shared release pipeline (#288)

@@ -19,14 +19,14 @@ import { installationAuthorizationCallback } from '../apps/control-plane/src/ins
 import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const root = new URL('../', import.meta.url);
-export function stagingHubMail(env: NodeJS.ProcessEnv) {
+export function hubMail(env: NodeJS.ProcessEnv) {
   const { PLATFOLIO_SMTP_HOST: host, PLATFOLIO_SMTP_PORT: port, PLATFOLIO_SMTP_USER: user,
     PLATFOLIO_EMAIL_FROM: from, PLATFOLIO_SMTP_PASSWORD: password } = env;
   if (![host, port, user, from, password].some(Boolean)) return;
   if (!host || !/^[a-zA-Z0-9.-]{1,253}$/.test(host) || !port || !/^[0-9]{1,5}$/.test(port) ||
       Number(port) < 1 || Number(port) > 65535 || !user?.trim() || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from) ||
       !password?.trim()) {
-    throw new Error('Configure the complete staging hub SMTP settings and password in CI.');
+    throw new Error('Configure the complete hub SMTP settings and password in CI.');
   }
   return { settings: { PLATFOLIO_SMTP_HOST: host, PLATFOLIO_SMTP_PORT: port,
     PLATFOLIO_SMTP_USER: user, PLATFOLIO_EMAIL_FROM: from }, password };
@@ -139,7 +139,7 @@ async function main() {
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hubHostname(site));
-  const mail = target === 'staging' ? stagingHubMail(process.env) : undefined;
+  const mail = target === 'preview' ? undefined : hubMail(process.env);
   const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
