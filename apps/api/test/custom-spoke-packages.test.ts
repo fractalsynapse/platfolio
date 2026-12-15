@@ -28,6 +28,7 @@ test('a team resumes, upgrades, and removes its original project on attested pac
   let retries = 0;
   let upgrades = 0;
   let removals = 0;
+  const projectId = randomUUID();
   const removalInventory = { digest: 'sha256:' + 'f'.repeat(64), placementDigest: 'sha256:' + 'e'.repeat(64),
     services: ['private-site-production'], volumes: ['fixture-data'], domains: ['private-site.up.railway.app'] };
   config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
@@ -41,21 +42,21 @@ test('a team resumes, upgrades, and removes its original project on attested pac
           if (!recovery.projectCreateSubmitted) {
             await recovery.beforeProjectCreate?.();
             submissions++;
-            await observer.project('fixture-project');
+            await observer.project(projectId);
             await recovery.beforeWrite('production');
             throw new Error('The provider accepted the request and the connection closed');
           }
           retries++;
-          assert.equal(recovery.projectId, 'fixture-project');
+          assert.equal(recovery.projectId, projectId);
           assert.deepEqual(recovery.submitted, ['production']);
           await observer.environment('production', 'https://private-site.up.railway.app');
         },
         async inspectRemoval(target) {
-          assert.equal(target.projectId, 'fixture-project');
+          assert.equal(target.projectId, projectId);
           return removalInventory;
         },
         async maintain(target, action, observer, beforeWrite) {
-          assert.equal(target.projectId, 'fixture-project');
+          assert.equal(target.projectId, projectId);
           assert.deepEqual(target.requested, ['production']);
           if (action.action === 'wipe') {
             assert.equal(action.inventoryDigest, removalInventory.digest);
@@ -188,7 +189,7 @@ test('a team resumes, upgrades, and removes its original project on attested pac
     body: { action: 'remove', spokeId: plan.id, checkpointIds: [] } });
   assert.equal(removal.response.status, 201, JSON.stringify(removal.error));
   assert.deepEqual(removal.data?.expected, second.release.pin);
-  assert.equal(removal.data?.evidence?.[0]?.reference, 'fixture-project');
+  assert.equal(removal.data?.evidence?.[0]?.reference, projectId);
   await apply(removal.data);
   await read(removal.data!.id, 'succeeded');
   assert.equal(removals, 1);
