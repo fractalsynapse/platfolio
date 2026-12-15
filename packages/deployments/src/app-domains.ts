@@ -10,6 +10,7 @@ import type { DeploymentAddress, DeploymentReview, ReadConnection } from './depl
 
 type Domain = components['schemas']['Domain'];
 type AppDomainCommand = Exclude<ProviderCommand, { action: 'health' }>;
+type ActiveAddress = NonNullable<components['schemas']['DomainPage']['activeAddresses']>[number];
 type ProviderAddress = NonNullable<components['schemas']['DomainPage']['providerAddresses']>[number];
 type Plan = components['schemas']['Plan'];
 type Operation = components['schemas']['Operation'];
@@ -23,6 +24,7 @@ export type AppDomainReview = {
   kind: 'app-domain';
   command: AppDomainCommand;
   target: Target;
+  journalDeploymentId?: string;
   plan: Plan;
   createdAt: string;
 };
@@ -32,10 +34,14 @@ const unavailable = { status: 503, reason: 'Reconnect Railway or try checking th
 
 function targetKey({ target, projectId, environment, service }: Target) {
   return [target.teamId, target.id, target.name, target.provider, target.workspaceId,
-    projectId, environment, service.service, service.deploymentId, service.digest, service.port];
+    projectId, environment, service.service, service.deploymentId, service.digest, service.port, service.healthPath];
 }
 const intent = (installationId: string, target: Target, command: AppDomainCommand, domainId?: string) =>
   hash([installationId, targetKey(target), command, domainId]);
+
+function withDeployment(target: Target, deploymentId: string): Target {
+  return { ...target, service: { ...target.service, deploymentId } };
+}
 
 function domainView(domain: ObservedAppDomains['domains'][number], service: string, observedAt: string): Domain {
   const https = domain.certificateStatus === 'issued' ? 'ready' : domain.certificateStatus;
@@ -65,40 +71,51 @@ export function appDomains(store: DomainStore, team: string, installationId: str
     if (!applied?.projectId || !applied.observed) return [];
     const saved = await store.readAppDeploymentEvidence({ ...address, id: applied.id });
     const review = saved?.review as DeploymentReview | undefined;
-    const placement = review?.providerPlan?.environments.find(({ name }) => name === environment);
-    if (review?.kind !== 'deployment' || !placement || !review.providerTarget) return [];
+    const plan = review?.providerPlan;
+    const placement = plan?.environments.find(({ name }) => name === environment);
+    if (review?.kind !== 'deployment' || !plan || !placement || !review.providerTarget) return [];
     const current = await connection(address);
-    if (current?.status !== 'verified' || !current.allowedResources?.includes(review.providerTarget)) return unavailable;
+    if (current?.status !== 'verified' || current.integrationId !== plan.provider ||
+      current.id !== review.plan.targetConnection || !current.allowedResources?.includes(review.providerTarget)) return unavailable;
     const common = {
-      target: { id: appId, name: app.slug, teamId, provider: 'railway' as const, workspaceId: review.providerTarget },
+      target: { id: appId, name: app.slug, teamId, provider: plan.provider, workspaceId: review.providerTarget },
       projectId: applied.projectId, environment: environment as Target['environment'],
     };
     return applied.observed.flatMap((service) => {
       const port = placement.domains.find(({ service: name }) => name === service.service)?.port;
-      return port ? [{ ...common, service: { ...service, port } }] : [];
+      const healthPath = placement.services.find(({ name }) => name === service.service)?.healthPath;
+      return port ? [{ ...common, service: { ...service, port, ...(healthPath ? { healthPath } : {}) } }] : [];
     });
   }
 
   async function inspect(scope: Target[]) {
     const items: Domain[] = [];
     const providerAddresses: ProviderAddress[] = [];
+    const activeAddresses: ActiveAddress[] = [];
     for (const target of scope) {
       const observed = await worker({ ...target, command: { action: 'list' } });
       if (observed?.outcome !== 'observed') return;
       const service = target.service.service;
-      items.push(...observed.domains.map((row) => domainView(row, service, observed.observedAt)));
+      const serviceDomains = observed.domains.map((row) => domainView(row, service, observed.observedAt));
+      items.push(...serviceDomains);
       if (observed.address) providerAddresses.push({ ...observed.address, service, observedAt: observed.observedAt });
+      const verified = serviceDomains.filter((domain) => domain.dns === 'verified' && domain.https === 'ready' && domain.endpoint === 'verified');
+      const active = verified.length === 1 ? verified[0] : undefined;
+      if (active) activeAddresses.push({ service, url: 'https://' + active.hostname, source: 'custom' });
+      else if (observed.address) activeAddresses.push({ service, url: observed.address.url, source: 'provider' });
     }
-    return { items, providerAddresses };
+    return { items, providerAddresses, activeAddresses };
   }
 
-  async function reserve(address: DeploymentAddress, target: Target, command: AppDomainCommand, key: string, domainId?: string) {
+  async function reserve(address: DeploymentAddress, journalTarget: Target, command: AppDomainCommand, key: string,
+    activeDeploymentId = journalTarget.service.deploymentId, domainId?: string) {
     const { teamId, appId, environment, personId } = address;
     const id = randomUUID();
     const createdAt = new Date().toISOString();
     const expiresAt = new Date(Date.parse(createdAt) + 30 * 60_000).toISOString();
-    const intentDigest = intent(installationId, target, command, domainId);
-    const digest = 'sha256:' + hash([intentDigest, id, expiresAt]);
+    const intentDigest = intent(installationId, journalTarget, command, domainId);
+    const target = withDeployment(journalTarget, activeDeploymentId);
+    const digest = 'sha256:' + hash([intentDigest, activeDeploymentId, id, expiresAt]);
     const changes = command.action === 'list' ? [] : [
       `${command.action === 'attach' ? 'Attach' : 'Remove'} ${command.hostname} for ${target.service.service} in ${environment}.`,
       'Keep the Railway service address and the verified deployment.',
@@ -107,7 +124,8 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       action: (command.action === 'list' ? 'probe' : command.action) + '_app_domain', approval: 'human', blockers: [],
       targetConnection: 'railway', changes,
       review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href } };
-    const document: AppDomainReview = { kind: 'app-domain', plan, command, target, createdAt };
+    const document: AppDomainReview = { kind: 'app-domain', plan, command, target, createdAt,
+      journalDeploymentId: journalTarget.service.deploymentId };
     return store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey: requestKey(key),
       intentDigest, digest, expiresAt, document });
   }
@@ -150,7 +168,8 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       if (Date.parse(current.expiresAt) <= Date.now()) return { status: 412, reason: 'Request a fresh domain review.' } as const;
       const scope = await targets({ teamId, appId, environment, personId: entry.actorId }, true);
       if ('status' in scope) return scope;
-      if (!scope.some((target) => hash(targetKey(target)) === hash(targetKey(review.target)))) {
+      const journalTarget = withDeployment(review.target, review.journalDeploymentId ?? review.target.service.deploymentId);
+      if (!scope.some((target) => hash(targetKey(target)) === hash(targetKey(journalTarget)))) {
         return { status: 412, reason: 'The applied deployment changed. Open Domains and request a fresh review.' } as const;
       }
       const result = await worker({ ...review.target, command: review.command }).catch(() => undefined);
@@ -162,13 +181,31 @@ export function appDomains(store: DomainStore, team: string, installationId: str
   }
 
   return {
+    async activeServiceAddress(address: DeploymentAddress, serviceName: string) {
+      const scope = await targets(address, false);
+      if ('status' in scope) return scope.status === 503 ? null : undefined;
+      const service = scope.find(({ service }) => service.service === serviceName);
+      if (!service) return;
+      const evidence = await inspect([service]);
+      if (!evidence) return null;
+      const active = evidence.activeAddresses[0];
+      if (active?.source === 'custom' || evidence.providerAddresses[0]?.https === 'ready') return active?.url;
+    },
+    async activeWebAddress(address: DeploymentAddress) {
+      const scope = await targets(address, false);
+      if ('status' in scope || scope.length !== 1) return;
+      const draft = (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
+      if (draft?.mappings.services.some(({ sharedIdentity }) => sharedIdentity)) return;
+      const evidence = await inspect(scope);
+      return evidence?.activeAddresses.find(({ source }) => source === 'custom')?.url;
+    },
     async list(address: DeploymentAddress, limit: number, cursor?: string) {
       const scope = await targets(address, false);
       if ('status' in scope) return scope;
       const results = await inspect(scope);
       return results ? { status: 200, body: { ...paginateById(results.items, limit, cursor,
         ['app-domains', address.teamId, address.appId, address.environment, address.personId]),
-        providerAddresses: results.providerAddresses } } as const : unavailable;
+        providerAddresses: results.providerAddresses, activeAddresses: results.activeAddresses } } as const : unavailable;
     },
     async plan(address: DeploymentAddress, input: components['schemas']['DomainPlan'], key: string) {
       const scope = await targets(address, true);
@@ -181,12 +218,15 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       if (!command) return { status: 422, reason: 'Choose the current hostname to remove.' } as const;
       const prior = await store.findWorkspaceReviewByRequest(address.teamId, address.personId, requestKey(key));
       if (prior) return planResult(prior, intent(installationId, target, command));
-      if (command.action === 'detach') {
-        const results = await inspect([target]);
-        if (!results) return unavailable;
-        if (!results.items.some(({ id, hostname }) => id === command.domainId && hostname === command.hostname)) return { status: 404 } as const;
+      const observed = await worker({ ...target, command: { action: 'list' } }).catch(() => undefined);
+      if (observed?.outcome !== 'observed') return unavailable;
+      if (!observed.activeDeploymentId) {
+        return { status: 422, reason: 'Railway has not confirmed a running deployment on the applied image. Check the service before reviewing the domain.' } as const;
       }
-      return planResult(await reserve(address, target, command, key));
+      if (command.action === 'detach' && !observed.domains.some(({ id, host }) =>
+        id === command.domainId && host === command.hostname)) return { status: 404 } as const;
+      return planResult(await reserve(address, target, command, key, observed.activeDeploymentId),
+        intent(installationId, target, command));
     },
     async probe(address: DeploymentAddress, domainId: string, key: string) {
       const scope = await targets(address, true);
@@ -196,7 +236,7 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       const domain = results.items.find(({ id }) => id === domainId);
       const target = domain && scope.find(({ service }) => service.service === domain.service);
       if (!target) return { status: 404 } as const;
-      const saved = await reserve(address, target, { action: 'list' }, key, domainId);
+      const saved = await reserve(address, target, { action: 'list' }, key, target.service.deploymentId, domainId);
       return saved ? run(saved.document as AppDomainReview, saved, undefined) : { status: 409 } as const;
     },
     apply: run,

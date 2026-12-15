@@ -1,12 +1,15 @@
+import type { RailwayTransport } from '../../contracts/src/railway-transport.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { candidateArtifactResolver, checkoutReleaseTags, parseReleaseCandidate, resolveCheckoutCandidate } from '../../../scripts/platform-candidate.ts';
+import { candidateArtifactResolver, checkoutReleaseTags, parseReleaseCandidate, resolveCheckoutCandidate } from '../src/platform-candidate.ts';
 import { buildPlan, parseCompose } from '../src/index.ts';
 import type { InstanceConfig } from '../src/build-plan.ts';
+import { compileInstallationTemplate, installationHostingConfiguration } from '../../workspaces/src/installation-plan.ts';
+import { inspectRailwayInstaller } from '../../contracts/src/railway-installation.ts';
 
 const commit = 'ab'.repeat(20);
 const digestA = `sha256:${'ab'.repeat(32)}`;
@@ -25,7 +28,8 @@ function candidate(digest: string, sourceCommit = commit) {
 function planFor(record: unknown, options: Pick<InstanceConfig, 'domains' | 'environment'> = {}) {
   const resolveArtifact = candidateArtifactResolver(parseReleaseCandidate(record), commit);
   const parsed = parseCompose(composition, {
-    resolveArtifact: (service) => resolveArtifact(service === 'artifact-gateway' ? 'api' : service),
+    configuration: installationHostingConfiguration(['hub']),
+    resolveArtifact,
   });
   assert.deepEqual(parsed.issues, []);
   assert.ok(parsed.manifest);
@@ -57,7 +61,7 @@ test('domain bootstrap options change the hash of the plan they change', () => {
   const generated = planFor(record, { domains: 'generated' });
   assert.ok(declared.environments.some((environment) => environment.domains.length > 0));
   assert.ok(omitted.environments.every((environment) => environment.domains.length === 0));
-  assert.ok(generated.environments.flatMap((environment) => environment.domains).every((domain) => domain.host.endsWith('.generated.up.railway.app')));
+  assert.ok(generated.environments.flatMap((environment) => environment.domains).every((domain) => domain.host.endsWith('.generated.invalid')));
   assert.equal(new Set([declared.planHash, omitted.planHash, generated.planHash]).size, 3);
 });
 
@@ -65,12 +69,52 @@ test('staging selection excludes production from the plan and its hash', () => {
   const record = candidate(digestA);
   const staging = planFor(record, { environment: 'staging' });
   assert.deepEqual(staging.environments.map(({ name }) => name), ['staging']);
-  assert.ok(staging.environments.every(({ services }) => services.every(({ name }) => name !== 'identity')));
-  const marketplace = staging.environments[0]?.services.find(({ name }) => name === 'api')?.env
-    .find(({ name }) => name === 'PLATFOLIO_MARKETPLACE_ENABLED');
-  assert.equal(marketplace?.literal, 'true');
+  assert.equal(staging.environments[0]?.services.find(({ name }) => name === 'identity')?.digest, digestB);
+  const siteOrigin = staging.environments[0]?.services.find(({ name }) => name === 'api')?.env
+    .find(({ name }) => name === 'PLATFOLIO_ALLOWED_ORIGINS');
+  assert.equal(siteOrigin?.literal, 'https://preview.platfolio.dev');
   assert.notEqual(staging.planHash, planFor(record).planHash);
   assert.throws(() => planFor(record, { environment: 'preview' }), /not enabled/);
+});
+
+test('a private workload enters its selected installation plan and installer from configuration', async (t) => {
+  const record = parseReleaseCandidate(candidate(digestA));
+  const resolve = candidateArtifactResolver(record, commit);
+  const workload = `
+  auxiliary-worker:
+    image: ghcr.io/platfolio-fixtures/worker:1@${digestB}
+    expose: ['8080']
+    depends_on: [api]
+`;
+  const compose = composition.replace('\nvolumes:', workload + '\nvolumes:');
+  const hosting = readFileSync(new URL('../../../.platfolio/hosting.yaml', import.meta.url), 'utf8')
+    .replace('services:\n', 'services:\n  auxiliary-worker:\n    hosting: { healthPath: /readyz }\n')
+    .replace('      - installation-worker', '      - installation-worker\n      - auxiliary-worker');
+  const options = { registry: true, instanceId: 'fixture', name: 'fixture', generatedDomains: true } as const;
+  const definition = { compose, hosting };
+  const hub = compileInstallationTemplate({ ...options, role: 'hub', environment: 'staging' }, resolve, undefined, definition);
+  const spoke = compileInstallationTemplate({ ...options, role: 'spoke', environment: 'production' }, resolve, undefined, definition);
+  assert.ok(!hub.environments[0]?.services.some(({ name }) => name === 'auxiliary-worker'));
+  const worker = spoke.environments[0]?.services.find(({ name }) => name === 'auxiliary-worker');
+  assert.equal(worker?.digest, digestB);
+  assert.equal(worker?.healthPath, '/readyz');
+  assert.ok(!spoke.environments[0]?.domains.some(({ service }) => service === 'auxiliary-worker'));
+  const { renderRailwayInstaller } = await import('../../deployments/src/hosting/railway-installer.ts');
+  const work = mkdtempSync(join(tmpdir(), 'platfolio-auxiliary-workload-'));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const file = join(work, 'candidate.json');
+  writeFileSync(file, JSON.stringify(record));
+  const database = { source: { image: 'ghcr.io/platfolio-fixtures/postgres@' + digestA },
+    variables: {}, volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } } };
+  const rendered = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging', undefined, undefined, definition);
+  const auxiliary = Object.values(rendered.serializedConfig.services).find(({ name }) => name === 'auxiliary-worker-staging');
+  assert.ok(auxiliary);
+  assert.equal(auxiliary.deploy?.healthcheckPath, '/readyz');
+  assert.equal(auxiliary.networking, undefined);
+  const inventory = inspectRailwayInstaller({ clientId: 'fixture', callback: 'https://api.example.com',
+    templateCode: 'fixture', revision: commit, templateDigest: rendered.configDigest, installer: rendered.serializedConfig });
+  assert.deepEqual(inventory?.find(({ service }) => service === 'auxiliary-worker'),
+    { service: 'auxiliary-worker', repository: 'ghcr.io/platfolio-fixtures/worker:1', digest: digestB });
 });
 
 test('the release candidate refuses a tag, a mismatched checkout, and a missing service', () => {
@@ -81,37 +125,81 @@ test('the release candidate refuses a tag, a mismatched checkout, and a missing 
   assert.throws(() => candidateArtifactResolver(record, commit)('worker'), /no published image for service "worker"/);
 });
 
-test('the shared composition renders the pinned private installer with its own readiness checks', async (t) => {
-  const { renderRailwayInstaller } = await import('../../../scripts/render-railway-installer.ts');
+test('the shared composition renders the pinned installer from Railway’s database template', async (t) => {
+  const { managedInstallerDatabase, renderRailwayInstaller } = await import('../../deployments/src/hosting/railway-installer.ts');
   const cwd = mkdtempSync(join(tmpdir(), 'platfolio-private-package-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const file = join(cwd, 'release-candidate.json');
   writeFileSync(file, JSON.stringify(candidate(digestA)));
 
-  const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'production');
+  const databaseImage = 'ghcr.io/example/postgres:18';
+  const database = await managedInstallerDatabase({
+    credential: { kind: 'workspace', token: 'fixture' },
+    transport: { async graphql<T>({ operation, variables }: { operation: string; variables?: Record<string, unknown> }) {
+      assert.equal(operation, 'template');
+      assert.deepEqual(variables, { code: 'postgresql' });
+      return { template: { id: 'postgres-template', serializedConfig: { services: { postgres: {
+        source: { image: databaseImage }, networking: { tcpProxies: { public: { port: 5432 } } },
+        volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } },
+        variables: Object.fromEntries(['DATABASE_URL', 'PGHOST', 'PGPORT', 'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD']
+          .map((name) => [name, { defaultValue: 'fixture' }])),
+      } } } } } as T;
+    } },
+  }, async (source) => {
+    assert.equal(source, databaseImage);
+    return source + '@' + digestA;
+  });
+  const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'production');
+  assert.equal(installer.configDigest, 'a9cc6568679460df49d66620ca4c228302e7950d1738e53aefc27dbab5a90ef5');
   const services = Object.values(installer.serializedConfig.services);
   const api = services.find(({ name }) => name === 'private-api-production');
   const site = services.find(({ name }) => name === 'private-site-production');
   const vault = services.find(({ name }) => name === 'openbao-production');
   const storage = services.find(({ name }) => name === 'spoke-registry-backend-production');
   const worker = services.find(({ name }) => name === 'installation-worker-production');
+  const postgres = services.find(({ name }) => name === 'private-db-production');
+  const identity = services.find(({ name }) => name === 'private-identity-production');
+  for (const service of [api, site, identity]) {
+    assert.equal(service?.variables.PLATFOLIO_DEPLOY_PROFILE?.defaultValue, 'spoke');
+  }
   assert.equal(installer.sourceCommit, commit);
   assert.equal(services.length, 7, 'the spoke package includes its private registry storage');
+  assert.equal(postgres?.source.image, databaseImage + '@' + digestA);
+  assert.equal(postgres?.networking, undefined);
+  assert.ok(postgres?.volumeMounts?.data);
   assert.ok(storage);
   assert.ok(storage.source.image.startsWith('registry:3@sha256:'));
   assert.equal(storage.networking, undefined);
   assert.ok(Object.values(storage.volumeMounts ?? {}).some(({ mountPath }) => mountPath === '/var/lib/registry'));
+  const workerCommand = worker?.deploy?.startCommand;
+  assert.ok(typeof workerCommand === 'string');
+  assert.equal(workerCommand, 'sh /app/apps/installation-worker/start.sh');
   assert.deepEqual(worker?.networking?.serviceDomains, { '<hasDomain>': { port: 8081 } });
   assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
   assert.equal(api?.source.image, image + '@' + digestA);
   assert.equal(api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES, undefined);
-  const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'staging', 'on');
+  const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging', 'on');
+  assert.equal(rehearsal.configDigest, 'dbf9bcc920745da3d41388298a9ef4a709b9c388e6fe84260038dda94ab482e3');
+  const stagingCi = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging',
+    undefined, undefined, undefined, { useEnvironmentIdentity: true });
+  const stagingServices = Object.values(stagingCi.serializedConfig.services);
+  for (const name of ['private-api-staging', 'installation-worker-staging']) {
+    assert.equal(stagingServices.find((service) => service.name === name)?.variables.PLATFOLIO_INSTALLATION_ID?.defaultValue,
+      '${{RAILWAY_ENVIRONMENT_ID}}');
+  }
+  assert.equal(api?.variables.PLATFOLIO_INSTALLATION_ID?.defaultValue, '${{RAILWAY_PROJECT_ID}}');
   const optedIn = Object.values(rehearsal.serializedConfig.services).filter(({ variables }) =>
     variables.PLATFOLIO_CROSS_SPOKE_SERVICES?.defaultValue === 'on');
   assert.deepEqual(optedIn.map(({ name }) => name), ['private-api-staging']);
   assert.equal(api?.deploy?.healthcheckPath, '/readyz');
   assert.equal(site?.deploy?.healthcheckPath, '/status');
+  assert.equal(site?.variables.PLATFOLIO_DB_URL, undefined);
+  assert.equal(site?.variables.PLATFOLIO_INTERNAL_API_ORIGIN?.defaultValue,
+    'http://${{private-api-production.RAILWAY_PRIVATE_DOMAIN}}:8080');
+  assert.equal(api?.variables.PLATFOLIO_DB_URL?.defaultValue, '${{private-db-production.DATABASE_URL}}');
+  assert.equal(api?.variables.PLATFOLIO_WEB_SESSION_KEY?.defaultValue, '${{private-site-production.PLATFOLIO_WEB_SESSION_KEY}}');
   assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
+  assert.equal(vault.source.image, 'quay.io/openbao/openbao@sha256:71156a1c6623a5fa3f5e61b0c6a8ead0faf0df29a778339188443551995d1315');
   assert.equal(vault.variables.PLATFOLIO_OPENBAO_SEAL_KEY.defaultValue, '${{secret(64, "0123456789abcdef")}}');
   assert.deepEqual(JSON.parse(vault.variables.BAO_LOCAL_CONFIG.defaultValue).seal, {
     static: { current_key_id: 'railway-initial', current_key: 'env://PLATFOLIO_OPENBAO_SEAL_KEY' },
@@ -146,15 +234,15 @@ test('the candidate accepts a SemVer release tag only on its exact source commit
 });
 
 test('the first-party hub uses the same pinned images in isolated deployment targets', async () => {
-  const { hubPlan } = await import('../../../scripts/deploy-hub.ts');
+  const { hubPlan } = await import('../../deployments/src/hosting/railway-hub-plan.ts');
   const digest = '31e2a6a5f9fe7312'.repeat(4);
   const resolve = (name: string) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${digest}`;
   const { RailwayInfraProvider, physicalServiceName } = await import('../../contracts/src/railway-provider.ts');
   const credential = { kind: 'workspace' as const, token: 'test' };
   for (const [target, instanceId, environment, project] of [
-    ['staging', 'hub', 'staging', 'platfolio-hub'],
+    ['staging', 'platfolio-hub', 'staging', 'platfolio-hub'],
     ['preview', 'hub-preview', 'staging', 'platfolio-hub-preview'],
-    ['production', 'hub-production', 'production', 'platfolio-hub-production'],
+    ['production', 'platfolio-hub', 'production', 'platfolio-hub'],
   ] as const) {
     const hosts = { site: `${target}.example.com`, api: `api-${target}.example.com`, identity: `auth-${target}.example.com` };
     const release = target === 'production' ? '1.2.3' : undefined;
@@ -180,12 +268,24 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     assert.equal(raft.api_addr, `http://${physicalServiceName('openbao', environment)}.railway.internal:8200`);
     const api = placement.services.find(({ name }) => name === 'api');
     const site = placement.services.find(({ name }) => name === 'site');
+    assert.ok(api && site);
+    const identity = placement.services.find(({ name }) => name === 'identity');
+    for (const service of [api, site, identity]) {
+      assert.equal(service?.env.find(({ name }) => name === 'PLATFOLIO_DEPLOY_PROFILE')?.literal, 'hub');
+    }
+    assert.equal(api.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
+      target === 'staging' ? 'platfolio_product' : 'platfolio');
+    assert.deepEqual(api.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
+    assert.deepEqual(site.references ?? [], []);
+    assert.equal(site.env.some(({ name }) => ['PLATFOLIO_DB_URL', 'PLATFOLIO_DB_SCHEMA'].includes(name)), false);
+    assert.equal(site.env.find(({ name }) => name === 'PLATFOLIO_INTERNAL_API_ORIGIN')?.literal,
+      `http://${physicalServiceName('api', environment)}.railway.internal:${api.port}`);
     for (const service of [api, site]) {
-      assert.equal(service?.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
-        target === 'staging' ? 'platfolio_product' : 'platfolio');
-      assert.deepEqual(service?.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
+      assert.ok(service.secrets.some(({ name, source }) => name === 'PLATFOLIO_WEB_SESSION_KEY' && source === 'preserve'));
     }
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_INSTALLATION_ID')?.literal,
+      target === 'production' ? 'platfolio-hub-production' : project);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CHECKOUT')?.literal, target === 'staging' ? 'open' : 'paused');
@@ -218,7 +318,7 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
 });
 
 test('staging hosts a pinned authenticated gateway with private persistent Distribution', async () => {
-  const { hubPlan } = await import('../../../scripts/deploy-hub.ts');
+  const { hubPlan } = await import('../../deployments/src/hosting/railway-hub-plan.ts');
   const pin = (name: string) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${'31e2a6a5f9fe7312'.repeat(4)}`;
   const hosts = { site: 'preview.example.com', api: 'staging-api.example.com', identity: 'staging-auth.example.com',
     artifacts: 'staging-registry.example.com' };
@@ -253,13 +353,13 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   const r2Api = r2Plan.services.find(({ name }) => name === 'api')!;
   const r2Gateway = r2Plan.services.find(({ name }) => name === 'artifact-gateway')!;
   const asEnv = (service: typeof r2Api) => Object.fromEntries(service.env.map(({ name, literal }) => [name, literal]));
-  const { artifactConfigFromEnv } = await import('../../../apps/control-plane/src/marketplace-artifacts.ts');
+  const { artifactConfigFromEnv } = await import('../../deployments/src/artifacts/marketplace-artifacts.ts');
   const { stagingCatalogRecovery } = await import('../../../apps/control-plane/src/catalog-recovery.ts');
   const runtime = { ...asEnv(r2Api), PLATFOLIO_ARTIFACT_KEY: 'fixture-key'.repeat(5) };
   const gatewayRuntime = { ...asEnv(r2Gateway), PLATFOLIO_ARTIFACT_KEY: runtime.PLATFOLIO_ARTIFACT_KEY };
   assert.deepEqual(artifactConfigFromEnv(runtime)?.r2, r2);
   assert.deepEqual(artifactConfigFromEnv(gatewayRuntime)?.r2, r2);
-  assert.equal(stagingCatalogRecovery('hub', artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
+  assert.equal(stagingCatalogRecovery(true, artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
   assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_STAGING_SHARED_IDENTITY')?.literal, 'on');
   assert.equal(r2Api.env.find(({ name }) => name === 'PLATFOLIO_CROSS_SPOKE_SERVICES')?.literal, 'on');
   assert.throws(() => hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
@@ -287,12 +387,9 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   const preview = { ...staging, event: 'workflow_dispatch', ref: 'refs/heads/feat/test' };
   const production = { ...staging, ref: 'refs/tags/1.2.3' };
   verifyHubApplyTarget('staging', staging, commit, null);
-  const retry = { ...staging, event: 'workflow_dispatch', inputs: { deploy_staging: 'true', deploy_preview: 'false' } };
-  verifyHubApplyTarget('staging', retry, commit, null);
-  assert.throws(() => verifyHubApplyTarget('staging', { ...retry, ref: 'refs/heads/main' }, commit, null), /cannot deploy/);
-  assert.throws(() => verifyHubApplyTarget('staging', { ...retry, inputs: { deploy_staging: true, deploy_preview: true } }, commit, null), /cannot deploy/);
-  assert.throws(() => verifyHubApplyTarget('staging', { ...retry, inputs: { deploy_staging: 'false' } }, commit, null), /cannot deploy/);
-  verifyHubApplyTarget('preview', preview, commit, null);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...staging, event: 'workflow_dispatch' }, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...staging, ref: 'refs/heads/main' }, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('preview', preview, commit, null), /cannot deploy/);
   verifyHubApplyTarget('production', production, commit, '1.2.3');
   assert.throws(() => verifyHubApplyTarget('production', staging, commit, '1.2.3'), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('production', { ...production, ref: 'refs/tags/1.2.3-rc.1' }, commit, '1.2.3-rc.1'), /cannot deploy/);
@@ -300,4 +397,44 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, event: 'pull_request' }, commit, null), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('staging', staging, '3'.repeat(40), null), /exact source commit/);
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, actions: undefined }, commit, null), /Apply the hub from CI/);
+});
+
+test('installation Site retirement checks the pin and scopes removal to its stable Railway service ID', async () => {
+  const { retireInstallationSiteDatabaseReference } = await import('../../contracts/src/railway-installation-inventory.ts');
+  const deployment = { projectId: 'platfolio-hub', environmentId: 'staging-id', siteName: 'site-staging',
+    siteImage: image + '@' + digestA };
+  const scope = { projectId: deployment.projectId, environmentId: deployment.environmentId };
+  const site = { id: 'instance-site', serviceId: 'service-site', serviceName: 'site-staging',
+    source: { image: deployment.siteImage }, latestDeployment: { status: 'SUCCESS' } };
+  const calls: string[] = [];
+  let attached = true;
+  const transport = {
+    async graphql({ operation, variables }) {
+      calls.push(operation);
+      switch (operation) {
+        case 'installationServices':
+          assert.deepEqual(variables, scope);
+          return { environment: { id: scope.environmentId, projectId: scope.projectId, serviceInstances: { edges: [{ node: site }], pageInfo: { hasNextPage: false } } } };
+        case 'environment.config':
+          assert.deepEqual(variables, scope);
+          return { environment: { config: { services: {
+            'service-site': { variables: attached ? { PLATFOLIO_DB_URL: { value: null } } : {} },
+          } } } };
+        case 'variableDelete':
+          assert.deepEqual(variables, { input: { ...scope, serviceId: 'service-site', name: 'PLATFOLIO_DB_URL' } });
+          attached = false;
+          return { variableDelete: true };
+        default: throw new Error('Unexpected operation ' + operation);
+      }
+    },
+  } as RailwayTransport;
+  const access = { transport, credential: { kind: 'workspace' as const, token: 'fixture-grant' } };
+  await assert.rejects(retireInstallationSiteDatabaseReference(access, { ...deployment, siteImage: image + '@' + digestB }),
+    /did not return the running site/);
+  await assert.rejects(retireInstallationSiteDatabaseReference(access, { ...deployment, siteId: 'different-site' }),
+    /did not return the running site/);
+  await retireInstallationSiteDatabaseReference(access, deployment);
+  await retireInstallationSiteDatabaseReference(access, { ...deployment, siteId: site.serviceId });
+  assert.equal(calls.filter((operation) => operation === 'variableDelete').length, 1);
+  assert.equal(attached, false);
 });

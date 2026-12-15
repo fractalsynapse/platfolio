@@ -5,6 +5,333 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Remove workspaces installed from signed packages
+
+Workspace removal uses the installed package attestation, even after the team
+withdraws it from new selections. The review stays scoped to the original
+Railway project and production environment.
+
+### Added — Team-scoped custom private workspace installers
+
+Installation operators can admit attested, tagged spoke packages to a team. Owners select the exact package in the existing launch and update forms. Resuming an interrupted launch reuses the saved package, and readiness checks the running profile digest. Staging rehearsal tags build and attest a package in Integration without deploying or publishing a production release.
+
+
+### Removed — Retire the experimental install PR command
+
+The `install:pr` command and its workflow generator served the GitHub onboarding
+rehearsal. Repository workflows can still invoke the Platfolio managed action.
+
+### Changed — Select the installation profile in GitHub Actions
+
+Development, Integration, Production and Release share the build and deployment
+steps. Select an installation profile in the GitHub environment. Repository CI
+can deploy separate staging and production services to one Railway spoke project.
+
+### Changed — Reuse installation wiring and readiness across hub and spoke (#288)
+
+Hub CI uses the same Cordis hosting registry as the private worker. Hub and
+spoke installations share public runtime settings, build and sign-in checks,
+registry authentication evidence, and scoped Site database-reference cleanup.
+Both roles compile the same Compose installation template. Hub CI and the
+spoke launch and update workflows use one deployment plan and reconciliation
+plugin for template placement, in-place updates, readback, and verification.
+The shared Railway helpers advance the internal provider contract to 53.5.0.
+The public Sitemap, OpenAPI, and MCP contracts are unchanged.
+
+### Fixed — Finish reviewed app removal inside Platfolio (#288)
+
+App and workspace removal share the confirmation and progress components. When
+Railway replaces a reviewed deployment during disk removal, Platfolio stops the
+replacement and checks that the approved resources are gone from the selected
+environment.
+
+### Added — Inspect acquired recipes and databases before deploying (#288)
+
+The Configuration editor shows the verified Compose, hosting overlay, and environment
+inventory alongside each workload and managed PostgreSQL resource. The database view
+lists connection field names. Hub CI and spoke launch share the first-party Compose
+plan and Railway PostgreSQL template. Spoke updates preserve the existing database.
+
+### Fixed — Show the actual runtime in app hosting settings (#288)
+
+Acquired app services show their pinned container and release inputs. Source
+imports display the original Compose with YAML highlighting and offer the
+runtime choices supported by Railway.
+
+### Fixed — Keep Vault setup open when its response is interrupted (#288)
+
+Setup offers a status check when the connection drops during Vault submission.
+The encrypted handoff still goes through the private workspace’s existing setup
+operation.
+
+### Fixed — Save the app account mapping for an identity replacement (#288)
+
+The app owner can declare and save the account mapping with Shared Identity on
+the selected web service. The worker still owns the binding credentials and
+successor verification inputs.
+
+### Fixed — Review changed settings after a failed first deployment (#288)
+
+A new owner-approved review can deploy after a terminal failure while preserving
+the earlier attempt and preventing competing deployments. A fresh bundled
+PostgreSQL service can prepare a disk while a detached disk awaits deletion.
+
+### Fixed — Resolve declared Compose inputs before starting apps (#288)
+
+Use safe Compose defaults automatically and offer missing input names in Configuration.
+Prepare the data subdirectory on a fresh bundled PostgreSQL volume and check
+required secrets before attaching the images.
+
+### Fixed — Copy retained OCI releases using their pinned blob reads (#288)
+
+Buyer copies use the approved manifest graph and fetch required blobs directly.
+The spoke still checks exact sizes and digests before marking the copy ready.
+
+### Fixed — Verify larger retained OCI graphs within the registry deadline (#288)
+
+Platfolio checks blob metadata in small batches and reuses a complete upload on
+retry. Publication still verifies the full stored image before making it available.
+
+
+### Fixed — Reopen a saved tagged Compose revision (#288)
+
+The versioned Compose digest uses the same field order on import and read-back.
+Changing the Git tag still creates a distinct definition.
+
+
+### Fixed — Give retained OCI uploads time to finish (#288)
+
+The approved intake has a separate bounded upload lifetime. The registry reuses
+verified manifest evidence while admitting only objects in that release’s graph.
+
+
+### Fixed — Use the saved tag’s prepared images for deployment (#288)
+
+A build of another tag at the same commit can no longer hide the prepared images
+for the saved tag. The deployment review matches the environment and selected
+image sources.
+
+
+### Added — Connect apps to bundled PostgreSQL (#288)
+
+An app with one supported private PostgreSQL dependency can use its reviewed
+Compose connection. The spoke supplies the connection URL from the database's
+Vault password. Published OCI recipes carry the dependency for the buyer's
+workspace.
+
+
+### Fixed — Deploy apps whose names exceed Railway's project limit (#288)
+
+Platfolio keeps the app's name and uses a shortened, stable provider project
+name when Railway requires one. Retrying the same deployment finds the same
+owned project.
+
+### Added — Review listing visibility and buyer coverage (#288)
+
+Publishers can review changes to discovery and acquisition and grant or revoke
+coverage for a specific buyer team. Buyers can see their current coverage, while
+their existing receipts keep the pin they acquired.
+
+### Added — Publish source starters from a GitHub tag (#288)
+
+Workspace owners can review the exact public repository, Compose inputs, and
+build workflow for a source starter. Platfolio verifies the successful build
+before the approved listing reaches the hub. Buyers receive the reviewed source
+at its pinned commit, including the inputs needed to set up their own repository.
+
+### Fixed — Explain when a storage checkpoint needs a recovery check (#288)
+
+Lifecycle now explains why a verified storage backup may lack an in-app
+restore action. The staging rehearsal can recover the original Starter Web
+0.1.4 and 0.1.5 recipes with their declared data probes and exact images.
+
+### Fixed — Recheck sign-in at a workspace’s custom address (#288)
+
+After an update, the hub’s Domains action opens the private workspace’s local
+sign-in to verify the current build. Keycloak can reuse an existing session,
+and the hub picks up verified evidence during its automatic refresh.
+
+### Changed — Reuse OCI layers during hub publication (#288)
+
+The hub mounts approved intake blobs into the final repository when its
+registry supports it. The hub verifies the complete image before publishing
+and reuses the upload session for any blob the registry cannot mount.
+
+### Fixed — Verify the private image before deploying an acquired release (#288)
+
+The spoke checks the retained image again before first deployment. If the
+private registry cannot supply the pinned content, the operation reports the
+registry problem before creating or changing Railway resources.
+
+### Fixed — Show the exact source on acquisition receipts (#288)
+
+The spoke displays the approved upstream image repositories from the saved
+receipt separately from its verified private registry copy.
+
+### Fixed — Publisher release delivery history (#288)
+
+Publishing records now show the confirmed release pin, publication time,
+approved image repositories, and release notes after the hub verifies them.
+
+### Fixed — Retired listings in private workspaces (#288)
+
+Retired listings explain that new acquisitions have closed and link buyers to
+their existing receipts and retained releases.
+
+### Fixed — Connect an existing Docker Hub registry (#288)
+
+A private workspace can verify a pinned Docker Hub image with a scoped pull
+credential. The worker uses Docker Hub's token service and verifies blob
+downloads before recording the grant in Vault.
+
+### Fixed — Pull keys for retained upstream images (#288)
+
+Workspace owners can create and revoke short-lived pull-only keys for a
+retained image from a public upstream registry. The spoke verifies the
+acquisition and scopes the key to the requested image repository. The registry
+serves the retained image manifests and layers through that same pull grant.
+
+### Fixed — Reconnect Railway after consent expires (#288)
+
+The hub workspace record now shows **Reconnect Railway** next to the expired
+authorization notice. Fresh consent returns the owner to the same workspace.
+
+### Added — App destinations and private Railway workspace tokens (#288)
+
+Owners can set the destination for Open app in environment Configuration.
+The link follows the public service's verified address. The setting preserves
+the active image, readiness path, and deployment reviews. Private spokes can
+use one Railway workspace token stored in Vault across eligible deployments.
+The connection reports when the token is due for replacement.
+
+### Fixed — Keep app environment pages available during domain checks (#288)
+
+Domain reads reuse the current Railway placement and DNS evidence. Environment
+and Domains pages allow the worker's provider check to finish and report
+deployment errors separately from sign-in.
+
+### Fixed — Keep app secrets in the spoke Vault and verify app domains (#288)
+
+The private workspace saves app secrets in its Vault and can restore a missing
+runtime value for its declared service. Domain reviews verify the running
+deployment of the pinned image, and custom addresses use the app's configured
+readiness path.
+
+### Added — Submit reviewed public OCI releases to the marketplace (#288)
+
+The spoke can publish a tagged release after owner approval of its exact
+portable recipe and public image digests. The hub verifies the submitted
+projection before listing it. Buyers retain the verified images in their
+private registry before deploying. Shared service release reviews require a
+verified production deployment.
+
+### Fixed — Resume GitHub setup and import a tagged Compose project (#288)
+
+GitHub setup returns to the originating app import. The team icon opens its
+workspace, and an app can derive its URL name from its display name. Select a
+Git tag for GitHub imports and source builds. Platfolio verifies the resolved
+source and exact artifacts internally. Compose import recognizes numeric cache
+settings and hosted resource defaults while keeping inline credentials blocked.
+
+### Fixed — Verify workspace domains after Railway authorization expires (#288)
+
+The hub checks the saved public DNS records and the reviewed spoke’s sign-in
+proof independently of Railway consent. When provider verification is needed,
+Check DNS now opens consent and checks again automatically on return.
+
+### Fixed — Simplify private workspace Domains (#288)
+
+One service URL list replaces separate fallback panels. Each attached service
+shows compact DNS records and its next action. Temporary endpoint failures
+are rechecked automatically, and the workspace record labels a pending Site
+hostname separately from its current address.
+
+### Fixed — Keep domain verification on the Domains page (#288)
+
+Workspace and app Domains check pending records automatically and offer one
+immediate check. Successful domain and environment checks return to the page
+that started them. Each
+active custom address replaces the Railway address on its service, and the
+desktop team controls and public profile link have room to breathe.
+
+### Fixed — Switch teams directly from the desktop header (#288)
+
+The hub shows a short Hub label after the wordmark. The desktop team selector
+opens the teams the current account can access, and compact screens keep
+team switching in the hamburger menu.
+
+### Added — Private Keycloak administrator handoff (#288)
+
+The verified workspace owner can confirm hub sign-in, copy a temporary
+Keycloak admin password, and open the active Identity console. Keycloak
+retires the temporary password after the first change. Existing administrator
+credentials are preserved.
+
+### Fixed — Verify and list the active address of every public workspace service (#288)
+
+The hub shows copyable active links for Site, API, Identity, and Registry.
+The Identity hostname switch preserves local owners, team memberships, and
+notification preferences and checks the sign-in redirect before it reports success.
+
+### Fixed — Open the private workspace directly and organize header menus (#288)
+
+Private workspace home opens sign-in or the dashboard. The main menu contains
+workspace and team destinations, and the avatar menu contains account and
+installation actions. Popups close when a visitor follows a link, clicks
+outside, or uses Escape. Platfolio and Keycloak share a four-color ring and a
+wordmark that follows the selected theme.
+
+### Fixed — Use the active workspace address in hub links (#288)
+
+The workspace directory, Domains page, and links to private apps and backups
+use the same verified Site address. Site activation keeps the private API’s
+required single browser origin so the existing workspace can start and verify sign-in.
+
+### Fixed — Launch named workspaces with the Railway workspace grant (#288)
+
+A private workspace launch assigns the reviewed addresses to its Railway
+services and verifies them after placement. An interrupted launch can resume
+its original installer after a hub upgrade when the exact template still
+matches its approved digest.
+
+### Fixed — Keep browser session storage in the API (#288)
+
+The site uses the installation API for session persistence and domain sign-in
+verification. Hub and private workspace deployments keep existing sessions and
+remove the site’s PostgreSQL connection.
+
+### Added — Domain settings for each public service (#288)
+
+Private workspace owners can manage Site, API, Identity, and Registry hostnames
+from the hub. The reviewed activation updates service addresses after DNS and
+HTTPS checks. Hosted apps name their starting addresses after the team, app,
+and environment, and show the verified custom address for each public service.
+
+### Fixed — Use named starting addresses for private workspaces (#288)
+
+New private workspace launches review a starting Railway address for each of
+Site, API, Identity, and Registry based on the team and workspace name.
+The hub links to a workspace’s custom site once it verifies sign-in there.
+
+### Fixed — Show verified private workspace launch milestones (#288)
+
+The hub shows the workspace, pinned installer, Railway milestones, and launch
+record after approval. The page refreshes its evidence automatically. Hub and
+spoke navigation use the same permission check for Administration.
+
+### Fixed — Bootstrap staging hub mail and expose Administration (#288)
+
+Staging CI can verify and seed the hub’s first SMTP relay. Hub installation
+administrators can reach its settings from the global menu. The workspace menu
+also exposes Integrations and Invitations.
+
+### Fixed — Deploy the official hubs in one Railway project (#288)
+
+Staging and production CI target separate environments in `platfolio-hub`.
+A manual CI bootstrap reserves the project and prints the IDs required by
+the deployment jobs. Each job verifies its own environment and records its
+own deployment plan.
+
 ### Fixed — Distinguish an unverified app endpoint from a failed probe (#288)
 
 The Domains page tells owners when DNS and HTTPS are ready and the running
@@ -672,6 +999,17 @@ and MCP API keys as a fallback to OAuth.
 The route-based mockups cover the public site in light and dark, including anonymous sign-in,
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
+
+## [0.11.0]
+
+### Changed — Verify the production hub through the shared release pipeline (#288)
+
+The release workflow deploys the tested image digests to the production
+environment of the same Railway project used by staging. The hub and private
+workspaces share the installation planner, provider plugins, and readiness
+checks. Team-scoped signed installers support launch, resume, upgrade, and
+removal on the original project. The first production verification covers
+the hub with Stripe off and checkout paused.
 
 ## [0.10.0]
 

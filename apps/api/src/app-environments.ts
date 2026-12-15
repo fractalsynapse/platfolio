@@ -2,6 +2,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { appDrafts, AppDraftScope } from '@platfolio/deployments/drafts';
 import { appEnvironments } from '@platfolio/deployments/environments';
+import type { appDomains } from '@platfolio/deployments/domains';
 import { appConfiguration, type AppSecretWorker } from '@platfolio/deployments/configuration';
 import { AppSecretEnvelopeSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { deploymentReviews } from '@platfolio/deployments/reviews';
@@ -16,7 +17,8 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
   checkVolumes?: Parameters<typeof deploymentReviews>[7], checkRollback?: Parameters<typeof deploymentReviews>[8],
   checkRestore?: Parameters<typeof deploymentReviews>[9], inspectRetainedLifecycle?: Parameters<typeof deploymentReviews>[10]) {
   const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained,
-    checkPromotion, checkVolumes, checkRollback, checkRestore, inspectRetainedLifecycle);
+    checkPromotion, checkVolumes, checkRollback, checkRestore, inspectRetainedLifecycle,
+    (provider) => context.infra.forProvider(provider));
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),
@@ -32,8 +34,10 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
 export function bindAppEnvironments(contract: ProductContract, context: KernelContext,
   inspect: ReturnType<typeof appDrafts>['inspect'],
   hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3],
-  listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker) {
-  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes);
+  listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker,
+  domains?: Pick<ReturnType<typeof appDomains>, 'activeWebAddress' | 'activeServiceAddress'>) {
+  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes,
+    domains?.activeWebAddress, domains?.activeServiceAddress);
   const configuration = appConfiguration(context.store, secretWorker);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
@@ -58,6 +62,9 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
         configuration.read(target(personId, path))),
     ],
     routes: [
+      bindProtectedOperation(contract, context, 'setOpenAppDestination', ({ operator, path, body, headers }) =>
+        environments.setOpenAppDestination(target(operator.person.id, path),
+          body as components['schemas']['OpenAppDestinationWrite'], headers.get('Idempotency-Key')!)),
       bindProtectedOperation(contract, context, 'createEnvironment', ({ operator, path, body, headers }) =>
         environments.create(app(operator.person.id, path), body as components['schemas']['EnvironmentCreate'], headers.get('Idempotency-Key')!)),
       bindProtectedOperation(contract, context, 'setHostingMappings', ({ operator, path, body, headers }) =>
@@ -73,6 +80,9 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
           headers.get('Idempotency-Key')!);
       }),
     ],
+    openAppTool: bindRecordTool(contract, 'setOpenAppDestination', (args, personId) =>
+      environments.setOpenAppDestination(target(personId, args), args.input as components['schemas']['OpenAppDestinationWrite'],
+        String(args.requestKey))),
     saveTool: bindRecordTool(contract, 'setHostingMappings', (args, personId) =>
       environments.saveMappings(target(personId, args), args.input as components['schemas']['HostingMappings'],
         String(args.requestKey), String(args.revision))),

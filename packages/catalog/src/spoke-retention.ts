@@ -3,6 +3,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import type { PrivateRegistryReleaseStatus } from '../../contracts/src/customer-hosting-commands.ts';
 import type { SpokeAcquiredRelease, SpokeRetentionOperation } from '../../contracts/src/spoke-acquisition.ts';
+import { repositoryAtDigest } from './image-repository.ts';
 
 type RetentionStore = Pick<Store, 'getTeamMember' | 'getTeam' | 'readSpokeAcquisition' | 'reserveSpokeRetention' |
   'readSpokeRetention' | 'reserveSpokeRetentionRetry'>;
@@ -34,10 +35,8 @@ function retainedPin({ receipt: { pin }, acquisition }: SpokeAcquiredRelease,
     const matched = published ? status.images.filter((image) => image.published === published)
       : status.images.filter(({ retained }) => retained.endsWith('@' + digest));
     if (matched.length !== 1) return { service, digest };
-    const [reference, actual] = matched[0]!.retained.split('@');
-    const colon = reference?.lastIndexOf(':') ?? -1;
-    const repository = reference && (colon > reference.lastIndexOf('/') ? reference.slice(0, colon) : reference);
-    return { service, digest, ...(actual === digest && repository && repository.length <= 256 ? { repository } : {}) };
+    const repository = repositoryAtDigest(matched[0]!.retained, digest);
+    return { service, digest, ...(repository ? { repository } : {}) };
   });
   return { kind: pin.kind, digest: pin.digest, releaseId: pin.releaseId, recipeDigest: pin.recipeDigest,
     ...(images ? { images } : {}) };

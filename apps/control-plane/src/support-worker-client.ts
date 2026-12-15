@@ -2,10 +2,9 @@ import { AgentConfigurationViewSchema, SupportWorkerLoginSchema, SupportWorkerSt
 
 export type SupportWorkerConnection = { origin: string; credential: string };
 
-export function supportWorkerFromEnv(env: NodeJS.ProcessEnv, role?: 'hub' | 'private'): SupportWorkerConnection | undefined {
+export function supportWorkerFromEnv(env: NodeJS.ProcessEnv): SupportWorkerConnection | undefined {
   const origin = env.PLATFOLIO_SUPPORT_WORKER_URL;
   const credential = env.PLATFOLIO_SUPPORT_WORKER_KEY;
-  if (role !== 'private') return;
   if (!origin && !credential) return;
   try {
     const url = new URL(origin ?? '');

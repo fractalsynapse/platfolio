@@ -1,0 +1,18 @@
+---
+interface Props { warning: string; detail: string | undefined; danger?: boolean }
+const { warning, detail, danger } = Astro.props;
+---
+<div class:list={['workspace-notice', 'removal-notice', danger ? 'danger' : 'attention']}>
+  <strong>{warning}</strong>
+  {detail && <div>{detail}</div>}
+</div>
+<div class="workspace-launch-layout">
+  <slot />
+  <slot name="aside" />
+</div>
+
+<style>
+  .removal-notice { margin-block-end: 1rem; }
+  .attention { background: var(--attention-bg); color: var(--attention); }
+  .danger { background: var(--danger-bg); color: var(--danger); }
+</style>

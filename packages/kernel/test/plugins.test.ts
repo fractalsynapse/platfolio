@@ -127,3 +127,17 @@ test('createKernel refuses to report success when a required service never arriv
     'boot must fail rather than hand back a context that quietly lacks the HTTP layer',
   );
 });
+
+test('a failed extension boot disposes the extensions that already started', async () => {
+  const effects: string[] = [];
+  await assert.rejects(() => createKernel({
+    server: { port: 0 },
+    extensions: [
+      { id: 'first', onBoot: () => () => { effects.push('first'); } },
+      { id: 'second', onBoot: () => () => { effects.push('second'); } },
+      { id: 'unavailable', onBoot() { throw new Error('worker startup failed'); } },
+    ],
+    requiredServices: ['server', 'extensions'],
+  }), /worker startup failed/);
+  assert.deepEqual(effects, ['second', 'first']);
+});

@@ -1,3 +1,4 @@
+import { composePublicationWorker, publicationRegistry, verifyComposePublication } from './fixtures/compose-publication-acceptance.ts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -7,7 +8,9 @@ import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
+import { defaultsRepoResponse, defaultsRepository, verifyMaintainerHosting } from './fixtures/maintainer-hosting.ts';
 import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
+import { verifyComposePlacement } from './fixtures/compose-placement.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
@@ -37,8 +40,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const teamId = 'draft-team-' + randomUUID();
   const workerUrl = 'http://127.0.0.1:6001';
   const workerKey = 'local-test-worker-key-at-least-thirty-two-characters';
-  const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_INSTALLATION_ROLE: 'private',
+  const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_DEPLOY_PROFILE: 'spoke',
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
+    PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: 'https://' + publicationRegistry,
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
     PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
     PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
@@ -67,6 +71,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let starterBuildCompleted = false;
   const verifyBuildRegistry = fixtureBuildRegistry();
   const sourceProvider = sourcePromotionProvider();
+  const publicationWorker = composePublicationWorker(teamId);
   let productionBuild = false;
   let confirmPush = false;
   const sharedWorker = sharedServiceWorker(teamId, shared, workerKey);
@@ -86,7 +91,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
-    if (command.action === 'github-compose-source') return sourceComposeForBuild(command.body, starterTarget.repository);
+    const publication = publicationWorker.reply(command);
+    if (publication) return publication;
+    if (command.action === 'github-compose-source') return command.body.repository === defaultsRepository
+      ? defaultsRepoResponse(command.body) : sourceComposeForBuild(command.body, starterTarget.repository);
     if (command.action === 'github-build-dispatch') {
       assert.equal(command.body.repository, starterTarget.repository);
       assert.equal(command.body.commit, productionBuild ? newerSourceCommit : starterCommit);
@@ -181,7 +189,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const auth = (subject: string, azp = 'platfolio-web') => ({
     Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: { azp } }),
   });
-  t.after(async () => { await running?.stop(); await dropSchema(database!, schema); });
+  let closeMcp: (() => Promise<void>) | undefined;
+  t.after(async () => { await closeMcp?.(); await running?.stop(); await dropSchema(database!, schema); });
 
   const owner = await running.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'draft-owner' });
   assert.ok(owner.ok);
@@ -288,7 +297,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mapping: components['schemas']['HostingMappings'] = { definitionDigest: digest, services: [
     { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 8080, volumes: [],
       sharedIdentity: true,
-      inputs: [{ input: 'DATABASE_URL', source: 'resource' as const, service: 'db', output: 'connection_url' as const }] },
+      inputs: [{ input: 'DATABASE_URL', source: 'resource' as const, service: 'db', output: 'connection_url' as const },
+        { input: 'OIDC_APP_ACCOUNTS', source: 'variable' as const, name: 'OIDC_APP_ACCOUNTS' }] },
     { service: 'db', runtime: 'managed_postgres' as const, exposure: 'private' as const, inputs: [],
       volumes: [{ volume: 'data', storage: 'new' as const }] },
   ] };
@@ -315,7 +325,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await running.stop();
   running = undefined;
   running = await start();
-  assert.deepEqual((await readMappings()).data, success.data);
+  const reopenedMappings = (await readMappings()).data!;
+  assert.deepEqual(reopenedMappings, { ...success.data, managedDatabases: [
+    { name: 'db', kind: 'postgres', origin: 'hosting_mapping', consumers: [
+      { service: 'web', input: 'DATABASE_URL', output: 'DATABASE_URL' },
+    ] },
+  ] });
   assert.deepEqual((await saveMappings(revision, winningKey)).data, success.data);
   assert.equal((await saveMappings(revision, winningKey, { ...mapping, services: [] })).response.status, 409);
   assert.equal((await readMappings(environment, 'outside-team')).response.status, 404);
@@ -353,18 +368,33 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const ociSource = await client().GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose',
     { headers: auth('draft-owner'), params: { path: ociPath } });
   assert.equal(ociSource.response.status, 404);
+  assert.equal(oci.receipt.pin.kind, 'release');
+  const recipePath = '/teams/{teamId}/apps/{appId}/deployment-definition/recipe';
+  const params = { path: ociPath, query: { definitionDigest: oci.receipt.pin.recipeDigest } };
+  const recipe = await client().GET(recipePath, { headers: auth('draft-owner'), params });
+  const bundle = oci.acquisition.release.bundle!;
+  assert.equal(recipe.response.status, 200, JSON.stringify(recipe.error));
+  assert.equal(recipe.response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(recipe.data, { releaseId: oci.receipt.releaseId, version: oci.acquisition.release.version,
+    definitionDigest: oci.receipt.pin.recipeDigest, compose: bundle.compose, inventory: bundle.inventory,
+    configuration: bundle.deployment!.configuration, images: [{ service: 'web', reference: oci.acquisition.release.images[0] }] });
+  assert.equal((await client().GET(recipePath, { headers: auth('draft-owner', 'not-web'), params })).response.status, 403);
+  assert.equal((await client().GET(recipePath, { headers: auth('draft-owner'),
+    params: { ...params, query: { definitionDigest: 'sha256:' + 'c'.repeat(64) } } })).response.status, 404);
   const ociApp = await client().GET('/teams/{teamId}/apps/{appId}', { headers: auth('draft-owner'), params: { path: ociPath } });
   assert.equal(ociApp.data?.kind, 'hosted_application');
   assert.deepEqual(ociApp.data?.source, oci.receipt.pin);
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
-  t.after(() => mcp.close());
+  closeMcp = () => mcp.close();
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read bindings:plan discovery:read publisher:plan publisher:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
   const tools = (await mcp.listTools()).tools;
-  assert.ok(tools.every(({ name }) => name !== 'platfolio_get_app_compose_source' && !name.includes('registry_key')));
+  await verifyComposePlacement(client(), mcp, teamId, auth('draft-owner'));
+  assert.ok(tools.every(({ name }) => name !== 'platfolio_get_app_compose_source' &&
+    name !== 'platfolio_get_app_release_recipe' && !name.includes('registry_key')));
   const keyPath = { teamId };
   const issueRequest = { params: { path: keyPath, header: { 'Idempotency-Key': randomUUID() } },
     body: { repository: 'starter-web/ci', access: 'pull' as const, expiresAt: new Date(Date.now() + 60_000).toISOString() } };
@@ -376,8 +406,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
     { ok: true, result: first.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
     { ok: true, result: definition.data });
-  await verifyComposeMappingMcp(mcp, environment, success.data!);
+  await verifyComposeMappingMcp(mcp, environment, reopenedMappings);
   await verifyComposeInclude(client(), mcp, teamId, auth('draft-owner'));
+  await verifyMaintainerHosting(client(), mcp, teamId, auth('draft-owner'));
   const previewPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
   const previewKey = randomUUID();
   const intent = { action: 'deploy' as const, hostingConnectionId: 'railway' };
@@ -407,6 +438,13 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: auth('draft-owner'), params: { path: ociPath, header: { 'Idempotency-Key': randomUUID() } }, body: { name: 'production' },
   })).response.status, 201);
+  const ociEnvironment = { ...ociPath, environment: 'production' };
+  const ociMappings = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', {
+    headers: auth('draft-owner'), params: { path: ociEnvironment },
+  });
+  assert.deepEqual(ociMappings.data?.managedDatabases, [{ name: 'app-db', kind: 'postgres', origin: 'release', consumers: [] }]);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: ociEnvironment })).structuredContent,
+    { ok: true, result: ociMappings.data });
   await verifyConfiguration(client(), mcp, { ...ociPath, environment: 'production' }, auth);
   const ociPreview = await preview({ ...ociPath, environment: 'production' }, 'draft-owner', randomUUID());
   assert.equal(ociPreview.response.status, 201);
@@ -426,7 +464,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });
   await verifyNotificationInbox(running!.ctx.store, client(), auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
-  await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.domainWrites);
+  await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.health);
   await verifyAppHealth(client(), mcp, inboxScope, auth, delivery.health);
   await verifyManagedDatabaseHealth(running!.ctx.store, client(), mcp, auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyRetainedLifecycle({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
@@ -439,7 +477,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.doesNotMatch(JSON.stringify(ociDefinition.data), /ghcr\.io|x-platfolio/);
   const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
     client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
-    teamId, release: shared.receipt, provider: sharedWorker.provider });
+    teamId, release: shared.receipt, worker: sharedWorker });
   await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; }, publicationRequests);
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
@@ -539,6 +577,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     verifyAppRemoval({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
       outside: auth('outside-team'), store: () => running!.ctx.store, worker: delivery.removal, markStale }));
   await verifyConfigurationDeployment(client(), mcp, inboxScope, auth, running!.ctx.store, delivery);
+  await verifyComposePublication(client(), mcp, teamId, auth('draft-owner'), auth('outside-team'), publicationWorker);
   await mcp.close();
   await running.stop();
   running = await start();

@@ -23,7 +23,7 @@ const { record, appName, environment, apps, app, environmentPage, lifecycle, reg
 const { details, verification } = record;
 const published = details.source.kind === 'release';
 const reference = details.images.length === 1 ? details.images[0]?.sourceReference : undefined;
-const version = details.source.kind === 'release' ? details.source.version : details.source.commit.slice(0, 7);
+const version = details.source.kind === 'release' ? details.source.version : 'Recorded source';
 const heading = appName + ' handover';
 ---
 <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / <a href={app}>{appName}</a> /

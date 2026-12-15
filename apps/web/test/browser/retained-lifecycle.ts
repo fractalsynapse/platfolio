@@ -4,10 +4,7 @@ import { captureLayout } from './capture-layout.ts';
 export async function verifyRetainedLifecycle(page: Page, info: TestInfo, lifecycle: string) {
   const pin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
   expect(pin).toMatch(/^Applied sha256:[a-f0-9]{64}$/);
-  const wait = (heading: string) => expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe(heading);
+  const wait = (heading: string) => expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible({ timeout: 45_000 });
   await page.goto(lifecycle);
   await page.getByRole('button', { name: 'Review stop with data retained' }).click();
   await expect(page.getByRole('heading', { name: 'Review stop with data retained' })).toBeVisible();

@@ -1,7 +1,6 @@
-import { paginateById } from '@platfolio/api-contract';
+import { InvalidCursor, paginateById, scopedCursor } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import type { bindPrivateSetup } from './private-setup.ts';
@@ -11,23 +10,22 @@ import { bindOperatorReader } from './operator-reader.ts';
 
 type Connection = components['schemas']['Connection'];
 
-export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, config: BootConfig, installationId: string,
-  hub: ReturnType<typeof workspaceConnections> | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
+export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, installationId: string,
+  workspace: { connections: ReturnType<typeof workspaceConnections> | undefined } | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
   railway: ReturnType<typeof bindSpokeRailwayConnection>, github: ReturnType<typeof bindSpokeGithubConnection>) {
   const { store } = context;
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
 
   async function visible(teamId: string, personId: string, id?: string): Promise<Connection[] | undefined> {
     if (!(await store.getTeamMember(teamId, personId)).ok) return;
-    if (config.role === 'hub') {
-      const connections = hub?.list({ teamId, personId }) ?? [];
+    if (workspace) {
+      const connections = workspace.connections?.list({ teamId, personId }) ?? [];
       if (!connections.length) return connections;
       const launches = await store.readTeamSpokeJournals(teamId, personId) ?? [];
       return connections.map((item) => ({ ...item, usedBy: launches
         .filter(({ workspaceId, removedAt }) => !removedAt && item.allowedResources?.includes(workspaceId))
         .slice(0, 100).map((launch) => ({ installationId, teamId, spokeId: launch.id, environment: 'production' })) }));
     }
-    if (!customer || customer.teamId !== teamId || !railway) return [];
+    if (railway?.teamId !== teamId) return [];
     const [marketplace, hosting, source] = await Promise.all([
       !id || id === 'marketplace' ? spoke?.readMarketplace() : undefined,
       !id || id === 'railway' ? railway.status() : undefined,
@@ -45,6 +43,44 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
     return rows;
   }
   return [
+    bindOperatorReader(contract, context, 'listGithubComposeFiles', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (github?.teamId !== teamId) return { status: 404 };
+      const member = await store.getTeamMember(teamId, personId);
+      if (!member.ok) return { status: 404 };
+      if (member.value.role !== 'owner') return { status: 403 };
+      const repository = String(query.repository);
+      const tag = String(query.tag);
+      const limit = typeof query.limit === 'number' ? query.limit : 30;
+      const cursor = scopedCursor(['github-compose-files', teamId, personId, repository.toLowerCase(), tag, limit]);
+      const position = typeof query.cursor === 'string' ? cursor.decode(query.cursor) : '';
+      const continuation = /^([a-f0-9]{40}(?:[a-f0-9]{24})?):(\d{1,5})$/.exec(position);
+      if (position && !continuation) throw new InvalidCursor();
+      const offset = continuation ? Number(continuation[2]) : 0;
+      if (offset > 10000) throw new InvalidCursor();
+      const result = await github.listComposeFiles({ repository, tag, limit, offset,
+        ...(continuation ? { commit: continuation[1]! } : {}) });
+      if (result.status !== 200) return result;
+      const { items, complete, hasNext, commit } = result.body;
+      return { status: 200, body: { items, complete,
+        ...(hasNext ? { nextCursor: cursor.encode(commit + ':' + (offset + limit)) } : {}) } };
+    }),
+    bindOperatorReader(contract, context, 'listGithubRepositoryTags', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (github?.teamId !== teamId) return { status: 404 };
+      const member = await store.getTeamMember(teamId, personId);
+      if (!member.ok) return { status: 404 };
+      if (member.value.role !== 'owner') return { status: 403 };
+      const repository = String(query.repository);
+      const limit = typeof query.limit === 'number' ? query.limit : 30;
+      const cursor = scopedCursor(['github-tags', teamId, personId, repository.toLowerCase(), limit]);
+      const page = typeof query.cursor === 'string' ? Number(cursor.decode(query.cursor)) : 1;
+      if (!Number.isInteger(page) || page < 1 || page > 1000) throw new InvalidCursor();
+      const result = await github.listTags(repository, page, limit);
+      if (result.status !== 200) return result;
+      return { status: 200, body: { items: result.body.items,
+        ...(result.body.hasNext ? { nextCursor: cursor.encode(String(page + 1)) } : {}) } };
+    }),
     bindOperatorReader(contract, context, 'listConnections', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
       const items = await visible(teamId, personId, typeof query.integrationId === 'string' ? query.integrationId : undefined);

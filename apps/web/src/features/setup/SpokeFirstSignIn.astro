@@ -1,42 +1,55 @@
 ---
 import CopyText from '@platfolio/ui/components/CopyText.astro';
+import type { FirstSignInPurpose } from '../../server/session.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 
 interface Props {
   site: string;
   deploymentUrl?: string | undefined;
-  credential: components['schemas']['BootstrapCredential'] | undefined;
+  credential: components['schemas']['BootstrapCredential'] | components['schemas']['IdentityAdminBootstrap'] | undefined;
+  purpose?: FirstSignInPurpose;
+  consoleUrl?: string | undefined;
   error: string | undefined;
   resume: boolean;
 }
 
-const { site, deploymentUrl, credential, error, resume } = Astro.props;
+const { site, deploymentUrl, credential, error, resume, purpose = 'first-sign-in' } = Astro.props;
+const admin = purpose === 'identity-admin';
+const consoleUrl = credential && 'consoleUrl' in credential ? credential.consoleUrl : Astro.props.consoleUrl;
+const heading = admin ? 'Identity administrator' : 'First sign-in';
+const button = admin ? 'Show temporary admin password' : 'Show temporary password';
+const titleId = purpose + '-title';
+const passwordId = purpose + '-password';
 const destination = deploymentUrl ? new URL(deploymentUrl) : undefined;
 const signIn = new URL('/sign-in', site);
 if (destination) signIn.searchParams.set('next', destination.pathname + destination.search);
 ---
-<section class="panel workspace-highlight" data-spoke-first-sign-in data-resume={resume ? 'true' : undefined}>
-  <h2>First sign-in</h2>
-  <p>Use your verified hub email and the temporary password to sign in. Your private workspace will ask you to choose a new password.</p>
+<section class="panel workspace-highlight" data-spoke-first-sign-in={purpose} data-resume={resume ? 'true' : undefined}>
+  <h2>{heading}</h2>
+  <p>{admin ? 'Use the admin account to open the workspace’s Keycloak console. Keycloak will ask you to choose a new password.'
+    : 'Use your verified hub email and the temporary password to sign in. Your private workspace will ask you to choose a new password.'}</p>
   <p class="workspace-error" role="alert" hidden={!error}>{error}</p>
   <div class="workspace-actions">
     <form method="post" hidden={Boolean(credential)}>
-      <input type="hidden" name="action" value="first-sign-in" />
-      <button class="button primary" type="submit">Show temporary password</button>
+      <input type="hidden" name="action" value={purpose} />
+      <button class="button primary" type="submit">{button}</button>
     </form>
-    <a href={deploymentUrl ?? site}>Open private workspace</a>
+    {admin ? consoleUrl && <a href={consoleUrl} rel="noreferrer">Open Identity console</a>
+      : <a href={deploymentUrl ?? site}>Open private workspace</a>}
   </div>
-  <dialog class="panel" data-first-sign-in-result open={Boolean(credential)} aria-labelledby="first-sign-in-title">
-    <h3 id="first-sign-in-title">Private workspace first sign-in</h3>
+  <dialog class="panel" data-first-sign-in-result open={Boolean(credential)} aria-labelledby={titleId}>
+    <h3 id={titleId}>{admin ? heading : "Private workspace first sign-in"}</h3>
     <div class="workspace-form">
-      <div>Owner email <strong>{credential?.username}</strong></div>
+      <div>{admin ? 'Username' : 'Owner email'} <strong>{credential?.username}</strong></div>
       <label>Temporary password
-        <input id="first-sign-in-password" type="password" readonly value={credential?.temporaryPassword ?? ''} autocomplete="off" />
+        <input id={passwordId} type="password" readonly value={credential?.temporaryPassword ?? ''} autocomplete="off" />
       </label>
-      <div><CopyText target="first-sign-in-password" label="Copy temporary password" text="Copy temporary password" /></div>
-      <p>The workspace will retire this password after you choose a new one.</p>
+      <div><CopyText target={passwordId} label="Copy temporary password" text="Copy temporary password" /></div>
+      <p>{admin ? "Keycloak will retire this password after you choose a new one." : "The workspace will retire this password after you choose a new one."}</p>
       <div class="workspace-actions">
-        <a class="button primary" href={signIn.href} rel="noreferrer">Sign in to private Platfolio</a>
+        <a class="button primary" data-disclosure-link href={admin ? consoleUrl : signIn.href} rel="noreferrer">
+          {admin ? 'Open Identity console' : 'Sign in to private Platfolio'}
+        </a>
         <form method="dialog"><button class="button secondary">Close</button></form>
       </div>
     </div>
@@ -61,63 +74,76 @@ if (destination) signIn.searchParams.set('next', destination.pathname + destinat
 <script>
   import type { components } from '@platfolio/api-contract/product-types';
 
-  const section = document.querySelector<HTMLElement>('[data-spoke-first-sign-in]');
-  const form = section?.querySelector('form');
-  const button = form?.querySelector('button');
-  const action = form?.querySelector<HTMLInputElement>('[name="action"]');
-  const message = section?.querySelector<HTMLElement>('[role="alert"]');
-  const result = section?.querySelector('dialog');
-  const username = result?.querySelector('strong');
-  const password = result?.querySelector('input');
-
-  function showError(text: string) {
-    if (!message) return;
-    message.textContent = text;
-    message.hidden = false;
+  for (const section of document.querySelectorAll<HTMLElement>('[data-spoke-first-sign-in]')) {
+    bindDisclosure(section);
   }
 
-  if (section && form && button && action && message && result && username && password) {
-    let returning = section.dataset.resume === 'true';
-    result.addEventListener('close', () => {
-      password.value = '';
-      username.textContent = '';
-      form.hidden = false;
-      button.focus();
-    });
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const resumed = returning;
-      returning = false;
-      button.disabled = true;
-      message.hidden = true;
-      try {
-        const response = await fetch(location.pathname, {
-          method: 'POST', headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
-          body: new URLSearchParams({ action: 'first-sign-in' }), signal: AbortSignal.timeout(12_000),
-        });
-        const reply = await response.json() as { credential?: components['schemas']['BootstrapCredential']; error?: string; confirm?: boolean };
-        if (response.ok && reply.credential) {
-          username.textContent = reply.credential.username;
-          password.value = reply.credential.temporaryPassword;
-          result.showModal();
-          password.focus();
-        } else if (reply.confirm && !resumed) {
-          action.value = 'confirm-identity';
-          form.submit();
-          return;
-        } else {
-          showError(reply.error ?? 'Platfolio couldn’t show the temporary password. Try again from this page.');
+  function bindDisclosure(section: HTMLElement) {
+    const purpose = section.dataset.spokeFirstSignIn!;
+    const admin = purpose === 'identity-admin';
+    const form = section?.querySelector('form');
+    const button = form?.querySelector('button');
+    const action = form?.querySelector<HTMLInputElement>('[name="action"]');
+    const message = section?.querySelector<HTMLElement>('[role="alert"]');
+    const result = section?.querySelector('dialog');
+    const username = result?.querySelector('strong');
+    const password = result?.querySelector('input');
+    const destination = result?.querySelector<HTMLAnchorElement>('[data-disclosure-link]');
+
+    function showError(text: string) {
+      if (!message) return;
+      message.textContent = text;
+      message.hidden = false;
+    }
+
+    if (form && button && action && message && result && username && password && destination) {
+      let returning = section.dataset.resume === 'true';
+      const clearDisclosure = () => {
+        password.value = '';
+        username.textContent = '';
+      };
+      window.addEventListener('pagehide', clearDisclosure);
+      result.addEventListener('close', () => {
+        clearDisclosure();
+        form.hidden = false;
+        button.focus();
+      });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const resumed = returning;
+        returning = false;
+        button.disabled = true;
+        message.hidden = true;
+        try {
+          const response = await fetch(location.pathname, {
+            method: 'POST', headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
+            body: new URLSearchParams({ action: purpose }), signal: AbortSignal.timeout(12_000),
+          });
+          const reply = await response.json() as { credential?: components['schemas']['BootstrapCredential'] | components['schemas']['IdentityAdminBootstrap']; error?: string; confirm?: boolean };
+          if (response.ok && reply.credential) {
+            username.textContent = reply.credential.username;
+            if ('consoleUrl' in reply.credential) destination.href = reply.credential.consoleUrl;
+            password.value = reply.credential.temporaryPassword;
+            result.showModal();
+            password.focus();
+          } else if (reply.confirm && !resumed) {
+            action.value = admin ? 'confirm-identity-admin' : 'confirm-identity';
+            form.submit();
+            return;
+          } else {
+            showError(reply.error ?? 'Platfolio couldn’t show the temporary password. Try again from this page.');
+          }
+        } catch {
+          showError('The request was interrupted. Try again in this browser.');
+        } finally {
+          button.disabled = false;
+          if (!result.open && action.value === purpose) button.focus();
         }
-      } catch {
-        showError('The request was interrupted. Select Show temporary password to try again in this browser.');
-      } finally {
-        button.disabled = false;
-        if (!result.open && action.value === 'first-sign-in') button.focus();
+      });
+      if (returning) {
+        history.replaceState(history.state, '', location.pathname);
+        form.requestSubmit();
       }
-    });
-    if (returning) {
-      history.replaceState(history.state, '', location.pathname);
-      form.requestSubmit();
     }
   }
 </script>

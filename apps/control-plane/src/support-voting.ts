@@ -7,7 +7,7 @@ import type { KernelContext, Request, RouteDefinition } from '@platfolio/kernel'
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
-import type { SupportConfig } from './support-config.ts';
+import type { SupportConfig } from '@platfolio/workspaces/support-config';
 
 const rankingPath = '/api/v1/support/ranking';
 const personalPath = '/api/v1/support/votes';
@@ -104,7 +104,7 @@ export function proposalVoting(access: Access): RouteDefinition[] {
     {
       method: 'GET', path: rankingPath, operationId: 'listProposalRanking',
       async handle(_request, _params, context) {
-        if (config?.role !== 'hub') return missing();
+        if (!config || !('publisherDigest' in config)) return missing();
         const cycle = developmentCycle(now());
         return reply('listProposalRanking', { ...cycle, proposals: await context.store.listProposalRanking(config.id, cycle.cycleStart) });
       },
@@ -112,18 +112,18 @@ export function proposalVoting(access: Access): RouteDefinition[] {
     ...methods.map(method => ({
       method, path: personalPath, operationId: method === 'GET' ? 'getPersonalProposalBallot' : 'putPersonalProposalBallot',
       async handle(request: Request, _params: Record<string, string>, context: KernelContext) {
-        if (config?.role !== 'hub') return missing();
+        if (!config || !('publisherDigest' in config)) return missing();
         const actor = await access.admit(context, request);
         return actor.ok ? vote(context, request, { kind: 'person', id: actor.personId }, method, actor.personId) : actor.response;
       },
     })),
     ...methods.map(method => scope(method, teamPath + '/votes', method === 'GET' ? 'getTeamProposalBallot' : 'putTeamProposalBallot',
-      'marketplace.manage', ({ context, teamId, personId }, request) => config?.role === 'hub'
+      'marketplace.manage', ({ context, teamId, personId }, request) => config && 'publisherDigest' in config
         ? vote(context, request, { kind: 'team', id: teamId }, method, personId) : Promise.resolve(missing()), true)),
     {
       method: 'PUT', path: statusPath + '{proposalId}/status', operationId: 'receiveProposalReviewStatus',
       async handle(request, params, context) {
-        if (config?.role !== 'hub') return missing();
+        if (!config || !('publisherDigest' in config)) return missing();
         if (!access.publisher(request)) return unauthorized('publisher-credential');
         if (!uuid.test(params.proposalId ?? '')) return missing();
         const status = ProposalStatusSchema.safeParse(input('receiveProposalReviewStatus', request));

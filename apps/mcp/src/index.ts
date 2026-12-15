@@ -19,8 +19,8 @@ interface McpOptions {
   tools?: readonly ProductTool[];
 }
 
-export const MCP_PATH = '/mcp';
-export const MCP_METADATA_PATH = '/.well-known/oauth-protected-resource/mcp';
+import { MCP_METADATA_PATH, MCP_PATH } from '../../../packages/contracts/src/mcp-endpoints.ts';
+export { MCP_METADATA_PATH, MCP_PATH };
 
 export function productMcp({ apiOrigin, issuer, allowedOrigins, authorize, tools = [] }: McpOptions) {
   const resource = new URL(MCP_PATH, apiOrigin).href;

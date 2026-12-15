@@ -54,12 +54,17 @@ export async function verifySuccessorInBrowser(page: Page, info: TestInfo, store
       scope, consumer: scope, serviceId, contractVersion: '1.0', peerId: installationId, appName: 'Starter Web', teamName: 'Workspace',
       startedAt: createdAt, bindingCallback: fixtureCallback,
       decision: { choice: 'approve', messageId: approvalId, at: createdAt, providerApiOrigin: 'https://provider-api.fixture.test' },
-      ...(active ? { placement: 'placed' as const, consumerWork: { bind: { state: 'succeeded' as const, planId: randomUUID(),
-        actorId: personId, approvalId, startedAt: createdAt } } } : {}),
     }));
   }
   const dependencies = new URL('/dashboard/teams/' + teamSlug + '/apps/' + slug + '/environments/production/dependencies', origin).href;
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(dependencies + '?binding=' + activeId);
+  await page.getByRole('button', { name: 'Review and connect', exact: true }).click();
+  await expect(page.getByText('Ask the provider owner to verify the application realm before you connect.', { exact: true })).toBeVisible();
+  assert.ok(await store.serviceRequests.update({ installationId, id: activeId }, personId, (row) => ({
+    ...row, placement: 'placed', consumerWork: { bind: { state: 'succeeded', planId: randomUUID(),
+      actorId: personId, approvalId: row.decision!.messageId, startedAt: createdAt } },
+  })));
   await page.goto(new URL('configuration', dependencies).href);
   const access = page.getByRole('link', { name: 'App access', exact: true });
   await expect(access).toBeVisible();

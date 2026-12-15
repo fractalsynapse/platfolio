@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { parse } from 'yaml';
-import { artifactBlobRedirect, artifactR2Config } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, artifactR2Config } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 
 const r2 = artifactR2Config(process.env);
 if (r2) {

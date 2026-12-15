@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { customerLaunchRun } from '../../../scripts/customer-launch-run.ts';
-import { removeCustomerStarter } from '../../../scripts/customer-railway.ts';
+import { customerLaunchRun } from '../../../packages/deployments/src/hosting/customer-launch-run.ts';
+import { removeCustomerStarter } from '../../../packages/deployments/src/hosting/customer-railway.ts';
 import { FREE_STARTER_RELEASE as release, MARKETPLACE_RELEASES } from '@platfolio/manifest';
 import type { RailwayTransport } from '@platfolio/contracts';
 

@@ -1,0 +1,65 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import Markdown from '@platfolio/ui/components/Markdown.astro';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import { releaseTime } from '../public/catalog.ts';
+
+interface Props {
+  listing: components['schemas']['Listing'];
+  release: components['schemas']['Release'];
+  back: string;
+}
+const { listing, release, back } = Astro.props;
+const images = release.pin.images ?? [];
+const deliveries = {
+  source: 'Tagged source',
+  hub_registry: 'Platfolio registry',
+  public_upstream: 'Public upstream registry',
+  private_proxy: 'Private upstream via receipt-scoped access',
+  mixed: 'Public upstream and Platfolio registry',
+} as const;
+const delivery = release.delivery && deliveries[release.delivery];
+---
+<WorkspaceHeading title="Release delivery record" description={listing.title + ' ' + release.version} stackStatus>
+  <StatusChip slot="status" tone="success">Published</StatusChip>
+</WorkspaceHeading>
+<p class="workspace-notice delivery-verified" role="status">
+  <strong>{listing.title} {release.version} is published</strong><br />
+  Publish a new release to change its delivery or pin.
+</p>
+<div class="workspace-launch-layout workspace-block workspace-full delivery-record">
+  <section>
+    <h2>Published delivery</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Release</dt><dd>{release.version}</dd></div>
+      {release.publishedAt && <div><dt>Published</dt><dd><time datetime={release.publishedAt}>{releaseTime(release.publishedAt)}</time></dd></div>}
+      {delivery && <div><dt>Delivery</dt><dd>{delivery}</dd></div>}
+      <div><dt>Release pin</dt><dd><code>{release.pin.digest}</code></dd></div>
+      {release.pin.recipeDigest && <div><dt>Recipe digest</dt><dd><code>{release.pin.recipeDigest}</code></dd></div>}
+      {images.map(({ service, repository, digest }) => <div>
+        <dt>{service} image</dt>
+        <dd>{repository && <><code>{repository}</code><br /></>}<code>{digest}</code></dd>
+      </div>)}
+    </WorkspaceFacts>
+    {release.changes && <div class="delivery-notes">
+      <h2>Release notes</h2>
+      <Markdown document={release.changes} />
+    </div>}
+  </section>
+  {images.length > 0 && <section>
+    <h2>Buyer experience</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Exact images</dt><dd>The buyer’s spoke verifies the published digests before deployment.</dd></div>
+      <div><dt>Available offline</dt><dd>A buyer can retain a verified copy in their own spoke registry.</dd></div>
+    </WorkspaceFacts>
+  </section>}
+</div>
+<a class="button primary" href={back}>Back to releases</a>
+
+<style>
+  .delivery-verified { color: var(--success); background: var(--success-bg); }
+  .delivery-record h2 { margin-block: 0 .5rem; font-size: 1.125rem; }
+  .delivery-notes { margin-block-start: 1.1rem; overflow-wrap: anywhere; }
+</style>

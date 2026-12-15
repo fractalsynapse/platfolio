@@ -1,6 +1,6 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { hubInstallationProvider, installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
+import { installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { workspaceConnections } from '@platfolio/workspaces/connections';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -10,10 +10,10 @@ import { beginWorkspaceMarketplaceConnection } from './workspace-marketplace-con
 type ConnectionCreate = components['schemas']['ConnectionCreate'];
 
 export function bindWorkspaceConnections(contract: ProductContract, context: KernelContext, config: BootConfig,
-  siteOrigin: string, request: typeof fetch) {
-  if (config.role !== 'hub') return;
-  const installer = hubInstallationProvider(config, request);
-  const connections = installer && workspaceConnections(installer.provider);
+  siteOrigin: string) {
+  const providerId = config.installationProvider?.provider.id ?? 'railway';
+  const installer = context.infra.installation(providerId)?.workspace;
+  const connections = installer && workspaceConnections(installer);
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
 
   const begin = bindProtectedOperation(contract, context, 'beginConnection', async ({ operator, path, body, headers }) => {
@@ -30,6 +30,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     if (!connections) return { status: 503, reason: 'Railway is not configured for this hub' };
     let destination: string;
     let resource = input.resource;
+    let resumeDomains = false;
     if (input.continuation === 'new-spoke') {
       const team = await context.store.getTeam(owner.teamId);
       if (!team.ok) return { status: 404 };
@@ -58,9 +59,10 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       if (!row?.projectId || !team.ok) return { status: 404 };
       resource = row.workspaceId;
       destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}${domains ? '/domains' : ''}`;
+      resumeDomains = domains;
     } else return { status: 422, reason: 'Start Railway authorization from a saved launch action' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: input.label,
-      path: destination, ...(resource ? { resource } : {}) });
+      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}) });
   });
 
   const reauthorize = bindProtectedOperation(contract, context, 'reauthorizeConnection', async ({ operator, path, body, headers }) => {

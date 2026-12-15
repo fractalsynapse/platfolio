@@ -22,7 +22,7 @@ export async function proveRegistryReport({ client, mcp, teamId, appId, buildId,
 }) {
   const path = '/worker/release-artifacts' as const;
   const audience = expectedApi + '/api/v2' + path + '#' + buildId + '-2';
-  const ref = 'refs/heads/main';
+  const ref = 'refs/tags/0.1.0';
   const token = (extra: Record<string, string> = {}, target = audience) => signToken(identity, {
     issuer: 'https://token.actions.githubusercontent.com', audience: target,
     extra: { iat: Math.floor(Date.now() / 1000), repository: repo, repository_id: '123', sha: commit,
@@ -132,18 +132,18 @@ export async function verifySourceBuild({ client, auth, mcp, teamId, appId, comm
     headers: auth('draft-owner'), params: { path: app, header }, body: { name: 'staging' },
   })).response.status, 201);
   const path = { ...app, environment: 'staging' };
-  const request = (sourceCommit = commit, actor = 'draft-owner', workflowRef = 'build.yaml') =>
+  const request = (sourceTag = '0.1.0', actor = 'draft-owner', workflowRef = 'build.yaml') =>
     client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
-      headers: auth(actor), params: { path, header }, body: { sourceCommit, workflowRef },
+      headers: auth(actor), params: { path, header }, body: { sourceTag, workflowRef },
     });
-  assert.equal((await request('not-a-commit')).response.status, 422);
-  assert.equal((await request(commit, 'outside-team')).response.status, 404);
+  assert.equal((await request('unpublished-tag')).response.status, 422);
+  assert.equal((await request('0.1.0', 'outside-team')).response.status, 404);
   const queued = await Promise.all([request(), request()]);
   assert.equal(queued[0]?.response.status, 202, JSON.stringify(queued[0]?.error));
   assert.equal(queued[1]?.response.status, 202);
   const id = queued[0]!.data!.id;
   assert.equal(queued[1]?.data?.id, id);
-  assert.equal((await request(commit, 'draft-owner', 'other.yaml')).response.status, 409);
+  assert.equal((await request('0.1.0', 'draft-owner', 'other.yaml')).response.status, 409);
   const operation = { operationId: id };
   const read = (subject = 'draft-owner') => client().GET('/operations/{operationId}', { headers: auth(subject), params: { path: operation } });
   async function reaches(state: components['schemas']['OperationState'], linked = false) {

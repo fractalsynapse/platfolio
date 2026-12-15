@@ -12,8 +12,7 @@ button, summary { cursor: pointer; }
 .wrap { width: min(100% - clamp(1.5rem, 5vw, 4rem), var(--content-wrap, 73.5rem)); margin-inline: auto; }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); }
 .site-header-inner { width: min(100% - clamp(1.5rem, 5vw, 4rem), 82.5rem); min-height: 3.5rem; display: flex; align-items: center; gap: .75rem; container: header / inline-size; }
-.brand { display: inline-flex; flex: none; align-items: center; min-height: 2.75rem; }
-.brand img { width: 6.6rem; height: auto; }
+.brand { display: inline-flex; flex: none; align-items: center; gap: .45rem; min-height: 2.75rem; }
 .header-links { display: flex; gap: 1.25rem; }
 .header-links a, .site-footer a { color: var(--muted); text-decoration: none; font-weight: 600; }
 .header-links a:hover, .site-footer a:hover { color: var(--link); text-decoration: underline; }
@@ -21,12 +20,18 @@ button, summary { cursor: pointer; }
 .site-menu, .theme-control { position: relative; }
 .site-menu summary, .theme-control summary { display: grid; min-height: 2.75rem; min-width: 2.75rem; place-content: center; list-style: none; }
 .site-menu summary::-webkit-details-marker, .theme-control summary::-webkit-details-marker { display: none; }
-.site-menu summary span { width: 1.125rem; height: 0.67rem; border-block: 1px solid currentColor; display: grid; align-items: center; }
-.site-menu summary span::before { content: ''; height: 1px; background: currentColor; }
+.site-menu summary { position: relative; }
+.site-menu summary > span { grid-area: 1 / 1; align-self: center; justify-self: center; }
+.site-menu .hamburger-bars { inline-size: .64rem; block-size: .48rem; border-block: 1px solid currentColor; display: grid; align-items: center; color: var(--ink); }
+.hamburger-bars::before { content: ''; block-size: 1px; background: currentColor; }
 .theme-icon { border-radius: 100%; width: 1.06rem; height: 1.06rem; border: 1px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 .menu-panel { position: absolute; z-index: 10; inset-block-start: calc(100% + 0.35rem); inset-inline-start: 0; min-width: 12rem; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--raised); padding: 0.4rem; box-shadow: 0 0.65rem 2rem #0003; }
 .menu-panel:last-child button, .menu-panel a { display: block; width: 100%; padding: 0.52rem 0.75rem; color: var(--ink); text-decoration: none; font: inherit; text-align: start; border: 0; border-radius: var(--radius); background: transparent; }
 .menu-panel a:hover, .menu-panel button:hover, .menu-panel button[aria-pressed='true'] { background: var(--selected); color: var(--link); }
+.site-menu .menu-panel, .account-menu .menu-panel { max-block-size: min(70dvh, 35rem); inline-size: min(19rem, calc(100vw - 2rem)); overflow-y: auto; overflow-wrap: anywhere; }
+.menu-group { border-block-start: 1px solid var(--line); margin-block-start: .3rem; padding-block-start: .3rem; }
+.menu-caption { display: block; color: var(--muted); padding: .25rem .75rem; font-size: .8125rem; font-weight: 650; }
+.menu-panel a[aria-current='page'] { background: var(--selected); color: var(--link); }
 .theme-control .menu-panel { inset-inline-start: auto; inset-inline-end: 0; }
 .skip-link { position: absolute; z-index: 11; transform: translateY(-200%); background: var(--surface); padding: 0.5rem 1rem; }
 .skip-link:focus { transform: none; }
@@ -68,11 +73,6 @@ button, summary { cursor: pointer; }
 }
 @container (width < 45rem) {
   .section-intro { grid-template-columns: 1fr; }
-}
-:root[data-theme='dark'] .brand img { filter: invert(1) hue-rotate(180deg) contrast(.88) brightness(1.25); }
-:root[data-theme='light'] .brand img { filter: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .brand img { filter: invert(1) hue-rotate(180deg) contrast(.88) brightness(1.25); }
 }
 .visually-hidden { clip-path: inset(50%); position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 .search-field input { display: block; width: 100%; min-height: 2.75rem; padding: .65rem .85rem; border: 1px solid var(--control-border); border-radius: var(--radius); color: var(--ink); background: var(--surface); }

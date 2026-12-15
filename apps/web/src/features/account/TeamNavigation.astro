@@ -1,23 +1,37 @@
 ---
-import { installationRole } from '../../server/installation.ts';
 import type { LineIconName } from '@platfolio/ui/components/LineIcon.tsx';
+import MenuLinks from './MenuLinks.astro';
 import SectionNavigation from './SectionNavigation.astro';
 
-interface Props { slug: string; owner?: boolean; backups?: boolean; path?: string | undefined }
-const base = '/dashboard/teams/' + encodeURIComponent(Astro.props.slug);
-const pathname = Astro.props.path ?? Astro.url.pathname;
-const workspace = [{ name: 'Overview', href: base, group: 'Workspace', icon: 'workspace' as const }];
-const team: { name: string; href: string; group: string; icon?: LineIconName }[] = [
-  { name: 'Members', href: base + '/members', group: 'Team', icon: 'person' },
-  { name: 'Activity', href: base + '/activity', group: 'Team', icon: 'activity' },
-  ...(Astro.props.backups ? [{ name: 'Backups', href: base + '/backups', group: 'Team' }] : []),
-  ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team', icon: 'identity' as const },
-    { name: 'Settings', href: base + '/settings', group: 'Team', icon: 'settings' as const }] : [])];
-const spoke = [{ name: 'Apps', href: base + '/apps', group: 'Workspace' },
-  { name: 'Deployments', href: base + '/deployments', group: 'Workspace' },
-  { name: 'Marketplace', href: base + '/marketplace', group: 'Workspace' }];
-const destinations = [...workspace, ...(installationRole() === 'spoke' ? spoke : []), ...team].map((item) => ({
-  ...item, match: pathname === item.href || (item.href === base ? pathname.startsWith(base + '/spokes/') : pathname.startsWith(item.href + '/')),
-}));
+interface Props {
+  slug: string;
+  name: string;
+  owner?: boolean;
+  backups?: boolean;
+  path?: string | undefined;
+  menu?: boolean;
+}
+
+const { slug, name, owner, backups, path, menu } = Astro.props;
+const base = '/dashboard/teams/' + encodeURIComponent(slug);
+const pathname = path ?? Astro.url.pathname;
+const gateway = Astro.locals.gateway;
+function destination(name: string, suffix: string, icon: LineIconName, group = 'Workspace') {
+  const href = base + suffix;
+  const match = pathname === href || (suffix ? pathname.startsWith(href + '/') : pathname.startsWith(base + '/spokes/'));
+  return { name, href, group, icon, match };
+}
+const destinations = [
+  destination('Overview', '', 'workspace'),
+  ...(gateway.has('app-hosting') ? [destination('Apps', '/apps', 'apps'), destination('Deployments', '/deployments', 'activity')] : []),
+  ...(gateway.has('marketplace-spoke') ? [destination('Marketplace', '/marketplace', 'marketplace')] : []),
+  destination('Publishing', '/publishing', 'publish'),
+  destination('Members', '/members', 'person', 'Team'),
+  destination('Activity', '/activity', 'activity', 'Team'),
+  ...(backups ? [destination('Backups', '/backups', 'backup', 'Team')] : []),
+  ...(owner ? [destination('Connections', '/connections', 'identity', 'Team'),
+    destination('Settings', '/settings', 'settings', 'Team')] : []),
+];
 ---
-<SectionNavigation label="Team navigation" selector="Team section" {destinations} />
+{menu ? <MenuLinks label={name} links={destinations} />
+  : <SectionNavigation label="Team navigation" selector="Team section" {destinations} />}

@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRailwayAppDomains } from '../src/railway-app-domains.ts';
+import { appDomainReadinessProbe, observeRailwayAppDomains } from '../src/railway-app-domains.ts';
 import { AppDomainCommandSchema } from '../src/app-domain.ts';
 import { railwayServiceDomains, type RailwayCustomDomain } from '../src/railway-domains.ts';
+import { RailwayInfraProvider, samplePlan } from '../src/index.ts';
+import { RailwayMock } from './railway-mock.ts';
+
+test('a domain read reuses one Railway placement snapshot while a write rejects a stale deployment', async () => {
+  const railway = new RailwayMock();
+  const plan = samplePlan();
+  const production = plan.environments[0]!;
+  const [api] = production.services;
+  const hostname = 'starter-web.example.test';
+  plan.environments = [{ ...production, services: [{ ...api!, secrets: [] }], databases: [], buckets: [],
+    domains: [{ ...production.domains[0]!, host: 'fixture.up.railway.app' }, { ...production.domains[0]!, host: hostname }] }];
+  const provider = new RailwayInfraProvider({
+    credentials: railway, transport: railway, workspaceId: 'ws-1',
+    project: { instanceId: plan.instanceId, name: 'starter-web' },
+    pollIntervalMs: 1, sleep: async () => {},
+  });
+  const applied = await provider.applyPlan(plan);
+  assert.ok(applied.verified, JSON.stringify(applied.failures));
+  const projectId = (await provider.readState(plan.instanceId)).projectExternalId;
+  const target = { projectId, environment: 'production' as const,
+    service: { service: 'api', digest: api!.digest!, deploymentId: 'older-deployment', port: 3000 } };
+  const start = railway.operations.length;
+  const observed = await provider.appDomains(plan.instanceId, { ...target, command: { action: 'list' } });
+  assert.equal(observed?.outcome, 'observed');
+  assert.equal(observed?.activeDeploymentId, [...railway.instances.values()][0]?.deploymentId);
+  assert.equal(observed?.domains[0]?.host, hostname);
+  assert.equal(observed?.domains[0]?.endpoint, 'pending');
+  const reads = railway.operations.slice(start);
+  assert.equal(reads.filter((op) => op.startsWith('environment.serviceInstances:')).length, 1);
+  assert.equal(reads.some((op) => op.startsWith('app custom domain status:')), false);
+  const refused = await provider.appDomains(plan.instanceId, { ...target, command: { action: 'attach', hostname } });
+  assert.equal(refused?.outcome, 'changed');
+});
 
 test('app domains distinguish DNS, TLS, and app checks and reconcile a lost attach response', async () => {
   const domain = 'starter-web.example.test';
@@ -38,12 +71,13 @@ test('app domains distinguish DNS, TLS, and app checks and reconcile a lost atta
   let probes = 0;
   let passing = true;
   const check = async (command: Parameters<typeof observeRailwayAppDomains>[1]) =>
-    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, async (address, host) => {
+    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, appDomainReadinessProbe('/api/v1/ready', async (address, host, path) => {
       assert.equal(address, ingress);
       assert.equal(host, domain);
+      assert.equal(path, '/api/v1/ready');
       probes++;
       return passing;
-    });
+    }), 'issued');
   matches = false;
   assert.equal((await check({ action: 'attach', hostname: domain })).outcome, 'changed');
   matches = true;

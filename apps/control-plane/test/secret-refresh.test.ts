@@ -34,7 +34,7 @@ async function startApp() {
   // test process alive after the assertions finish, and a hung suite looks identical to a slow one.
   process.env.PLATFOLIO_RECONCILE_INTERVAL_MS = '120';
   const ctx = await createKernel({
-    provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
+    provider: 'fake', providerAliases: { railway: 'fake' }, custody: 'strict', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
     store: { driver: 'memory' }, server: { port: 0 }, extensions: buildCapabilities({ build }),
     requiredServices: ['identity', 'server', 'store', 'extensions', 'infra'],
   });

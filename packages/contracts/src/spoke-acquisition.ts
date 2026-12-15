@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { MarketplaceSourceMaterialsSchema } from './marketplace-source.ts';
+import { marketplacePublicationDigest } from './marketplace-publication.ts';
 import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest } from './marketplace-release.ts';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
@@ -15,6 +17,7 @@ const pin = z.discriminatedUnion('kind', [
 export const SpokeAcquiredReleaseSchema = z.strictObject({
   receipt: z.strictObject({ id, teamId: id, releaseId: id, acquiredAt: z.iso.datetime(), pin,
     platformTitle: z.string().trim().min(1).max(140).optional(), version: z.string().min(1).max(80).optional(),
+    sourceMaterials: MarketplaceSourceMaterialsSchema.optional(),
     orderId: id.optional(), coverageUntil: z.iso.datetime().optional() }),
   acquisition: MarketplaceAcquisitionReceiptSchema,
 }).refine(({ receipt, acquisition }) => {
@@ -22,8 +25,13 @@ export const SpokeAcquiredReleaseSchema = z.strictObject({
   if (receipt.id !== acquisition.id || receipt.teamId !== acquisition.teamId || receipt.acquiredAt !== acquisition.acquiredAt ||
     (receipt.version !== undefined && receipt.version !== descriptor.version) ||
     receipt.pin.digest !== 'sha256:' + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return false;
-  return receipt.pin.kind === 'source' ? descriptor.source?.revision === receipt.pin.sourceCommit
-    : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;
+  if (receipt.pin.kind === 'source') {
+    const source = descriptor.source;
+    if (source?.revision !== receipt.pin.sourceCommit) return false;
+    return source.materials ? Boolean(receipt.sourceMaterials) && source.materials.compose.digest === receipt.pin.composeDigest &&
+      marketplacePublicationDigest(source.materials) === marketplacePublicationDigest(receipt.sourceMaterials) : !receipt.sourceMaterials;
+  }
+  return !!descriptor.bundle && !receipt.sourceMaterials && receipt.pin.releaseId === receipt.releaseId;
 }, { message: 'Receipt and descriptor must identify the same verified release' });
 export type SpokeAcquiredRelease = z.infer<typeof SpokeAcquiredReleaseSchema>;
 

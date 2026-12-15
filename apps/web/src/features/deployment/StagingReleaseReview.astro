@@ -1,0 +1,69 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import ObservationTime from './ObservationTime.astro';
+import ReleaseReviewLayout from './ReleaseReviewLayout.astro';
+
+interface Props { plan: components['schemas']['Plan']; app: string }
+const { plan, app } = Astro.props;
+const upgrade = plan.stagingSchemaUpgrade;
+const blocked = plan.blockers.length > 0;
+const current = plan.evidence?.find(({ link }) => link?.rel === 'current-deployment')?.link;
+const acquisition = plan.evidence?.find(({ link }) => link?.rel === 'receipt');
+const receipt = acquisition?.link;
+const version = acquisition?.reference;
+---
+<div class="workspace-notice" class:list={{ 'workspace-error': blocked }}>
+  {blocked ? <section aria-label="Deployment blockers">
+    <strong>Resolve these requirements before deploying to staging</strong>
+    {plan.blockers.map(({ message }) => <p>{message}</p>)}
+  </section> : <>
+    <strong>{upgrade ? 'Prepare the staging schema change' : 'Deploy the acquired release to staging'}</strong>
+    <p>{upgrade ? 'Stop the staging app workloads in Railway before applying. Platfolio verifies the restored volume, the new schema, and the original record.'
+      : 'Production keeps its current release.'}</p>
+  </>}
+</div>
+<ReleaseReviewLayout heading="Staging release" currentLabel="Current staging release"
+  current={current?.label ?? plan.expected?.sourceTag ?? 'Verified release'} candidateLabel="Requested staging release"
+  candidate={version ?? plan.proposed?.sourceTag ?? 'Acquired release'}>
+  <h2>What will change</h2>
+  <WorkspaceFacts stacked>
+    {plan.services?.filter(({ imageDigest }) => imageDigest).map(({ service, imageDigest }) => <div>
+      <dt>{service} image</dt><dd class="workspace-wrap-code"><code>{imageDigest}</code></dd>
+    </div>)}
+    <div><dt>Staging settings and data</dt><dd>Keep the staging settings, bindings, domains, and attached data.</dd></div>
+    {upgrade && <div><dt>Production</dt><dd>Keeps its current release.</dd></div>}
+  </WorkspaceFacts>
+  <details class="exact-pins workspace-wrap-code">
+    <summary>Show exact release pins</summary>
+    <p>Current <code>{plan.expected?.digest}</code></p>
+    <p>Requested <code>{plan.proposed?.digest}</code></p>
+  </details>
+  <Fragment slot="target">
+    <h2>Target and source</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Environment</dt><dd>{app} · Staging</dd></div>
+      <div><dt>Hosting target</dt><dd>Railway{current && <> · <a href={new URL(current.href).pathname}>Current deployment</a></>}</dd></div>
+      {receipt && <div><dt>Acquisition</dt><dd><a href={new URL(receipt.href).pathname}>{receipt.label ?? 'Open acquired release'}</a></dd></div>}
+      <div><dt>Image source</dt><dd><StatusChip tone={acquisition?.result === 'verified' ? 'success' : 'neutral'}>
+        {acquisition?.result === 'verified' ? 'Verified private copy' : 'Awaiting private registry verification'}
+      </StatusChip></dd></div>
+    </WorkspaceFacts>
+    {upgrade && <section aria-labelledby="stage-schema-details">
+      <h2 id="stage-schema-details">Database schema and checkpoint</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Current schema</dt><dd>{upgrade.currentSchema}</dd></div>
+        <div><dt>Requested schema</dt><dd>{upgrade.candidateSchema}</dd></div>
+        <div><dt>Checkpoint captured</dt><dd><ObservationTime value={upgrade.checkpointCapturedAt} /></dd></div>
+        {upgrade.checkpointRetainedUntil && <div><dt>Checkpoint retained until</dt><dd><ObservationTime value={upgrade.checkpointRetainedUntil} /></dd></div>}
+      </WorkspaceFacts>
+    </section>}
+  </Fragment>
+</ReleaseReviewLayout>
+
+<style>
+  .workspace-notice p { margin: .25rem 0 0; }
+  .workspace-notice.workspace-error { background: var(--attention-bg); color: var(--attention); border: 0; }
+  .exact-pins { margin: .8rem 0; }
+</style>

@@ -1,7 +1,14 @@
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { ManifestSchema, type Manifest } from './schema.ts';
+import { readinessPathSchema } from '../../contracts/src/app-environment.ts';
+import { ManifestSchema, PublishedManifestSchema, type Manifest } from './schema.ts';
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
+import { looksLikeCredential } from './validate.ts';
+import { parseComposeYaml } from './compose-yaml.ts';
+import { environmentEntries, missingComposeInputs, type MissingComposeInput } from './compose-inputs.ts';
+import { composeResourceLimits, literalComposeDefault } from './compose-resources.ts';
+
+export { literalComposeDefault } from './compose-resources.ts';
 
 export { mergeVolumes };
 
@@ -36,28 +43,57 @@ export interface ParsedCompose { manifest?: Manifest; issues: ComposeIssue[] }
  * the resolver is keyed by service name and returns either a full `image@digest` or nothing.
  */
 const record = z.record(z.string(), z.unknown());
+const deploymentService = z.object({
+  hosting: record.optional(),
+  compose: record.optional(),
+  unset: z.array(z.string().min(1)).optional(),
+  artifact: z.string().min(1).optional(),
+}).strict();
+const deploymentSettings = z.object({
+  omitServices: z.array(z.string().min(1)).optional(),
+  services: z.record(z.string(), deploymentService).optional(),
+}).strict();
 const deploymentConfiguration = z.object({
   platform: record,
-  omitServices: z.array(z.string().min(1)).optional(),
-  services: z.record(z.string(), z.object({
-    hosting: record.optional(),
-    compose: record.optional(),
-    unset: z.array(z.string().min(1)).optional(),
-  }).strict()).optional(),
+  ...deploymentSettings.shape,
+  profiles: z.record(z.string(), deploymentSettings).optional(),
+  developmentOnlyServices: z.array(z.string().min(1)).optional(),
 }).strict();
 
-export function parseComposeDeploymentConfiguration(text: string) {
-  return deploymentConfiguration.parse(parseYaml(text, { uniqueKeys: true }));
+export function parseComposeDeploymentConfiguration(text: string, profiles: readonly string[] = []) {
+  const configuration = deploymentConfiguration.parse(parseYaml(text, { uniqueKeys: true }));
+  if (!profiles.length) return configuration;
+  const omitted = new Set(configuration.omitServices);
+  const services = { ...configuration.services };
+  for (const profile of profiles) {
+    const settings = configuration.profiles?.[profile];
+    if (!settings) throw new Error('Unknown hosting profile ' + profile);
+    for (const name of settings.omitServices ?? []) omitted.add(name);
+    for (const [name, value] of Object.entries(settings.services ?? {})) {
+      const previous = services[name];
+      services[name] = {
+        ...previous, ...value,
+        hosting: { ...previous?.hosting, ...value.hosting },
+        compose: { ...previous?.compose, ...value.compose },
+      };
+    }
+  }
+  for (const name of omitted) delete services[name];
+  return { ...configuration, services, omitServices: [...omitted] };
 }
 
 export interface ComposeOptions {
+  /** A portable marketplace recipe uses the approved Git tag as its version. */
+  publishedRecipe?: boolean;
   resolveArtifact?: (service: string) => string | undefined;
+  /** Resolve third-party images that were previously verified in the spoke registry. */
+  resolvePreparedImage?: (service: string) => string | undefined;
   /** Hosted settings provided independently of the project's Compose files. */
   configuration?: z.infer<typeof deploymentConfiguration>;
 }
 
 /** Compose service keys we map. Anything absent from both lists is reported as unknown, not ignored. */
-const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart'];
+const SERVICE_ACCEPTED = ['image', 'build', 'command', 'entrypoint', 'working_dir', 'environment', 'expose', 'ports', 'healthcheck', 'volumes', 'depends_on', 'deploy', 'labels', 'networks', 'restart', 'cpus', 'mem_limit', 'pull_policy'];
 
 /** Refused with a reason: they cannot be honoured on the hosting provider, or they breach an invariant. */
 const REFUSED: Record<string, string> = {
@@ -87,15 +123,6 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const asArr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const asNum = (v: unknown): number | undefined => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
-
-function environmentEntries(value: unknown): [string, unknown][] {
-  if (isRec(value)) return Object.entries(value);
-  return asArr(value).flatMap((entry): [string, unknown][] => {
-    if (typeof entry !== 'string') return [];
-    const equals = entry.indexOf('=');
-    return equals < 0 ? [[entry, undefined]] : [[entry.slice(0, equals), entry.slice(equals + 1)]];
-  });
-}
 
 /** `registry/repo:tag@sha256:<hex>` -> { image, digest }. */
 function splitImage(value: string): { image: string; digest?: string } {
@@ -129,18 +156,6 @@ function hostingTcpPorts(svc: Rec): number[] {
   return [...new Set(values)];
 }
 
-/** Compose memory forms (`512m`, `1g`, bytes) to MB; anything unparseable is refused rather than guessed. */
-function memoryMBOf(value: unknown, path: string, issues: ComposeIssue[]): number | undefined {
-  if (typeof value === 'number') return Math.max(1, Math.round(value / 1_048_576));
-  if (typeof value !== 'string') return undefined;
-  const m = /^(\d+(?:\.\d+)?)\s*([bkmg]?)b?$/i.exec(value.trim());
-  const n = m ? Number(m[1]) : undefined;
-  if (!n) { issues.push({ path, code: 'compose-memory-unreadable', message: `memory limit "${value}" is not in a form we can map; use e.g. "512m" or bytes` }); return undefined; }
-  const unit = (m?.[2] ?? 'b').toLowerCase();
-  const factor: Record<string, number> = { b: 1 / 1_048_576, k: 1 / 1024, m: 1, g: 1024 };
-  return Math.max(1, Math.round(n * (factor[unit] ?? 1)));
-}
-
 function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
   const base = `services.${name}`;
   for (const key of Object.keys(svc)) {
@@ -162,7 +177,7 @@ function readComposeModel(texts: string | string[]) {
   for (const [index, text] of list.entries()) {
     let doc: unknown;
     try {
-      doc = parseYaml(text, { uniqueKeys: true });
+      doc = parseComposeYaml(text);
     } catch (error) {
       issues.push({ path: `file[${String(index)}]`, code: 'compose-yaml', message: (error as Error).message });
       continue;
@@ -200,6 +215,7 @@ type DetectedComposeService = {
   name: string;
   source: 'image' | 'build' | 'unresolved';
   image?: string;
+  pullPolicy?: string;
   containerPorts: number[];
   volumes: string[];
   inputs: string[];
@@ -220,6 +236,7 @@ export function inspectComposeSource(texts: string | string[]) {
   const issues = model.issues.map((issue) => issue.code === 'compose-yaml'
     ? { ...issue, message: 'Fix the YAML syntax before inspecting this file.' } : issue);
   const services: DetectedComposeService[] = [];
+  const missingInputs = new Map<string, readonly MissingComposeInput[]>();
   for (const [name, svc] of Object.entries(model.services ?? {})) {
     if (!composeName.test(name)) {
       issues.push({ path: 'services', code: 'compose-service-name', message: 'A service name has unsupported characters.' });
@@ -229,19 +246,27 @@ export function inspectComposeSource(texts: string | string[]) {
     const image = typeof svc.image === 'string' && svc.image.length <= 512 && imageReference.test(svc.image) ? svc.image : undefined;
     const source = svc.build !== undefined && svc.build !== null ? 'build' : image ? 'image' : 'unresolved';
     const environment = environmentEntries(svc.environment);
+    missingInputs.set(name, missingComposeInputs(environment));
     const secretName = /(?:^|_)(?:password|passwd|passphrase|secret|token|api_key|private_key)(?:$|_)/i;
     const reference = /^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*(?::?\?[^}]*)?\})$/;
     for (const [key, value] of environment) {
       if (typeof key !== 'string' || value === null || value === undefined || value === '') continue;
       const literal = String(value);
       const uriPassword = /^[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s/@]+)@/i.exec(literal)?.[1];
-      if (!(secretName.test(key) && !reference.test(literal)) && !(uriPassword && !reference.test(uriPassword))) continue;
+      // A numeric token cache lifetime configures caching and never supplies a token.
+      const tokenCacheLifetime = /(?:^|_)TOKEN_CACHE_TTL_(?:MS|SECONDS)$/.test(key) &&
+        /^\d+$/.test(literalComposeDefault(literal) ?? literal);
+      const referencedName = /^\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?-)/.exec(literal)?.[1];
+      const credentialName = (!tokenCacheLifetime && (looksLikeCredential(key) || secretName.test(key))) ||
+        Boolean(referencedName && referencedName !== key && (looksLikeCredential(referencedName) || secretName.test(referencedName)));
+      if (!(credentialName && !reference.test(literal)) && !(uriPassword && !reference.test(uriPassword))) continue;
       issues.push({ path: `services.${name}.environment.${key}`, code: 'compose-inline-credential',
         message: 'Use an environment reference for this credential and enter its value in secret storage.' });
     }
     const env = environment.flatMap(([key]) => typeof key === 'string' ? [key] : []);
     const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues).map((volume) => volume.name);
-    services.push({ name, source, ...(image ? { image } : {}), containerPorts: hostingTcpPorts(svc),
+    services.push({ name, source, ...(image ? { image } : {}),
+      ...(typeof svc.pull_policy === 'string' ? { pullPolicy: svc.pull_policy } : {}), containerPorts: hostingTcpPorts(svc),
       inputs: names(env, /^[A-Za-z_][A-Za-z0-9_]{0,127}$/), volumes: names(volumes, composeName) });
   }
   const dependencies = services.flatMap(({ name: service }) =>
@@ -249,7 +274,7 @@ export function inspectComposeSource(texts: string | string[]) {
       service, dependency, required: !isRec(options) || options.required !== false,
       condition: isRec(options) && typeof options.condition === 'string' ? options.condition : 'service_started',
     })));
-  return { services, issues, dependencies };
+  return { services, issues, dependencies, missingInputs };
 }
 
 /** Read a Compose document and its overlays into a hosted manifest. */
@@ -325,7 +350,8 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     // A built service takes its artifact from the resolver when one exists. A committed digest is still
     // honoured, because the CLI and the plan cache have no resolver; what changed is that the committed digest
     // is no longer REQUIRED for a fork to be installable (D54).
-    const image = (isBuilt || options.configuration ? options.resolveArtifact?.(name) : undefined) ?? committed;
+    const artifact = options.configuration?.services?.[name]?.artifact ?? name;
+    const image = (isBuilt ? options.resolveArtifact?.(artifact) : options.resolvePreparedImage?.(name)) ?? committed;
     if (!image) {
       issues.push({ path: `services.${name}.image`, code: isBuilt ? 'no-artifact' : 'compose-image-unpinned',
         message: isBuilt
@@ -342,8 +368,14 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     }
     const deploy = isRec(svc.deploy) ? svc.deploy as Rec : {};
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
+    const resourceLimits = composeResourceLimits(name, svc, limits, issues);
     const port = hostingTcpPorts(svc)[0];
-    const healthPath = healthPathOf(svc.healthcheck);
+    const hostedReadiness = readinessPathSchema.safeParse(svcX.healthPath);
+    if (svcX.healthPath !== undefined && !hostedReadiness.success) {
+      issues.push({ path: `services.${name}.x-platfolio.healthPath`, code: 'compose-health-path',
+        message: 'Use a relative HTTP readiness path without credentials, query parameters, or hostnames.' });
+    }
+    const healthPath = hostedReadiness.data ?? healthPathOf(svc.healthcheck);
 
     outServices[name] = {
       image: repo,
@@ -372,10 +404,11 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
         if (parts.length === 0) return {};
         return { start: parts.map((p) => (/\s/.test(p) ? `"${p.replace(/"/g, '\"')}"` : p)).join(' ') };
       })(),
+      ...(options.publishedRecipe && svcX.bundledPostgres !== undefined ? { bundledPostgres: svcX.bundledPostgres } : {}),
       ...(typeof svcX.preDeploy === 'string' ? { preDeploy: svcX.preDeploy } : {}),
       ...(typeof svcX.rootDirectory === 'string' ? { rootDirectory: svcX.rootDirectory } : {}),
       ...(asNum(deploy.replicas) ? { replicas: asNum(deploy.replicas) } : {}),
-      ...(limits ? { limits: { cpu: asNum(limits.cpus) ?? 1, ...(memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) ? { memoryMB: memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) } : {}) } } : {}),
+      ...(resourceLimits ? { limits: resourceLimits } : {}),
       env: Object.fromEntries(environmentEntries(svc.environment).map(([key, value]) => [key, String(value ?? '')])),
       secrets: Array.isArray(svcX.secrets) ? svcX.secrets : [],
       references: Array.isArray(svcX.references) ? svcX.references : [],
@@ -432,7 +465,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
   // Parse into the *validated* model, not a hand-built object: the intermediate schema carries defaults
   // (replicas, ownership, dependsOn) that the plan builder reads as present. Handing back a shape that
   // only looks right is how an adapter drifts from the model it claims to target.
-  const checked = ManifestSchema.safeParse(built);
+  const checked = (options.publishedRecipe ? PublishedManifestSchema : ManifestSchema).safeParse(built);
   if (!checked.success) {
     return {
       issues: issues.concat(checked.error.issues.map((i) => ({
@@ -450,7 +483,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
  */
 export function renderProdOverlay(baseText: string, pins: Record<string, { image: string; tag: string; digest: string }>,
   options: { includeOnlyPinned?: boolean } = {}): string {
-  const base = parseYaml(baseText, { uniqueKeys: true });
+  const base = parseComposeYaml(baseText);
   const services = isRec(base) && isRec(base.services) ? base.services : {};
   const lines: string[] = [
     '# GENERATED by the platfolio release pipeline -- do not edit by hand (D29).',

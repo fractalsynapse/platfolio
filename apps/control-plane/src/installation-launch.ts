@@ -42,8 +42,9 @@ function projectProgress(row?: InstallationJournal, session?: Session): Progress
   };
 }
 
-export function installationLaunch(scopedRoute: typeof scoped, config?: { provider: InstallationProvider; returnTo: string },
+export function installationLaunch(scopedRoute: typeof scoped, configuration?: { providerId: string; returnTo: string },
   key?: string, request: typeof fetch = fetch, registrar?: ReturnType<typeof managedSignInRegistration>): ExtensionDescriptor {
+  let config: { provider: InstallationProvider; returnTo: string } | undefined;
   const bootstrap = key && installationBootstrap(key);
   const sessions = new Map<string, Session>();
   const active = new Set<() => void>();
@@ -65,9 +66,12 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
 
   return {
     id: 'installation-launch',
-    requires: ['identity', 'store'],
-    onBoot: () => {
-      if (!config) return;
+    requires: ['identity', 'store', 'infra'],
+    onBoot: ({ infra }) => {
+      if (!configuration) return;
+      const provider = infra.installation(configuration.providerId)?.workspace;
+      if (!provider) throw new Error('The selected provider cannot launch private workspaces');
+      config = { provider, returnTo: configuration.returnTo };
       const cleanup = setInterval(prune, 30_000);
       cleanup.unref();
       return () => { clearInterval(cleanup); sessions.clear(); for (const stop of active) stop(); };

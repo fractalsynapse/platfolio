@@ -1,3 +1,4 @@
+import { workspaceDomainIsActive } from './domains.ts';
 import type { Store } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../contracts/src/installation-journal.ts';
 import type { InstallationCheckpointObserver } from '../../contracts/src/installation-provider.ts';
@@ -49,6 +50,11 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
       const apiOrigin = apiOrigins?.get(name);
       return { environments: [...row.environments, { name, origin, ...(apiOrigin ? { apiOrigin } : {}), revision: row.revision }] };
     }),
+    addresses: (name, providerOrigins) => checkpoint((row) => {
+      const placed = row.environments.find((item) => item.name === name);
+      if (!placed || placed.origin !== providerOrigins.site) throw new Error('The provider addresses do not match the verified environment');
+      return { environments: row.environments.map((item) => item.name === name ? { ...item, providerOrigins } : item) };
+    }),
   };
   const heartbeat = setInterval(() => void checkpoint().catch(stop), leaseMs / 4);
   heartbeat.unref();
@@ -76,7 +82,7 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
           ...(update?.action === 'update' && update.packageReleaseId ? { packageReleaseId: update.packageReleaseId } : {}),
           ...(update?.action === 'update' ? { environments: row.environments.map((item) =>
             item.name === update.environment ? { ...item, revision: update.revision } : item),
-            ...(row.domains ? { domains: row.domains.map((domain) => ({ ...domain, identityVerified: false })) } : {}) } : {}),
+            ...(row.domains ? { domains: row.domains.map((domain) => ({ ...domain, canonical: workspaceDomainIsActive(domain), identityVerified: false })) } : {}) } : {}),
         }));
       }
     } catch {

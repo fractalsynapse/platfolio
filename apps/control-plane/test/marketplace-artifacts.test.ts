@@ -13,20 +13,219 @@ import {
   MarketplaceBundlePublicationSchema, signToken,
 } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
-import { customerMarketplaceCopy } from '../../../scripts/customer-marketplace-copy.ts';
-import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
-import { createArtifactGateway } from '../src/artifact-gateway.ts';
+import { customerMarketplaceCopy } from '../../../packages/deployments/src/artifacts/customer-marketplace-copy.ts';
+import { verifyMarketplaceInstall } from '../../../packages/deployments/src/hosting/customer-marketplace-install.ts';
+import { createArtifactGateway } from '../../../packages/deployments/src/artifacts/artifact-gateway.ts';
+import { copyImage, copyIntakeImage } from '../../../packages/deployments/src/artifacts/artifact-transfer.ts';
+import { artifactIntakeAuthorization, issueArtifactIntakeGrant } from '../../../packages/deployments/src/artifacts/artifact-intake-grant.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
-import { artifactBlobRedirect, registryAuthorization, requestArtifactBlob } from '../src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, issueArtifactGrant, loadArtifactGraph, registryAuthorization, requestArtifactBlob, verifyArtifactGrant } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';
 const configType = 'application/vnd.oci.image.config.v1+json';
 
+test('an OCI copy rejects a destination pin that differs from the source pin before accessing a registry', async () => {
+  const source = { repo: 'releases/platform-1/1.0.0/web', tag: 'release', digest: 'sha256:' + hex('approved manifest') };
+  const destination = { repo: 'releases/platform-2/1.0.0/web', tag: 'release', digest: 'sha256:' + hex('different manifest') };
+  const request = async () => {
+    assert.fail('A mismatched copy must not contact a registry');
+  };
+  await assert.rejects(copyImage({ origin: 'http://127.0.0.1:1' }, { origin: 'http://127.0.0.1:2' },
+    source, destination, request), /The destination image digest must match the source image digest/);
+});
+
+test('an OCI copy uses pinned blob reads when source metadata probes time out', async (t) => {
+  const config = '{}';
+  const blob = 'sha256:' + hex(config);
+  const manifest = JSON.stringify({ schemaVersion: 2, mediaType,
+    config: { mediaType: configType, digest: blob, size: config.length }, layers: [] });
+  const digest = 'sha256:' + hex(manifest);
+  const from = { repo: 'source-fixture/web', digest, tag: 'release' };
+  const to = { ...from, repo: 'buyer-fixture/web' };
+  const destinationPath = '/v2/' + to.repo;
+  const backend = createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://local');
+    if (req.method === 'HEAD') return res.writeHead(404).end();
+    if (req.method === 'POST') return res.writeHead(202, { location: destinationPath + '/blobs/uploads/copy' }).end();
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const bytes = Buffer.concat(chunks);
+    const pin = 'sha256:' + hex(bytes);
+    if (url.pathname.endsWith('/blobs/uploads/copy')) {
+      assert.equal(pin, blob);
+      assert.equal(url.searchParams.get('digest'), blob);
+    } else {
+      assert.equal(url.pathname, destinationPath + '/manifests/release');
+      assert.equal(pin, digest);
+    }
+    res.writeHead(201, { 'docker-content-digest': pin }).end();
+  });
+  t.after(() => { backend.closeAllConnections(); backend.close(); });
+  const origin = await listen(backend);
+  const source = 'https://registry.fixture.test';
+  const request: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.origin === origin) return fetch(input, init);
+    assert.equal(url.origin, source);
+    if (init?.method === 'HEAD') return new Response(null, { status: 504 });
+    if (url.pathname.endsWith('/manifests/' + digest)) return new Response(manifest, { headers: { 'content-type': mediaType } });
+    assert.ok(url.pathname.endsWith('/blobs/' + blob));
+    return new Response(config);
+  };
+  await copyImage({ origin: source }, { origin }, from, to, request);
+});
+
+test('retained intake retries check every blob with bounded concurrency and reuse a complete graph', async () => {
+  const layers = Array.from({ length: 24 }, (_, index) => ({
+    mediaType: 'application/vnd.oci.image.layer.v1.tar+gzip', size: 7, digest: 'sha256:' + hex('layer-' + index),
+  }));
+  const config = { mediaType: configType, digest: 'sha256:' + hex('{}'), size: 2 };
+  const manifest = JSON.stringify({ schemaVersion: 2, mediaType, config, layers });
+  const digest = 'sha256:' + hex(manifest);
+  const from = { repo: 'source-fixture/web', digest, tag: digest };
+  const to = { ...from, repo: 'intake/' + 'd'.repeat(64) + '/web' };
+  const origin = 'https://registry.fixture.test';
+  const descriptors = new Map([config, ...layers].map(({ digest, size }) => [digest, size]));
+  let inFlight = 0;
+  let peak = 0;
+  const checked = new Set<string>();
+  let missing: string | undefined;
+  const request: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, origin, 'a complete intake must be reused without reading the publisher registry');
+    assert.ok(url.pathname.startsWith('/v2/' + to.repo + '/'));
+    if (url.pathname.endsWith('/manifests/' + digest)) {
+      return new Response(manifest, { headers: { 'content-type': mediaType } });
+    }
+    const blob = url.pathname.split('/').at(-1)!;
+    assert.equal(init?.method, 'HEAD');
+    assert.ok(descriptors.has(blob));
+    checked.add(blob);
+    peak = Math.max(peak, ++inFlight);
+    await setTimeout(0);
+    inFlight -= 1;
+    return blob === missing ? new Response(null, { status: 404 })
+      : new Response(null, { headers: { 'content-length': String(descriptors.get(blob)) } });
+  };
+  await copyIntakeImage({ origin: 'https://publisher.fixture.test' }, { origin }, from, to, request);
+  assert.deepEqual(checked, new Set(descriptors.keys()));
+  assert.ok(peak > 1 && peak <= 8);
+
+  missing = layers.at(-1)!.digest;
+  await assert.rejects(loadArtifactGraph(origin, to, request), /An OCI image blob is missing or incomplete/);
+});
+
+test('a buyer grant for 64 services fits the OCI Basic authentication header', () => {
+  const config = { origin: 'https://registry.example.test', backend: 'http://127.0.0.1:5000', key: randomBytes(48).toString('base64url') };
+  const namespace = 'approved/' + 'a'.repeat(64);
+  const images = Array.from({ length: 64 }, () => ({
+    repo: namespace + '/' + randomBytes(32).toString('hex'),
+    digest: 'sha256:' + randomBytes(32).toString('hex'),
+    tag: 'release',
+  }));
+  const auth = registryAuthorization(issueArtifactGrant(config, namespace, images));
+  assert.ok(auth.length < 14_000);
+  assert.deepEqual(verifyArtifactGrant(config, auth)?.operation, 'pull');
+  const grant = verifyArtifactGrant(config, auth);
+  assert.ok(grant?.operation === 'pull');
+  assert.deepEqual(grant.images, images);
+  assert.equal(verifyArtifactGrant(config, registryAuthorization(issueArtifactGrant(config, namespace))), undefined);
+});
+
 async function listen(server: Server) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
 }
+
+test('OCI intake admits only approved digest-addressed objects in one repository', async (t) => {
+  const indexType = 'application/vnd.oci.image.index.v1+json';
+  const sha = (value: string | Buffer) => 'sha256:' + hex(value);
+  const config = '{}';
+  const child = JSON.stringify({ schemaVersion: 2, mediaType, config: { mediaType: configType, size: config.length, digest: sha(config) }, layers: [] });
+  const root = JSON.stringify({ schemaVersion: 2, mediaType: indexType,
+    manifests: [{ mediaType, size: child.length, digest: sha(child) }] });
+  const namespace = 'intake/' + 'b'.repeat(64);
+  const repository = namespace + '/web';
+  const image = { repo: repository, digest: sha(root) };
+  const reviewed = Array.from({ length: 99 }, (_, index) => ({
+    repo: namespace + '/service-' + index, digest: sha('fixture-image-' + index),
+  })).concat(image);
+  const uploads = new Map<string, Buffer>();
+  const manifestWrites: string[] = [];
+  const witnessReads: string[] = [];
+  const backend = createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://local');
+    assert.equal(req.headers.authorization, undefined);
+    assert.ok(url.pathname.startsWith('/v2/' + repository + '/'));
+    const target = url.pathname.slice(('/v2/' + repository + '/').length);
+    if (target === 'blobs/uploads/') {
+      assert.equal(req.method, 'POST');
+      return res.writeHead(202, { location: '/v2/' + repository + '/blobs/uploads/test?_state=fake' }).end();
+    }
+    if (req.method === 'PUT') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const bytes = Buffer.concat(chunks);
+      const digest = sha(bytes);
+      if (target === 'blobs/uploads/test') {
+        assert.equal(url.searchParams.get('digest'), digest);
+        uploads.set(digest, bytes);
+      } else {
+        assert.equal(target, 'manifests/' + digest);
+        manifestWrites.push(digest);
+      }
+      return res.writeHead(201, { 'docker-content-digest': digest }).end();
+    }
+    const digest = target.slice('blobs/'.length);
+    const bytes = uploads.get(digest);
+    if (!bytes) return res.writeHead(404).end();
+    if (req.method === 'GET') witnessReads.push(digest);
+    return res.writeHead(200, { 'content-length': bytes.length }).end(req.method === 'HEAD' ? undefined : bytes);
+  });
+  const backendOrigin = await listen(backend);
+  t.after(() => { backend.closeAllConnections(); backend.close(); });
+  const registry = { origin: 'http://127.0.0.1:1', backend: backendOrigin, key: randomBytes(48).toString('base64url') };
+  const timestamp = Date.now();
+  let now = timestamp;
+  const gateway = createArtifactGateway(registry, () => now);
+  registry.origin = await listen(gateway);
+  t.after(() => { gateway.closeAllConnections(); gateway.close(); });
+  const { transfer } = issueArtifactIntakeGrant(registry, namespace, reviewed, { approvedUntil: timestamp + 30_000, now });
+  assert.ok(transfer.token.length < 4096, 'the single transfer credential fits the approved response even for 100 services');
+  const authorization = artifactIntakeAuthorization(transfer, namespace, reviewed, image);
+  const call = (path: string, init?: RequestInit, auth = authorization) => fetch(registry.origin + '/v2/' + path, {
+    ...init, headers: { authorization: auth }, signal: AbortSignal.timeout(3000),
+  });
+  const changed = { ...image, digest: sha('unapproved root') };
+  const altered = artifactIntakeAuthorization(transfer, namespace, [...reviewed.slice(0, -1), changed], changed);
+  assert.equal((await call(repository + '/blobs/uploads/', { method: 'POST' }, altered)).status, 401);
+  const request = (path: string, init?: RequestInit) => call(repository + '/' + path, init);
+  assert.equal((await call('releases/fixture/1.0.0/web/blobs/uploads/', { method: 'POST' })).status, 404);
+  assert.equal((await request('blobs/uploads/?mount=' + sha(root), { method: 'POST' })).status, 404);
+  assert.equal((await request('manifests/release', { method: 'PUT', body: root })).status, 404);
+  const start = await request('blobs/uploads/', { method: 'POST' });
+  assert.equal(start.status, 202);
+  assert.equal(start.headers.get('location'), '/v2/' + repository + '/blobs/uploads/test?_state=fake');
+  const upload = 'blobs/uploads/test?_state=fake&digest=';
+  const put = (bytes: string, digest = sha(bytes)) => request(upload + digest, { method: 'PUT', body: bytes });
+  assert.equal((await put(config)).status, 404, 'no configuration can be stored before its manifest is proved');
+  assert.equal((await put(child)).status, 404, 'a child manifest must be authorized by the approved index');
+  assert.equal((await put(root)).status, 201);
+  assert.equal((await put(child + ' ', sha(child))).status, 404, 'require the descriptor byte length before forwarding');
+  assert.equal((await put(child)).status, 201);
+  assert.equal((await put('unrelated')).status, 404);
+  assert.equal((await put(config)).status, 201);
+  assert.equal((await request('blobs/' + sha(config), { method: 'HEAD' })).status, 200);
+  assert.equal((await request('manifests/' + sha(config), { method: 'PUT', body: config })).status, 404);
+  assert.equal((await request('manifests/' + sha(child), { method: 'PUT', body: child })).status, 201);
+  assert.equal((await request('manifests/' + sha(root), { method: 'PUT', body: root })).status, 201);
+  assert.deepEqual([...uploads.keys()], [sha(root), sha(child), sha(config)]);
+  assert.deepEqual(manifestWrites, [sha(child), sha(root)]);
+  assert.deepEqual(witnessReads, [sha(root), sha(child)], 'reuse successfully verified witnesses across the same intake');
+  now = timestamp + 30_000;
+  assert.equal((await request('blobs/' + sha(config), { method: 'HEAD' })).status, 401);
+});
 
 test('OCI delivery binds publication, checkout eligibility, and durable pulls to the exact release', async (t) => {
   const files = new Map<string, { content: Buffer; type: string }>();

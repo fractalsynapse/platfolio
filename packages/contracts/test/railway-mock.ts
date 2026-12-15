@@ -244,14 +244,63 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     instance.polls = 0;
   }
 
+  private deployTemplateService(input: { projectId: string; environmentId: string; templateId: string },
+    spec: { name?: string; source?: { image?: string }; variables?: Record<string, { defaultValue?: string }>;
+      volumeMounts?: Record<string, { mountPath: string }> }) {
+    if (spec.source?.image?.includes('postgres') && 'networking' in spec) {
+      throw new Error('Managed database template must omit public ingress');
+    }
+    const name = spec.name ?? 'Postgres';
+    this.templateDeploys.push({ templateId: input.templateId, serviceName: name, credentialKind: 'workspace' });
+    if (!this.projects.has(input.projectId)) throw new Error('railway templateDeployV2: project not found [NOT_FOUND]');
+    // Same project-unique name rule as serviceCreate (measured), because a template deploy creates a service
+    // too: a provider that asked for a second `app-db` would get a refusal live and a second database here.
+    const clash = [...this.services.values()].find((s) => s.projectId === input.projectId && s.name === name);
+    if (clash) throw new Error(`railway templateDeployV2: A service named "${name}" already exists in this project [UNPROCESSABLE]`);
+    const serviceId = `svc-${this.sequence++}`;
+    this.services.set(serviceId, { id: serviceId, name, projectId: input.projectId });
+    // Measured: a template deploy provisions AND deploys on its own -- the instance came up
+    // DEPLOYING and reached SUCCESS without any serviceInstanceDeploy call from us.
+    this.instances.set(`${input.environmentId}:${serviceId}`, {
+      instanceId: `inst-${this.sequence++}`,
+      status: 'DEPLOYING',
+      image: spec.source?.image ?? '',
+      deploymentId: `template-dep-${serviceId}`,
+      deployedDigest: spec.source?.image?.split('@')[1] ?? `sha256:${'0'.repeat(64)}`,
+      numReplicas: 1,
+      domains: [],
+      polls: 0,
+      // The measured template variables are merged in (#198): reference outputs are checked against
+      // what the provider can actually see, and an empty set here would make the check vacuous.
+      variables: new Set([...Object.keys(spec.variables ?? {}), ...TEMPLATE_DATABASE_VARIABLES]),
+    });
+    this.templateServiceIds.add(serviceId);
+    const mounts = Object.values(spec.volumeMounts ?? {});
+    if (!mounts.length && this.options.simulateDatabaseVolume && spec.source?.image?.includes('postgres')) {
+      mounts.push({ mountPath: '/var/lib/postgresql/data' });
+    }
+    for (const { mountPath } of mounts) this.volumes.push({
+      id: 'volume-' + this.sequence++, projectId: input.projectId, environmentId: input.environmentId, serviceId, name: name + '-data', mountPath,
+    });
+    for (const [key, entry] of Object.entries(spec.variables ?? {})) {
+      if (entry.defaultValue !== undefined) this.variableValues.set(input.environmentId + ':' + serviceId + ':' + key, entry.defaultValue);
+    }
+    this.hiddenServices.set(serviceId, this.options.templateNeverReveals ? Number.MAX_SAFE_INTEGER : (this.options.templateRevealAfter ?? 2));
+  }
+
   async graphql<T>(args: { query: string; variables?: Record<string, unknown>; credential: RailwayCredential; operation: string }): Promise<T> {
-    const { operation, credential } = args;
+    const { credential } = args;
+    const operation = ({
+      installationServices: 'environment.serviceInstances',
+      'app custom domain status': 'environment.serviceInstances',
+      'attach app custom domain': 'customDomainCreate',
+    } as Record<string, string>)[args.operation] ?? args.operation;
     this.operations.push(`${operation}:${credential.kind}`);
     const v = args.variables ?? {};
 
     // The measured authorization split. Getting this wrong is how a provider "works" against a fake and
     // fails on the first real call.
-    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
+    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
     const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
     if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
@@ -269,6 +318,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     const inputFields: Record<string, string[]> = {
       projectCreate: ['name', 'workspaceId', 'isPublic', 'description', 'defaultEnvironmentName', 'prDeploys', 'isMonorepo', 'repo', 'runtime'],
       projectUpdate: ['name', 'description', 'isPublic', 'baseEnvironmentId', 'prDeploys', 'botPrEnvironments', 'focusedPrEnvironments'],
+      templateDeployV2: ['environmentId', 'existingRootServiceId', 'projectId', 'serializedConfig', 'stageOnly', 'templateId', 'workspaceId'],
       environmentCreate: ['projectId', 'name', 'sourceEnvironmentId', 'skipInitialDeploys', 'applyChangesInBackground', 'ephemeral', 'stageInitialChanges'],
       projectTokenCreate: ['projectId', 'environmentId', 'name'],
       serviceCreate: ['projectId', 'environmentId', 'name', 'source', 'templateId', 'templateServiceId', 'variables', 'branch', 'icon', 'registryCredentials'],
@@ -286,6 +336,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       // call as the write is wrong, and the double refuses it rather than quietly agreeing.
       sharedVariableConfigure: ['projectId', 'environmentId', 'name', 'enabledServiceIds', 'disabledServiceIds'],
       serviceDomainCreate: ['environmentId', 'serviceId', 'targetPort'],
+      serviceDomainUpdate: ['environmentId', 'serviceId', 'serviceDomainId', 'domain', 'targetPort'],
       customDomainCreate: ['projectId', 'environmentId', 'serviceId', 'domain', 'targetPort'],
       serviceInstanceLimitsUpdate: ['environmentId', 'serviceId', 'memoryGB', 'vCPUs'],
     };
@@ -308,7 +359,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       environmentCreate: ['projectId', 'name'],
     };
 
-    const inputKey = ['projectCreate', 'projectUpdate', 'environmentCreate', 'projectTokenCreate', 'serviceCreate', 'serviceUpdate', 'serviceInstanceUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceDomainCreate', 'customDomainCreate', 'serviceInstanceLimitsUpdate', 'sharedVariableConfigure'].includes(operation) ? 'input' : null;
+    const inputKey = ['projectCreate', 'projectUpdate', 'environmentCreate', 'projectTokenCreate', 'serviceCreate', 'serviceUpdate', 'serviceInstanceUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'serviceInstanceLimitsUpdate', 'sharedVariableConfigure', 'templateDeployV2'].includes(operation) ? 'input' : null;
     if (inputKey) {
       const allowed = inputFields[operation];
       const payload = (v[inputKey] ?? {}) as Record<string, unknown>;
@@ -343,7 +394,10 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           throw new Error('Railway workspace inventory timed out');
         }
         const workspaceId = v.workspaceId as string;
-        const nodes = [...this.projects.values()].filter((p) => p.workspaceId === workspaceId);
+        const nodes = [...this.projects.values()].filter((p) => p.workspaceId === workspaceId).map((project) => ({
+          ...project,
+          environments: { edges: [...this.environments.values()].filter(({ projectId }) => projectId === project.id).map((node) => ({ node })) },
+        }));
         return { projects: { edges: nodes.map((node) => ({ node })), pageInfo: { hasNextPage: false, endCursor: null } } } as T;
       }
       case 'project': {
@@ -356,6 +410,9 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       }
       case 'projectCreate': {
         const input = v.input as { name: string; workspaceId: string; description?: string; defaultEnvironmentName?: string };
+        if (!input.name.length || input.name.length > 32) {
+          throw new Error('railway projectCreate: Project names must be between 1 and 32 characters [BAD_USER_INPUT]');
+        }
         if ([...this.projects.values()].some((p) => p.workspaceId === input.workspaceId && p.name === input.name)) {
           throw new Error('railway projectCreate: name already exists in workspace [BAD_USER_INPUT]');
         }
@@ -369,7 +426,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         const project = this.projects.get(v.id as string);
         const input = v.input as { description?: string };
         if (project && input.description !== undefined) project.description = input.description;
-        return { projectUpdate: true } as T;
+        return { projectUpdate: project ? { id: project.id } : null } as T;
       }
       case 'projectDelete': {
         if (this.options.refuseProjectDelete) return { projectDelete: false } as T;
@@ -468,6 +525,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
             .map(({ id, pendingDeletion }) => ({ node: { volumeId: id, isPendingDeletion: pendingDeletion ?? false } })),
           pageInfo: { hasNextPage: false, endCursor: null },
         } } } as T;
+      case 'volumeInstance': {
+        const volume = this.volumes.find(({ id }) => 'attachment-' + id === v.id);
+        if (!volume) return { volumeInstance: null } as T;
+        return { volumeInstance: { ...volume, id: v.id, volumeId: volume.id, serviceId: volume.serviceId || null,
+          isPendingDeletion: volume.pendingDeletion ?? false } } as T;
+      }
       case 'environment.volumeInstances': {
         // Scoped to the ENVIRONMENT, not to the project: `VolumeInstance.environmentId` is NON_NULL, so asking
         // what is mounted here must not answer with what is mounted somewhere else. The double used to filter
@@ -480,7 +543,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           environment: {
             volumeInstances: {
               edges: attachments.slice(offset, end).map((x) => ({
-                node: { id: 'attachment-' + x.id, volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
+                node: { id: 'attachment-' + x.id, volumeId: x.id, serviceId: x.serviceId || null, mountPath: x.mountPath,
                   volume: { name: x.name }, isPendingDeletion: x.pendingDeletion ?? false },
               })),
               pageInfo: { hasNextPage: end < attachments.length, endCursor: end < attachments.length ? String(end) : null },
@@ -645,39 +708,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         // Measured: a workspace-grant operation that provisions asynchronously.
         if (credential.kind !== 'workspace') throw new Error('railway templateDeployV2: Bad Access [UNPROCESSABLE]');
         const input = v.input as { templateId: string; serializedConfig: { services: Record<string, { name?: string; source?: { image?: string }; variables?: Record<string, unknown> }> }; projectId: string; environmentId: string };
-        const spec = Object.values(input.serializedConfig.services)[0]!;
-        if ('networking' in spec) throw new Error('Managed database template must omit public ingress');
-        const name = spec.name ?? 'Postgres';
-        this.templateDeploys.push({ templateId: input.templateId, serviceName: name, credentialKind: credential.kind });
-        if (!this.projects.has(input.projectId)) throw new Error('railway templateDeployV2: project not found [NOT_FOUND]');
-        // Same project-unique name rule as serviceCreate (measured), because a template deploy creates a service
-        // too: a provider that asked for a second `app-db` would get a refusal live and a second database here.
-        const clash = [...this.services.values()].find((s) => s.projectId === input.projectId && s.name === name);
-        if (clash) throw new Error(`railway templateDeployV2: A service named "${name}" already exists in this project [UNPROCESSABLE]`);
-        const serviceId = `svc-${this.sequence++}`;
-        this.services.set(serviceId, { id: serviceId, name, projectId: input.projectId });
-        // Measured: a template deploy provisions AND deploys on its own -- the instance came up
-        // DEPLOYING and reached SUCCESS without any serviceInstanceDeploy call from us.
-        this.instances.set(`${input.environmentId}:${serviceId}`, {
-          instanceId: `inst-${this.sequence++}`,
-          status: 'DEPLOYING',
-          image: spec.source?.image ?? '',
-          deploymentId: `template-dep-${serviceId}`,
-          deployedDigest: spec.source?.image?.split('@')[1] ?? `sha256:${'0'.repeat(64)}`,
-          numReplicas: 1,
-          domains: [],
-          polls: 0,
-          // The measured template variables are merged in (#198): reference outputs are checked against
-          // what the provider can actually see, and an empty set here would make the check vacuous.
-          variables: new Set([...Object.keys(spec.variables ?? {}), ...TEMPLATE_DATABASE_VARIABLES]),
-        });
-        this.templateServiceIds.add(serviceId);
-        if (this.options.simulateDatabaseVolume && spec.source?.image?.includes('postgres')) {
-          const id = 'volume-' + this.sequence++;
-          this.volumes.push({ id, projectId: input.projectId, environmentId: input.environmentId, serviceId,
-            name: name + '-data', mountPath: '/var/lib/postgresql/data' });
-        }
-        this.hiddenServices.set(serviceId, this.options.templateNeverReveals ? Number.MAX_SAFE_INTEGER : (this.options.templateRevealAfter ?? 2));
+        const specs = Object.values(input.serializedConfig.services) as Array<{
+          name?: string; source?: { image?: string }; variables?: Record<string, { defaultValue?: string }>;
+          volumeMounts?: Record<string, { mountPath: string }>;
+        }>;
+        for (const spec of specs) this.deployTemplateService(input, spec);
+        const name = specs[0]?.name ?? 'Postgres';
         return { templateDeployV2: { operationId: `op-${name}`, workflowId: `deployTemplate/${input.projectId}/mock` } } as T;
       }
       case 'customDomainAvailable': {
@@ -803,6 +839,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
             node: {
               id: instance.instanceId,
               serviceId: key.split(':')[1],
+              serviceName: svc?.name,
               numReplicas: instance.numReplicas,
               source: instance.image ? { image: instance.image } : null,
               latestDeployment: instance.deploymentId
@@ -851,7 +888,16 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           });
           void svc;
         }
-        return { environment: { serviceInstances: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
+        return { environment: { id: environmentId, projectId: this.environments.get(environmentId)?.projectId, serviceInstances: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
+      }
+      case 'serviceDomainUpdate': {
+        const input = v.input as { environmentId: string; serviceId: string; serviceDomainId: string; domain: string };
+        const instance = this.instances.get(`${input.environmentId}:${input.serviceId}`);
+        const index = instance?.domains.findIndex((host) => `sdom-${host}` === input.serviceDomainId) ?? -1;
+        const taken = [...this.instances.values()].some(({ domains }) => domains.includes(input.domain));
+        if (!instance || index < 0 || taken) return { serviceDomainUpdate: false } as T;
+        instance.domains[index] = input.domain;
+        return { serviceDomainUpdate: true } as T;
       }
       case 'serviceDomainCreate': {
         const input = v.input as { environmentId: string; serviceId: string };

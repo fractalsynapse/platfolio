@@ -35,6 +35,11 @@ if [ "${1:-}" = start-private ]; then
     fi
   fi
 
+  if [ -n "${PLATFOLIO_IDENTITY_ADMIN_VERIFIER:-}${PLATFOLIO_IDENTITY_ADMIN_SALT:-}" ]; then
+    : "${PLATFOLIO_IDENTITY_ADMIN_VERIFIER:?Set the Identity administrator verifier}"
+    : "${PLATFOLIO_IDENTITY_ADMIN_SALT:?Set the Identity administrator salt}"
+  fi
+
   if [ -z "${KC_BOOTSTRAP_ADMIN_PASSWORD:-}" ]; then
     unset KC_BOOTSTRAP_ADMIN_USERNAME KC_BOOTSTRAP_ADMIN_PASSWORD
   fi
@@ -44,7 +49,8 @@ if [ "${1:-}" = start-private ]; then
     export PLATFOLIO_INSTALL_OWNER_SUBJECT
   fi
   realm=platfolio-realm$variant
-  if [ -n "${PLATFOLIO_SMTP_HOST:-}${PLATFOLIO_SMTP_PORT:-}${PLATFOLIO_EMAIL_FROM:-}${PLATFOLIO_SMTP_USER:-}${PLATFOLIO_SMTP_PASSWORD:-}" ]; then
+  # The hub verifies the SMTP relay before saving it in the realm.
+  if [ "${PLATFOLIO_ACCOUNT_POLICY:-}" != public ] && [ -n "${PLATFOLIO_SMTP_HOST:-}${PLATFOLIO_SMTP_PORT:-}${PLATFOLIO_EMAIL_FROM:-}${PLATFOLIO_SMTP_USER:-}${PLATFOLIO_SMTP_PASSWORD:-}" ]; then
     : "${PLATFOLIO_SMTP_HOST:?Set the private mail relay host}"
     : "${PLATFOLIO_SMTP_PORT:?Set the private mail relay port}"
     : "${PLATFOLIO_EMAIL_FROM:?Set the private mail sender address}"

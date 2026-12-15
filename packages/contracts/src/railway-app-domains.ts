@@ -15,6 +15,10 @@ function probeEndpoint(ingress: string, hostname: string, path = '/'): Promise<b
   });
 }
 
+export function appDomainReadinessProbe(readinessPath?: string, probe = probeEndpoint): typeof probeEndpoint {
+  return (ingress, hostname, path) => probe(ingress, hostname, path ?? readinessPath);
+}
+
 export async function observeRailwayAppDomains(driver: ReturnType<typeof railwayServiceDomains>, command: AppDomainCommand,
   port: number, ingress: string | undefined, verifyDeployment: () => Promise<boolean>, probe = probeEndpoint,
   certificate: 'issued' | 'pending' | 'failed' = 'pending'): Promise<ObservedAppDomains> {

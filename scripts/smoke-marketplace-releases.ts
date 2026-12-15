@@ -11,14 +11,14 @@ import { promisify } from 'node:util';
 import { createIdentityFixture, defaultIdentityConfig, signToken } from '../packages/contracts/src/index.ts';
 import { MarketplaceAcquisitionReceiptSchema } from '../packages/contracts/src/marketplace-release.ts';
 import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
-import { createArtifactGateway, createRegistryGateway } from '../apps/control-plane/src/artifact-gateway.ts';
+import { createArtifactGateway, createRegistryGateway } from '../packages/deployments/src/artifacts/artifact-gateway.ts';
 import { buildCapabilities } from '../apps/control-plane/src/capabilities.ts';
-import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
-import { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
-import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
-import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
-import { customerMarketplaceRetention, verifyCustomerCopy } from './customer-marketplace-retention.ts';
-import { customerRegistryKeys } from './customer-registry-keys.ts';
+import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
+import { customerMarketplaceConnection } from '../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import { customerMarketplaceCopy } from '../packages/deployments/src/artifacts/customer-marketplace-copy.ts';
+import { verifyMarketplaceInstall } from '../packages/deployments/src/hosting/customer-marketplace-install.ts';
+import { customerMarketplaceRetention, verifyCustomerCopy } from '../packages/deployments/src/artifacts/customer-marketplace-retention.ts';
+import { customerRegistryKeys } from '../packages/deployments/src/artifacts/customer-registry-keys.ts';
 import { publishMarketplaceBundle } from './publish-marketplace-bundle.ts';
 
 const app = resolve(process.argv[2] ?? '../platfolio-starter-web');
@@ -254,10 +254,17 @@ try {
   for (let tries = 0; (await retention.status(firstReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
   const imported = await retention.status(firstReceipt);
   assert.equal(imported.state, 'ready');
-  assert.deepEqual(await retention.start(firstReceipt, noHub), imported);
+  // An explicit sync checks the retained registry again, even when the receipt already has a copy.
+  assert.equal((await retention.start(firstReceipt, noHub)).state, 'syncing');
+  for (let tries = 0; (await retention.status(firstReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
+  const verifiedAgain = await retention.status(firstReceipt);
+  assert.equal(verifiedAgain.state, 'ready');
+  assert.deepEqual(verifiedAgain.images, imported.images);
+  assert.equal(verifiedAgain.registry, imported.registry);
+  assert.ok(Date.parse(verifiedAgain.verifiedAt) >= Date.parse(imported.verifiedAt));
   assert.equal(pullAttempts, 0);
   const restarted = customerMarketplaceRetention(temporary, target.teamId, retainRegistry, saved.savedLayout);
-  assert.deepEqual(await restarted.status(firstReceipt), imported);
+  assert.deepEqual(await restarted.status(firstReceipt), verifiedAgain);
   const records = join(temporary, 'retained-marketplace-releases');
   const entries = await Promise.all((await readdir(records)).map(async (file) => JSON.parse(await readFile(join(records, file), 'utf8')) as {
     receipt: unknown; registry: string; images: Array<{ published: string; retained: string }>;

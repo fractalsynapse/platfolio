@@ -1,3 +1,4 @@
+import { portablePublicationInstaller } from '../../contracts/src/marketplace-publication.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { marketplaceBundleManifest } from '@platfolio/manifest';
@@ -5,13 +6,15 @@ import { marketplaceBundleManifest } from '@platfolio/manifest';
 export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const { receipt: { pin, releaseId }, acquisition: { release, variant } } = record;
   if (pin.kind !== 'release' || !release.bundle || variant === 'starter-template') return;
-  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version);
+  const publicUpstream = portablePublicationInstaller(release.installer);
+  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, publicUpstream);
   const definition: components['schemas']['AppDeploymentDefinition'] = {
     sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, issues: [],
     services: Object.entries(manifest.spec.services).map(([name, service]) => ({
       name, source: 'release', containerPorts: service.port ? [service.port] : [],
       volumes: manifest.spec.resources?.volumes.filter((volume) => volume.service === name).map(({ name: volume }) => volume) ?? [],
-      inputs: [...new Set([...Object.keys(service.env), ...service.secrets.map(({ name: secret }) => secret),
+      inputs: [...new Set([...Object.keys(service.env), ...(publicUpstream ? inventory.filter((entry) => !entry.service || entry.service === name).map((entry) => entry.name) : []),
+        ...service.secrets.map(({ name: secret }) => secret),
         ...service.references.map(({ variable }) => variable)])],
     })),
   };

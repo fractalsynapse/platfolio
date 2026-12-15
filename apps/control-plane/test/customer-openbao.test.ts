@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { customerOpenBao } from '../../../scripts/customer-openbao.ts';
-import { openBaoConfig } from '../../../scripts/customer-installation-topology.ts';
+import { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { openBaoConfig } from '../../../packages/workspaces/src/installation-topology.ts';
 
 const encryption = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 const shares = [1, 2, 3].map((byte) => Buffer.alloc(32, byte).toString('base64'));
@@ -32,6 +32,7 @@ test('fresh static initialization saves recovery shares and retires the bootstra
     const ownerKey = owner.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
     let actorReady = false;
     let retired = false;
+    const registeredRecoveryProofs = new Set<string>();
     const vault: typeof fetch = async (input, options) => {
       const path = new URL(String(input)).pathname;
       if (path === '/v1/sys/seal-status') return Response.json({ type: 'static', sealed: false, migration: false });
@@ -41,13 +42,23 @@ test('fresh static initialization saves recovery shares and retires the bootstra
       }
       if (path === '/v1/sys/health') return Response.json({ initialized: true, sealed: false, standby: false });
       if (path === '/v1/auth/approle/login') {
+        const { role_id, secret_id } = JSON.parse(String(options?.body));
+        if (role_id === 'platfolio-owner-recovery') {
+          const accepted = registeredRecoveryProofs.has(secret_id);
+          return accepted ? Response.json({ auth: { client_token: 'fixture-owner-token' } }) : new Response(null, { status: 403 });
+        }
         return actorReady ? Response.json({ auth: { client_token: 'fixture-role-token' } }) : new Response(null, { status: 403 });
       }
-      if (path.startsWith('/v1/customer-launch/data/identity/inputs/') || path === '/v1/customer-launch/data/registry-upstream') {
+      if (path.startsWith('/v1/customer-launch/data/identity/inputs/') || path === '/v1/customer-launch/data/registry-upstream' ||
+        path === '/v1/customer-launch/data/app-secrets/_policy_check') {
         assert.equal(new Headers(options?.headers).get('x-vault-token'), 'fixture-role-token');
         return new Response(null, { status: 404 });
       }
       if (path === '/v1/auth/token/revoke-self') retired = true;
+      if (path === '/v1/auth/token/lookup-self' && retired) return new Response(null, { status: 403 });
+      if (path === '/v1/auth/approle/role/platfolio-owner-recovery/custom-secret-id') {
+        registeredRecoveryProofs.add(JSON.parse(String(options?.body)).secret_id);
+      }
       if (path === '/v1/auth/approle/role/platfolio-launcher/custom-secret-id') actorReady = true;
       assert.notEqual(path, '/v1/sys/unseal');
       assert.equal(new Headers(options?.headers).get('x-vault-token'), bootstrap);
@@ -62,6 +73,10 @@ test('fresh static initialization saves recovery shares and retires the bootstra
     assert.equal(await bao.status(), 'ready');
     assert.equal(await bao.autoUnseal(), 'configured');
     assert.equal(retired, true);
+    const foreignShares = [4, 5, 6].map((byte) => Buffer.alloc(32, byte).toString('base64'));
+    const foreignRecovery = Buffer.from(JSON.stringify({ shares: foreignShares, bootstrap: 'other-bootstrap' }));
+    await assert.rejects(bao.unlock(envelope(bao.publicKey, foreignRecovery)), /Use the recovery file for this workspace/);
+    await bao.unlock(envelope(bao.publicKey, recovery));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -84,7 +99,7 @@ test('a pending migration requires explicit approval and submits both shares in 
     if (path === '/v1/sys/health') return Response.json({ initialized: true, sealed: false, standby: false });
     if (path === '/v1/auth/approle/login') return Response.json({ auth: { client_token: 'fixture-role-token' } });
     if (path === '/v1/auth/token/lookup-self' || path.startsWith('/v1/customer-launch/data/identity/inputs/') ||
-      path === '/v1/customer-launch/data/registry-upstream') {
+      path === '/v1/customer-launch/data/registry-upstream' || path === '/v1/customer-launch/data/app-secrets/_policy_check') {
       return new Response(null, { status: 404 });
     }
     throw new Error('Unexpected migration request ' + path);

@@ -15,6 +15,12 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   const candidate = fixtureOciAcquisition({ ...recipe, version: '0.1.1' });
   const incompatible = fixtureOciAcquisition({ ...recipe, version: '0.1.2', port: 8000 });
   const foreign = fixtureOciAcquisition({ ...recipe, version: '0.1.3', platformId: 'other-fixture-platform' });
+  const upgrade = fixtureOciAcquisition({ ...recipe, version: '0.1.4', recovery: { schema: 'starter-v2', previousSchema: 'starter-v1' } });
+  const upgradeImage = upgrade.acquisition.release.images[0]!;
+  let upgradeWrites = 0;
+  let upgradeReads = 0;
+  let upgradeHasEvidence = false;
+  let restoredAfterUpgrade = false;
   let installed: StateSnapshot | undefined;
   let stagingAccepted: StateSnapshot | undefined;
   let retained = false;
@@ -39,9 +45,11 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   const lifecycle = retainedLifecycleFixture();
   const removal = appRemovalWorker();
   return {
-    candidate, incompatible, foreign,
+    candidate, incompatible, foreign, upgrade,
+    upgradeWrites: () => upgradeWrites,
+    upgradeReads: () => upgradeReads,
+    verifyUpgrade() { upgradeHasEvidence = true; },
     deploymentAttempts: () => applies,
-    domainWrites: domains.writes,
     configurationWrites: () => configurationWrites,
     revealConfiguration() { visibleConfiguration = true; },
     health: domains,
@@ -92,7 +100,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         return Response.json({ ...scope, volumes: [{ ...placement, backup: { id, createdAt: new Date().toISOString() } }], data });
       }
       if (command.action === 'hosting-recovery-apply') {
-        const { target, plan, previous, reviewStep, checkpoint, replacementVolumeId, fallback } = command.body;
+        const { target, plan, previous, reviewStep, checkpoint, sourceVolumeInstanceId, replacementVolumeId, fallback } = command.body;
         const environment = checkpoint.pin.environment;
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.equal(checkpoint.backup.id, environment === 'staging' ? 'saved-backup' : checkpoint.id);
@@ -106,14 +114,24 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         } else assert.equal(fallback, undefined);
         assert.deepEqual(checkpoint.data, data);
         assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
-        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: checkpoint.target.volumeInstanceId });
+        const repeat = environment === 'staging' && upgradeWrites > 0;
+        if (repeat) assert.deepEqual(previous.recovery, { checkpointId: checkpoint.id, volumeInstanceId: 'replacement-attachment' });
+        const source = repeat ? 'replacement-attachment' : checkpoint.target.volumeInstanceId;
+        if (reviewStep === 'prepare') return Response.json({ volumeInstanceId: source });
+        assert.equal(sourceVolumeInstanceId, source);
         if (!swapped.has(environment)) return Response.json({ code: 'recovery-approval-required' }, { status: 409 });
-        if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: 'replacement-attachment' });
-        assert.equal(replacementVolumeId, 'replacement-attachment');
-        if (restored.has(environment)) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
+        const nextVolume = repeat ? 'second-replacement-attachment' : 'replacement-attachment';
+        if (reviewStep === 'inspect') return Response.json({ volumeInstanceId: nextVolume });
+        assert.equal(replacementVolumeId, nextVolume);
+        if (repeat) {
+          if (restoredAfterUpgrade) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
+          restoredAfterUpgrade = true;
+        } else if (restored.has(environment)) {
+          return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
+        }
         restored.add(environment);
         installed = { ...installed!, services: installed!.services.map((row) => webIn(row, environment)
-          ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: 'fixture-data-restored-' + environment } : row) };
+          ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: restoredAfterUpgrade ? 'fixture-post-upgrade-restore' : 'fixture-data-restored-' + environment } : row) };
         return new Response(null, { status: 503 });
       }
       if (command.action === 'hosting-apply') {
@@ -141,8 +159,26 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
       }
       if (command.action === 'hosting-staging-release') {
         if (!retained) return Response.json({ code: 'recovery-image-unavailable' }, { status: 409 });
-        const { target, plan, previous } = command.body;
+        const { target, plan, previous, recovery, readOnly } = command.body;
         assert.equal(target.workspaceId, 'fixture-hosting-target');
+        if (target.artifact?.receiptId === upgrade.receipt.id) {
+          assert.equal(plan.environments[0]?.name, 'staging');
+          assert.equal(previous.receiptId, original.receipt.id);
+          assert.equal(previous.services[0]?.deploymentId, 'fixture-data-restored-staging');
+          assert.equal(previous.recovery?.checkpointId, recovery?.checkpoint.id);
+          assert.equal(previous.recovery?.volumeInstanceId, 'replacement-attachment');
+          assert.deepEqual(recovery?.checkpoint.data, data);
+          assert.deepEqual(recovery?.probe, { service: 'web', path: '/recoveryz', schema: 'starter-v2', previousSchema: 'starter-v1' });
+          if (readOnly) {
+            upgradeReads++;
+            if (upgradeHasEvidence) return Response.json(installed);
+            return Response.json({ code: 'recovery-data-mismatch' }, { status: 409 });
+          }
+          assert.equal(upgradeWrites++, 0);
+          installed = { ...installed!, services: installed!.services.map((row) => webIn(row, 'staging')
+            ? { ...row, image: upgradeImage, deployedDigest: upgradeImage.split('@')[1]!, deploymentId: 'fixture-schema-upgrade' } : row) };
+          return new Response(null, { status: 503 });
+        }
         assert.equal(target.artifact?.receiptId, candidate.receipt.id);
         assert.equal(plan.instanceId, target.id);
         assert.equal(plan.teamId, teamId);
@@ -210,13 +246,16 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         return new Response(null, { status: 503 });
       }
       if (command.action === 'marketplace-product-acquire') {
-        const receipt = [candidate, incompatible, foreign].find((release) => release.receipt.releaseId === command.body.releaseId);
+        const receipt = [candidate, incompatible, foreign, upgrade].find((release) => release.receipt.releaseId === command.body.releaseId);
         if (receipt) return Response.json(receipt);
       }
-      if (command.action === 'registry-release-status' && command.body.id === candidate.receipt.id) {
-        assert.deepEqual(command.body, candidate.acquisition);
+      if (command.action === 'registry-release-status') {
+        const acquired = [candidate, upgrade].find(({ receipt }) => receipt.id === command.body.id);
+        if (!acquired) return;
+        assert.deepEqual(command.body, acquired.acquisition);
+        const published = acquired.acquisition.release.images[0]!;
         return Response.json(retained ? { state: 'ready', registry: 'https://registry.fixture.test', verifiedAt: new Date().toISOString(),
-          images: [{ published: candidateImage, retained: candidateImage.replace('ghcr.io', 'registry.fixture.test') }] } : { state: 'available' });
+          images: [{ published, retained: published.replace('ghcr.io', 'registry.fixture.test') }] } : { state: 'available' });
       }
     },
   };

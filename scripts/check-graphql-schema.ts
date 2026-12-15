@@ -24,7 +24,7 @@ const SOURCES = [
   'packages/contracts/src/railway-removal.ts',
   'packages/contracts/src/railway-service.ts',
   'packages/contracts/src/railway-transport.ts',
-  'scripts/customer-railway.ts',
+  'packages/deployments/src/hosting/customer-railway.ts',
 ];
 
 interface TypeRef { kind: string; name: string | null; ofType?: TypeRef }

@@ -1,15 +1,16 @@
 ---
 import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
 import { randomUUID } from 'node:crypto';
+import { RailwayWorkspaceTokenForm } from '../../../../../features/account/RailwayWorkspaceTokenForm.tsx';
+import { hostingReadTimeout, productClient } from '../../../../../server/product.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { connectionLabels } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { siteOrigin } from '../../../../../server/oidc.ts';
-import { installationRole } from '../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
-const scope = await readTeamPage(Astro);
+const scope = await readTeamPage(Astro, hostingReadTimeout);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
@@ -21,21 +22,65 @@ if (!result?.data) return sessionUnavailable();
 const item = result.data;
 const name = item.label ?? item.integrationId;
 const railway = item.integrationId === 'railway';
-const hub = installationRole() === 'hub';
-const github = !hub && item.integrationId === 'github';
+const localConnections = Astro.locals.gateway.has('local-connections');
+const github = localConnections && item.integrationId === 'github';
 const githubRegistered = github && Boolean(item.evidence?.reference);
 const editGithubScope = githubRegistered && item.status !== 'pending';
-const reauthorize = railway || github;
+const importCookie = 'platfolio-github-app-import';
+const connectionPath = base + '/connections/github';
+const normalizeImport = (value: string | undefined | null) =>
+  value === 'compose' || value && /^starter:[a-zA-Z0-9][a-zA-Z0-9._~-]{0,159}$/.test(value) ? value : undefined;
+const importSelection = Astro.url.searchParams.get('import');
+const importReceipt = Astro.url.searchParams.get('receipt');
+const requestImport = normalizeImport(importSelection === 'starter' && importReceipt ? 'starter:' + importReceipt : importSelection);
+if (github && requestImport && Astro.request.method === 'GET') {
+  Astro.cookies.set(importCookie, requestImport, { path: connectionPath, maxAge: 20 * 60,
+    httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:' });
+}
+const savedImport = github && (requestImport ?? normalizeImport(Astro.cookies.get(importCookie)?.value));
+const returnToImport = savedImport && base + '/apps/new?' + (savedImport === 'compose'
+  ? 'source=github' : new URLSearchParams({ receipt: savedImport.slice('starter:'.length) }).toString());
+if (returnToImport && Astro.request.method === 'GET' && Astro.url.searchParams.get('manage') !== '1' && item.status === 'verified' && item.allowedResources?.length) {
+  Astro.cookies.delete(importCookie, { path: connectionPath });
+  return redirect(returnToImport);
+}
+const privateRailway = railway && localConnections;
+const workspaceToken = privateRailway && item.railwayAccess?.method === 'workspace_token';
+const showTokenForm = privateRailway && (!workspaceToken || item.status !== 'verified' || Astro.url.searchParams.get('replace') === '1');
+const workspaceId = privateRailway ? item.allowedResources?.[0] : undefined;
+const workerKey = showTokenForm && workspaceId
+  ? (await client.GET('/setup/vault').catch(() => null))?.data?.workerPublicKey : undefined;
+const reauthorize = github || railway && (!localConnections || item.railwayAccess?.method === 'oauth');
+
+function railwayReturn(value: string) {
+  const appBase = base + '/apps/';
+  if (!value.startsWith(appBase)) return;
+  const path = value.slice(appBase.length);
+  if (/^[a-z0-9][a-z0-9-]*\/environments\/[a-z0-9][a-z0-9-]*\/configuration(?:\?hosting=edit)?$/.test(path)) return value;
+}
+const returnToRailwayTask = privateRailway ? railwayReturn(Astro.url.searchParams.get('from') ?? '') : undefined;
+const tokenSaved = privateRailway && Astro.url.searchParams.get('railway') === 'token-saved';
 const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
-const start = github ? !githubRegistered : railway && !hub && (item.status === 'pending' || item.status === 'failed');
+const start = github ? !githubRegistered : railway && localConnections && (item.status === 'pending' || item.status === 'failed');
 const renewal = Astro.url.searchParams.get(item.integrationId);
 let registration: ReturnType<typeof githubBrowserRegistration>;
 let error: string | undefined;
-if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
+if ((reauthorize || marketplace || privateRailway) && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
-  if (form?.get('action') === 'disconnect' && disconnect) {
+  if (form?.get('action') === 'save-workspace-token' && privateRailway && Astro.locals.identity.state === 'authenticated') {
+    const saved = await productClient(Astro.request, Astro.locals.identity.access, 35_000)
+      .PUT('/teams/{teamId}/connections/railway/workspace-token', {
+        params: { path: { teamId: team.id }, header },
+        body: { workspaceId: String(form.get('workspaceId') ?? ''), encryptedHandoff: String(form.get('encryptedHandoff') ?? '') },
+      }).catch(() => null);
+    if (saved?.data?.status === 'verified') {
+      const destination = railwayReturn(String(form.get('returnTo') ?? ''));
+      return redirect(destination ?? Astro.url.pathname + '?railway=token-saved');
+    }
+    error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t verify the workspace token. Check Vault and try again.';
+  } else if (form?.get('action') === 'disconnect' && disconnect) {
     const plan = marketplace ? await client.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
       params: { path: { teamId: team.id }, header },
     }).catch(() => null) : await client.POST('/teams/{teamId}/connection-plans', {
@@ -74,13 +119,33 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
     <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  {railway && !hub && renewal === 'retry' && <p class="workspace-error" role="status">
+  {privateRailway && <section class="workspace-block">
+    <h2>Railway access</h2>
+    {tokenSaved && <p class="workspace-notice" role="status">Railway workspace token verified and saved in Vault.</p>}
+    {workspaceToken && <p>Workspace token saved in this spoke’s Vault.</p>}
+    {item.railwayAccess?.rotationDueAt && <p>Replace by <time datetime={item.railwayAccess.rotationDueAt}>
+      {item.railwayAccess.rotationDueAt.slice(0, 10)}</time>.</p>}
+    {workspaceToken && item.railwayAccess?.rotation === 'action_needed' && <p class="workspace-notice" role="status">
+      Railway access needs attention. If you just saved a replacement, revoke the previous token in Railway after active work finishes.
+      Otherwise, verify and save a fresh token.
+    </p>}
+    {showTokenForm && workspaceId && workerKey ? <>
+      <p>Create a token in <a href="https://railway.com/account/tokens" target="_blank" rel="noreferrer">Railway token settings</a>
+        and select this installation’s Railway workspace. The token grants access to that workspace’s projects.</p>
+      <RailwayWorkspaceTokenForm client:load workerKey={workerKey} workspaceId={workspaceId} teamId={team.id}
+        requestKey={randomUUID()} replace={workspaceToken} returnTo={returnToRailwayTask} />
+    </> : showTokenForm
+      ? <p>Finish <a href="/dashboard/setup">Vault setup</a> to save a Railway workspace token.</p>
+      : <a class="button secondary" href={Astro.url.pathname + '?replace=1'}>Replace workspace token</a>}
+    {returnToRailwayTask && <p><a href={returnToRailwayTask}>Back to app configuration</a></p>}
+  </section>}
+  {railway && localConnections && renewal === 'retry' && <p class="workspace-error" role="status">
     Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
   </p>}
   {marketplace && item.status === 'revoked' && <p class="workspace-notice" role="status">
     Marketplace disconnected. Installed apps and verified retained copies stay available in this workspace.
   </p>}
-  {railway && !hub && item.status === 'revoked' && <p class="workspace-notice" role="status">
+  {railway && localConnections && item.status === 'revoked' && <p class="workspace-notice" role="status">
     Railway disconnected. Running deployments stay in Railway. Reconnect to make deployment or domain changes.
   </p>}
   {github && item.status === 'revoked' && <p class="workspace-notice" role="status">
@@ -92,7 +157,10 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
   {githubRegistered && item.status !== 'verified' && <p class="workspace-notice" role="status">
     Select the repositories this workspace can use. Preparing a starter writes its initial commit and workflows only after you approve the change.
   </p>}
-  {editGithubScope && <p class="muted">GitHub opens in a new tab. After saving the repository selection, return here to check access.</p>}
+  {editGithubScope && <p class="muted">{returnToImport
+    ? 'Choose the repositories in GitHub, then return to this tab to continue importing your app.'
+    : 'GitHub opens in a new tab. After saving the repository selection, return here to check access.'}</p>}
+  {returnToImport && <p><a href={returnToImport}>Back to app import</a></p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
@@ -130,7 +198,11 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
       if (document.visibilityState !== 'visible') return;
       document.removeEventListener('visibilitychange', refreshScope);
       window.removeEventListener('focus', refreshScope);
-      window.location.reload();
+      const destination = new URL(location.href);
+      destination.searchParams.delete('manage');
+      destination.searchParams.delete('import');
+      destination.searchParams.delete('receipt');
+      location.replace(destination);
     }
     document.addEventListener('visibilitychange', refreshScope);
     window.addEventListener('focus', refreshScope);

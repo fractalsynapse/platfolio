@@ -1,16 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 
-export type HubBrowserClient = { issuer: string; clientId: string };
-export type Authorization = { verifier: string; destination: string; hub?: HubBrowserClient };
-export type Credentials = { access: string; refresh: string; refreshAt: number; hub?: HubBrowserClient };
-export type RecentEnvironment = { teamId: string; appId: string; environment: string };
+import { opaqueCredential, type Authorization, type Credentials, type RecentEnvironment } from './protocol.ts';
+export { opaqueCredential } from './protocol.ts';
+
 type StoredSession = Credentials & { recentEnvironments?: RecentEnvironment[] };
 const recentLimit = 4;
-
-export const opaqueCredential = () => randomBytes(32).toString('base64url');
-export const isOpaqueCredential = (value: string | undefined): value is string =>
-  typeof value === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(value);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const authorizationId = (state: string, browser: string) => digest(state + ':' + browser);
 

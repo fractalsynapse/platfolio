@@ -4,8 +4,9 @@ const { target, label, text } = Astro.props;
 ---
 <button class="button secondary" type="button" aria-label={label} data-copy-text={target}>{text}</button>
 <script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-text]')) {
-    button.addEventListener('click', async () => {
+  document.addEventListener('click', async (event) => {
+    const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('[data-copy-text]');
+    if (button) {
       const target = document.getElementById(button.dataset.copyText ?? '');
       const value = target instanceof HTMLInputElement ? target.value : target?.textContent;
       if (!value) return;
@@ -15,6 +16,6 @@ const { target, label, text } = Astro.props;
       } catch {
         button.textContent = 'Select the text to copy';
       }
-    });
-  }
+    }
+  });
 </script>

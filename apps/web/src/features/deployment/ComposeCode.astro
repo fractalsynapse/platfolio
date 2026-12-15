@@ -1,0 +1,21 @@
+---
+import { Code } from 'astro:components';
+
+interface Props { text: string; label: string }
+const { text, label } = Astro.props;
+---
+<div class="compose-code">
+  {text.length <= 131072
+    ? <Code code={text} lang="yaml" themes={{ light: 'github-light', dark: 'github-dark' }}
+        defaultColor={false} aria-label={label} tabindex="0" />
+    : <pre aria-label={label} tabindex="0">{text}</pre>}
+</div>
+
+<style>
+.compose-code :global(pre) {
+  background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: .8rem; max-block-size: 24rem; overflow: auto; font-size: .85rem;
+}
+.compose-code :global(.astro-code span) { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
+@media (max-width: 640px) { .compose-code :global(pre) { max-block-size: 12rem; } }
+</style>

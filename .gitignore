@@ -59,3 +59,5 @@ probe.ts
 
 # Local framework cache from earlier site builds.
 .astro/
+
+.platfolio/plugins/.build-lock/

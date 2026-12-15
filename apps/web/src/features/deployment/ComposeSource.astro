@@ -1,27 +1,34 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
+import ComposeCode from './ComposeCode.astro';
 
 interface Props {
   definition: components['schemas']['AppDeploymentDefinition'];
   source?: components['schemas']['AppComposeSource'] | undefined;
+  defaultsSource?: components['schemas']['AppComposeSource'] | undefined;
   expanded?: boolean;
 }
-const { definition, source, expanded = false } = Astro.props;
+const { definition, source, defaultsSource, expanded = false } = Astro.props;
 ---
 <section class="panel compose-source" aria-labelledby="compose-heading">
   <h2 id="compose-heading">Docker Compose</h2>
   {definition.compose && <p><strong>{definition.compose.filename}</strong></p>}
-  {definition.compose?.repository && definition.compose.commit &&
-    <p>{definition.compose.repository} <code>{definition.compose.commit.slice(0, 12)}</code></p>}
+  {definition.compose?.repository && <p>{definition.compose.repository}
+    {definition.compose.tag && <> <code>{definition.compose.tag}</code></>}</p>}
   <p class="workspace-wrap-code"><code>{definition.definitionDigest}</code></p>
-  {source && (expanded ? <pre aria-label="Original Compose source">{source.text}</pre>
-    : <details><summary>View supplied Compose</summary><pre>{source.text}</pre></details>)}
+  {source && <details open={expanded}>
+    <summary>View supplied Compose</summary>
+    <ComposeCode text={source.text} label="Original Compose source" />
+  </details>}
+  {definition.hostingDefaults && <details>
+    <summary aria-label="View maintainer hosting defaults"><code>{definition.hostingDefaults.filename}</code></summary>
+    <p class="workspace-wrap-code"><code>{definition.hostingDefaults.digest}</code></p>
+    {defaultsSource && <ComposeCode text={defaultsSource.text} label="Maintainer hosting defaults" />}
+  </details>}
 </section>
 
 <style>
 .compose-source { padding: 1rem; min-width: 0; }
 .compose-source summary { cursor: pointer; }
 .compose-source h2 { margin-block: 0 .45rem; }
-.compose-source pre { background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: .8rem; max-block-size: 32rem; overflow: auto; font-size: .85rem; }
 </style>

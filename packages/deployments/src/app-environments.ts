@@ -3,14 +3,18 @@ import { paginateById } from '@platfolio/api-contract';
 import { databaseObservationReference } from '@platfolio/api-contract/database-observation';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
-import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import { AppHostingMappingsSchema, OpenAppDestinationSchema, type AppEnvironmentDraft, type AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
-import { readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, declaredHostingInput, readinessMappingIssue, sharedIdentityMappingIssue } from './hosting-plan.ts';
+import { acquiredDeployment } from './acquired-release.ts';
+import { withDiscoveredInputs } from './configuration-inputs.ts';
+import { composeHostingBase, hostingOrigins, maintainerHosting, rebaseHostingMappings } from './maintainer-hosting.ts';
+import { placementMappingIssue } from './compose-placement.ts';
 
 type Environment = components['schemas']['Environment'];
 type Mappings = components['schemas']['HostingMappings'];
@@ -19,10 +23,12 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox' | 'workerProcessingReports'>;
+  'latestAppDeployment' | 'withAppDeploymentExecution' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' |
+  'findAppDefinition' | 'readSpokeAcquisition' | 'notificationInbox' | 'workerProcessingReports'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
+export type OpenAppAddress = (target: Address, service: string) => Promise<string | null | undefined>;
 type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -43,12 +49,15 @@ function managedDatabaseEvidence(record: AppDeploymentRecord, availability: Avai
 
 function describe(draft: AppEnvironmentDraft): Environment {
   return { name: draft.name, state: 'unconfigured', evidence: [],
+    ...(draft.openAppDestination ? { openAppDestination: draft.openAppDestination } : {}),
     ...(draft.mappings.connectionId ? { hostingConnectionId: draft.mappings.connectionId } : {}) };
 }
 
-function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = [], eligibleVolumes?: MappingView['eligibleVolumes']) {
+function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = [], eligibleVolumes?: MappingView['eligibleVolumes'],
+  managedDatabases?: MappingView['managedDatabases'], settingOrigins?: MappingView['settingOrigins']) {
   return { status: 200, etag: draft.revision,
-    body: { revision: draft.revision, mappings: draft.mappings, issues, ...(eligibleVolumes ? { eligibleVolumes } : {}) } } as const;
+    body: { revision: draft.revision, mappings: draft.mappings, issues, ...(eligibleVolumes ? { eligibleVolumes } : {}),
+      ...(managedDatabases ? { managedDatabases } : {}), ...(settingOrigins ? { settingOrigins } : {}) } } as const;
 }
 
 function failure(result: Exclude<AppEnvironmentWriteResult, { status: 'saved' }>) {
@@ -70,6 +79,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
   for (const item of mappings.services) {
     const service = detected.get(item.service);
     if (!service) return 'Choose services named in the Compose definition.';
+    const placementIssue = placementMappingIssue(item, mapped, source.sourceKind === 'acquisition');
+    if (placementIssue) return placementIssue;
     const readinessIssue = readinessMappingIssue(item);
     if (readinessIssue) return readinessIssue;
     if (item.exposure === 'https' && (item.runtime !== 'container' || item.containerPort === undefined)) {
@@ -80,7 +91,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
     }
     const inputs = new Set<string>();
     for (const entry of item.inputs) {
-      if (inputs.has(entry.input) || !service.inputs.includes(entry.input)) {
+      if (inputs.has(entry.input) || (source.sourceKind === 'acquisition'
+        ? !service.inputs.includes(entry.input) : !declaredHostingInput(item, service.inputs, entry))) {
         return 'Map each input once using its name in the Compose service.';
       }
       inputs.add(entry.input);
@@ -91,9 +103,13 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
         }
       }
     }
+    if (item.buildTarget && item.imageSource?.kind && item.imageSource.kind !== 'build') return 'Choose a Dockerfile target only when building the image.';
+    if (item.imageSource?.kind === 'build' && service.source !== 'build') return 'Choose a service with a Compose build context.';
+    if (item.imageSource?.kind === 'compose_image' && !service.image) return 'Choose a service with a declared registry image.';
+    const converted = new Set(item.bindMounts?.flatMap((mount) => mount.action === 'named_volume' ? [mount.volume] : []));
     const volumes = new Set<string>();
     for (const entry of item.volumes) {
-      if (volumes.has(entry.volume) || !service.volumes.includes(entry.volume)) {
+      if (volumes.has(entry.volume) || !service.volumes.includes(entry.volume) && !converted.has(entry.volume)) {
         return 'Map each volume once using its name in the Compose service.';
       }
       volumes.add(entry.volume);
@@ -103,7 +119,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
 }
 
 export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes, listVolumes?: ListVolumes) {
+  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes, listVolumes?: ListVolumes,
+  activeWebAddress?: (address: Address) => Promise<string | undefined>, activeServiceAddress?: OpenAppAddress) {
   async function readDraft(address: Address) {
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
   }
@@ -183,7 +200,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
 
   async function boundVolumePlacement(scope: Address, source: Definition, connectionId: Mappings['connectionId']) {
     const { teamId, appId, environment } = scope;
-    if ((connectionId && connectionId !== 'railway') || (environment !== 'production' && environment !== 'staging')) return;
+    if (environment !== 'production' && environment !== 'staging') return;
     const active = await store.latestAppDeployment(scope);
     if (!active?.observed?.length) return;
     const [app, evidence] = await Promise.all([store.findAppDraft(teamId, { id: appId }),
@@ -191,18 +208,18 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const applied = evidence?.review as DeploymentReview | undefined;
     const plan = applied?.providerPlan;
     const placement = plan?.environments.find(({ name }) => name === environment);
-    if (!app || !applied?.providerTarget || plan?.instanceId !== appId || plan.teamId !== teamId ||
+    if (!app || !applied?.providerTarget || (connectionId && connectionId !== applied.plan.targetConnection) || plan?.instanceId !== appId || plan.teamId !== teamId ||
       source.definitionDigest !== (app.compose?.digest ?? app.acquisition?.recipeDigest) || !placement) return;
-    return { target: { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: applied.providerTarget },
+    return { target: { id: app.id, name: app.slug, teamId, provider: plan.provider, workspaceId: applied.providerTarget },
       environment, volumes: placement.volumes ?? [] } as const;
   }
 
-  async function volumeIssue(scope: Address, source: Definition, mappings: Mappings) {
+  async function volumeIssue(scope: Address, source: Definition, mappings: AppEnvironmentDraft['mappings']) {
     const selected = mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
       volume.storage === 'existing' ? [{ service, volume: volume.volume, resourceId: volume.resourceId }] : []));
     if (!selected.length) return;
     const message = 'Select a disk already attached to this app, environment, service, and mount.';
-    if (!checkVolumes || mappings.connectionId !== 'railway' || new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
+    if (!checkVolumes || new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
     const binding = await boundVolumePlacement(scope, source, mappings.connectionId);
     if (!binding) return message;
     const selections = selected.flatMap(({ service, volume, resourceId }) => {
@@ -237,8 +254,17 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     if (!source) return { status: 404 } as const;
     const creating = 'name' in input;
     const name = creating ? input.name : target!.environment;
-    const mappings: Mappings = creating ? { definitionDigest: source.definitionDigest, services: [],
-      ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input;
+    const app = source.hostingDefaults ? await store.findAppDefinition(address.teamId, address.appId, source.definitionDigest) : undefined;
+    const defaults = maintainerHosting(app, name);
+    const selected = AppHostingMappingsSchema.safeParse(creating ? { definitionDigest: source.definitionDigest, services: defaults?.services ?? [],
+      ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input);
+    if (!selected.success) return { status: 422, reason: 'Check the saved hosting settings and try again.' } as const;
+    const mappings = selected.data;
+    if (!creating && defaults) for (const mapping of mappings.services) {
+      const original = defaults.services.find(({ service }) => service === mapping.service);
+      if (mapping.healthPath === undefined && original?.healthPath && mapping.runtime === 'container' &&
+          mapping.exposure === 'https' && mapping.containerPort) mapping.healthPath = original.healthPath;
+    }
     if (!creating && source.definitionDigest !== mappings.definitionDigest) return failure({ status: 'stale' });
     const reason = mappingIssue(source, mappings) ?? await connectionIssue(address, mappings.connectionId) ??
       await volumeIssue({ ...address, environment: name }, source, mappings);
@@ -248,12 +274,21 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
     const prior = target ? await readDraft({ ...address, environment: name }) : undefined;
-    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings,
-      ...(prior?.secretPlacements ? { secretPlacements: prior.secretPlacements } : {}),
-      ...(prior?.nonsecretValues ? { nonsecretValues: prior.nonsecretValues } : {}) };
+    const draft = { ...prior, teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings };
     const recorded = { draft, actorId: address.personId, key: hash(key), requestHash: hash(canonical) };
     return target ? store.writeAppEnvironment({ ...recorded, previousRevision: target.revision })
       : store.createAppEnvironment(recorded);
+  }
+
+  async function browserView(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
+    const result = await recordedDeployment(address, draft);
+    const custom = result.webUrl && await activeWebAddress?.(address).catch(() => undefined);
+    if (custom) result.webUrl = custom;
+    if (!result.openAppDestination) return result.webUrl ? { ...result, openAppUrl: result.webUrl } : result;
+    if (!result.applied || result.state === 'stopped') return result;
+    const destination = result.openAppDestination;
+    const origin = await activeServiceAddress?.(address, destination.service).catch(() => undefined);
+    return origin ? { ...result, openAppUrl: new URL(destination.path, origin).href } : result;
   }
 
   return {
@@ -266,7 +301,38 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     },
     async read(address: Address) {
       const draft = await read(address);
-      return draft && recordedDeployment(address, draft);
+      return draft && browserView(address, draft);
+    },
+    async setOpenAppDestination(address: Address, input: components['schemas']['OpenAppDestinationWrite'], key: string) {
+      const member = await store.getTeamMember(address.teamId, address.personId);
+      if (!member.ok) return { status: 404 } as const;
+      if (member.value.role !== 'owner') return { status: 403 } as const;
+      const destination = OpenAppDestinationSchema.nullable().safeParse(input.destination);
+      if (!destination.success) return { status: 422, reason: 'Enter a path on the selected public service, such as /docs.' } as const;
+      const saved = await store.withAppDeploymentExecution(address.appId, async () => {
+        const draft = await readDraft(address);
+        if (!draft) return { status: 404 } as const;
+        if (destination.data) {
+          const current = await store.latestAppDeployment(address);
+          if (!current?.observed?.length || current.action === 'stop_keep_data' || current.action === 'remove') {
+            return { status: 422, reason: 'Choose a running public service in this environment.' } as const;
+          }
+          const origin = await activeServiceAddress?.(address, destination.data.service).catch(() => null);
+          if (origin === null) return { status: 503, reason: 'The service address could not be checked. Try again shortly.' } as const;
+          if (!origin) return { status: 422, reason: 'Choose a service with an active HTTPS address.' } as const;
+        }
+        const { openAppDestination: _previous, ...rest } = draft;
+        const result = await store.writeAppEnvironment({
+          draft: { ...rest, ...(destination.data ? { openAppDestination: destination.data } : {}) },
+          change: 'open_app_destination', actorId: address.personId, previousRevision: draft.revision,
+          key: hash(JSON.stringify(['open-app-destination', key])),
+          requestHash: hash(JSON.stringify([address.appId, address.environment, destination.data])),
+        });
+        if (result.status === 'saved') return { status: 200, body: await browserView(address, result.draft) } as const;
+        if (result.status === 'stale') return { status: 409, reason: 'Configuration changed. Reload and try again.' } as const;
+        return failure(result);
+      });
+      return saved ?? { status: 409, reason: 'Wait for the current app operation and try again.' } as const;
     },
     async create(address: AppAddress, input: components['schemas']['EnvironmentCreate'], key: string) {
       const result = await write(address, input, key);
@@ -282,16 +348,34 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       if (!draft) return { status: 404 } as const;
       const source = await inspect(address, address.appId);
       if (!source) return { status: 404 } as const;
-      const reason = source.definitionDigest !== draft.mappings.definitionDigest
-        ? 'Review the mappings against the current Compose source.'
-        : mappingIssue(source, draft.mappings) ?? await connectionIssue(address, draft.mappings.connectionId);
-      const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, draft.mappings.connectionId) : undefined;
-      return mappingResponse(draft, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible);
+      const savedDigest = draft.mappings.definitionDigest;
+      const current = await store.findAppDefinition(address.teamId, address.appId, source.definitionDigest);
+      const previous = savedDigest === source.definitionDigest ? current
+        : await store.findAppDefinition(address.teamId, address.appId, savedDigest);
+      const imported = maintainerHosting(current, address.environment);
+      const base = imported ?? (previous?.compose?.hostingDefaults ? composeHostingBase(current, address.environment) : undefined);
+      const revised = base && savedDigest !== source.definitionDigest ? rebaseHostingMappings(draft.mappings,
+        composeHostingBase(previous, address.environment), base, source.definitionDigest) : undefined;
+      const projected = revised ? { ...draft, mappings: revised.mappings } : draft;
+      const mappingProblem = revised?.removed.length ? 'Review overrides for services removed from Compose: ' + revised.removed.join(', ')
+        : source.definitionDigest !== projected.mappings.definitionDigest ? 'Review the mappings against the current Compose source.'
+          : mappingIssue(source, projected.mappings);
+      const reason = mappingProblem ?? await connectionIssue(address, projected.mappings.connectionId);
+      const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, projected.mappings.connectionId) : undefined;
+      const effective = current?.compose && !reason ? withDiscoveredInputs(projected, current) : projected;
+      const saved = current?.acquisition && await store.readSpokeAcquisition(address.teamId, current.acquisition.receiptId);
+      const managedDatabases = !mappingProblem && current ? current.compose ? compileHostingPlan(current, effective).managedDatabases
+        : saved ? compileAcquiredPlan(current, effective, acquiredDeployment(saved)).managedDatabases : undefined : undefined;
+      return mappingResponse(effective, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible, managedDatabases,
+        base && hostingOrigins(effective.mappings, base));
     },
     async saveMappings(address: Address, input: Mappings, key: string, revision: string) {
       const result = await write(address, input, key, { environment: address.environment, revision });
       if ('reason' in result || typeof result.status === 'number') return result;
-      return result.status === 'saved' ? mappingResponse(result.draft) : failure(result);
+      if (result.status !== 'saved') return failure(result);
+      const app = await store.findAppDefinition(address.teamId, address.appId, result.draft.mappings.definitionDigest);
+      const base = maintainerHosting(app, address.environment);
+      return mappingResponse(result.draft, [], undefined, undefined, base && hostingOrigins(result.draft.mappings, base));
     },
   };
 }

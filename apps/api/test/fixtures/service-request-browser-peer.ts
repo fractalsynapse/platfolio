@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
-import { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
-import type { MarketplaceGrant } from '../../../../scripts/customer-openbao.ts';
-import { customerServiceRelay } from '../../../../scripts/customer-service-relay.ts';
+import { customerMarketplaceConnection } from '../../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import type { MarketplaceGrant } from '../../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { customerServiceRelay } from '../../../../packages/deployments/src/hosting/customer-service-relay.ts';
 import { PreparedServiceRelaySchema, ReceivedServiceRelayPageSchema } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { fixtureCallback } from './service-binding-provider-acceptance.ts';
 

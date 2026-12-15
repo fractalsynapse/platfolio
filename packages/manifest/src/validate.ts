@@ -1,4 +1,4 @@
-import { ManifestSchema, RENDERER_VERSION, SUPPORTED_API_VERSIONS } from './schema.ts';
+import { ManifestSchema, PublishedManifestSchema, RENDERER_VERSION, SUPPORTED_API_VERSIONS } from './schema.ts';
 import { DEFAULT_STAGING_PREFIX } from './environments.ts';
 import { enabledEnvironments, serviceEnvironments, stagingHost, effectiveDomains } from './environments.ts';
 import { satisfiesRange } from '@platfolio/contracts';
@@ -16,7 +16,7 @@ export interface Issue {
  * `CONTEXT_BUDGET_TOKENS` is a token *count* and must not be flagged. A substring match produced a
  * false positive on the second form, which is how a validator teaches people to route around it.
  */
-const CREDENTIAL_SEGMENT = /^(SECRET|SECRETS|TOKEN|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|KEY|CERT)$/i;
+const CREDENTIAL_SEGMENT = /^(SECRET|SECRETS|TOKEN|PASSWORD|PGPASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|KEY|CERT)$/i;
 const CREDENTIAL_WORD = /^(API|APP|AUTH|CLIENT|PRIVATE|SIGNING|ACCESS|REFRESH|SESSION|ENCRYPTION|ENCRYPTIONKEY|WEBHOOK)$/i;
 /**
  * A quantity word anywhere in the key means the credential-looking segment is a count or window
@@ -43,9 +43,9 @@ function servicesOf(m: Manifest): [string, ServiceSpec][] {
 }
 
 /** Post-schema rules the manifest spec says the schema alone cannot express. */
-export function validateManifest(unknown: unknown): Issue[] {
+export function validateManifest(unknown: unknown, publishedRecipe = false): Issue[] {
   const issues: Issue[] = [];
-  const parsed = ManifestSchema.safeParse(typeof unknown === 'string' ? {} : unknown);
+  const parsed = (publishedRecipe ? PublishedManifestSchema : ManifestSchema).safeParse(typeof unknown === 'string' ? {} : unknown);
   if (!parsed.success) {
     for (const i of parsed.error.issues) {
       issues.push({ path: i.path.join('.') || '(root)', code: 'schema', message: i.message });

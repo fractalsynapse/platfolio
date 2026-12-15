@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { physicalServiceName, samplePlan, type HostingTarget, type StateSnapshot } from '@platfolio/contracts';
 import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 
 test('source promotion changes the built image and keeps the public sidecar and volume in place', async () => {
   const mock = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });

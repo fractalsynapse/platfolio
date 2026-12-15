@@ -1,0 +1,81 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import ComposeCode from './ComposeCode.astro';
+
+interface Props {
+  recipe?: components['schemas']['AppReleaseRecipe'] | undefined;
+  digest: string;
+  owner: boolean;
+  reload: string;
+  problem?: string | undefined;
+}
+const { recipe, digest, owner, reload, problem } = Astro.props;
+const files = recipe ? [
+  { id: 'compose', label: 'compose.yaml', text: recipe.compose },
+  ...(recipe.configuration ? [{ id: 'overlay', label: 'Hosting overlay', text: recipe.configuration }] : []),
+  { id: 'inventory', label: 'environment.yaml', text: recipe.inventory },
+] : [];
+---
+<section class="panel panel-body release-recipe" aria-labelledby="recipe-heading">
+  <h2 id="recipe-heading">Compose recipe</h2>
+  {recipe ? <>
+    <p class="muted">Release {recipe.version} · Verified recipe · Read only</p>
+    <div data-recipe-files>
+      <div class="recipe-tabs" role="tablist" aria-label="Recipe files">
+        {files.map(({ id, label }, index) => <button type="button" role="tab" id={'recipe-tab-' + id}
+          aria-controls={'recipe-file-' + id} aria-selected={index === 0 ? 'true' : 'false'} tabindex={index === 0 ? 0 : -1}>{label}</button>)}
+      </div>
+      {files.map(({ id, label, text }, index) => <div role="tabpanel" id={'recipe-file-' + id}
+        aria-labelledby={'recipe-tab-' + id} hidden={index !== 0}><ComposeCode text={text} label={label} /></div>)}
+    </div>
+    <details id="recipe-pins"><summary>Recipe and image pins</summary>
+      <p class="workspace-wrap-code">Recipe digest <code>{digest}</code></p>
+      <ul>{recipe.images.map(({ service, reference }) => <li class="workspace-wrap-code">
+        {service && <strong>{service} </strong>}<code>{reference}</code>
+      </li>)}</ul>
+    </details>
+  </> : <>
+    <p class="workspace-wrap-code">Recipe digest <code>{digest}</code></p>
+    {owner && <p role="status">{problem ?? 'The exact release recipe is temporarily unavailable.'} <a href={reload}>Check recipe</a></p>}
+  </>}
+</section>
+
+<script>
+for (const group of document.querySelectorAll('[data-recipe-files]')) {
+  const tabs = [...group.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => {
+      for (const candidate of tabs) {
+        const selected = candidate === tab;
+        candidate.setAttribute('aria-selected', String(selected));
+        candidate.tabIndex = selected ? 0 : -1;
+        const panel = document.getElementById(candidate.getAttribute('aria-controls')!);
+        if (panel) panel.hidden = !selected;
+      }
+    });
+    tab.addEventListener('keydown', (event) => {
+      const key = event.key;
+      const target = key === 'Home' ? tabs[0] : key === 'End' ? tabs.at(-1) :
+        key === 'ArrowLeft' ? tabs.at(index - 1) : key === 'ArrowRight' ? tabs[(index + 1) % tabs.length] : undefined;
+      if (!target) return;
+      event.preventDefault();
+      target.click();
+      target.focus();
+    });
+  }
+}
+const pins = document.querySelector<HTMLDetailsElement>('#recipe-pins');
+for (const link of document.querySelectorAll('a[href="#recipe-pins"]')) {
+  link.addEventListener('click', () => { if (pins) pins.open = true; });
+}
+</script>
+
+<style>
+.release-recipe { min-width: 0; }
+.recipe-tabs { display: flex; flex-wrap: wrap; gap: .15rem .5rem; border-bottom: 1px solid var(--line); }
+.recipe-tabs button {
+  color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: .45rem .3rem;
+}
+.recipe-tabs [aria-selected='true'] { color: var(--link); border-color: var(--primary); font-weight: 650; }
+[role="tabpanel"][hidden] { display: none; }
+</style>

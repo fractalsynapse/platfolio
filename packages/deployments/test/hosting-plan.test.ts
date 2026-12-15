@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { approvedInstallBundle, buildPlan, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
 import { planIssues } from '@platfolio/contracts';
-import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
+import { configurationChange } from '../src/app-configuration-review.ts';
+import { maintainerHosting, validateMaintainerHosting } from '../src/maintainer-hosting.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -60,6 +64,68 @@ test('the provider plan uses the selected Compose port, exact image and scoped s
   assert.equal(app.compose?.text, source);
 });
 
+test('deployment uses an authored text fallback without asking for the value', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('SITE_NAME=Fixture', 'SITE_NAME=${SITE_NAME:-Fractal Workspace}');
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', text, digest };
+  environment.mappings.definitionDigest = digest;
+  const result = compileHostingPlan(app, environment);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plan?.environments[0]?.services[0]?.env, [{ name: 'SITE_NAME', literal: 'Fractal Workspace' }]);
+});
+
+test('only unresolved Compose inputs need values and credential references go through Vault', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('      - SITE_NAME=Fixture', [
+    '      - SITE_NAME=${SITE_NAME:-Fractal Workspace}',
+    '      - SITE_REGION=${SITE_REGION:?Choose a region}',
+    '      - SITE_TAGLINE=',
+    '      - APP_CONNECTION=${DB_PASSWORD}',
+  ].join('\r\n'));
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', text, digest };
+  environment.mappings.definitionDigest = digest;
+  const inputs = configurationInputs(withDiscoveredInputs(environment, app));
+  assert.deepEqual([...inputs.variables], [['SITE_REGION', new Set(['web'])]]);
+  assert.deepEqual(inputs.secrets, [{ name: 'APP_CONNECTION', service: 'web', kind: 'secret' }]);
+  assert.equal(compileHostingPlan(app, environment).issues[0]?.field, 'services.web.environment.SITE_REGION');
+
+  environment.nonsecretValues = [{ name: 'SITE_REGION', value: 'us-east' }];
+  const result = compileHostingPlan(app, environment);
+  assert.deepEqual(result.issues, []);
+  const web = result.plan?.environments[0]?.services[0];
+  assert.deepEqual(web?.env, [{ name: 'SITE_NAME', literal: 'Fractal Workspace' }, { name: 'SITE_TAGLINE', literal: '' },
+    { name: 'SITE_REGION', literal: 'us-east' }]);
+  assert.deepEqual(web?.secrets, [{ name: 'APP_CONNECTION', source: 'customer-held' }]);
+
+  const inline = text.replace('${DB_PASSWORD}', '${DB_PASSWORD:-fixture-secret-value}');
+  const inlineDigest = 'sha256:' + createHash('sha256').update(inline).digest('hex');
+  app.compose = { filename: 'compose.yaml', text: inline, digest: inlineDigest };
+  environment.mappings.definitionDigest = inlineDigest;
+  const rejected = compileHostingPlan(app, environment);
+  assert.equal(rejected.plan, undefined);
+  assert.equal(rejected.issues[0]?.field, 'services.web.environment.APP_CONNECTION');
+  assert.equal(JSON.stringify(rejected).includes('fixture-secret-value'), false);
+});
+
+test('a hosted plan keeps numeric Compose defaults and prefers reviewed input values', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('      - SITE_NAME=Fixture', '      - AUTH_TOKEN_CACHE_TTL_MS=${AUTH_TOKEN_CACHE_TTL_MS:-5000}');
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  const target = { ...environment, mappings: { ...environment.mappings, definitionDigest: digest } };
+  const plan = () => compileHostingPlan({ ...app, compose: { filename: 'compose.yaml', text, digest } }, target);
+  const defaulted = plan();
+  assert.deepEqual(defaulted.issues, []);
+  assert.deepEqual(defaulted.plan?.environments[0]?.services[0]?.env, [{ name: 'AUTH_TOKEN_CACHE_TTL_MS', literal: '5000' }]);
+
+  target.mappings.services[0]!.inputs.push({ input: 'AUTH_TOKEN_CACHE_TTL_MS', source: 'variable', name: 'AUTH_TOKEN_CACHE_TTL_MS' });
+  Object.assign(target, { nonsecretValues: [{ name: 'AUTH_TOKEN_CACHE_TTL_MS', value: '6000' }] });
+  const configured = plan();
+  assert.deepEqual(configured.issues, []);
+  assert.deepEqual(configured.plan?.environments[0]?.services[0]?.env, [{ name: 'AUTH_TOKEN_CACHE_TTL_MS', literal: '6000' }]);
+});
+
 test('the planner refuses stale scope and missing inputs', () => {
   const { app, environment } = fixture();
   for (const target of [
@@ -73,6 +139,51 @@ test('the planner refuses stale scope and missing inputs', () => {
     assert.equal(result.plan, undefined);
     assert.ok(result.issues.length);
   }
+});
+
+test('reviewed Compose placements omit local services and run the declared migration on the exact web image', () => {
+  const { app, environment } = fixture();
+  const image = 'ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest;
+  const raw = [
+    'x-db: &db-env', '  PGHOST: ${PGHOST}', '  PGDATABASE: ${PGDATABASE}', '  PGUSER: ${PGUSER}', '  PGPASSWORD: ${PGPASSWORD}',
+    'services:', '  web:', '    image: ' + image, '    expose: [8080]', '    environment: { <<: *db-env }',
+    '    mem_limit: 512m', '    memswap_limit: 512m', '    extra_hosts: [host.docker.internal:host-gateway]',
+    '    depends_on:', '      db: { condition: service_healthy }', '      mail: { condition: service_started }',
+    '      migrate: { condition: service_completed_successfully }',
+    '  migrate:', '    image: ' + image, '    command: [node, "prepare db.mjs"]',
+    '    environment: *db-env', '    depends_on: { db: { condition: service_healthy } }',
+    '  mail: { image: ' + image + ' }', '  db: { image: postgres:17, memswap_limit: 384m }',
+  ].join('\n');
+  const mappings: AppEnvironmentDraft['mappings']['services'] = [
+    { service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, volumes: [],
+      omitDevelopmentSettings: ['memswap_limit', 'extra_hosts'],
+      inputs: [['PGHOST', 'host'], ['PGDATABASE', 'database'], ['PGUSER', 'username'], ['PGPASSWORD', 'password']]
+        .map(([input, output]) => ({ input: input!, output: output as 'host' | 'database' | 'username' | 'password', source: 'resource', service: 'db' })) },
+    { service: 'db', runtime: 'managed_postgres', exposure: 'private', volumes: [], inputs: [], omitDevelopmentSettings: ['memswap_limit'] },
+    { service: 'mail', runtime: 'container', exposure: 'private', volumes: [], inputs: [], placement: { kind: 'omit' } },
+    { service: 'migrate', runtime: 'container', exposure: 'private', volumes: [], inputs: [],
+      placement: { kind: 'pre_deploy', consumerService: 'web' } },
+  ];
+  function compile(text: string, services = mappings) {
+    const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+    return compileHostingPlan({ ...app, compose: { filename: 'compose.yaml', text, digest } },
+      { ...environment, mappings: { ...environment.mappings, definitionDigest: digest, services } });
+  }
+  const result = compile(raw);
+  assert.deepEqual(result.issues, []);
+  const target = result.plan?.environments[0];
+  assert.deepEqual(target?.services.map(({ name }) => name), ['web']);
+  assert.deepEqual(target?.databases, [{ name: 'db', kind: 'postgres' }]);
+  assert.equal(target?.services[0]?.digest, imageDigest);
+  assert.equal(target?.services[0]?.preDeployCommand, "node 'prepare db.mjs'");
+  assert.equal(target?.services[0]?.limits.memoryMB, 512);
+  assert.deepEqual(target?.services[0]?.references?.map(({ output }) => output), ['PGHOST', 'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD']);
+  assert.notEqual(compile(raw.replace('prepare db.mjs', 'prepare-next.mjs')).plan?.planHash, result.plan?.planHash);
+  assert.equal(compile(raw.replace('mem_limit: 512m', 'mem_limit: -1024')).plan, undefined);
+  assert.equal(compile(raw.replace('PGPASSWORD: ${PGPASSWORD}', 'PGPASSWORD: ${PGPASSWORD:-local-placeholder}')).plan, undefined);
+  assert.equal(compile(raw.replace('host.docker.internal:host-gateway', 'application.example.test:127.0.0.1')).plan, undefined);
+  assert.equal(compile(raw.replace('    command: [node, "prepare db.mjs"]', '    command: [node, prepare.mjs]\n    volumes: [assets:/work]')).plan, undefined);
+  assert.equal(compile(raw, mappings.map((mapping) => mapping.service === 'migrate' ? { ...mapping, placement: { kind: 'omit' } } : mapping)).plan, undefined);
 });
 
 test('readiness overrides are same-service paths bound to the reviewed plan', () => {
@@ -132,6 +243,52 @@ test('a saved variable flows through the mapped Compose input while the pin and 
   assert.equal(service!.digest, imageDigest);
   assert.deepEqual(service!.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
   assert.equal(app.compose?.text, source);
+});
+
+test('Shared Identity accepts the app-owned account mapping and reserves worker-written inputs', () => {
+  const { app, environment } = fixture();
+  const web = environment.mappings.services[0]!;
+  const name = 'OIDC_APP_ACCOUNTS';
+  const value = JSON.stringify({ role: 'app-member', verificationAccount: 'fixture-member', accounts: [
+    { id: 'fixture-member', identities: [{ issuer: 'https://identity.fixture.test/realms/apps', subject: 'fixture-subject' }] },
+  ] });
+  web.sharedIdentity = true;
+  const applied = compileHostingPlan(app, environment).plan!;
+  web.inputs.push({ input: name, source: 'variable', name });
+  environment.nonsecretValues = [{ name, value }];
+
+  const compiled = compileHostingPlan(app, environment);
+  assert.deepEqual(compiled.issues, []);
+  const service = compiled.plan!.environments[0]!.services[0]!;
+  assert.equal(service.sharedIdentity, true);
+  assert.equal(service.digest, imageDigest);
+  assert.deepEqual(service.env.find((input) => input.name === name), { name, literal: value });
+  assert.equal(app.compose?.text, source);
+
+  const id = randomUUID();
+  const scope = { teamId: app.teamId, appId: app.id, environment: 'production' } as const;
+  const pin = { kind: 'source', digest: imageDigest, composeDigest: definitionDigest } as const;
+  const target = { id: app.id, teamId: app.teamId, name: app.slug, provider: 'railway', workspaceId: 'fixture-workspace' } as const;
+  const now = new Date().toISOString();
+  const subject: Parameters<typeof configurationChange>[0] = { app, target, plan: applied, probe: undefined,
+    pin: { environment: scope.environment, planHash: applied.planHash, projectId: 'fixture-project', verifiedAt: now,
+      services: [{ name: 'web', digest: imageDigest, deploymentId: 'fixture-deployment' }] },
+    matched: { pin,
+      record: { ...scope, id, actorId: app.authorId, action: 'deploy', state: 'succeeded', revision: 1, attempts: 1, createdAt: now, updatedAt: now },
+      review: { kind: 'deployment', mappingRevision: environment.revision, providerPlan: applied,
+        plan: { id, digest: definitionDigest, approval: 'human', blockers: [], changes: [], expiresAt: now,
+          action: 'deploy', scope: { ...scope, installationId: app.id } } } } };
+  const change = configurationChange(subject, environment, name, 'web');
+  assert.deepEqual(change?.planned, { name, value });
+  assert.deepEqual(change?.providerPlan.environments[0]?.volumes, applied.environments[0]?.volumes);
+  assert.equal(change?.container.digest, imageDigest);
+  assert.equal(configurationChange(subject, environment, name, 'db'), undefined);
+
+  for (const reserved of ['OIDC_CLIENT_SECRET', 'OIDC_SUCCESSOR_CHECK']) {
+    web.inputs.push({ input: reserved, source: 'secret', name: reserved });
+    assert.equal(compileHostingPlan(app, environment).plan, undefined);
+    web.inputs.pop();
+  }
 });
 
 test('a portless worker keeps its mount and exact built image without HTTP ingress or a probe', () => {
@@ -198,4 +355,85 @@ test('a selected volume is pinned by ID beside the original Compose and changes 
   assert.equal(sameDeploymentRecipe(compileHostingPlan(app, environment).plan?.environments[0], primary.plan?.environments[0]), true);
   assert.equal(sameDeploymentRecipe(primary.plan?.environments[0], secondary.plan?.environments[0]), false);
   assert.equal(app.compose?.text, source);
+});
+
+test('a private bundled PostgreSQL service uses its Vault password for the app connection', () => {
+  const { app, environment } = fixture();
+  const text = source.replace('image: postgres:17',
+    'image: docker.io/library/postgres:17@' + imageDigest + '\n    expose: [5432]\n    environment:\n      POSTGRES_DB: app\n      POSTGRES_PASSWORD: ${DB_PASSWORD}');
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', text, digest };
+  const [web, db] = environment.mappings.services;
+  environment.mappings = { ...environment.mappings, definitionDigest: digest, services: [
+    { ...web!, inputs: [] },
+    { ...db!, runtime: 'container', inputs: [{ input: 'POSTGRES_PASSWORD', source: 'secret', name: 'POSTGRES_PASSWORD' }] },
+  ] };
+  const plan = compileHostingPlan(app, environment);
+  assert.deepEqual(plan.issues, []);
+  const [consumer, database] = plan.plan!.environments[0]!.services;
+  assert.deepEqual(consumer?.bundledPostgres, { service: 'db', username: 'postgres', database: 'app' });
+  assert.deepEqual(consumer?.secrets, []);
+  assert.deepEqual(database?.secrets, [{ name: 'POSTGRES_PASSWORD', source: 'customer-held' }]);
+  assert.equal(database?.healthPath, undefined);
+  const images = plan.plan!.environments[0]!.services.map(({ name, digest: pin }) =>
+    ({ service: name, repository: 'registry.fixture.test/artifacts/' + name, digest: pin }));
+  const recipe = portableInstallRecipe(text, plan.plan!.environments[0]!, images,
+    { name: 'fixture-web', version: '1.2.3', title: 'Fixture', summary: 'Fixture' });
+  assert.deepEqual(recipe.inputs, [{ service: 'db', name: 'POSTGRES_PASSWORD', kind: 'secret', required: true }]);
+  const acquired = marketplaceBundleManifest(approvedInstallBundle(recipe, images),
+    images.map(({ repository, digest: pin }) => repository + '@' + pin), 'hosted-application', '1.2.3', true);
+  const buyer = buildPlan(acquired.manifest, { instanceId: randomUUID(), teamId: 'buyer-team',
+    provider: 'railway', environment: 'production', domains: 'generated-public', inventory: acquired.inventory });
+  assert.deepEqual(planIssues(buyer), []);
+  assert.deepEqual(buyer.environments[0]?.services[0]?.bundledPostgres, consumer?.bundledPostgres);
+  assert.deepEqual(buyer.environments[0]?.services[1]?.secrets, [{ name: 'POSTGRES_PASSWORD', source: 'preserve' }]);
+
+
+  environment.mappings.services[0]!.inputs.push({ input: 'DATABASE_URL', source: 'secret', name: 'DATABASE_URL' });
+  const external = compileHostingPlan(app, environment).plan!.environments[0]!.services[0];
+  assert.equal(external?.bundledPostgres, undefined);
+  assert.deepEqual(external?.secrets, [{ name: 'DATABASE_URL', source: 'customer-held' }]);
+
+  environment.mappings.services[0]!.inputs = [];
+  environment.mappings.services[1]!.exposure = 'https';
+  environment.mappings.services[1]!.containerPort = 5432;
+  assert.equal(compileHostingPlan(app, environment).plan, undefined);
+});
+
+
+test('reviewed hosted defaults bind the Compose file and prefer saved workspace values', () => {
+  const { app, environment } = fixture();
+  const text = [
+    'platform: { resources: { database: { name: db, kind: postgres } } }',
+    'services:',
+    '  web:',
+    '    hosting:',
+    '      public: true',
+    '      healthPath: /readyz',
+    '      references: [{ variable: DATABASE_URL, database: db }]',
+    '      environmentValues: { staging: { SITE_NAME: Staged value } }',
+    '    compose: { environment: { SITE_NAME: Maintainer value } }',
+  ].join('\n');
+  assert.equal(validateMaintainerHosting(text, source), undefined);
+  const raw = { filename: 'hosting.yaml', text, digest: 'sha256:' + createHash('sha256').update(text).digest('hex') };
+  const input = { filename: 'compose.yaml', text: source, hostingDefaults: raw, versioned: true as const };
+  const digest = hashComposeDefinition(input);
+  assert.notEqual(digest, definitionDigest);
+  assert.notEqual(digest, hashComposeDefinition({ ...input, hostingDefaults: { ...raw, text: text + '\n' } }));
+  app.compose = { ...input, digest };
+  const target = (name: string, workspaceValue?: string) => {
+    const settings = maintainerHosting(app, name)!;
+    return compileHostingPlan(app, { ...environment, name, mappings: { ...environment.mappings, definitionDigest: digest,
+      services: settings.services }, ...(workspaceValue ? { nonsecretValues: [{ name: 'SITE_NAME', value: workspaceValue }] } : {}) });
+  };
+  const stages = [target('production'), target('staging'), target('staging', 'Workspace value')];
+  assert.deepEqual(stages.map(({ issues }) => issues), [[], [], []]);
+  assert.deepEqual(stages.map(({ plan }) => plan?.environments[0]?.services[0]?.env.find(({ name }) => name === 'SITE_NAME')?.literal),
+    ['Maintainer value', 'Staged value', 'Workspace value']);
+  assert.equal(stages[0]?.plan?.environments[0]?.services[0]?.healthPath, '/readyz');
+  assert.deepEqual(stages[0]?.plan?.environments[0]?.databases, [{ name: 'db', kind: 'postgres' }]);
+  const credential = text.replace('SITE_NAME: Maintainer value', 'DATABASE_URL: postgres://fixture:unreviewed-value@db/work');
+  const error = validateMaintainerHosting(credential, source);
+  assert.match(error ?? '', /named Vault input/);
+  assert.equal(error?.includes('unreviewed-value'), false);
 });

@@ -31,6 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { installationHostingConfiguration } from '../packages/workspaces/src/installation-plan.ts';
 import { API_CLIENT_ID, LOOPBACK_UI_ORIGIN, PKCE_CHALLENGE_ATTRIBUTE, PKCE_METHOD, REQUIRED_SCOPE, UI_ORIGIN_VARIABLE, WEB_CLIENT_ID, browserClientMappers, browserClientShape, declaredEnvironmentsFrom, declaredUiOrigins, normalizeUiOrigins, type DeclaredEnvironment } from './browser-auth.ts';
 
 const { values: flags } = parseArgs({
@@ -143,7 +144,7 @@ const users: Array<{ username: string; email: string; scoped: boolean }> = [
 function environmentsOfPlatformDescription(): DeclaredEnvironment[] {
   const file = path.join(path.resolve(import.meta.dirname, '..'), 'compose.yaml');
   if (!fs.existsSync(file)) throw new Error(`${file} is not there, and the platform description is where a hosted realm's UI origin is declared (D56)`);
-  return declaredEnvironmentsFrom(fs.readFileSync(file, 'utf8'));
+  return declaredEnvironmentsFrom(fs.readFileSync(file, 'utf8'), installationHostingConfiguration(['hub']).services);
 }
 
 /**
@@ -187,7 +188,7 @@ if (!uiOriginsRaw && remote) {
   }
 }
 if (!uiOriginsRaw) {
-  console.error(`identity:seed: realm "${realm}" is remote and no UI origin is configured.${descriptionProblem}\n  Refusing to create ${webClientId} rather than seeding a browser client with no redirect URI -- and refusing to invent a hosted origin for you.\n  Name it one of three ways: pass --ui-origin=<origin> (comma-separated for more than one), set ${UI_ORIGIN_VARIABLE} to the value the API is deployed with, or declare it for this realm's environment in compose.yaml -- services.api.x-platfolio.environmentValues.<environment>.${UI_ORIGIN_VARIABLE}.`);
+  console.error(`identity:seed: realm "${realm}" is remote and no UI origin is configured.${descriptionProblem}\n  Provide --ui-origin=<origin>, set ${UI_ORIGIN_VARIABLE}, or declare it in .platfolio/hosting.yaml for this service and environment.`);
   process.exit(1);
 }
 let webOrigins: string[];
@@ -302,6 +303,15 @@ for (const spec of users) {
     body: JSON.stringify({ id: uid, username: spec.username, enabled: true, email: spec.email, emailVerified: true, firstName: spec.username, lastName: 'Operator', credentials: [{ type: 'password', value: userPassword, temporary: false }] }),
   }, token);
   if (reset.status !== 204) throw new Error(`password set for ${spec.username} failed (${String(reset.status)}): ${reset.text.slice(0, 160)}`);
+  if (!remote && spec.username === 'adrian') {
+    const endpoint = `/admin/realms/${realm}`;
+    const current = await req<{ attributes?: Record<string, string> }>(endpoint, {}, token);
+    if (!current.body) throw new Error('Could not read the local realm for mail administration.');
+    const configured = await req(endpoint, { method: 'PUT',
+      body: JSON.stringify({ attributes: { ...current.body.attributes, 'platfolio.mailAdminSubject': uid } }),
+    }, token);
+    if (configured.status !== 204) throw new Error('Could not set the local mail administrator.');
+  }
   log(`  password for ${spec.username} converged (value never printed)`);
 }
 

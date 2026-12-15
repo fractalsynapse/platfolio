@@ -1,5 +1,38 @@
 # Platfolio page mockups
 
+## Independent spoke marketplace pairing
+
+The hub team owner reviews marketplace-only access for an independently deployed workspace. [Contract and workflow](../../design-index.md#independently-deployed-spoke-marketplace-pairing)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Review marketplace access · Repository CI | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png) |
+
+## Maintainer hosting defaults candidate
+
+These draft states use the existing Add app, Configuration, and Review change routes. They show Starter Web in a private workspace. The [interactive preview](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/preview.html) opens on a detected tagged file. [Contract review](../../design-index.md#proposed-maintainer-hosting-defaults)
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Detected in the selected tag | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-dark.png) |
+| Optional file alongside a Compose upload | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-dark.png) |
+| Invalid service mapping | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-dark.png) |
+| Prefilled settings, workspace override, and Vault input | [Light](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-dark.png) |
+| Reviewed defaults and effective deployment | [Light](dashboard/changes/starter-web-hosting-defaults/light.png) · [Dark](dashboard/changes/starter-web-hosting-defaults/dark.png) | [Light](dashboard/changes/starter-web-hosting-defaults/compact-light.png) · [Dark](dashboard/changes/starter-web-hosting-defaults/compact-dark.png) |
+
+## Compose-to-release candidate
+
+These draft TreeDX screens show changes to the previously reviewed Compose import, configuration, operation, and publication screens. They are states of existing sitemap routes. The folder names identify mockup states. [Contract review](../../design-index.md#proposed-compose-to-release-contract)
+
+| State | Mockup path | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- | --- |
+| Select a tagged source and open Compose options | `/dashboard/teams/fractalsynapse/apps/new/compose-to-release` | [Light](dashboard/teams/fractalsynapse/apps/new/compose-to-release/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/compose-to-release/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/new/compose-to-release/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/new/compose-to-release/compact-dark.png) |
+| Choose an image source and check runtime inputs | `/dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release` | [Light](dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/light.png) · [Dark](dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/dark.png) | [Light](dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/compact-light.png) · [Dark](dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/compact-dark.png) |
+| Follow private image preparation and return automatically | `/dashboard/operations/prepare-treedx-images` | [Light](dashboard/operations/prepare-treedx-images/light.png) · [Dark](dashboard/operations/prepare-treedx-images/dark.png) | [Light](dashboard/operations/prepare-treedx-images/compact-light.png) · [Dark](dashboard/operations/prepare-treedx-images/compact-dark.png) |
+| Review generated Compose and approve the exact release | `/dashboard/changes/publish-treedx-0318` | [Light](dashboard/changes/publish-treedx-0318/light.png) · [Dark](dashboard/changes/publish-treedx-0318/dark.png) | [Light](dashboard/changes/publish-treedx-0318/compact-light.png) · [Dark](dashboard/changes/publish-treedx-0318/compact-dark.png) |
+
+Use the existing inspection, blocked deployment, verified deployment, publication transfer and published-result screens as layout references. In this candidate, the spoke worker transfers the release after **Approve and publish**. Replace older references to waiting for a separate publishing CI action, manual version entry, or showing a commit instead of the selected tag when implementing those states.
+
 ## Public design baseline
 
 The maintainer approved the public mockup set on December 3, 2026. It includes the homepage, anonymous Keycloak views, marketplace and releases, private launch introduction, integrations, public profiles, documentation, proposals, contributor recognition, and the shared 404. Use the route-based images below as the public design reference. Changes to the approved public design go through maintainer review. [Public design review and staging integration](https://github.com/fractalsynapse/platfolio/pull/407)
@@ -1064,11 +1097,11 @@ Start at **Field Notes → Staging → Deployments → Create release**. The ver
 
 ### Interaction notes
 
-- **Draft and preview.** Use the verified deployment as the source, show its pinned image, and ask for the version and release notes. Show the public listing privately before approval. A missing or unverified image blocks review. Published versions cannot be reused.
-- **Review and submit.** Show the listing and notes readers see, plus the exact image and installable recipe eligible teams receive. Repository access, other builds, live configuration, and secret values stay in the private workspace. The repository owner starts the publishing workflow from the saved approval. Only the approved release can be submitted.
+- **Draft and preview.** Use the verified deployment as the source. Populate the release version from its Git tag and show its pinned images. Ask for release notes and show the public listing privately before approval. A missing or unverified image blocks review. Published versions cannot be reused.
+- **Review and submit.** Show the listing and notes readers see, plus the exact images and installable recipe eligible teams receive. Repository access, other builds, live configuration, and secret values stay in the private workspace. In the proposed flow, the owner's **Approve and publish** action starts the spoke worker's transfer. The operations screens that show a separate CI handoff are prior design references.
 - **Verify and manage.** Show the public link after the hub verifies the package and reads back the published version. An expired upload approval or digest mismatch leaves the version unpublished. Return to the saved release to review it again. The private listing owns release management, while the hub team shows the published result. The public changelog's **Deploy** action carries the exact release into the install journey.
 
-These are design fixtures. Review still needs to align the draft API with the selected deployment record, the release-scoped CI handoff, and the hub verification evidence shown here. [Spoke-owned publication](../22-maintained-releases-phase-three.md#spoke-owned-images-and-publication) · [Draft OpenAPI](../../openapi.yaml)
+These are design fixtures. Use the updated review and transfer behavior in the [Compose-to-release candidate](#compose-to-release-candidate).
 
 ## Round 14 · Environment dependencies and lifecycle
 
@@ -1234,12 +1267,15 @@ Open **Apps → Add app → Import Docker Compose → Configure deployment**. Th
 
 | Screen | Desktop | Compact |
 | --- | --- | --- |
+| Acquired Shared Identity recipe and planned PostgreSQL · Draft | [Light](dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/light.webp) · [Dark](dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/dark.webp) | [Light](dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-dark.webp) |
 | Source alongside editable hosting settings | [Light](dashboard/teams/product-engineering/apps/new/configure-compose/light.webp) · [Dark](dashboard/teams/product-engineering/apps/new/configure-compose/dark.webp) | [Light](dashboard/teams/product-engineering/apps/new/configure-compose/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/new/configure-compose/compact-dark.webp) |
 | Required database mapping still missing | [Light](dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/light.webp) · [Dark](dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/dark.webp) | [Light](dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/compact-dark.webp) |
 | Compare source, settings, and hosted result | [Light](dashboard/changes/deploy-field-notes/light.webp) · [Dark](dashboard/changes/deploy-field-notes/dark.webp) | [Light](dashboard/changes/deploy-field-notes/compact-light.webp) · [Dark](dashboard/changes/deploy-field-notes/compact-dark.webp) |
 | Find the deployment definition after launch | [Light](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/light.webp) · [Dark](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/dark.webp) | [Light](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/compact-dark.webp) |
 | Edit the environment’s hosting settings | [Light](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/light.webp) · [Dark](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/dark.webp) | [Light](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/compact-dark.webp) |
 | View the applied plan | [Light](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/light.webp) · [Dark](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/dark.webp) | [Light](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/compact-dark.webp) |
+
+The [interactive Shared Identity preview](dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/preview.html) pairs the exact staging `0.1.1` recipe with Keycloak and a planned private PostgreSQL resource. The recipe tabs show the complete Compose, hosting overlay, and input inventory. [Draft contract](../../design-index.md#proposed-recipe-inspection-and-shared-provisioning)
 
 **Review app deployment** pairs each original declaration with the hosting setting and the resulting Railway resource. Choosing a managed database creates storage for that environment. A data migration is a separate operation. After the app is running, reopen the same pairing from **Field Notes → Staging → Configuration → Deployment definition**. **View applied plan** shows what was deployed. **Edit hosting settings** opens the hosting form for that environment.
 
@@ -1259,7 +1295,7 @@ The pairing is a design fixture over the existing hosting renderer. The draft AP
 
 ### Review notes
 
-- A supported Compose import keeps the source file intact and pins the repository commit or supplied document. Platfolio shows detected services and collects hosting configuration separately. In the GPU example, the target cannot run the named service and the owner can choose a different revision while the available target lacks GPU support.
+- A supported Compose import keeps each source file intact and pins the selected Git tag internally, or records the uploaded document. Platfolio shows detected services and collects hosting configuration separately. In the GPU example, the target cannot run the named service and the owner can choose a compatible target or source. Use the updated file and tag controls in the [Compose-to-release candidate](#compose-to-release-candidate).
 - Both sources reuse a verified Railway connection when available. Authorization returns to the saved app configuration. **Staging** and **Production** are choices for this app. The private Platfolio workspace itself has one production deployment.
 - Review shows the effective source pin, team, app environment, provider target, resources, public exposure, and private configuration references. **Deploy to staging** or **Deploy to production** applies the reviewed plan. The operation shows when each result was observed. **Open app** appears after a healthy, reachable web endpoint is verified. Workers show processing readiness instead.
 - Each step inside a route has its own mockup folder. Screen content and status are fixtures. The draft contracts still need implementation review for the continuation across the hub and spoke, and the shape of Compose inspection, compatibility, and artifact verification evidence.

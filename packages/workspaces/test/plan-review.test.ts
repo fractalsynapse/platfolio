@@ -50,6 +50,12 @@ test('the update review binds both pins and the original production placement', 
   assert.deepEqual(plan.expected, previous);
   assert.deepEqual(plan.proposed, release.pin);
   assert.equal(plan.services?.[0]?.change, 'update');
+  const addition = createWorkspaceReview({ ...update, release: { ...release, pin: { ...release.pin,
+    images: [...release.pin.images!, { service: 'auxiliary-worker', digest: hex('c') }] } } });
+  const changed = presentWorkspaceReview(addition, 'https://preview.example.test');
+  assert.equal(changed.services?.find(({ service }) => service === 'auxiliary-worker')?.change, 'create');
+  assert.ok(changed.changes.includes('Add auxiliary-worker as a private service.'));
+  assert.notEqual(addition.digest, reviewed.digest);
   assert.notEqual(reviewed.digest, createWorkspaceReview({ ...update, target: { ...update.target, projectId: 'other-project' } }).digest);
   assert.throws(() => createWorkspaceReview({ ...update, intent: { ...update.intent, expectedReleaseId: 'other-release' } }));
 });

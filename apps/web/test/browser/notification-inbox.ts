@@ -78,6 +78,14 @@ export async function verifyNotificationInbox(page: Page, info: TestInfo) {
     await expect(alerts.getByText('1 open')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Inbox 1 unread' })).toBeVisible();
     await captureLayout(page, info, 'dashboard-critical-inbox');
+    await page.getByRole('link', { name: /^Open team / }).first().click();
+    const overviewAlert = page.getByRole('region', { name: 'Needs attention' });
+    await expect(overviewAlert.getByText('Active outage')).toBeVisible();
+    await expect(overviewAlert.getByRole('button', { name: 'Open environment' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Apps in this team' }).getByRole('link', { name: 'Starter Web OCI' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Latest deployment' }).getByRole('link', { name: 'View deployments' })).toBeVisible();
+    await captureLayout(page, info, 'spoke-team-overview');
+    await page.goto('/dashboard');
     await page.getByRole('link', { name: 'Inbox 1 unread' }).click();
     const outage = page.getByRole('region', { name: 'Needs attention' });
     await expect(outage.getByText('Active outage')).toBeVisible();

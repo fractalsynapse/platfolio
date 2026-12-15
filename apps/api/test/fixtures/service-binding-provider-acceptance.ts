@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { signServiceBindingPeer, ServiceBindingPeerResultSchema, type ServiceBindingPeerIntent } from '../../../../packages/contracts/src/service-binding-peer.ts';
 import { openServiceBindingCredential, type ServiceRelayKeyPair } from '../../../../packages/contracts/src/service-relay-crypto.ts';
-import { customerServiceBindingProvider } from '../../../../scripts/customer-service-binding-provider.ts';
-import { customerSharedIdentity } from '../../../../scripts/customer-shared-identity.ts';
-import { customerIdentityProvider } from '../../../../scripts/customer-identity-provider.ts';
-import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
+import { customerServiceBindingProvider } from '../../../../packages/deployments/src/hosting/customer-service-binding-provider.ts';
+import { customerSharedIdentity } from '../../../../packages/deployments/src/hosting/customer-shared-identity.ts';
+import { customerIdentityProvider } from '../../../../packages/deployments/src/hosting/customer-identity-provider.ts';
+import { customerOpenBao } from '../../../../packages/deployments/src/hosting/customer-openbao.ts';
 
 export const fixtureCallback = 'https://app-fixture.up.railway.app/auth/callback';
 export const providerOrigin = 'https://shared-fixture.up.railway.app';

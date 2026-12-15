@@ -9,6 +9,7 @@ import { buildPlan, enabledEnvironments, FREE_STARTER_RELEASE, MARKETPLACE_RELEA
 import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
 import { validateRequestBody } from '@platfolio/api-contract';
 import { matchWorkspaceRoute, workspaceReturnPath } from './provider-return-paths.ts';
+import { pluginProfileHeader } from '../../../packages/kernel/src/plugin-loader.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope, type Instance } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
@@ -17,7 +18,7 @@ import { checkHostedApp, hostedAppStatus } from './hosted-availability.ts';
 import { listNotificationMatches } from './notification-rules.ts';
 import type { NotificationDirectory } from './notification-directory.ts';
 import { notificationEmail } from './notification-email.ts';
-import type { StarterLaunch } from './starter-launch.ts';
+import type { StarterLaunch } from '@platfolio/deployments/hosting/starter-launch';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized } from './respond.ts';
 import { installationLaunch } from './installation-launch.ts';
 import { hostingLifecycle } from './hosting-lifecycle.ts';
@@ -25,7 +26,7 @@ import { githubMarketplace } from './github-marketplace.ts';
 import { platformCatalog } from './platform-catalog.ts';
 import { marketplaceCheckout } from './marketplace-checkout.ts';
 import { supportFeedback } from './support.ts';
-import type { SupportConfig } from './support-config.ts';
+import type { SupportConfig } from '@platfolio/workspaces/support-config';
 import { developmentSubscriptions } from './development-subscriptions.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
 import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
@@ -38,7 +39,7 @@ import { identityClient, hasIdentityClient } from './identity-client.ts';
 import { hubSignIn } from './hub-sign-in.ts';
 import type { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { privateSetup } from './private-setup.ts';
-import type { ArtifactConfig } from './marketplace-artifacts.ts';
+import type { ArtifactConfig } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import { accountProfile, type AccountIssuer } from './account-profile.ts';
 import { customHostname } from '../../../packages/contracts/src/railway-domains.ts';
 
@@ -55,7 +56,9 @@ import { customHostname } from '../../../packages/contracts/src/railway-domains.
  */
 export interface CapabilityDeps {
   build: { version: string | null; commit: string; buildTime: string };
+  domainSignInReady?: boolean;
   installationRole?: 'hub' | 'private';
+  pluginProfileDigest?: string;
   /** Injected so the controller can be tested without waiting on a wall clock. */
   now?: () => Date;
   dispatchTtlMs?: number;
@@ -290,19 +293,25 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
               ? { name: 'database', status: 'ok' }
               : { name: 'database', status: 'failed', detail: 'the store could not be reached, or the schema is not migrated' });
           }
+          if (deps.domainSignInReady) checks.push({ name: 'identity-address-change', status: 'ok' });
           const body = { status: checks.some((c) => c.status === 'failed') ? 'not-ready' : 'ready', checks } as const;
           return send('getReady', body.status === 'ready' ? 200 : 503, body);
         },
       },
       {
         method: 'GET', path: '/version', operationId: 'getVersion',
-        handle: async () => send('getVersion', 200, {
-          name: 'control-plane', version: deps.build.version, commit: deps.build.commit, buildTime: deps.build.buildTime,
-          ...(deps.installationRole ? { installationRole: deps.installationRole } : {}),
-          // Import, never retype: the contract version this build speaks is a fact about the code, and a
-          // literal here would silently disagree with packages/contracts the day the contract moves.
-          providerContract: { name: CONTRACT_NAME, version: CONTRACT_VERSION },
-        }),
+        handle: async () => {
+          const response = send('getVersion', 200, {
+            name: 'control-plane', version: deps.build.version, commit: deps.build.commit, buildTime: deps.build.buildTime,
+            ...(deps.installationRole ? { installationRole: deps.installationRole } : {}),
+            // Import, never retype: the contract version this build speaks is a fact about the code, and a
+            // literal here would silently disagree with packages/contracts the day the contract moves.
+            providerContract: { name: CONTRACT_NAME, version: CONTRACT_VERSION },
+          });
+          return deps.pluginProfileDigest
+            ? { ...response, headers: { ...response.headers, [pluginProfileHeader]: deps.pluginProfileDigest } }
+            : response;
+        },
       },
       {
         method: 'GET', path: '/api/v1/whoami', operationId: 'getWhoami',
@@ -553,11 +562,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         return send('putPlan', 200, { instanceId: params.instanceId ?? '', planHash: hash });
       }),
       scoped('POST', '/api/v1/instances/{instanceId}/plan/from-repository', 'registerPlanFromRepository', 'instance.plan.write', async (scope, request, params) => {
-        // #172's middle, and the reason the spec was written before this function existed: until now the only
-        // way to record a plan was for a human to hold a checkout and run a script that read their own
-        // filesystem (`open-install-pr.ts --platform .`, which was `--platform selfhost` until D50 moved the
-        // platform files to the root). That default is still in the tool, which is
-        // exactly how a dry run against an unrelated tenant repository reported platfolio's own platform.
+        // Read the instance's pinned repository commit so the plan stays bound to its source.
         const id = params.instanceId ?? '';
         const found = await scope.context.store.getInstance(id);
         if (found.ok === false) return notFound('instance', id);

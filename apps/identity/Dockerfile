@@ -4,7 +4,6 @@ FROM node:22-bookworm-slim AS private-realm
 WORKDIR /build
 COPY package.json ./
 COPY apps/identity/src/ ./apps/identity/src/
-COPY scripts/keycloak-browser-client.ts ./scripts/
 RUN mkdir /realm \
     && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/operator-profile-migration.ts \
          > /realm/platfolio-operator-profile.json \
@@ -41,8 +40,8 @@ RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \
     && mv resources/img/platfolio-wordmark.png "resources/img/$wordmark" \
-    && sed -i "s/platfolio-wordmark\.png/$wordmark/" resources/css/auth.css \
-    && for style in palette tokens components auth; do \
+    && sed -i "s/platfolio-wordmark\.png/$wordmark/" resources/css/brand.css \
+    && for style in palette tokens components brand auth; do \
          asset="$style-$(fingerprint "resources/css/$style.css").css"; \
          mv "resources/css/$style.css" "resources/css/$asset" \
            && sed -i "s|css/$style\.css|css/$asset|" theme.properties || exit; \

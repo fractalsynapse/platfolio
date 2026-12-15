@@ -1,33 +1,33 @@
 ---
 import Workspace from '../../../../layouts/Workspace.astro';
+import SpokeTeamOverview from '../../../../features/account/SpokeTeamOverview.astro';
+import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
+import { readSpokeTeamOverview } from '../../../../server/team-overview.ts';
 import SpokeList from '../../../../features/account/SpokeList.astro';
 import { sessionUnavailable } from '../../../../server/session.ts';
 import { readTeamPage } from '../../../../server/team.ts';
-import { installationRole } from '../../../../server/installation.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
-const atHub = installationRole() === 'hub';
-const spokes = atHub ? await client.GET('/teams/{teamId}/spokes', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
+const gateway = Astro.locals.gateway;
+const action = gateway.teamOverview.action;
+const launches = gateway.has('workspace-launch');
+const spokes = launches ? await client.GET('/teams/{teamId}/spokes', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
+const overview = gateway.has('app-hosting') ? await readSpokeTeamOverview(client, team.id) : undefined;
 ---
 <Workspace title={team.displayName} team={team} teams={teams}>
-  <header class="workspace-heading workspace-heading-actions">
-    <div><h1 class="workspace-title">Overview</h1>
-      <p>{atHub ? 'Manage the team and its private workspaces.' : 'Manage the team and its apps.'}</p></div>
-    {atHub && team.role === 'owner' && <a class="button primary" href={base + '/spokes/new'}>Launch private workspace</a>}
-  </header>
-  {atHub ? <section class="team-workspaces">
+  <WorkspaceHeading title="Overview" description={gateway.teamOverview.description}>
+    {team.role === 'owner' && action && <a class="button primary" href={base + action.path}>{action.label}</a>}
+  </WorkspaceHeading>
+  {launches ? <section class="team-workspaces">
     <h2>Private workspaces</h2>
     {!spokes?.data ? <p class="workspace-error" role="status">Platfolio couldn’t load the private workspaces.</p>
       : spokes.data.items.length === 0 ? <p>This team has no private workspaces yet.</p>
         : <SpokeList entries={spokes.data.items.map((spoke) => ({ team, spoke }))} />}
-  </section> : <section class="workspace-block">
-    <h2>Apps</h2><p>Open the team’s apps to review their deployments and environments.</p>
-    <a class="button secondary" href={base + '/apps'}>Open apps</a>
-  </section>}
+  </section> : overview && <SpokeTeamOverview {team} {overview} />}
 </Workspace>
 
 <style>

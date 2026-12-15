@@ -23,10 +23,7 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await expect(page.getByRole('heading', { name: 'Review staging deployment' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve and deploy' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Deployment verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Deployment verified', exact: true })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await page.getByText('Show exact pins').click();
@@ -60,6 +57,7 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await verifyProductionPromotion(page, pin!);
   await verifyImageRollback(page, info, production, staging, pin!);
   await verifyCheckpointRestore(page, info, checkpoint, pin!);
+  await verifySchemaUpgradeReview(page, info, checkpoint);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
@@ -76,10 +74,7 @@ async function verifyImageRollback(page: Page, info: TestInfo, previous: string,
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await captureLayout(page, info, 'image-rollback-review');
   await page.getByRole('button', { name: 'Roll back images' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Image rollback verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Image rollback verified', exact: true })).toBeVisible({ timeout: 45_000 });
   const progress = page.getByRole('list').filter({ hasText: 'Approval recorded' });
   await expect(progress.getByText('Matched', { exact: true })).toBeVisible();
   await expect(progress.getByText('Verify application health', { exact: true })).toBeVisible();
@@ -151,12 +146,10 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await page.getByRole('link', { name: 'Open release 0.1.1 acquisition' }).click();
   await expect(page).toHaveURL(receipt);
   await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 20_000 }).toBe('Release available offline');
+  await expect(page.getByRole('heading', { level: 1, name: 'Release available offline', exact: true })).toBeVisible({ timeout: 20_000 });
   await requestReview();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await page.getByText('Show exact release pins').click();
   await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
@@ -164,10 +157,7 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Approve staging update' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Staging release verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Staging release verified', exact: true })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await expect(page.getByText(candidate, { exact: true }).first()).toBeVisible();
@@ -178,4 +168,34 @@ async function verifyNewerRelease(page: Page, originalPin: string) {
   await page.goto(staged);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'light'));
+}
+
+async function verifySchemaUpgradeReview(page: Page, info: TestInfo, checkpoint: string) {
+  const current = page.url();
+  const hub = process.env.PLAYWRIGHT_MARKETPLACE_HUB!;
+  expect((await page.request.post(hub + '/fixture/publish-schema-upgrade')).status()).toBe(201);
+  await openSection(page, 'Team', 'Marketplace');
+  await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
+  await page.getByRole('link', { name: 'Select release 0.1.4', exact: true }).click();
+  await page.getByRole('button', { name: 'Acquire release' }).click();
+  await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Release available offline', exact: true })).toBeVisible({ timeout: 20_000 });
+  const tryReview = async (point?: string) => {
+    await page.goto(current);
+    await page.getByLabel('Candidate release').selectOption('fixture-oci-starter-web-0.1.4');
+    if (point) await page.getByLabel('Checkpoint for a schema upgrade').selectOption(point);
+    await page.getByRole('button', { name: 'Review staging update' }).click();
+  };
+  await tryReview();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Select the verified checkpoint');
+  await expect(page.getByRole('link', { name: 'Open Lifecycle' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve staging update' })).toHaveCount(0);
+  await tryReview(new URL(checkpoint).searchParams.get('point')!);
+  await expect(page.getByRole('heading', { level: 1, name: 'Review staging schema upgrade' })).toBeVisible();
+  const evidence = page.getByRole('region', { name: 'Database schema and checkpoint' });
+  await expect(evidence.getByText('starter-v1', { exact: true })).toBeVisible();
+  await expect(evidence.getByText('starter-v2', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve schema upgrade' })).toBeVisible();
+  await captureLayout(page, info, 'staging-schema-upgrade-review');
 }

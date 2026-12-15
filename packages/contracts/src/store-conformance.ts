@@ -1011,6 +1011,38 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return { status: 'pass', detail: 'idempotent per (issuer, subject); two realms, two people, two memberships' };
   });
 
+  await add('a reviewed identity address change preserves local ownership and notification preferences', async () => {
+    const store = await fresh();
+    const previous = 'https://private.fixture.up.railway.app/realms/platfolio';
+    const current = 'https://identity.example.test/realms/platfolio';
+    const external = 'https://hub.example.test/realms/platfolio';
+    const subject = 'issuer-migration-owner';
+    const owner = mustOk(await store.resolvePerson({ issuer: previous, subject }), 'owner').person;
+    const unrelated = mustOk(await store.resolvePerson({ issuer: external, subject }), 'unrelated').person;
+    const team = mustOk(await store.createTeam({ name: tName('issuer-migration') }), 'team');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: owner.id, role: 'owner' }), 'membership');
+    if (!await store.setNotificationEmailPreference(owner.id, { issuer: previous, subject, enabledAt: new Date().toISOString() })) {
+      return { status: 'fail', detail: 'could not enable email on the original issuer' };
+    }
+    await store.rebindLocalIdentityIssuer(previous, current);
+    await store.rebindLocalIdentityIssuer(previous, current);
+    const continued = mustOk(await store.resolvePerson({ issuer: current, subject }), 'resolve after switch');
+    const preference = await store.getNotificationEmailPreference(owner.id);
+    const membership = await store.getTeamMember(team.id, continued.person.id);
+    if (continued.created || continued.person.id !== owner.id || preference?.issuer !== current || !membership.ok ||
+        membership.value.role !== 'owner' || mustOk(await store.getPersonByIdentity(external, subject), 'hub user').id !== unrelated.id) {
+      return { status: 'fail', detail: 'the switch did not preserve the same owner and unrelated identity' };
+    }
+    await store.rebindLocalIdentityIssuer(current, previous);
+    if ((await store.getNotificationEmailPreference(owner.id))?.issuer !== previous) {
+      return { status: 'fail', detail: 'could not restore the original notification issuer' };
+    }
+    const conflict = await store.rebindLocalIdentityIssuer(previous, external).then(() => false, () => true);
+    return conflict
+      ? { status: 'pass', detail: 'the address, retry and rollback preserved the owner and rejected a conflicting identity' }
+      : { status: 'fail', detail: 'an existing unrelated identity was accepted as a migration target' };
+  });
+
   await add('persons may hold several proofs, and dropping one does not revoke access', async () => {
     const store = await fresh();
     const team = mustOk(await store.createTeam({ name: tName('multi-proof') }), 'createTeam');

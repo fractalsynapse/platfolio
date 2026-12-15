@@ -24,14 +24,15 @@ services:
     environment:
       PORT: '8080'
       HOST: '0.0.0.0'
+      NODE_ENV: production
+      PLATFOLIO_RELEASE_TAG: ''
       PLATFOLIO_IDENTITY_ISSUER: &development-issuer http://localhost:8081/realms/platfolio
       PLATFOLIO_IDENTITY_AUDIENCE: platfolio-api
       PLATFOLIO_IDENTITY_JWKS_URI: http://identity:8080/realms/platfolio/protocol/openid-connect/certs
       PLATFOLIO_ALLOWED_ORIGINS: &development-site-origin http://localhost:5173
       PLATFOLIO_API_ORIGIN: http://localhost:8082
       PLATFOLIO_INSTALLATION_ID: ${COMPOSE_PROJECT_NAME}
-      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
-      PLATFOLIO_MARKETPLACE_ENABLED:
+      PLATFOLIO_DEPLOY_PROFILE: &development-deploy-profile ${PLATFOLIO_DEPLOY_PROFILE:-hub}
       PLATFOLIO_CUSTOM_DOMAINS:
       PLATFOLIO_CROSS_SPOKE_SERVICES:
       PLATFOLIO_ARTIFACT_ORIGIN:
@@ -53,6 +54,8 @@ services:
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_DB_SCHEMA: platfolio
       PLATFOLIO_DB_MIGRATE: 'true'
+      PLATFOLIO_WEB_SESSION_KEY: &development-web-session-key 'b1a2be74f2ccd6a6e92020883ceda53058c4df00ff6625b23808f5aafa2c2c63'
+      PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
       PLATFOLIO_COMMIT: "0000000000000000000000000000000000000000"
       PLATFOLIO_BUILD_TIME: '2026-11-11T00:00:00.000Z'
       PLATFOLIO_RECONCILE_INTERVAL_MS: '5000'
@@ -86,7 +89,7 @@ services:
       dockerfile: apps/control-plane/Dockerfile
       target: support-worker
     environment:
-      PLATFOLIO_INSTALLATION_ROLE: private
+      PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_SUPPORT_PROJECT:
       PLATFOLIO_SUPPORT_PUBLISHER:
@@ -117,14 +120,14 @@ services:
       - .:/workspace
     ports: ['127.0.0.1:5173:4321']
     environment:
+      PORT: '4321'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
-      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
+      PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
       PLATFOLIO_URL: http://localhost:8082
       PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
       PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
-      PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
-      PLATFOLIO_WEB_SESSION_KEY: 'b1a2be74f2ccd6a6e92020883ceda53058c4df00ff6625b23808f5aafa2c2c63'
+      PLATFOLIO_WEB_SESSION_KEY: *development-web-session-key
       PLATFOLIO_WEB_CACHE_DIR: /tmp/platfolio-web-cache
 
   identity:
@@ -137,11 +140,12 @@ services:
       KC_DB_SCHEMA: keycloak
       KC_BOOTSTRAP_ADMIN_USERNAME: platfolio-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: platfolio-dev-only
-      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
+      PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
       KC_HTTP_PORT: '8080'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       KC_HOSTNAME_STRICT: 'false'
       KC_HOSTNAME: http://localhost:8081
+      KC_HTTP_ENABLED: 'true'
       KC_HEALTH_ENABLED: !reset null
       KC_PROXY_HEADERS: !reset null
     ports:
@@ -199,6 +203,3 @@ services:
 volumes:
   platfolio-pgdata:
   support-codex:
-
-x-platfolio:
-  devOnlyServices: [main, mailpit, support-worker]

@@ -1,6 +1,5 @@
 ---
 import Public from '../layouts/Public.astro';
-import { installationRole } from '../server/installation.ts';
 import '../features/public/marketing.css';
 
 const outage = Astro.locals.catalogUnavailable === true;
@@ -16,7 +15,7 @@ const title = outage ? 'Marketplace temporarily unavailable' : 'Page unavailable
         <p>{outage ? 'Try again in a moment to load this platform.' : 'The address may be incorrect, or the page may have moved.'}</p>
         <a class="button primary" href="/">Go to homepage <span aria-hidden="true">→</span></a>
         <nav aria-label="Other destinations">
-          {installationRole() === 'hub' && <a href="/marketplace">Explore marketplace <span aria-hidden="true">→</span></a>}
+          {Astro.locals.gateway.has('marketplace-hub') && <a href="/marketplace">Explore marketplace <span aria-hidden="true">→</span></a>}
           <a href="/docs">Browse documentation <span aria-hidden="true">→</span></a>
         </nav>
       </div>

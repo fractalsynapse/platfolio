@@ -85,22 +85,24 @@ In the first shell, run the fixture gateway and consent page.
 
 ```sh
 platfolio_fixture_dir=$(mktemp -d)
+openssl rand -hex 32 > "$platfolio_fixture_dir/web-session-key"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
   -addext subjectAltName=IP:127.0.0.1 \
   -keyout "$platfolio_fixture_dir/key.pem" -out "$platfolio_fixture_dir/cert.pem"
 PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
 PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_DB_MIGRATE=true \
+PLATFOLIO_WEB_SESSION_KEY=$(cat "$platfolio_fixture_dir/web-session-key") \
   pnpm exec tsx apps/api/test/fixtures/workspace-launch.ts \
     "$platfolio_fixture_dir/cert.pem" "$platfolio_fixture_dir/key.pem"
 ```
 
-In the second shell, run the web gateway against the fixture API.
+In the second shell, set `platfolio_fixture_dir` to the directory from the
+first shell and run the web gateway against the fixture API.
 
 ```sh
-PLATFOLIO_INSTALLATION_ROLE=hub PLATFOLIO_SITE_ORIGIN=http://localhost:5173 \
+PLATFOLIO_DEPLOY_PROFILE=hub PLATFOLIO_SITE_ORIGIN=http://localhost:5173 \
 PLATFOLIO_URL=http://127.0.0.1:37882 PLATFOLIO_IDENTITY_ISSUER=http://localhost:8081/realms/platfolio \
-PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
-PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_WEB_SESSION_KEY=$(openssl rand -hex 32) \
+PLATFOLIO_WEB_SESSION_KEY=$(cat "$platfolio_fixture_dir/web-session-key") \
 PLATFOLIO_WEB_CACHE_DIR=$(mktemp -d) \
   pnpm --filter @platfolio/web exec astro dev --host 127.0.0.1 --port 5173
 ```
@@ -229,10 +231,12 @@ The browser verifies the password change, failed and successful mail
 configuration, account email delivery, and resuming vault recovery after
 reload. It skips marketplace enrollment, resumes it from the workspace and
 retries after an interrupted hub request. From the private team's Connections,
-it returns from Railway consent with a wrong workspace, then verifies the
-expected workspace on retry. It reviews disconnection, confirms the removal
-receipt, and reconnects the same workspace. The fresh vault keeps one Railway
-grant version, and the rehearsal checks that the prior version cannot be read.
+the browser rejects a token for the wrong Railway workspace and encrypts the
+approved token to the worker. The rehearsal reviews disconnection, simulates
+revocation in Railway, confirms the removal receipt, and reconnects the same
+workspace. The vault retains one Railway grant version, and the rehearsal
+checks that the previous version cannot be read. The PostgreSQL gateway and
+worker tests separately exercise the existing OAuth flow.
 It also registers a private GitHub App, returns to the same team, selects a
 repository, and reviews disconnection. The worker verifies removal from GitHub
 and retires the App key. The rehearsal checks that OpenBao cannot return the
@@ -251,10 +255,19 @@ and the return to the same environment and pin. This UI case uses fixture report
 
 Run the owner setup rehearsal with `PLAYWRIGHT_REGISTRY_MODE=existing` to
 exercise a preconfigured OCI backend behind an authenticated TLS proxy. The
-fixture uses curl to verify the backend rejects an anonymous client. A clean
-Docker client pulls the pinned image through the spoke gateway using a
-separate scoped key. The setup form for attaching new credentials is a separate
-workflow. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
+fixture uses curl to verify the backend rejects an anonymous client. In the
+browser, the owner connects the existing registry for an exact image digest.
+The worker verifies the manifest and blobs, and the registry page reopens the
+saved scope from Vault. A failed credential change leaves the verified scope
+available. The HTTPS routing fixture applies only to the local rehearsal.
+A clean Docker client also pulls the pinned retained image through the spoke
+gateway using a separate scoped key. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
+
+For an existing Docker Hub registry, enter `https://registry-1.docker.io`
+as the registry origin and supply a credential scoped to pull the selected
+repository. The spoke uses Docker Hub's token service and checks the exact
+manifest and blobs before retaining the credential in its Vault.
+[Docker Registry authentication](https://docs.docker.com/reference/api/registry/auth/)
 
 Use `pnpm exec tsx apps/api/test/fixtures/private-setup.ts --app-removal` to rehearse
 removing only Starter Web staging. The browser checks the approved target and
@@ -467,18 +480,21 @@ the staging build as its source for a later cold redeploy.
 
 ### Browser session storage
 
-The site and API use the same migration schema within an installation.
-The site encrypts its browser session records with its own key. Railway
-generates that key for each new hub and spoke. Keep the existing value
-during application image upgrades so users can keep their sessions.
+The site calls the installation API over the private network for product data,
+browser sessions, and domain sign-in verification. The API owns the PostgreSQL
+connection and encrypts session records in the existing migration schema.
+Railway generates the session key for each new hub and spoke. Keep the existing
+key across image upgrades so active sessions remain readable. The hosted
+upgrade removes the old site database reference after the new site is running.
 
 Published development ports bind to loopback. The Compose files and
 [environment registry](../environment.yaml) own runtime configuration. The
 optional `support`, `vault`, and `artifacts` profiles live in `compose.dev.yaml`.
 For local registry checks, select the `artifacts` profile and supply
 `PLATFOLIO_ARTIFACT_KEY`, `PLATFOLIO_ARTIFACT_ORIGIN=http://127.0.0.1:19090`,
-and `PLATFOLIO_ARTIFACT_BACKEND=http://artifact-backend:5000`. Set the local
-installation role to `hub` when exercising marketplace behavior.
+and `PLATFOLIO_ARTIFACT_BACKEND=http://artifact-backend:5000`. Local Compose
+selects `PLATFOLIO_DEPLOY_PROFILE=hub` by default for marketplace development.
+Set it to `spoke` when exercising spoke capabilities or the optional support worker.
 
 ## Hosted verification costs
 
@@ -520,65 +536,78 @@ has an SMTP host configured. [Notification rules](workflows.md#follow-health-not
 
 ## Official hub and private spoke release
 
-CI builds immutable candidate images and tests the control plane, site container,
-Keycloak, and workers. For the exact commit and image digests, use the
-`release-candidate-<attempt>` artifact from the **Image** workflow. The hub uses
-the same deploy job for its staging and production targets. Use the [implementation
-checklist](checklist.md) for the browser and gateway checks each staging candidate owes.
+The repository ships four entry points. The table lists the deploy triggers and
+the checks on each path. All images deployed by CI carry the originating commit
+and are selected by digest.
 
-The rebuild's staging hub deploy uses the `platfolio_product` schema for both
-the API and site within the existing PostgreSQL database. Keep the prior
-`platfolio` schema, Keycloak realm, and staging project in place. The initial
-product catalog, profile, and team records start empty. For infrastructure
-rollback, restore the previous candidate's service images and schema settings
-together. Record those deployment IDs before switching the staging hub.
+| Workflow | Event | Checks and outcome |
+| --- | --- | --- |
+| [Development](../.github/workflows/development.yml) | Pushes outside `staging` and `main`; PRs to `staging` | Repository verification and developer test suite |
+| [Integration](../.github/workflows/integration.yml) | Pushes to `staging` and reserved rehearsal tags | Contract and installation tests, image smoke, staging deploy, provider and public readiness checks |
+| [Production](../.github/workflows/production.yml) | Pushes and PRs to `main` | Full repository, Playwright, PostgreSQL, SMTP, HTTP and MCP acceptance. A successful main push publishes the tested image candidate |
+| [Release](../.github/workflows/release.yml) | Tag pushes | Full acceptance and tag policy. A stable tag deploys the candidate from its exact successful main commit and runs production verification |
 
-For an approved isolated preview, dispatch **Image** with `deploy_preview`.
-If a staging push produces no Image run or needs an authorized retry, dispatch
-**Image** for the exact `staging` candidate with `deploy_staging` selected.
-Stable releases require a passing **Production** and **Image** run on the exact
-`main` commit plus the maintainer’s release approval.
-The production deploy validates that the stable Git tag resolves to that exact
-commit. Staging accepts untagged candidates. Both hubs use the Git tag from the
-deployment checkout when one resolves to the installed package's exact source
-commit, and otherwise show the short commit. The installer pin stays immutable.
+Release verifies the production service and image identities, Keycloak discovery
+and signing keys, the browser sign-in redirect, the API session boundary,
+the MCP authorization challenge, and registry readiness and authentication. It records checksums,
+release notes and the immutable image inventory for separate publication approval.
+Pre-release tags get the suite and provenance. A stable bare SemVer tag is required
+for a production deploy.
 
-| CI target | GitHub environment | Railway project and environment | Repository variable |
-| --- | --- | --- | --- |
-| Staging | `staging-hub` | `platfolio-hub` / `staging` | `PLATFOLIO_HUB_DEPLOY_ENABLED` |
-| Preview | `preview-hub` | `platfolio-hub-preview` / `staging` | `PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED` |
-| Production | `production-hub` | `platfolio-hub-production` / `production` | `PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED` |
+On the Platfolio repository, the GitHub environment names can remain
+`staging-hub` and `production-hub` so their existing settings and secrets stay in place.
 
-Set each repository variable to `true` after configuring its GitHub environment. Protect
-`production-hub` for stable tags and require maintainer approval for `preview-hub` before it can run
-reviewed feature branches. Give each target its own Railway project, data and Keycloak issuer. Create
-these environment variables and secrets before enabling deployment.
+| Scope | Variable | Value |
+| --- | --- | --- |
+| Repository | `PLATFOLIO_STAGING_GITHUB_ENVIRONMENT` | `staging-hub` |
+| Repository | `PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT` | `production-hub` |
+| Both selected environments | `PLATFOLIO_DEPLOY_PROFILE` | `hub` |
+| Each selected environment | `PLATFOLIO_DEPLOY_ENABLED` | `true` when that hub target is ready to deploy |
 
-- Variables `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`,
-  `PLATFOLIO_HUB_AUTH_HOST`, and `PLATFOLIO_INSTALL_OWNER_EMAIL`.
-- Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, and `KC_BOOTSTRAP_ADMIN_PASSWORD`.
-  Staging and production can use the repository's existing Railway workspace grant when both projects
-  belong to that workspace. Use independently generated bootstrap passwords and keep them in the
-  operator's credential store.
-- Preview uses `PLATFOLIO_PREVIEW_RAILWAY_TOKEN` in its GitHub environment. Each deploy job reads its
-  own environment secrets and passes them to the shared deployment action.
-- Production launcher variables `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`.
-  Register the client against the production API's `/api/v1/hosting/installation-authorization/callback`.
-  CI renders the image-only installer and embeds its digest. The hub creates its first-sign-in bootstrap
-  key on the first apply and preserves it on later releases. Leave both launcher variables unset in preview.
+Set the profile within the selected environment under **Settings → Environments**.
+The optional repository variables choose the GitHub environment before the
+job can see its secrets. They have no effect on the Railway environment name.
+Staging and production use the same `PLATFOLIO_HUB_PROJECT_ID` with their own
+`PLATFOLIO_HUB_ENVIRONMENT_ID`. The deployment serializes writes and verifies
+that it updated the intended resources. Disable the legacy hub deploy flags
+after the new workflow is active.
+
+For a clean first-party hub, set the authorized `RAILWAY_TOKEN` and
+`RAILWAY_WORKSPACE_ID` in the operator shell. Run
+`pnpm exec tsx scripts/hub-railway-project.ts --apply` to reserve the shared project
+and its two empty environments. Enter the reported IDs in GitHub settings.
+Routine hub deployments require explicit project and environment IDs.
+[Project bootstrap](../scripts/hub-railway-project.ts)
+
+| Settings | GitHub Actions values |
+| --- | --- |
+| Target and public addresses | `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_PROJECT_ID`, `PLATFOLIO_HUB_ENVIRONMENT_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`, `PLATFOLIO_HUB_AUTH_HOST` |
+| Initial owner and Keycloak | Variable `PLATFOLIO_INSTALL_OWNER_EMAIL`. Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, `KC_BOOTSTRAP_ADMIN_PASSWORD` |
+| Workspace launch | `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`. Register the client against the hub API's `/api/v1/hosting/installation-authorization/callback` |
+| Hub registry | When enabled, configure `PLATFOLIO_HUB_ARTIFACT_HOST`, `PLATFOLIO_ARTIFACT_R2_ORIGIN`, `PLATFOLIO_ARTIFACT_R2_BUCKET`, and the two `PLATFOLIO_ARTIFACT_R2_*` access secrets. Production registry activation also requires `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` |
+| Commerce | Keep `PLATFOLIO_STRIPE_MODE=off` and `PLATFOLIO_STRIPE_CHECKOUT=paused` for the hosting pilot |
+| Optional capabilities | Mail, recovery and shared-service settings are listed in the [environment registry](../environment.yaml) |
 
 For a new hub, copy the records from **Hub DNS** in the deploy summary or the `hub-dns-<target>-<attempt>`
 artifact. Add each record in the zone listed, including the ownership TXT records. Use the relative name
 when the DNS console appends the zone, or the full name if requested. A root CNAME needs CNAME flattening
-or a dynamic ALIAS at the DNS provider. Re-run the same deploy after DNS and HTTPS are ready. The deploy
+or a dynamic ALIAS at the DNS provider. Re-run the failed jobs in the same Actions run after DNS and HTTPS are ready. The deploy
 verifies both public build commits, the API's readiness and release tag, and Keycloak's exact issuer.
 Keep the hub and spoke vaults under their respective operator custody.
 [Railway custom-domain instructions](https://docs.railway.com/networking/domains/working-with-domains)
 
+To bootstrap mail on staging, configure `PLATFOLIO_SMTP_HOST`, `PLATFOLIO_SMTP_PORT`,
+`PLATFOLIO_SMTP_USER`, and `PLATFOLIO_EMAIL_FROM` in the GitHub `staging-hub`
+environment and store `PLATFOLIO_SMTP_PASSWORD` as an environment secret.
+Staging CI delivers the settings to Keycloak only. Keycloak sends a test to the
+initial owner before saving the relay, and retains a relay already saved in
+the realm. CI checks that registration is available over HTTPS. The hub owner
+can reach the saved relay from **Menu → Administration → Mail**.
+
 ## Stripe Checkout on a local hub
 
 Use a dedicated Stripe sandbox. Set `PLATFOLIO_STRIPE_MODE=sandbox`,
-`PLATFOLIO_INSTALLATION_ROLE=hub`, and the sandbox account variables from
+`PLATFOLIO_DEPLOY_PROFILE=hub`, and the sandbox account variables from
 the [registry](../environment.yaml). With its sandbox key configured in
 the shell, `pnpm --silent run stripe:listen --print-secret` returns the local
 Stripe CLI destination secret. Pass that value to the local hub as
@@ -612,13 +641,13 @@ the saved event ID and verify payment and fulfillment separately.
   standing instruction to keep working, a green pipeline, or a prior approval for a different release
   does not add up to that permission. Ask, and wait for an unambiguous yes.
 - Agents do not publish: creating a GitHub Release, uploading installer or package artifacts, and any
-  announcement are separate authorized actions reserved to the maintainer. The production workflow
+  announcement are separate authorized actions reserved to the maintainer. The Release workflow
   prepares and proves a release identity and deliberately stops short of publishing one.
 - **Release tags are bare `<major>.<minor>.<patch>`** — `0.1.0`, `1.2.3-rc.1` (D19). The `v` prefix is
-  retired: `production.yml` classifies every tag push and **fails** a `v1.2.3`-style attempt rather
+  retired: `release.yml` classifies every tag push and **fails** a `v1.2.3`-style attempt rather
   than quietly skipping it, so a mistyped release cannot look like a successful release.
-- A tag may be cut **only** on a commit whose Production workflow run on `main` has already passed for
-  that exact commit. `production.yml` enforces this on tag pushes, alongside a license check that now
+- A production release tag may be cut **only** on a commit whose Production workflow run on `main` has already passed for
+  that exact commit. `release.yml` enforces this on tag pushes, alongside a license check that now
   passes: the root `LICENSE` (Apache-2.0, decision D18) must be present in the tagged tree.
 - After an authorized merge, delete only the task-owned branch after verifying its merge commit,
   unchanged branch head, absence of other open PRs or retained work, and worktree use. Preserve
@@ -626,14 +655,11 @@ the saved event ID and verify payment and fulfillment separately.
 
 ## Branching and gating
 
-Use `pnpm run verify` against the exact review candidate. The **Development**
-workflow runs on feature branches and PRs to staging. **Integration** exercises
-Postgres, mail delivery and the shared kernel tests on staging and PRs to main. **Production** checks
-main and the exact release candidate. Use the **Image** report for build and
-runtime evidence. Its private-spoke check runs the candidate API and installation
-worker with fresh PostgreSQL, Keycloak, and OpenBao on an isolated Compose
-network. It verifies the packaged database migration, worker report boundary,
-and MCP authentication with no hub or hosting provider connected.
+Use `pnpm run verify` against the exact review candidate. Review the
+[workflow checks](#official-hub-and-private-spoke-release) for the target.
+The Production candidate exercises the packaged API and both worker apps with
+fresh PostgreSQL, Keycloak and OpenBao on an isolated Compose network. The smoke test
+checks that each worker rejects the other’s credential and shuts down cleanly.
 
 For design work, review linked routes, anchors, mockup assets and claims.
 For backend work, verify normal runtime construction and preserve scope,
@@ -654,11 +680,9 @@ Integration into `staging` does not close an implementation issue. When a releas
   that specific production merge only on express permission for that release.
   - **Review gates are waived for the agent's own PRs while the first implementation is being built**
     (D39). The agent merges to `staging` on green tests without waiting for a human and does not stop to
-    ask. This is process easing for a platform with no tenants, not an architecture change: the install PR
-    keeps its review shape because that is what a tenant will meet, and the two rules above still hold --
-    a Production run gates a tag, and a release to `main` needs the maintainer's permission for that
-    release. Revisit when the first real platform is hosted.
-- **Cut no tag on a commit that has not passed the Production workflow on `main`.** `production.yml`
+    ask. A Production run gates a tag, and a release to `main` needs the maintainer's
+    permission for that release. Revisit when the first real platform is hosted.
+- **Cut no tag on a commit that has not passed the Production workflow on `main`.** `release.yml`
   enforces this and also requires a root license file (D18: present on `staging`, reaches `main` with
   the next production integration).
 - **A release merge never deletes a branch.** On a `staging → main` PR the head branch *is* `staging`, so
@@ -676,3 +700,60 @@ A release that includes a new platform catalog entry must satisfy that platform'
   removal and an additive line were indistinguishable in the log.
 - Platfolio's root `LICENSE` grants Apache-2.0. Cordis is a pinned npm dependency
   with its own MIT notice in the published package.
+
+## Deploy your spoke from GitHub Actions
+
+Import or fork a revision containing the four workflows into your own repository
+and enable Actions. Push development changes on feature branches and integrate them
+to `staging`. Merge the reviewed commit to `main`, wait for Production to pass, and
+push a stable tag on that exact commit to deploy production. Both deploys use the
+same Railway project when the workspace and project name match. Each environment
+has separate services, databases, volumes and initial credentials. A spoke
+launched through Platfolio Hub has only production.
+
+Create GitHub environments named `staging` and `production`. Restrict staging
+to the staging branch and production to release tags. Require a reviewer for
+production where your GitHub plan supports it. Configure each environment under
+**Settings → Environments**.
+
+| Type | Name | Value |
+| --- | --- | --- |
+| Variable | `PLATFOLIO_DEPLOY_ENABLED` | `true` to deploy this environment |
+| Variable | `PLATFOLIO_DEPLOY_PROFILE` | Leave empty for the default, `spoke` |
+| Variable | `RAILWAY_WORKSPACE_ID` | Railway workspace UUID. Use the same value in both environments |
+| Variable | `PLATFOLIO_SPOKE_NAME` | Short Railway project slug. Use the same value in both environments |
+| Variable | `PLATFOLIO_SPOKE_TEAM` | Short team slug used in generated Railway addresses. Use the same value in both environments |
+| Variable | `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` | Railway installer template code |
+| Variable | `PLATFOLIO_INSTALL_OWNER_EMAIL` | Local installation owner's email |
+| Secret | `RAILWAY_TOKEN` | Scoped Railway workspace token |
+| Secret | `PLATFOLIO_INSTALL_OWNER_PASSWORD` | Initial workspace sign-in password, at least 16 characters |
+| Secret | `KC_BOOTSTRAP_ADMIN_PASSWORD` | Separate temporary identity administrator password, at least 16 characters |
+
+`PLATFOLIO_DEPLOY_PROFILE` selects both the infrastructure and the running
+gateway profile. The installer passes the same `hub` or `spoke` value to the API,
+Site, and Identity. `hub` loads the central marketplace and workspace launch.
+`spoke` loads local app management and setup. Staging and production run the
+same selected profile and have separate resources.
+[Gateway profiles](design/28-installation-ci-role-audit.md#runtime-role-audit)
+
+Leave marketplace origins empty for isolated hosting. To offer marketplace
+pairing, set `PLATFOLIO_SPOKE_HUB_SITE`, `PLATFOLIO_SPOKE_HUB_API`, and
+`PLATFOLIO_SPOKE_HUB_REGISTRY` to the chosen hub's exact HTTPS origins.
+The owner then pairs during spoke setup with an existing hub account and team.
+The spoke's repository keeps deployment authority after pairing.
+
+The candidate build publishes API, site and identity images to its own GHCR
+namespace using the Actions token. Railway needs to pull those digests on
+deployment and later restarts. On a new repository, make the three GHCR
+**candidate image packages** public once, then rerun the failed deploy.
+Repository edits and a caller workflow are unnecessary. Keep private source out
+of this public image path. [GitHub Packages visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+
+The deploy records the pinned images, provider target and persistent mounts in
+the Actions summary. If an apply is interrupted, **Re-run failed jobs** on the
+same run. The shared reconciler uses a durable GitHub Deployments checkpoint to
+read back the original project before submitting more work. Keep those records
+and retry the original candidate before migrating to a new one. The deployment
+summary links the verified workspace. Sign in and finish its Vault setup there.
+
+[GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [GitHub Deployments API](https://docs.github.com/en/rest/deployments/deployments) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)

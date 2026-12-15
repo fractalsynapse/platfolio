@@ -1,0 +1,12 @@
+{
+  "name": "@platfolio/support-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/kernel": "workspace:*",
+    "@platfolio/workspaces": "workspace:*",
+    "yaml": "^2.7.0",
+    "zod": "^4.6.7"
+  }
+}

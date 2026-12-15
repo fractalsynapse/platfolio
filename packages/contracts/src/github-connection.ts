@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { MarketplaceSourceMaterialsSchema } from './marketplace-source.ts';
 import { GithubAppProvider } from './scm-github.ts';
 
 export const GITHUB_CONNECTION_CALLBACK = '/api/v2/callbacks/integrations/github';
@@ -20,19 +21,57 @@ export const GithubConnectionStatusSchema = z.object({
 }).strict();
 
 const repositoryName = z.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+export const GithubTagNameSchema = z.string().min(1).max(160).refine((tag) =>
+  tag !== '@' && !tag.startsWith('refs/') && !tag.includes('..') && !tag.includes('@{') && !tag.endsWith('.') &&
+  !/[\x00-\x20\x7f~^:?*\[\\]/.test(tag) &&
+  tag.split('/').every((part) => part && !part.startsWith('.') && !part.endsWith('.lock')));
+export const GithubComposePathSchema = z.string().min(1).max(300).refine((path) =>
+  !/[\u0000-\u001f\u007f\\]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..'));
 export const GithubComposeSourceSchema = z.strictObject({
   repository: repositoryName,
   commit: z.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
-  composePath: z.string().min(1).max(300).refine((path) =>
-    !/[\u0000-\u001f\u007f\\]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..')),
+  tag: GithubTagNameSchema.optional(),
+  composePath: GithubComposePathSchema,
 });
-export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: z.string().min(1).max(1048576) });
+export const GithubTaggedComposeSourceSchema = GithubComposeSourceSchema.omit({ commit: true }).required({ tag: true }).extend({
+  hostingDefaultsPath: GithubComposePathSchema.optional(),
+});
+export const GithubComposeReadSchema = z.union([GithubTaggedComposeSourceSchema, GithubComposeSourceSchema]);
+export const GithubPublicSourceReleaseSchema = GithubComposeSourceSchema.required({ tag: true }).extend({
+  overrides: GithubComposePathSchema.array().max(8),
+  profiles: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/).array().max(20),
+  inventory: GithubComposePathSchema.optional(),
+  publicationWorkflow: z.string().max(300).regex(/^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/).optional(),
+});
+export type GithubPublicSourceRelease = z.infer<typeof GithubPublicSourceReleaseSchema>;
+export const GithubTagRequestSchema = z.strictObject({
+  repository: repositoryName, page: z.number().int().min(1).max(1000), limit: z.number().int().min(1).max(100),
+});
+export const GithubTagPageSchema = z.strictObject({ items: z.array(GithubTagNameSchema).max(100), hasNext: z.boolean() });
+export const GithubComposeFilesRequestSchema = z.strictObject({
+  repository: repositoryName, tag: GithubTagNameSchema, limit: z.number().int().min(1).max(100),
+  offset: z.number().int().min(0).max(10000), commit: GithubComposeSourceSchema.shape.commit.optional(),
+});
+export const GithubComposeFilesPageSchema = z.strictObject({
+  items: GithubComposePathSchema.array().max(100), complete: z.boolean(), hasNext: z.boolean(),
+  commit: GithubComposeSourceSchema.shape.commit,
+});
+
+export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({
+  text: z.string().min(1).max(1048576),
+  hostingDefaults: z.union([
+    z.strictObject({ state: z.literal('read'), filename: GithubComposePathSchema, text: z.string().min(1).max(131072) }),
+    z.strictObject({ state: z.enum(['missing', 'unreadable']), filename: GithubComposePathSchema }),
+  ]).optional(),
+});
 export type GithubComposeSource = z.infer<typeof GithubComposeSourceSchema>;
+export type GithubComposeRead = z.infer<typeof GithubComposeReadSchema>;
 export type GithubComposeFile = z.infer<typeof GithubComposeFileSchema>;
 export const GithubStarterSourceSchema = z.strictObject({
   sourceRepository: repositoryName,
   commit: z.string().regex(/^[a-f0-9]{40}$/),
   composeDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  materials: MarketplaceSourceMaterialsSchema.optional(),
   repository: repositoryName,
   reviewedAt: z.iso.datetime(),
 });
@@ -46,11 +85,13 @@ export const GithubStarterPreviewSchema = z.strictObject({
   commit: z.string().regex(/^[a-f0-9]{40}$/),
   tree: z.string().regex(/^[a-f0-9]{40}$/),
   compose: z.string().min(1).max(1048576),
-  workflows: z.array(z.string().min(1).max(180)).min(1).max(50),
+  overrides: z.strictObject({ filename: GithubComposePathSchema, text: z.string().min(1).max(1048576),
+    digest: GithubStarterSourceSchema.shape.composeDigest }).array().max(8).optional(),
+  workflows: z.array(z.string().min(1).max(300)).min(1).max(50),
 });
 export const GithubStarterPublishSchema = z.strictObject({
   source: GithubStarterSourceSchema,
-  expected: GithubStarterPreviewSchema.omit({ compose: true, workflows: true }),
+  expected: GithubStarterPreviewSchema.omit({ compose: true, overrides: true, workflows: true }),
 });
 export type GithubStarterSource = z.infer<typeof GithubStarterSourceSchema>;
 export type GithubStarterDestination = z.infer<typeof GithubStarterDestinationSchema>;

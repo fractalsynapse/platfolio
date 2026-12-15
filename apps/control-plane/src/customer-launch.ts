@@ -1,6 +1,8 @@
+import { namedRailwayHostnames } from '../../../packages/contracts/src/railway-hostname.ts';
 import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, HostingProjectNotFound, RAILWAY_AUTHORIZATION_CALLBACK,
   PrivateLaunchTemplateSchema, RedeployResultSchema, StateSnapshotSchema, planIssues, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
+import { managedDatabaseIssues, type InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 
 export const privateOperationTimeoutMs = 720_000;
@@ -22,7 +24,7 @@ export function customerLaunchConfig(env: NodeJS.ProcessEnv, origins: readonly s
   if (ownerSubject && (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(ownerSubject) || teamId !== 'team-' + ownerSubject)) {
     throw new Error('The installation team must match the bootstrapped owner subject');
   }
-  if (!workerUrl || !workerKey || workerKey.length < 32 || !teamId || origins.length !== 1 || env.PLATFOLIO_MARKETPLACE_ENABLED === 'true') {
+  if (!workerUrl || !workerKey || workerKey.length < 32 || !teamId || origins.length !== 1) {
     throw new Error('The launcher requires a customer worker, team and exactly one site origin');
   }
   const worker = new URL(workerUrl);
@@ -62,13 +64,15 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
-            : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' ? privateOperationTimeoutMs
+            : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' || action === 'marketplace-submit-release' ? privateOperationTimeoutMs
             : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
             : action === 'hosting-app-backups' ? 120_000
             : action === 'hosting-secret-presence' ? 3500
-            : action === 'registry-verify-build' || action === 'registry-upstream-attach' ? 150_000
+            : action === 'registry-verify-build' || action === 'registry-upstream-attach' || action === 'registry-collect-source-image' ? 150_000
+            : action === 'registry-check-public-image' ? 40_000
             : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
             : action.startsWith('github-') ? 35_000
+            : action === 'railway-workspace-token' ? 25_000
             : recovery || ['initialize', 'unlock', 'vault-recovery', 'callback', 'hosting-remove', 'marketplace-verify-install', 'marketplace-verify-receipt'].includes(action) ? 120_000 : 15000),
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),
@@ -90,10 +94,15 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
 /** RPC adapter for the customer execution worker. The installation owns the provider grant. */
 export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
   loadArtifacts?: (instance: HostingTarget, environment?: string) => Promise<HostingTarget['artifact']>): HostingPlugin {
+  const managedDatabases = ['postgres'];
+  const validatePlan = (plan: InfraPlan) => {
+    const issues = planIssues(plan);
+    return issues.length ? issues : managedDatabaseIssues(plan, managedDatabases);
+  };
   const info = () => ({
     provider: 'railway', contract: CONTRACT_VERSION,
     operations: ['describe', 'validatePlan', 'applyPlan', 'readState', 'deleteInstance', 'redeploy'] as const,
-    features: [KEEP_DATA_FEATURE, 'volumes', PINNED_RELEASE_REDEPLOY_FEATURE],
+    features: [KEEP_DATA_FEATURE, 'volumes', PINNED_RELEASE_REDEPLOY_FEATURE, ...managedDatabases.map((kind) => 'managed-' + kind)],
   });
   const refuse = async (): Promise<never> => { throw new Error('Hosting operations require a bound instance'); };
   async function call(action: CustomerHostingCommand['action'], body: object) {
@@ -106,7 +115,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
   }
   return {
     describe: () => ({ ...info(), operations: [...info().operations] }),
-    validatePlan: planIssues,
+    validatePlan, nameGeneratedDomains: namedRailwayHostnames,
     applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
     bindInstance(instance) {
       if (instance.teamId !== launch.teamId || instance.provider !== 'railway') return undefined;
@@ -117,7 +126,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
       }
       return {
         describe: () => ({ ...info(), operations: [...info().operations] }),
-        validatePlan: planIssues,
+        validatePlan,
         applyPlan: async (plan) => ApplyResultSchema.parse(await call('hosting-apply', { target: await releaseTarget(), plan })),
         readState: async (id) => {
           if (target.id !== id) throw new Error('Hosting instance did not match the bound target');

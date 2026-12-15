@@ -21,7 +21,9 @@ type WorkflowIdentity = { repositoryId: string; repo: string; workflow: string; 
 
 export function matchesGithubWorkflow(claims: Record<string, unknown>, intent: WorkflowIdentity) {
   const ref = intent.ref ?? claims.ref;
-  return typeof ref === 'string' && ref.startsWith('refs/heads/') && claims.ref === ref &&
+  const validKind = typeof ref === 'string' && (ref.startsWith('refs/heads/') ||
+    intent.ref !== undefined && ref.startsWith('refs/tags/'));
+  return validKind && claims.ref === ref &&
     claims.repository_id === intent.repositoryId && claims.repository === intent.repo &&
     claims.sha === intent.commit && claims.workflow_sha === intent.commit &&
     claims.workflow_ref === intent.repo + '/.github/workflows/' + intent.workflow + '@' + ref &&

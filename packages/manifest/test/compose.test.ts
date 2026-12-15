@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
+import { hubPlan } from '../../deployments/src/hosting/railway-hub-plan.ts';
 import { inspectComposeSource, parseCompose, renderProdOverlay } from '../src/compose.ts';
+import { marketplaceBundleManifest } from '../src/marketplace-bundle.ts';
 import { validateManifest } from '../src/validate.ts';
 
 // Digests that look like registry output. buildPlan refuses a single repeated character as a template
@@ -49,6 +49,28 @@ const overlay = (name = 'web', image = 'ghcr.io/acme/demo') =>
 
 const codes = (docs: string[]) => parseCompose(docs).issues.map((i) => i.code);
 
+test('a marketplace recipe pairs an archived third-party image tag with its approved digest', () => {
+  const metadata = '{name: demo, version: 1.0.0, title: Demo, summary: A hosted service, kind: web, mode: hosted}';
+  const compose = `
+services:
+  web:
+    image: ghcr.io/acme/demo:1.0.0
+    expose: ["8080"]
+    x-platfolio: {public: true}
+x-platfolio:
+  metadata: ${metadata}
+`;
+  const image = `registry.example.test/demo/web:release@sha256:${DIGEST_PIN}`;
+  const bundle = { compose, inventory: '[]', offer: 'free' as const,
+    deployment: { services: { web: image }, configuration: `platform: {metadata: ${metadata}}` } };
+  assert.deepEqual(codes([compose]), ['compose-image-unpinned']);
+  const { manifest } = marketplaceBundleManifest(bundle, [image], 'shared-service', '1.0.0');
+  assert.equal(manifest.spec.services.web?.image, 'registry.example.test/demo/web:release');
+  assert.equal(manifest.spec.services.web?.digest, `sha256:${DIGEST_PIN}`);
+  const different = `registry.example.test/demo/web:release@sha256:${DIGEST_OTHER}`;
+  assert.throws(() => marketplaceBundleManifest(bundle, [different], 'shared-service', '1.0.0'), /exactly the released image pins/);
+});
+
 test('the authored file alone refuses, and now says which half is missing (D54)', () => {
   // The label changed from `compose-image-unpinned` to `no-artifact` for a BUILT service, because the two cases
   // need different answers: an upstream image with no digest is a document defect, while a build with no
@@ -84,6 +106,45 @@ test('the Compose adapter preserves an explicit health dependency', () => {
   assert.deepEqual(manifest.spec.services.web?.dependencyConditions, { worker: 'service_healthy' });
 });
 
+test('Compose fragments preserve inherited inputs and explicit overrides', () => {
+  const authored = BASE.replace('name: demo', 'name: demo\nx-env: &database\n  PGHOST: db\n  APP_PASSWORD: ${APP_PASSWORD}\n  LOG_LEVEL: warn')
+    .replace('    environment: { LOG_LEVEL: info }', '    environment:\n      <<: *database\n      LOG_LEVEL: info');
+  const inspected = inspectComposeSource(authored);
+  assert.deepEqual(inspected.issues, []);
+  assert.deepEqual(inspected.services.find(({ name }) => name === 'web')?.inputs.sort(), ['APP_PASSWORD', 'LOG_LEVEL', 'PGHOST']);
+  const { manifest, issues } = parseCompose([authored, overlay()]);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(manifest?.spec.services.web?.env, { PGHOST: 'db', APP_PASSWORD: '${APP_PASSWORD}', LOG_LEVEL: 'info' });
+
+  const unsafe = inspectComposeSource(authored.replace('${APP_PASSWORD}', 'fixture-inline-value'));
+  const credential = unsafe.issues.find(({ path }) => path === 'services.web.environment.APP_PASSWORD');
+  assert.equal(credential?.code, 'compose-inline-credential');
+  assert.doesNotMatch(credential!.message, /fixture-inline-value/);
+
+  const databaseDefault = inspectComposeSource(authored.replace('APP_PASSWORD: ${APP_PASSWORD}', 'PGPASSWORD: ${PGPASSWORD:-fixture-inline-value}'));
+  const password = databaseDefault.issues.find(({ path }) => path === 'services.web.environment.PGPASSWORD');
+  assert.equal(password?.code, 'compose-inline-credential');
+  assert.doesNotMatch(password!.message, /fixture-inline-value/);
+});
+
+test('hosted Compose preserves default resource limits and a numeric token cache lifetime', () => {
+  const authored = BASE.replace('    environment: { LOG_LEVEL: info }', [
+    '    cpus: ${APP_CPU_LIMIT:-4.0}',
+    '    mem_limit: ${APP_MEMORY_LIMIT:-4g}',
+    '    environment:',
+    '      AUTH_TOKEN_CACHE_TTL_MS: ${AUTH_TOKEN_CACHE_TTL_MS:-5000}',
+  ].join('\n'));
+  assert.deepEqual(inspectComposeSource(authored).issues, []);
+  const { manifest, issues } = parseCompose([authored, overlay()]);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(manifest?.spec.services.web?.limits, { cpu: 4, memoryMB: 4096 });
+
+  const unsafe = authored.replace('${AUTH_TOKEN_CACHE_TTL_MS:-5000}', 'fixture-inline-value');
+  assert.ok(inspectComposeSource(unsafe).issues.some(({ code }) => code === 'compose-inline-credential'));
+  const conflicting = authored.replace('    mem_limit:', '    deploy: { resources: { limits: { cpus: 2 } } }\n    mem_limit:');
+  assert.ok(parseCompose([conflicting, overlay()]).issues.some(({ code }) => code === 'compose-cpu-conflict'));
+});
+
 test('the overlay pins tag AND digest, because a bare digest is accepted and never deploys (E26)', () => {
   const text = overlay();
     assert.ok(text.includes(`image: ghcr.io/acme/demo:1.0.0@sha256:${DIGEST_PIN}`), text);
@@ -101,6 +162,9 @@ test('the handover overlay keeps dependencies between pinned workloads', () => {
   assert.match(mapping, /depends_on: !override \{"worker":\{"condition":"service_healthy"\}\}/);
   const sequence = render('    depends_on: [worker, dev-db]\n');
   assert.match(sequence, /depends_on: !override \["worker"\]/);
+  const inherited = renderProdOverlay('x-base: &base\n  depends_on: [worker, dev-db]\n' + service +
+    '    <<: *base\n' + dependencies, { web: pin, worker: pin }, { includeOnlyPinned: true });
+  assert.match(inherited, /depends_on: !override \["worker"\]/);
 });
 
 test('fields that cannot be honoured are refused by name, not dropped', () => {
@@ -165,7 +229,7 @@ test('an unknown managed kind is refused, not provisioned as a plain container',
 test('a Compose document reaches the same plan the manifest format does', () => {
   const parsed = parseCompose([BASE, overlay()]);
   const plan = buildPlan(parsed.manifest!, { instanceId: 'i-1', teamId: 't-1' });
-  assert.equal(plan.provider, 'railway');
+  assert.equal(plan.provider, 'unbound');
   assert.deepEqual(plan.environments[0]!.services.map((s) => s.name), ['web', 'worker']);
   assert.deepEqual(plan.environments[0]!.databases, [{ name: 'db', kind: 'postgres' }]);
   assert.deepEqual(plan.environments[0]!.volumes, [{ name: 'cache', service: 'web', mountPath: '/data' }]);
@@ -173,31 +237,16 @@ test('a Compose document reaches the same plan the manifest format does', () => 
 });
 
 test('platfolio can describe and plan its own deployment (step 7, #172)', () => {
-  const root = path.resolve('.');
-  // The platform files sit at the repository root now (D50): platfolio is described the way a
-  // tenant is, which is the point -- this test reads the same paths the deploy tool reads.
-  const dir = root;
-  if (!fs.existsSync(path.join(dir, 'compose.yaml'))) {
-    assert.fail('compose.yaml is the reference case for D29; it must stay in the tree');
-  }
-  const base = fs.readFileSync(path.join(dir, 'compose.yaml'), 'utf8');
-  const parsed = parseCompose(base, {
-    resolveArtifact: (service) => `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}`,
-  });
-  assert.deepEqual(parsed.issues.map((x) => x.code), [], JSON.stringify(parsed.issues.map((x) => x.code)));
-  assert.ok(parsed.manifest, 'the self-host composition must produce a manifest');
-  assert.equal(parsed.manifest.metadata.name, 'platfolio-control-plane');
-  assert.equal(validateManifest(parsed.manifest).length, 0, JSON.stringify(validateManifest(parsed.manifest)));
-
-  const services = Object.keys(parsed.manifest.spec.services).sort();
-  assert.deepEqual(services, ['api', 'artifact-backend', 'artifact-gateway', 'identity', 'openbao', 'site']);
-
-  // 'selfhost' here is the INSTANCE id, which the provider turns into the Railway project name
-  // `platfolio-selfhost` (measured, and the live project carries that name). It is not a path: renaming it
-  // would look for a different project rather than move a directory.
-  const plan = buildPlan(parsed.manifest, { instanceId: 'selfhost', teamId: 'platfolio' });
-  const production = plan.environments.find((e) => e.name === 'production');
-  assert.ok(production, 'the composition enables production');
+  const resolve = (service: string) => `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}`;
+  const [production] = hubPlan('production', resolve, {
+    site: 'platfolio.dev', api: 'api.platfolio.dev', identity: 'auth.platfolio.dev',
+  }, 'owner@example.test').environments;
+  const [staging] = hubPlan('staging', resolve, {
+    site: 'preview.platfolio.dev', api: 'staging-api.platfolio.dev', identity: 'staging-auth.platfolio.dev',
+  }, 'owner@example.test').environments;
+  assert.ok(production && staging);
+  const services = production.services.map(({ name }) => name).sort();
+  assert.deepEqual(services, ['api', 'identity', 'openbao', 'site']);
   const byName = new Map(production.services.map((s) => [s.name, s]));
 
   // Every planned service is pinned by digest -- the rule that refused a placeholder for a tenant (#84) is
@@ -210,18 +259,16 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
   }
   // The command finding from #172: Keycloak is pointless without its start command, and the renderer had been
   // dropping every list-valued Compose `command` on the floor.
-  assert.equal(byName.get('identity')?.command, '/opt/keycloak/bin/kc.sh start', 'a list-valued command must survive to the plan, joined with quoting where needed');
+  assert.equal(byName.get('identity')?.command, '/opt/keycloak/bin/platfolio-entrypoint.sh start-private', 'a list-valued command must survive to the plan, joined with quoting where needed');
   assert.equal(byName.get('api')?.command, undefined, 'the api service has no command override');
 
   const hosted = production.domains.map((d) => d.host).sort();
   assert.deepEqual(hosted, ['api.platfolio.dev', 'auth.platfolio.dev', 'platfolio.dev']);
-  const staging = plan.environments.find((e) => e.name === 'staging');
-  assert.ok(staging);
-  assert.deepEqual(staging.domains.map((d) => d.host).sort(), ['preview.platfolio.dev', 'staging-api.platfolio.dev']);
+  assert.deepEqual(staging.domains.map((d) => d.host).sort(), ['preview.platfolio.dev', 'staging-api.platfolio.dev', 'staging-auth.platfolio.dev']);
   for (const environment of [production, staging]) {
     const apiService = environment.services.find((s) => s.name === 'api')!;
     const siteService = environment.services.find((s) => s.name === 'site')!;
-    assert.equal(apiService.healthPath, '/status');
+    assert.equal(apiService.healthPath, '/readyz');
     assert.equal(siteService.healthPath, '/status');
     const api = Object.fromEntries(apiService.env.map((v) => [v.name, v.literal]));
     const site = Object.fromEntries(siteService.env.map((v) => [v.name, v.literal]));

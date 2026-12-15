@@ -1,5 +1,21 @@
+import { createHash } from 'node:crypto';
+import { createSessionStore } from '@platfolio/web-session';
 import { expect, type Browser } from '@playwright/test';
 import { identity, site } from './local-mail.ts';
+
+async function storePreviousBuildProof(origin: string) {
+  const { database } = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE!) as { database: string };
+  const store = createSessionStore({ connectionString: database, schema: 'platfolio', key: '2'.repeat(64) });
+  try {
+    const binding = createHash('sha256')
+      .update(JSON.stringify(['fixture-workspace-domain', origin, '1'.repeat(40)])).digest('hex');
+    const expiry = new Date(Date.now() + 60_000);
+    const handle = await store.create({ access: 'fixture', refresh: 'fixture', refreshAt: expiry.getTime() }, expiry, binding);
+    await store.revoke(handle);
+  } finally {
+    await store.close();
+  }
+}
 
 export async function verifyWorkspaceDomainSignIn(browser: Browser) {
   const alias = new URL(site);
@@ -26,6 +42,26 @@ export async function verifyWorkspaceDomainSignIn(browser: Browser) {
     expect(await probe(alias)).toBe('verified');
     expect(await probe(alias, 'a-different-attachment')).toBeUndefined();
     expect(await probe(site)).toBeUndefined();
+    await storePreviousBuildProof(alias.origin);
+    expect(await probe(alias)).toBe('pending');
+    const destination = new URL('/dashboard/setup', alias);
+    const signIn = new URL('/sign-in?next=/dashboard/setup', alias);
+    await page.goto(signIn.href);
+    await expect(page).toHaveURL(destination.href);
+    expect(await probe(alias)).toBe('pending');
+
+    signIn.searchParams.set('purpose', 'verify-workspace-domain');
+    const callback = page.waitForResponse((response) => new URL(response.url()).origin === alias.origin &&
+      new URL(response.url()).pathname === '/callback' && response.status() === 303);
+    await page.goto(signIn.href);
+    await callback;
+    await expect(page).toHaveURL(destination.href);
+    expect(await probe(alias)).toBe('verified');
+    const verified = await context.request.get(signIn.href, { maxRedirects: 0 });
+    expect(verified.headers().location).toBe('/dashboard/setup');
+    expect(await probe(alias, 'a-different-attachment')).toBeUndefined();
+    expect(await probe(site)).toBeUndefined();
+
     const session = (await context.cookies(alias.href)).find(({ name }) => name === 'platfolio-session');
     expect(session).toMatchObject({ domain: 'localhost', httpOnly: true, sameSite: 'Lax' });
     expect((await context.cookies(site)).some(({ name }) => name === 'platfolio-session')).toBe(false);

@@ -14,6 +14,7 @@ const complete = setup.currentStep === 'ready';
 const connected = connection?.state === 'connected';
 const revoked = connection?.state === 'revoked';
 const failed = setup.marketplace === 'failed';
+const pairing = connection?.evidence?.reference === 'marketplace-pairing';
 const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
 ---
 <section class="workspace-block">
@@ -27,13 +28,24 @@ const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
     <button class="button primary" name="setupAction" value="reauthorize-marketplace">Confirm marketplace connection</button>
   </form> : <p>Open this workspace on the hub to request a new marketplace authorization.</p>)}
   {failed && <p class="workspace-error" role="status">Platfolio could not verify the marketplace connection. Retry from setup or connect later.</p>}
+  {pairing && <div class="workspace-block">
+    <h2>Connect to the Platfolio marketplace</h2>
+    <p>Use your existing hub account and choose a team you own. You can use this workspace while approval is pending.</p>
+    <form method="post" target="_blank" data-marketplace-pairing>
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" name="setupAction" value="pair-marketplace">
+        {connection?.state === 'connecting' ? 'Resume hub approval' : 'Continue to the hub'}
+      </button>
+    </form>
+    {connection?.state === 'connecting' && <p role="status" data-marketplace-waiting>Waiting for hub approval. This page checks the connection automatically.</p>}
+  </div>}
   {!connected && !revoked && (!complete || connection?.hubTeamId) && <form class="workspace-form" method="post">
     <input type="hidden" name="requestKey" value={randomUUID()} />
-    <h2>Marketplace</h2>
+    {!pairing && <h2>Marketplace</h2>}
     {connection?.hubTeamId ? <label class="workspace-checkbox">
       <input type="checkbox" name="marketplace" checked={!complete} />
       <span>Connect to the Platfolio marketplace <small class="muted">Hub team {hubTeam}</small></span>
-    </label> : <p>Marketplace enrollment is unavailable for this workspace. You can finish setup now.</p>}
+    </label> : !pairing && <p>Marketplace enrollment is unavailable for this workspace. You can finish setup now.</p>}
     <div>
       <h2>Container registry</h2>
       <p class="muted">{setup.registry === 'ready' && registryMode ? (registryMode === 'existing'
@@ -47,3 +59,13 @@ const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
   </form>}
   {complete && <a class="button primary" href="/dashboard">Open private workspace</a>}
 </section>
+<script>
+  const form = document.querySelector('[data-marketplace-pairing]');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleRefresh() {
+    clearTimeout(timer);
+    timer = setTimeout(() => window.location.reload(), 5000);
+  }
+  form?.addEventListener('submit', scheduleRefresh);
+  if (document.querySelector('[data-marketplace-waiting]')) scheduleRefresh();
+</script>

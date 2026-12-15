@@ -10,9 +10,7 @@ import RegistryPullInstructions from '../../../../../features/deployment/Registr
 import { UpstreamRegistryForm } from '../../../../../features/deployment/UpstreamRegistryForm.tsx';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
-import { installationRole } from '../../../../../server/installation.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -68,7 +66,7 @@ if (Astro.request.method === 'POST') {
         body: { repository: rotate?.repository ?? String(form.get('repository') ?? '').trim(), access, expiresAt: expires.toISOString() },
       }).catch(() => null);
       credential = result?.data;
-      if (!credential) error = result?.error?.detail ?? 'Platfolio couldn’t create a registry key.';
+      if (!credential) error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t create a registry key.';
     }
   }
 }

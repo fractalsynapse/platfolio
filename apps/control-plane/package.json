@@ -12,6 +12,7 @@
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",
+    "@platfolio/deployments": "workspace:*",
     "@platfolio/kernel": "workspace:*",
     "@platfolio/manifest": "workspace:*",
     "@platfolio/workspaces": "workspace:*",

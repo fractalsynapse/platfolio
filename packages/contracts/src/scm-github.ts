@@ -329,9 +329,7 @@ export function createAppJwt(input: { appId: number | string; privateKeyPem: str
 /**
  * Mint a short-lived installation access token (D25's least-privilege boundary, in code).
  *
- * Everything platfolio does *to a repository* -- the install pull request, workflow dispatch, secret writes --
- * runs on this token, not on the app credential and not on anything long-lived. Two properties matter more
- * than convenience:
+ * Repository changes, workflow dispatches and secret writes use this scoped token.
  *
  * - **It can be scoped to the repositories the tenant chose.** GitHub clamps `repository_ids` to the
  *   installation's selection, so asking for a repository the app cannot see yields an error rather than a
@@ -403,11 +401,8 @@ export async function revokeInstallationAccessToken(input: { token: string; fetc
 /**
  * ## Reading a tenant's declared platform (the middle of #172)
  *
- * platfolio has always known what it intends to deploy -- `buildPlan` turns a Compose document into an
- * `InfraPlan` in-process. What it could not do was obtain that document for a repository it does not own, so
- * the step from "a tenant installed platfolio" to "platfolio dispatched something" lived in an operator's
- * shell (`open-install-pr.ts --platform <local checkout>`), reading the maintainer's filesystem instead of the
- * tenant's repository. That is the gap this closes: the control plane reads the file, from a ref, over an API.
+ * The control plane reads the tenant repository at the approved ref and builds the deployment plan from
+ * those bytes.
  *
  * Evidence tiers, because three of these statuses were inferred from GitHub's docs rather than met:
  * `not-found` and `forbidden` are measured (the contents endpoint answers 404 for a missing path AND for a
@@ -624,7 +619,7 @@ export async function dispatchWorkflowRun(request: WorkflowDispatchRequest): Pro
     if (response.status === 204) return { kind: 'requested', status: response.status };
     const detail = truncate(await response.text());
     if (response.status === 404) {
-      return { kind: 'workflow-not-found', detail: `${request.repo} has no workflow "${request.workflow}" on ${request.ref}. GitHub enumerates workflows from the default branch only (#149) -- an install PR that has not been merged looks identical to a typo.` };
+      return { kind: 'workflow-not-found', detail: `${request.repo} has no workflow "${request.workflow}" on ${request.ref}. Check the workflow filename and confirm it exists on the default branch.` };
     }
     return { kind: 'forbidden', detail: `dispatch refused (${String(response.status)}): ${detail}` };
   } finally {

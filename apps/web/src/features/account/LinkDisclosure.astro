@@ -3,13 +3,13 @@ interface Props {
   label: string;
   accessibleLabel?: string;
   destinations: { name: string; href: string }[];
-  current?: string;
-  variant?: 'picker' | 'tab';
+  current?: string | undefined;
+  variant?: 'picker' | 'tab' | 'header';
 }
 const { label, accessibleLabel, destinations, current, variant = 'picker' } = Astro.props;
 const active = variant === 'tab' && destinations.some(({ href }) => href === current);
 ---
-<details class:list={['link-disclosure', variant, { active }]} data-link-disclosure>
+<details class:list={['link-disclosure', variant, { active }]} data-dismiss-menu>
   <summary aria-label={accessibleLabel}>
     <span>{label}</span><span aria-hidden="true">⌄</span>
   </summary>
@@ -18,23 +18,16 @@ const active = variant === 'tab' && destinations.some(({ href }) => href === cur
   </div>
 </details>
 
-<script>
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !(event.target instanceof Element)) return;
-    const disclosure = event.target.closest<HTMLDetailsElement>('[data-link-disclosure][open]');
-    if (!disclosure) return;
-    event.preventDefault();
-    disclosure.open = false;
-    disclosure.querySelector('summary')?.focus();
-  });
-</script>
-
 <style>
   .link-disclosure { position: relative; min-inline-size: 0; }
   summary { display: flex; align-items: center; justify-content: space-between; gap: .55rem; cursor: pointer; list-style: none; }
   summary span:first-child, .menu-panel a { overflow-wrap: anywhere; }
   summary::-webkit-details-marker { display: none; }
   .picker summary { border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); padding: .45rem .7rem; }
+  .header summary { min-block-size: 2.75rem; color: var(--muted); font-weight: 650; }
+  .header summary:hover, .header[open] summary { color: var(--ink); }
+  .header summary span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .header .menu-panel { inset-inline: 0 auto; inline-size: min(19rem, 100vw - 2rem); }
   .tab summary { color: var(--muted); font-weight: 650; padding-block: .6rem; border-block-end: 2px solid transparent; }
   .tab summary:hover, .tab.active summary { color: var(--link); }
   .tab.active summary { border-block-end-color: var(--primary); }

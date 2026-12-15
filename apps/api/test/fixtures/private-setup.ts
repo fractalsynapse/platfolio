@@ -9,15 +9,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parse } from 'yaml';
-import { createIdentityFixture, signToken } from '@platfolio/contracts';
+import { createIdentityFixture } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceEnrollmentPath, sharedServiceDiscoveryPath } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
-import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
-import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
+import { customerOpenBao } from '../../../../packages/deployments/src/hosting/customer-openbao.ts';
+import { openBaoConfig, openBaoData, openBaoImage } from '../../../../packages/workspaces/src/installation-topology.ts';
 import { productGateway } from '../../src/product.ts';
 import { fixtureMarketplaceOci } from './oci-marketplace.ts';
-import { seedMarketplaceLaunch } from './marketplace-launch.ts';
+import { marketplaceFixtureControls, seedMarketplaceLaunch } from './marketplace-launch.ts';
 import { serviceRequestBrowserPeer } from './service-request-browser-peer.ts';
 import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
@@ -139,7 +139,7 @@ async function rehearse() {
     healthcheck: { test: ['CMD', 'pg_isready', '-U', 'postgres', '-d', 'platfolio'], interval: '1s', timeout: '2s', retries: 30 } },
     identity: { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ports: publish(identityPort, 8080),
       command: ['start-private', '--http-enabled=true', '--db=dev-file', '--hostname=' + origin(identityPort)],
-      environment: { PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
+      environment: { PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
         PLATFOLIO_INSTALL_OWNER_EMAIL: ownerAddress, PLATFOLIO_INSTALL_OWNER_PASSWORD: ownerPassword,
         PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_SITE_ORIGIN: origin(sitePort),
         PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin,
@@ -155,11 +155,14 @@ async function rehearse() {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
+    'hub-registry': { image: registry.image, environment: registry.environment,
+      healthcheck: registry.healthcheck, ports: publish(hubRegistryBackendPort, 5000),
+      volumes: ['hub-registry:/var/lib/registry'] },
     ...(federationTls ? { 'hub-identity': { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ...federationTls.service,
       environment: { KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin, KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword,
-        PLATFOLIO_INSTALLATION_ROLE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
+        PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_HUB_SIGN_IN_KEY: registrationKey } } } : {}),
     ...(appIdentity ? { 'shared-identity': appIdentity.compose } : {}),
-  }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
+  }, volumes: { main: {}, vault: {}, registry: {}, 'hub-registry': {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
@@ -183,7 +186,7 @@ async function rehearse() {
   const hubSecret = randomBytes(32).toString('base64url');
   marketplaceOci = fixtureMarketplaceOci(origin(hubRegistryPort), origin(hubRegistryBackendPort));
   await marketplaceOci.start();
-  const hubEnv = { HOST: '127.0.0.1', PORT: '0', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  const hubEnv = { HOST: '127.0.0.1', PORT: '0', PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_API_ORIGIN: hubOrigin, PLATFOLIO_SITE_ORIGIN: hubOrigin,
     PLATFOLIO_IDENTITY_ISSUER: hubIdentity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: hubIdentity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: hubIdentity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: hubSecret,
@@ -204,18 +207,13 @@ async function rehearse() {
     source: origin(hubRegistryBackendPort), registry: origin(registryPort) });
   const starter = await starterRepositoryFixture(directory, hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
+  const controls = marketplaceFixtureControls({ identity: hubIdentity, hubOrigin,
+    internalOrigin: origin(hubPortInternal), workerConfig, online: marketplaceOci.online,
+    publishNotificationRelease: published.publishNotificationRelease, publishSchemaUpgrade: published.publishSchemaUpgrade });
   let interruptEnrollment = true;
   let interruptPublication = true;
-  let hubReachable = true;
   const server = createHttpServer((incoming, outgoing) => {
-    if (incoming.method === 'POST' && (incoming.url === '/fixture/recovery-offline' || incoming.url === '/fixture/recovery-online')) {
-      hubReachable = incoming.url.endsWith('-online');
-      marketplaceOci?.online(hubReachable);
-      incoming.resume();
-      outgoing.writeHead(204).end();
-      return;
-    }
-    if (!hubReachable) { incoming.resume(); outgoing.writeHead(503).end(); return; }
+    if (controls(incoming, outgoing)) return;
     if (incoming.method === 'POST' && (incoming.url === '/fixture/service-request/approve' || incoming.url === '/fixture/service-request/send')) {
       incoming.resume();
       const result = incoming.url.endsWith('/approve') ? servicePeer.approve() : servicePeer.request();
@@ -229,29 +227,11 @@ async function rehearse() {
       outgoing.writeHead(503).end();
       return;
     }
-    if (incoming.method === 'POST' && incoming.url === '/fixture/publish-release-notification') {
-      incoming.resume();
-      void published.publishNotificationRelease().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ version }))).catch(() => outgoing.writeHead(503).end());
-      return;
-    }
     const [, buildId, buildRun] = /^\/fixture\/build-report\/([a-f0-9-]{36})\/(production|staging|update)$/.exec(incoming.url ?? '') ?? [];
     if (incoming.method === 'POST' && buildId && (buildRun === 'production' || buildRun === 'staging' || buildRun === 'update')) {
       incoming.resume();
       void buildReport.publish(buildId, buildRun).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
         .end(JSON.stringify({ digest }))).catch(() => outgoing.writeHead(503).end());
-      return;
-    }
-    if (incoming.method === 'POST' && incoming.url === '/fixture/marketplace-reauthorization') {
-      incoming.resume();
-      const token = signToken(hubIdentity, { subject: 'launch-owner', scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
-      void fetch(origin(hubPortInternal) + '/api/v2/teams/' + placement.hubTeamId + '/connections', {
-        method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
-          'Idempotency-Key': 'fixture-reauthorize-marketplace' },
-        body: JSON.stringify({ integrationId: 'marketplace', label: 'Platfolio marketplace', continuation: 'marketplace-setup', resource: placement.intentId }),
-      }).then(async (result) => {
-        outgoing.writeHead(result.status, { 'content-type': 'application/json' }).end(await result.text());
-      }).catch(() => outgoing.writeHead(503).end());
       return;
     }
     if (interruptEnrollment && incoming.url === marketplaceEnrollmentPath) {
@@ -270,13 +250,14 @@ async function rehearse() {
   });
   proxy = server;
   await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(hubPort, '127.0.0.1', done); });
-  const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
+  const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
     ...(federationHub && federationTls ? { PLATFOLIO_HUB_IDENTITY_ISSUER: federationHub.issuer, PLATFOLIO_HUB_IDENTITY_CLIENT: federationHub.clientId, ...federationTls.env } : {}),
     PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
     PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite,
     PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID: 'fixture-workspace-domain', PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
+    PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: marketplaceOci.config.origin,
     PLATFOLIO_API_ORIGIN: origin(apiPort), PLATFOLIO_URL: origin(apiPort), PLATFOLIO_IDENTITY_ISSUER: issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api', PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
     PLATFOLIO_WEB_SESSION_KEY: randomSecret(), PLATFOLIO_WEB_CACHE_DIR: join(directory, 'cache'),
@@ -288,21 +269,23 @@ async function rehearse() {
   const githubState = join(directory, 'github-fixture.json');
   const volumesFile = join(directory, 'railway-volumes.json');
   const outageFile = join(directory, 'railway-outage.json');
+  const revokedToken = join(directory, 'railway-revoked-token');
+  await writeFile(revokedToken, '', { mode: 0o600 });
   const recoveryFile = join(directory, 'railway-recovery.json');
   const successorProof = join(directory, 'successor-proof');
   await writeFile(successorProof, 'pending', { mode: 0o600 });
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   if (wholeSpoke && external) throw new Error('Use the included registry for the whole-spoke Compose recovery rehearsal');
   const registryOrigin = (external ? 'https://' : 'http://') + '127.0.0.1:' + registryProxyPort;
-  const registryUser = 'fixture-worker';
-  const registryPassword = randomSecret();
+  const upstream = external ? { origin: 'https://upstream-registry.example.test', repository: buildReport.registryImage.repo,
+    digest: buildReport.registryImage.digest, username: 'fixture-worker', password: randomSecret() } : undefined;
   const registryCert = join(directory, 'registry-cert.pem');
   const registryKey = join(directory, 'registry-key.pem');
   if (external) await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', registryKey, '-out', registryCert]);
-  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort, external ? {
+  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort, upstream ? {
     cert: await readFile(registryCert), key: await readFile(registryKey),
-    authorization: 'Basic ' + Buffer.from(`${registryUser}:${registryPassword}`).toString('base64'),
+    authorization: 'Basic ' + Buffer.from(`${upstream.username}:${upstream.password}`).toString('base64'),
   } : undefined);
   await interruptedRegistry.start();
   if (external) {
@@ -316,19 +299,26 @@ async function rehearse() {
     const state = { ...env, PLATFOLIO_LAUNCH_STATE_DIR: launchState };
     runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
       '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
-      'scripts/customer-installation-worker.ts'], { ...state, PORT: String(workerPort),
+      ...(upstream ? ['--experimental-test-module-mocks', '--import', './apps/api/test/fixtures/spoke-upstream-registry.ts'] : []),
+      'apps/installation-worker/src/index.ts'], { ...state, PORT: String(workerPort),
       PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
       PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
-      ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
-        PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
+      ...(upstream ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: upstream.username,
+        PLATFOLIO_RETAINED_REGISTRY_PASSWORD: upstream.password, PLATFOLIO_TEST_UPSTREAM_ORIGIN: upstream.origin,
+        PLATFOLIO_TEST_UPSTREAM_REPOSITORY: upstream.repository } : {}),
       PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
       PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1' } : {}) }));
     runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts',
       '--import', './apps/api/test/fixtures/spoke-successor-worker.ts', 'apps/api/src/index.ts'],
       { ...state, ...recoveryInventory?.env, ...appIdentity?.apiEnv, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk),
         PLATFOLIO_TEST_SUCCESSOR_PROOF: successorProof }));
-    runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
+    const web: NodeJS.ProcessEnv = { ...state };
+    delete web.PLATFOLIO_DB_URL;
+    delete web.PLATFOLIO_DB_SCHEMA;
+    delete web.PLATFOLIO_DB_MIGRATE;
+    runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], web));
     await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   }
   await startRuntime(stateDirectory);
@@ -342,9 +332,13 @@ async function rehearse() {
     env: { ...clean, ...appIdentity?.browserEnv, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
+      PLAYWRIGHT_MARKETPLACE_BUYER_TEAM: placement.hubTeamId,
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
-      PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      PLAYWRIGHT_HUB_REGISTRY_BACKEND: origin(hubRegistryBackendPort),
+      PLAYWRIGHT_RETAINED_STATE_DIRECTORY: stateDirectory,
+      ...(upstream ? { PLAYWRIGHT_UPSTREAM_REGISTRY: JSON.stringify(upstream) } : {}),
+      PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile, PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
       ...(hubFederationOnly ? { PLAYWRIGHT_HUB_FEDERATION_ONLY: '1' } : {}),
@@ -394,7 +388,7 @@ async function rehearse() {
   assert.ok(github.grant && 'disconnectedBy' in github.grant);
   const railway = await bao.readGrant();
   assert.equal(railway.version, 3, 'Connect, disconnect, and reconnect must each write once');
-  assert.ok(railway.grant && 'access' in railway.grant, 'The last consent installed a fresh active grant');
+  assert.ok(railway.grant && 'kind' in railway.grant, 'The second workspace token remains in the local Vault');
   const vaultLogin = await fetch(origin(vaultPort) + '/v1/auth/approle/login', { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ role_id: 'platfolio-launcher', secret_id: workerSecret }),
@@ -427,9 +421,8 @@ async function rehearse() {
     headers: { authorization: 'Bearer ' + env.PLATFOLIO_LAUNCH_WORKER_KEY, 'content-type': 'application/json' },
     body: JSON.stringify({ action: 'registry-status' }),
   });
-  const registryObservation = await registryStatus.json() as { status?: string; mode?: string };
-  assert.equal(registryObservation.status, 'degraded');
-  assert.equal(registryObservation.mode, external ? 'existing' : 'included');
+  assert.partialDeepStrictEqual(await registryStatus.json(), { status: 'degraded', mode: external ? 'existing' : 'included',
+    ...(upstream ? { upstream: { origin: upstream.origin, repository: upstream.repository, digest: upstream.digest } } : {}) });
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
 
   checkpoint = 'verify sign-in after removing the alternate callback';

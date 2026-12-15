@@ -28,9 +28,11 @@ export function bindSpokeRailwayReviews(contract: ProductContract, context: Kern
       if (typeof target?.resource !== 'string' || !target.resource || target.resource.length > 256 ||
           typeof target.revision !== 'number' || !Number.isSafeInteger(target.revision) || target.revision <= 0) return { status: 503 };
       const affected = await affectedApps();
+      const workspaceToken = (await railway.status()).railwayAccess?.method === 'workspace_token';
       return { connectionId: 'railway', target: target.resource, revision: String(target.revision), impact: affected.impact, changes: [
         `Remove this spoke’s Railway grant for ${target.resource} from its active secret storage.`,
-        'Running deployments and their storage stay in Railway. Work already started can finish.',
+        ...(workspaceToken ? ['Revoke this spoke’s token in Railway before confirming disconnection here. Let active operations finish first.'] : []),
+        'Running deployments and their storage stay in Railway.',
         'New launches, deploys, and domain changes require fresh authorization for this Railway target.',
         `${affected.apps.length} apps in this team use Railway.`,
         ...affected.apps.slice(0, 95).map(({ name }) => `App: ${name}`),
@@ -45,6 +47,8 @@ export function bindSpokeRailwayReviews(contract: ProductContract, context: Kern
       }
       const state = await railway.disconnect(Number(review.revision), review.target, review.plan.id);
       if (state === 'revoked') return;
+      if (state === 'revoke_in_railway') return { status: 503,
+        reason: 'Revoke this spoke’s workspace token in Railway, then retry to verify disconnection.' };
       if (state === 'stale') return { status: 412, reason: 'The Railway grant changed. Review the current connection first.' };
       return { status: 503, reason: 'Platfolio couldn’t verify removal of the grant. Check secret storage and retry this review.' };
     },

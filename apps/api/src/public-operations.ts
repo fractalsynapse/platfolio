@@ -36,8 +36,8 @@ export function publicReaders(context: KernelContext, installation: Installation
   };
 }
 
-export async function marketplaceOrigin(contract: ProductContract, installation: Installation, hub: RemoteCatalog | undefined) {
-  if (installation.role === 'hub') return installation.origin;
+export async function marketplaceOrigin(contract: ProductContract, localOrigin: string | undefined, hub: RemoteCatalog | undefined) {
+  if (localOrigin) return localOrigin;
   const body = await hub?.('/system', {});
   if (!validateResponse(contract.api, 'getInstallation', 200, body).ok) throw new Error('Hub address is unavailable');
   const system = body as Installation;

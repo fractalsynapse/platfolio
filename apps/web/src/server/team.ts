@@ -18,9 +18,9 @@ export async function readWorkspaceTeams(client: ReturnType<typeof productClient
   return teams?.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.slug.localeCompare(b.slug));
 }
 
-export async function readTeamPage({ locals, request, params }: Pick<APIContext, 'locals' | 'request' | 'params'>) {
+export async function readTeamPage({ locals, request, params }: Pick<APIContext, 'locals' | 'request' | 'params'>, timeout?: number) {
   if (locals.identity.state !== 'authenticated') return { state: 'unavailable' as const };
-  const client = productClient(request, locals.identity.access);
+  const client = productClient(request, locals.identity.access, timeout);
   const response = await client.GET('/team-addresses/{teamSlug}', { params: { path: { teamSlug: params.teamSlug! } } }).catch(() => null);
   if (response?.response.status === 404) return { state: 'hidden' as const };
   if (!response?.data) return { state: 'unavailable' as const };

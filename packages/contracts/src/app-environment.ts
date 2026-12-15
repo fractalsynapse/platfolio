@@ -7,7 +7,7 @@ const nonsecretValue = z.strictObject({ name: namedInput, value: z.string().min(
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const serviceName = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 const runtime = z.enum(['container', 'managed_postgres', 'managed_redis']);
-const readinessPath = z.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
+export const readinessPathSchema = z.string().max(256).regex(/^(?!.*\/\.{1,2}(?:\/|$))\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$(?![\s\S])/);
 
 export const AppHostingMappingsSchema = z.strictObject({
   definitionDigest: digest,
@@ -15,12 +15,27 @@ export const AppHostingMappingsSchema = z.strictObject({
   services: z.array(z.strictObject({
     service: serviceName, runtime, exposure: z.enum(['private', 'https']),
     containerPort: z.number().int().min(1).max(65535).optional(),
-    healthPath: readinessPath.optional(),
+    healthPath: readinessPathSchema.optional(),
     sharedIdentity: z.literal(true).optional(),
+    placement: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('omit') }),
+      z.strictObject({ kind: z.literal('pre_deploy'), consumerService: serviceName }),
+    ]).optional(),
+    omitDevelopmentSettings: z.array(z.enum(['extra_hosts', 'memswap_limit', 'tmpfs', 'develop', 'working_dir'])).max(5).optional(),
+    imageSource: z.strictObject({
+      kind: z.enum(['build', 'compose_image', 'publisher_release']),
+      registryConnectionId: id.optional(),
+    }).optional(),
+    buildTarget: z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/).optional(),
+    useImageStartup: z.literal(true).optional(),
+    bindMounts: z.array(z.discriminatedUnion('action', [
+      z.strictObject({ target: z.string().max(4096).startsWith('/'), action: z.literal('omit') }),
+      z.strictObject({ target: z.string().max(4096).startsWith('/'), action: z.literal('named_volume'), volume: serviceName }),
+    ])).max(50).optional(),
     inputs: z.array(z.union([
       z.strictObject({ input: namedInput, source: z.enum(['secret', 'variable']), name: namedInput }),
       z.strictObject({ input: namedInput, source: z.literal('resource'), service: serviceName,
-        output: z.enum(['connection_url', 'host', 'port']) }),
+        output: z.enum(['connection_url', 'host', 'port', 'database', 'username', 'password']) }),
     ])).max(100),
     volumes: z.array(z.union([
       z.strictObject({ volume: serviceName, storage: z.literal('new') }),
@@ -30,11 +45,14 @@ export const AppHostingMappingsSchema = z.strictObject({
 });
 export type AppHostingMappings = z.infer<typeof AppHostingMappingsSchema>;
 
+export const OpenAppDestinationSchema = z.strictObject({ service: serviceName, path: readinessPathSchema });
+
 export const AppEnvironmentDraftSchema = z.strictObject({
   teamId: id, appId: z.uuid(),
   name: z.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: z.string().min(1).max(180),
   mappings: AppHostingMappingsSchema,
+  openAppDestination: OpenAppDestinationSchema.optional(),
   nonsecretValues: z.array(nonsecretValue).max(100).optional(),
   secretPlacements: z.array(z.strictObject({
     name: namedInput, key: z.string().length(64), requestHash: z.string().length(64),
@@ -49,7 +67,14 @@ export type AppEnvironmentCreate = {
   key: string;
   requestHash: string;
 };
-export type AppEnvironmentWrite = AppEnvironmentCreate & { previousRevision: string };
+export type AppEnvironmentWrite = AppEnvironmentCreate & { previousRevision: string; change?: 'open_app_destination' };
+
+export function mergeAppEnvironmentWrite(candidate: AppEnvironmentDraft, current: AppEnvironmentDraft, change?: AppEnvironmentWrite['change']) {
+  const linkOnly = change === 'open_app_destination';
+  const { openAppDestination: _old, ...base } = linkOnly ? current : candidate;
+  const destination = linkOnly ? candidate.openAppDestination : current.openAppDestination;
+  return { ...base, ...(destination ? { openAppDestination: destination } : {}) };
+}
 export type AppEnvironmentWriteResult =
   | { status: 'saved'; draft: AppEnvironmentDraft }
   | { status: 'missing' | 'forbidden' | 'conflict' | 'stale' | 'limit' };

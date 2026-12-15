@@ -1,0 +1,29 @@
+---
+import StatusChip from '../account/StatusChip.astro';
+import type { ProgressMilestone } from './progress-milestones.ts';
+
+interface Props { label: string; steps: ProgressMilestone[]; markers?: boolean; }
+const { label, steps, markers } = Astro.props;
+---
+<ol class:list={['panel workspace-list progress-milestones', markers && 'with-markers']} aria-label={label} role="list">
+  {steps.map(({ title, description, status, tone, active }) => <li aria-current={active ? 'step' : undefined}>
+    {markers && <span class="marker" aria-hidden="true">{tone === 'success' ? '✓' : tone === 'attention' ? '!' : active ? '↻' : '○'}</span>}
+    <div><strong>{title}</strong><p>{description}</p></div>
+    <div class="milestone-status"><StatusChip {tone}>{status}</StatusChip></div>
+  </li>)}
+</ol>
+
+<style>
+  .progress-milestones { margin: 0; padding: 0; }
+  .progress-milestones > li { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(34%); align-items: start; gap: .5rem; padding: .55rem .75rem; font-size: .875rem; line-height: 1.4; }
+  .progress-milestones > li > div { min-inline-size: 0; overflow-wrap: anywhere; gap: .1rem; }
+  .progress-milestones > li > .milestone-status { display: block; }
+  li p { color: var(--muted); margin: 0; font-size: .8125rem; line-height: 1.4; }
+  .progress-milestones.with-markers > li { grid-template-columns: auto minmax(0, 1fr) minmax(9rem, 24%); align-items: center; gap: .65rem; padding-block: .65rem; }
+  .marker { display: grid; inline-size: 1.75rem; block-size: 1.75rem; place-items: center; border-radius: .35rem; background: var(--subtle); color: var(--link); }
+  @container (width < 30rem) {
+    .progress-milestones > li { gap: .4rem; padding-inline: .6rem; }
+    .progress-milestones.with-markers > li { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+    .with-markers > li > .milestone-status { grid-column: 2; }
+  }
+</style>

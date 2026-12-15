@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { installationHostingConfiguration } from '../../workspaces/src/installation-plan.ts';
 import {
   API_CLIENT_ID,
   AUDIT_DETAIL_KEYS_ALLOWLIST,
@@ -343,10 +344,8 @@ test('a hosted realm is seeded with the UI origin the platform description decla
 });
 
 test('platfolio\'s own description answers for its own realms -- production, staging, and the development overlay', () => {
-  // The maintainers chose the UI hostnames; `compose.yaml` is where they are written, so this reads them back
-  // out of the file instead of restating them here. Mutating either hostname in the composition fails this test
-  // by name -- which is the whole reason the composition, and not a script constant, is the owner of the fact.
-  const own = declaredEnvironmentsFrom(fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8'));
+  const hosting = installationHostingConfiguration(['hub']);
+  const own = declaredEnvironmentsFrom(fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8'), hosting.services);
   const production = declaredUiOrigins(own, 'platfolio');
   const staging = declaredUiOrigins(own, 'platfolio-staging');
   assert.deepEqual(production?.origins, ['https://platfolio.dev'], 'the production UI origin compose.yaml declares');
@@ -356,11 +355,11 @@ test('platfolio\'s own description answers for its own realms -- production, sta
 
   // The UI is a third host, not a relabelling of the API or identity hosts: those two appear in the composition
   // as domains, and neither may have been renamed to the UI hostname by accident.
-  const hosts = fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8').match(/domains: \[([^\]]+)\]/g)?.join(' ') ?? '';
+  const hosts = Object.values(hosting.services ?? {}).flatMap(({ hosting: service }) => service?.domains ?? []);
   assert.ok(hosts.includes('api.platfolio.dev'), `api.platfolio.dev must stay declared as the API's domain, got "${hosts}"`);
   assert.ok(hosts.includes('auth.platfolio.dev'), `auth.platfolio.dev must stay declared as the identity domain, got "${hosts}"`);
   for (const retired of ['app.platfolio.dev', 'staging-app.platfolio.dev', 'staging.platfolio.dev']) {
-    for (const f of ['compose.yaml', 'compose.dev.yaml', 'apps/control-plane/src/cors.ts', 'scripts/seed-identity.ts']) {
+    for (const f of ['.platfolio/hosting.yaml', 'compose.yaml', 'compose.dev.yaml', 'apps/control-plane/src/cors.ts', 'scripts/seed-identity.ts']) {
       assert.ok(!fs.readFileSync(path.join(root, f), 'utf8').includes(retired), `${f} still names the retired UI host ${retired}`);
     }
   }

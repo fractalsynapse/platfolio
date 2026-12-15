@@ -17,7 +17,7 @@ type MarketplaceConnection = components['schemas']['MarketplaceConnection'];
 export function bindPrivateSetup(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   apiOrigin: string, request: typeof fetch, operations: ReturnType<typeof setupOperations>,
   registry?: NonNullable<ReturnType<typeof bindSpokeRegistry>>['status']) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   const owner = customer?.ownerSubject;
   const clientSecret = config.privateSetupKey;
   if (!customer || !owner || !clientSecret) return;
@@ -59,7 +59,7 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
       if (latest?.state === 'applying' && Date.parse(latest.expiresAt) > Date.now()) market = 'connecting';
       else if (latest && latest.state !== 'succeeded') market = 'failed';
     }
-    const chosen = revoked || choice?.marketplace === false || (choice?.marketplace === true && market === 'connected');
+    const chosen = revoked || market === 'connected' || choice?.marketplace === false;
     const currentStep = status.temporaryPasswordActive ? 'change_password' : !status.smtpConfigured ? 'verify_mail'
       : storage.state !== 'ready' ? 'prepare_vault' : chosen ? 'ready' : 'connect_services';
     const setup: Setup = { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
@@ -114,6 +114,13 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
       return result.body === 'enrolled' ? 'succeeded' : result.body === 'refused' ? 'failed' : 'uncertain';
     });
   });
+  const pairing = bindProtectedOperation(contract, context, 'startMarketplacePairing', async ({ operator, path }) => {
+    if (path.teamId !== teamId || !await localOwner(operator)) return { status: 404 };
+    const workerResponse = await worker.call('marketplace-start-pairing');
+    if (workerResponse.status === 409) return { status: 409, reason: 'Prepare Vault and verify the marketplace configuration.' };
+    if (!workerResponse.ok || !validateResponse(contract.api, 'startMarketplacePairing', 201, workerResponse.body).ok) return { status: 503 };
+    return { status: 201, body: workerResponse.body as components['schemas']['BrowserFlow'] };
+  });
   const readVault = bindProtectedOperation(contract, context, 'getVault', async ({ operator }) => {
     if (operator.claims.issuer !== config.issuer) return { status: 403 };
     const member = await context.store.getTeamMember(teamId, operator.person.id);
@@ -142,6 +149,6 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     if (typeof artifact !== 'string' || !/^[a-zA-Z0-9+/=]{512}$/.test(artifact)) return { status: 503 };
     return { status: 200, body: { encryptedRecovery: artifact } };
   });
-  return { routes: [setup, choice, enroll, readVault, recover, download], readers: [getConnection],
+  return { routes: [setup, choice, enroll, pairing, readVault, recover, download], readers: [getConnection],
     admitted: identity.admitted, invalidate: identity.invalidate, readMarketplace: marketplace };
 }

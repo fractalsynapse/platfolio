@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { makeVaultOwnerKey } from '@platfolio/workspaces/recovery-crypto';
+import { githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
@@ -9,11 +10,11 @@ import { verifyServiceDraftInBrowser } from './service-drafts.ts';
 import { verifyWorkerProcessingCheck } from './worker-processing.ts';
 import { verifyIdentityProviderSetup } from './identity-provider-setup.ts';
 import { expectServiceImageDigest } from './deployment-evidence.ts';
-import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environment-configuration.ts';
+import { openAcquiredConfiguration, verifyHeaderLabelReview, verifyOpenAppDestination } from './environment-configuration.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { verifyComposeFileReview } from './compose-file-review.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
-import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy, verifyUpstreamRegistryRefusal } from './private-registry.ts';
+import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy, verifyUpstreamRegistry } from './private-registry.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
@@ -25,9 +26,10 @@ import { verifyNotificationSettings } from './notification-settings.ts';
 import { verifyHubFederation } from './hub-federation.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(540_000);
+  test.setTimeout(660_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
-  await page.goto(site + '/dashboard');
+  await page.goto(site + '/');
+  await expect(page).toHaveURL((url) => url.origin === new URL(identity).origin);
   await page.locator('#username').fill('owner@fixture.test');
   await page.locator('#password').fill('fixture-temporary-owner-password-0123456789');
   await page.locator('#kc-login').click();
@@ -78,13 +80,19 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   expect((await readFile(await repeatDownload.path())).equals(await readFile(ownerKey))).toBe(true);
   await page.getByLabel('I saved the owner key').check();
   const existingOwnerKey = page.getByLabel(/Use an existing owner key/);
-  await existingOwnerKey.setInputFiles({ name: 'other-workspace.json', mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ installationId: 'other-workspace', publicKey: 'fixture', privateKey: 'fixture' })) });
+  const generated = JSON.parse(await readFile(ownerKey, 'utf8')) as Awaited<ReturnType<typeof makeVaultOwnerKey>>;
+  const reusable = { installationId: 'another-workspace', ...await makeVaultOwnerKey() };
+  await existingOwnerKey.setInputFiles({ name: 'mismatched-owner-key.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...reusable, privateKey: generated.privateKey })) });
   await page.getByRole('button', { name: 'Initialize vault' }).click();
-  await expect(page.getByRole('alert')).toHaveText(/This owner key belongs to a different workspace/);
+  await expect(page.getByRole('alert')).toHaveText('Choose an intact owner key file downloaded from Platfolio.');
   await expect(page).toHaveURL(site + '/dashboard/setup');
-  await existingOwnerKey.setInputFiles([]);
+  await writeFile(ownerKey, JSON.stringify(reusable));
+  await existingOwnerKey.setInputFiles(ownerKey);
+  const initialization = page.waitForRequest((request) => request.method() === 'POST' && request.url() === site + '/dashboard/setup');
   await page.getByRole('button', { name: 'Initialize vault' }).click();
+  const vaultFields = new URLSearchParams((await initialization).postData() ?? '');
+  expect([...vaultFields.keys()].sort()).toEqual(['encryptedHandoff', 'requestKey', 'setupAction']);
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   await expect(page.getByRole('heading', { name: 'Save the vault recovery file' })).toBeVisible({ timeout: 45_000 });
   await page.setViewportSize({ width: 360, height: 800 });
@@ -102,13 +110,33 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByLabel('Saved owner key').setInputFiles(ownerKey);
   await recoveryInput.setInputFiles(recovery);
   await page.getByLabel('I saved both the owner key and recovery file').check();
+  // Interrupt the browser response after the API has accepted the real Vault operation.
+  await page.route(site + '/dashboard/setup', async (route) => {
+    const response = await route.fetch({ maxRedirects: 0 });
+    expect(response.status()).toBe(202);
+    await route.abort('connectionreset');
+  }, { times: 1 });
   await page.getByRole('button', { name: 'Verify secret storage' }).click();
-  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole('alert')).toHaveText(/could not confirm the Vault request/);
+  await expect(page).toHaveURL(site + '/dashboard/setup');
+  await expect(page.getByRole('button', { name: 'Verify secret storage' })).toBeDisabled();
+  await expect.poll(async () => {
+    const setupPage = await page.request.get(site + '/dashboard/setup');
+    return (await setupPage.text()).includes('>Connect services</h1>');
+  }, { timeout: 45_000 }).toBe(true);
+  await page.getByRole('link', { name: 'Check setup status' }).click();
+  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
   await expect(page.getByText(`The ${external ? 'existing' : 'included'} private registry is configured for this workspace.`)).toBeVisible();
   await expect(page.getByText('Hub team Fixture team')).toBeVisible();
   await page.getByRole('button', { name: 'Finish setup and connect later' }).click();
   await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
+  await page.goto(site + '/dashboard/setup?repairVault=1&returnTo=%2Fdashboard%2Fsetup');
+  await expect(page.getByRole('heading', { name: 'Verify Vault access' })).toBeVisible();
+  await page.getByLabel('Saved owner key').setInputFiles(ownerKey);
+  await page.getByLabel(/^Recovery file/).setInputFiles(recovery);
+  await page.getByLabel('I saved both the owner key and recovery file').check();
+  await page.getByRole('button', { name: 'Verify Vault access' }).click();
+  await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('link', { name: 'Open private workspace' }).click();
   await page.getByRole('link', { name: 'Marketplace setup' }).click();
   await page.getByRole('checkbox', { name: /Connect to the Platfolio marketplace/ }).check();
@@ -122,7 +150,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('definition').filter({ hasText: /^Connected\s/ })).toBeVisible();
   await captureLayout(page, info, 'owner-setup-ready');
-  await page.goto(site + '/dashboard/administration');
+  await page.getByRole('link', { name: 'Open private workspace' }).click();
+  await page.goto(site + '/');
+  await expect(page).toHaveURL(site + '/dashboard');
+  await expect(page.getByRole('link', { name: 'Add app', exact: true })).toBeVisible();
+  await page.getByLabel('Account menu', { exact: true }).click();
+  await page.getByRole('group', { name: 'Installation' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
   await expect(relayPort).toHaveValue('1025');
@@ -154,6 +187,19 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
+  const teamViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: teamViewport.height });
+  const teamNavigation = page.getByRole('navigation', { name: 'Team navigation' });
+  await expect(teamNavigation.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('region', { name: 'Apps in this team' })).toContainText('No apps yet');
+  await page.setViewportSize({ width: 360, height: teamViewport.height });
+  const teamSection = teamNavigation.getByLabel('Team section: Overview');
+  await teamSection.focus();
+  await teamSection.press('Enter');
+  await expect(teamNavigation.getByRole('link', { name: 'Connections' })).toBeVisible();
+  await teamSection.press('Escape');
+  await expect(teamNavigation.getByRole('link', { name: 'Connections' })).toBeHidden();
+  await page.setViewportSize(teamViewport);
   await openSection(page, 'Team', 'Connections');
   await expect(page.getByRole('heading', { name: 'Connected providers' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Included services' })).toBeVisible();
@@ -161,55 +207,44 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: /Railway access/ }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
-  await page.goto(connection + '?railway=expired');
-  await expect(page.getByRole('status')).toContainText('Railway authorization expired. Connect Railway again to continue.');
-  let code = 'fixture-other-workspace';
-  await page.route((url) => url.origin + url.pathname === connection, async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST' || new URLSearchParams(request.postData() ?? '').get('action') !== 'reconnect') {
-      return route.continue();
-    }
-    // Run the real browser action and emulate the provider's consent screen locally.
-    const prepared = await route.fetch({ maxRedirects: 0 });
-    expect(prepared.status()).toBe(303);
-    const consent = new URL(prepared.headers().location!);
-    expect(consent.origin + consent.pathname).toBe('https://backboard.railway.com/oauth/auth');
-    const target = new URL(consent.searchParams.get('redirect_uri')!);
-    expect(target.hostname).toBe('127.0.0.1');
-    expect(consent.searchParams.get('code_challenge_method')).toBe('S256');
-    target.search = new URLSearchParams({ code, state: consent.searchParams.get('state')!, iss: consent.origin }).toString();
-    await route.fulfill({ contentType: 'text/html',
-      body: '<a href="' + target.href.replaceAll('&', '&amp;') + '">Authorize fixture workspace</a>' });
-  });
-  await page.getByRole('button', { name: 'Connect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=retry');
-  await expect(page.getByRole('status')).toContainText('Railway did not confirm access to this workspace.');
-  code = 'fixture-approved-workspace';
-  await page.getByRole('button', { name: 'Connect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=connected');
+  const firstToken = 'fixture-spoke-workspace-token-one';
+  const secondToken = 'fixture-spoke-workspace-token-two';
+  const workspaceToken = page.getByRole('form', { name: 'Railway workspace token' }).getByLabel('Workspace token');
+  await workspaceToken.fill('fixture-wrong-workspace-token');
+  await page.getByRole('button', { name: 'Verify and connect' }).click();
+  await expect(page.getByRole('alert')).toContainText('scoped only to the displayed workspace');
+  await workspaceToken.fill(firstToken);
+  const submitted = page.waitForRequest((request) => request.method() === 'POST' && request.url() === connection);
+  await page.getByRole('button', { name: 'Verify and connect' }).click();
+  const fields = new URLSearchParams((await submitted).postData() ?? '');
+  expect(fields.has('encryptedHandoff')).toBe(true);
+  expect(fields.toString().includes(firstToken)).toBe(false);
+  await expect(page).toHaveURL(connection + '?railway=token-saved');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Review disconnection' }).click();
   await expect(page.getByRole('heading', { name: 'Review Railway disconnection' })).toBeVisible();
   await expect(page.getByText(/Running deployments and their storage stay in Railway/)).toBeVisible();
+  await expect(page.getByText(/Revoke this spoke’s token in Railway/)).toBeVisible();
+  await writeFile(process.env.PLAYWRIGHT_RAILWAY_REVOKED_TOKEN!, firstToken, { mode: 0o600 });
   await page.getByRole('button', { name: 'Disconnect Railway' }).click();
   await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
   await expect(page.getByText('Spoke connection removed', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to connection' }).click();
   await expect(page).toHaveURL(connection);
   await expect(page.getByText(/Revoked connection for/)).toBeVisible();
-  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
-  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
-  await expect(page).toHaveURL(connection + '?railway=connected');
+  await workspaceToken.fill(secondToken);
+  await page.getByRole('button', { name: 'Verify and connect' }).click();
+  await expect(page).toHaveURL(connection + '?railway=token-saved');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
   const connections = connection.slice(0, -'/railway'.length);
-  await page.goto(connections);
-  await page.getByRole('link', { name: /GitHub access/ }).click();
-  const github = page.url();
+  const appImport = connections.slice(0, -'/connections'.length) + '/apps/new?source=github';
+  await page.goto(appImport);
+  await page.getByRole('link', { name: 'Connect GitHub', exact: true }).click();
+  const github = page.url().split('?')[0]!;
+  await expect(page.getByRole('link', { name: /workspace home$/ })).toHaveAttribute('href', new URL(connections).pathname.slice(0, -'/connections'.length));
   const githubStatePath = process.env.PLATFOLIO_TEST_GITHUB_STATE!;
   let githubState = '';
   const authTarget = 'https://github.com/organizations/platfolio-fixtures/settings/apps/new';
@@ -245,9 +280,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   });
   await page.getByRole('button', { name: 'Choose repositories in GitHub' }).click();
   await page.getByRole('link', { name: 'Return to private Platfolio' }).click();
+  await expect(page).toHaveURL(appImport);
+  await expect(page.getByRole('combobox', { name: 'Repository' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.goto(github);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
-  await page.unrouteAll({ behavior: 'wait' });
   await verifyGithubRepositoryReturn(page, { path: githubStatePath, state: githubState, repository: githubFixtureRepo });
   await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
@@ -259,9 +297,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await captureLayout(page, info, 'import-from-github');
   await page.getByRole('link', { name: 'Import from GitHub' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Compose from GitHub');
-  await page.getByLabel('App URL name').fill('compose-from-github');
   await page.getByRole('combobox', { name: 'Repository', exact: true }).selectOption(githubFixtureRepo);
-  await page.getByLabel('Commit SHA').fill(githubFixtureCommit);
+  await page.getByLabel('Git tag').selectOption(githubFixtureTag);
+  await expect(page.getByRole('button', { name: 'Show older tags', includeHidden: true })).toBeHidden();
   await page.getByLabel('Compose path').fill('infra/compose.yaml');
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
   await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
@@ -277,7 +315,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
   await captureLayout(page, info, 'registry');
-  await verifyUpstreamRegistryRefusal(page, () => captureLayout(page, info, 'registry-connect'));
+  await verifyUpstreamRegistry(page, () => captureLayout(page, info, 'registry-connect'),
+    () => captureLayout(page, info, 'registry-existing-connected'));
   const verifyIncludedRegistry = page.getByRole('button', { name: 'Verify included registry' });
   if (external) await expect(verifyIncludedRegistry).toHaveCount(0);
   else {
@@ -360,6 +399,20 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
   await openAcquiredConfiguration(page, info);
+  const recipe = page.getByRole('region', { name: 'Compose recipe' });
+  await expect(recipe.getByRole('tabpanel')).toContainText('app-db:');
+  await expect(recipe.getByRole('tabpanel').locator('pre.astro-code')).toBeVisible();
+  await recipe.getByRole('tab', { name: 'compose.yaml' }).press('ArrowRight');
+  await expect(recipe.getByRole('tab', { name: 'Hosting overlay', selected: true })).toBeFocused();
+  await expect(recipe.getByRole('tabpanel')).toContainText('managed: postgres');
+  await recipe.getByRole('tab', { name: 'environment.yaml' }).click();
+  await expect(recipe.getByRole('tabpanel')).toContainText('UI_BRAND');
+  await expect(page.getByRole('heading', { name: 'app-db', exact: true })).toBeVisible();
+  const releaseService = page.getByRole('group', { name: 'web', exact: true });
+  await expect(releaseService.getByText('From release')).toBeVisible();
+  await expect(releaseService.getByText(/^sha256:[a-f0-9]{64}$/)).toBeVisible();
+  await expect(releaseService.getByLabel('Runtime')).toHaveCount(0);
+  await expect(releaseService.getByLabel(/^Source for /)).toHaveCount(0);
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
@@ -380,6 +433,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
   await verifyAppSecretPlacement(page, info);
   await verifyAppDomains(page, info);
+  await verifyOpenAppDestination(page);
   await verifyNotificationInbox(page, info);
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await expectServiceImageDigest(page, /web · sha256:[a-f0-9]{64}/);
@@ -412,7 +466,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('combobox', { name: 'Destination repository', exact: true }).selectOption(githubFixtureRepo);
   await page.getByRole('button', { name: 'Review starter import' }).click();
   await expect(page.getByRole('heading', { name: 'Review starter import' })).toBeVisible();
-  await expect(page.getByText(/Copy the released source from platfolio-fixtures\/starter-template at [a-f0-9]{40}/)).toBeVisible();
+  await expect(page.getByText('Copy the released source from platfolio-fixtures/starter-template at 0.1.0.', { exact: true })).toBeVisible();
   await expect(page.getByText('Include .github/workflows/build.yaml.', { exact: true })).toBeVisible();
   await expect(page.getByText(/source-fixture · main/)).toBeVisible();
   await page.getByRole('button', { name: 'Approve and create project' }).click();

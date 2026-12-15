@@ -46,31 +46,7 @@ export class ExtensionService extends Service<{ extensions?: readonly ExtensionD
 
   async *[Service.init](): AsyncGenerator<() => Promise<void>, void, void> {
     const disposers: Array<{ id: string; dispose: () => void | Promise<void> }> = [];
-    for (const extension of this.extensions) {
-      if (this.installed.includes(extension.id)) {
-        throw new Error(`extension "${extension.id}" is registered twice -- two fibers for one capability is how a controller reconciles the same instance concurrently`);
-      }
-      const routeCount = extension.routes?.length ?? 0;
-      const deps = ['server', ...(extension.requires ?? [])];
-      // One injected fiber per capability: routes register through the transport, and handlers see only the
-      // services they declared.
-      const cleanup = await this.ctx.inject(deps, async (scoped: Context): Promise<() => void | Promise<void>> => {
-        for (const route of extension.routes ?? []) {
-          scoped.server.addRoute({
-            ...route,
-            operationId: route.operationId || `${extension.id}:${route.method} ${route.path}`,
-            handle: (request: Request, params: Record<string, string>) => route.handle(request, params, scoped),
-          });
-        }
-        if (!extension.onBoot) return () => undefined;
-        const result = await extension.onBoot(scoped);
-        return typeof result === 'function' ? result : () => undefined;
-      });
-      this.installed.push(extension.id);
-      if (typeof cleanup === 'function') disposers.push({ id: extension.id, dispose: cleanup as () => void | Promise<void> });
-      this.ctx.logger.info(`extension ${extension.id} installed (${String(routeCount)} route(s), deps ${deps.join(', ')})`);
-    }
-    yield async () => {
+    const dispose = async () => {
       const failures: string[] = [];
       // Reverse registration order: a capability that started later may depend on the earlier one, so it stops
       // first. A teardown error is logged, never swallowed, because a half-stopped runtime is what a restart
@@ -84,6 +60,36 @@ export class ExtensionService extends Service<{ extensions?: readonly ExtensionD
       }
       if (failures.length > 0) this.ctx.logger.error(`extension teardown failed for ${failures.join(' | ').slice(0, 300)}`);
     };
+    try {
+      for (const extension of this.extensions) {
+        if (this.installed.includes(extension.id)) {
+          throw new Error(`extension "${extension.id}" is registered twice -- two fibers for one capability is how a controller reconciles the same instance concurrently`);
+        }
+        const routeCount = extension.routes?.length ?? 0;
+        const deps = ['server', ...(extension.requires ?? [])];
+        // One injected fiber per capability: routes register through the transport, and handlers see only the
+        // services they declared.
+        const cleanup = await this.ctx.inject(deps, async (scoped: Context): Promise<() => void | Promise<void>> => {
+          for (const route of extension.routes ?? []) {
+            scoped.server.addRoute({
+              ...route,
+              operationId: route.operationId || `${extension.id}:${route.method} ${route.path}`,
+              handle: (request: Request, params: Record<string, string>) => route.handle(request, params, scoped),
+            });
+          }
+          if (!extension.onBoot) return () => undefined;
+          const result = await extension.onBoot(scoped);
+          return typeof result === 'function' ? result : () => undefined;
+        });
+        this.installed.push(extension.id);
+        if (typeof cleanup === 'function') disposers.push({ id: extension.id, dispose: cleanup as () => void | Promise<void> });
+        this.ctx.logger.info(`extension ${extension.id} installed (${String(routeCount)} route(s), deps ${deps.join(', ')})`);
+      }
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+    yield dispose;
   }
 }
 

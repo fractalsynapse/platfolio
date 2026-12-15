@@ -23,7 +23,7 @@ interface Props {
   applyTarget?: { pin: string; deployment: string; services: string[] } | undefined;
   applyError?: string | undefined;
   secret?: {
-    edit: string | null; saved: string | null; error?: string | undefined; key?: string | undefined;
+    edit: string | null; saved: string | null; error?: string | undefined; key?: string | undefined; checkVault?: boolean;
     teamId: string; appId: string; environment: string; connection: string;
   } | undefined;
 }
@@ -100,10 +100,12 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
       <input type="hidden" name="configurationRevision" value={revision} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Variable name
-        <input name="variableName" spellcheck="false" value={submittedName ?? selected?.name ?? ''} maxlength="128"
-          readonly={Boolean(selected)} list={suggestedNames.length ? 'mapped-variable-names' : undefined} required />
+        {!selected && suggestedNames.length ? <select name="variableName" required>
+          {suggestedNames.length > 1 && <option value="" selected={!submittedName}>Choose a Compose input</option>}
+          {suggestedNames.map((name) => <option value={name} selected={name === submittedName}>{name}</option>)}
+        </select> : <input name="variableName" spellcheck="false" value={submittedName ?? selected?.name ?? ''} maxlength="128"
+          readonly={Boolean(selected)} required />}
       </label>
-      {suggestedNames.length > 0 && <datalist id="mapped-variable-names">{suggestedNames.map((name) => <option value={name} />)}</datalist>}
       <label>Value <input name="variableValue" value={selected?.value ?? ''} maxlength="4096" required
         aria-describedby="variable-custody" /></label>
       <p class="muted" id="variable-custody">Use this field for public or nonsensitive settings. Saved changes take effect on the next approved deployment.</p>
@@ -115,7 +117,7 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
   </section>
   <section aria-labelledby="environment-secrets">
     <h2 id="environment-secrets">Secrets</h2>
-    <p class="muted">Values stay with their configured destination.</p>
+    <p class="muted">This workspace saves new secret values in its Vault and delivers them to the configured service.</p>
     {data.secrets.length || references.length ? <ul class="panel workspace-list config-list">
       {data.secrets.map((secret) => <>
         <li>
@@ -130,6 +132,8 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
         </li>
         {owner && editor?.edit === secret.name && <li class="config-secret-editor" id="secret-editor">
           {editor.error && <p class="workspace-error" role="alert">{editor.error}</p>}
+          {editor.checkVault && <p><a href={'/dashboard/setup?' + new URLSearchParams({ repairVault: '1',
+            returnTo: address + '?secret=' + encodeURIComponent(secret.name) })}>Verify Vault access</a></p>}
           {editor.key ? <AppSecretForm client:load workerKey={editor.key} teamId={editor.teamId} appId={editor.appId}
             environment={editor.environment} name={secret.name} requestKey={randomUUID()} cancel={address + '#environment-secrets'}
             replace={secret.status === 'set'} />

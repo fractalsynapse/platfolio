@@ -1,5 +1,7 @@
+import { defaultsText } from '../../../api/test/fixtures/maintainer-hosting.ts';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
+import { placedCompose } from '../../../api/test/fixtures/compose-placement.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 
@@ -16,10 +18,9 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml',
     buffer: Buffer.from(composeInclude + draftCompose) });
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
-  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('include');
-  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('all required services');
-  await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('./worker.yaml');
+  await expect(page.getByRole('alert')).toContainText('without external includes');
+  await expect(page.getByRole('alert')).toContainText('all required services');
+  await expect(page).toHaveURL(addApp);
   await page.goto(addApp);
   await page.getByLabel('App name', { exact: true }).fill('Starter Web');
   await page.getByLabel('App URL name').fill('starter-web');
@@ -28,7 +29,10 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
     '      - { type: volume, source: jobs, target: /var/lib/jobs }', 'volumes:', '  jobs:',
   ].join('\r\n'));
   await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(withWorker) });
+  await page.getByLabel('Hosting defaults').setInputFiles({ name: 'hosting.yaml', mimeType: 'text/yaml',
+    buffer: Buffer.from(defaultsText) });
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByText('Hosting defaults found')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('3 services found.');
   await expect(page.getByText('Container ports 8080')).toBeVisible();
@@ -36,7 +40,7 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   const draft = page.url();
   await page.reload();
   await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
   await page.getByRole('link', { name: 'View preparation' }).click();
   await expect(page.getByRole('heading', { name: 'App source prepared' })).toBeVisible();
   await page.getByRole('link', { name: 'Inspect Compose' }).click();
@@ -45,6 +49,8 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await expect(page.getByRole('heading', { name: 'Configuration', exact: true })).toBeVisible();
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
   await expect(page.getByLabel('Original Compose source')).toContainText('5353:53/udp');
+  await expect(page.getByLabel('Original Compose source').locator('.line').first()).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Managed Redis' })).toHaveCount(0);
   const settings = page.url();
   const otherTab = await page.context().newPage();
   await otherTab.goto(settings);
@@ -52,6 +58,11 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   const db = page.getByRole('group', { name: 'db', exact: true });
   const queue = page.getByRole('group', { name: 'queue', exact: true });
   await expect(web.getByLabel('Container port').getByRole('option')).toHaveText(['Choose a port', '8080']);
+  await expect(web.getByLabel('Public access')).toHaveValue('https');
+  await expect(web.getByLabel('HTTP readiness path')).toHaveValue('/health');
+  await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
+  await page.getByLabel('View maintainer hosting defaults', { exact: true }).click({ timeout: 5_000 });
+  await expect(page.getByLabel('Maintainer hosting defaults', { exact: true })).toContainText('healthPath');
   await expect(queue.getByLabel('Public access')).toHaveValue('private');
   await expect(queue.getByRole('option', { name: 'Public HTTPS' })).toHaveCount(0);
   await expect(queue.getByLabel('Container port')).toHaveCount(0);
@@ -68,6 +79,7 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await page.goto(settings);
   await expect(web.getByLabel('Public access')).toHaveValue('https');
   await expect(web.getByLabel('HTTP readiness path')).toHaveValue('/healthz');
+  await expect(web.getByText('Workspace override', { exact: true }).first()).toBeVisible();
   await expect(web.getByLabel('Source for DATABASE_URL')).toHaveValue('db:connection_url');
   await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
   await expect(queue.getByLabel('Public access')).toHaveValue('private');
@@ -84,4 +96,37 @@ export async function verifyComposeFileReview(page: Page, info: TestInfo, connec
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
   await page.getByRole('link', { name: 'Back to configuration' }).click();
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
+
+  await page.goto(addApp);
+  await page.getByLabel('App name', { exact: true }).fill('Compose placement');
+  await page.getByLabel('App URL name').fill('compose-placement');
+  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(placedCompose) });
+  await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('memswap_limit');
+  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await page.getByLabel('Hosting connection').selectOption('railway');
+  await web.getByLabel('Public access').selectOption('https');
+  await web.getByLabel('Container port').selectOption('8080');
+  await web.getByLabel('Source for PGPASSWORD').selectOption('db:password');
+  await db.getByLabel('Runtime').selectOption('managed_postgres');
+  const migrate = page.getByRole('group', { name: 'migrate', exact: true });
+  await migrate.getByLabel('Runtime').selectOption('pre-deploy:web');
+  await expect(migrate.getByLabel('Public access')).toBeHidden();
+  await page.getByRole('group', { name: 'mail', exact: true }).getByLabel('Runtime').selectOption('omit');
+  await web.getByLabel('Omit local host gateway alias').check();
+  await web.getByLabel('Omit local swap limit').check();
+  const placedSettings = page.url();
+  await page.getByRole('button', { name: 'Save hosting settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
+  await page.goto(placedSettings);
+  await expect(migrate.getByLabel('Runtime')).toHaveValue('pre-deploy:web');
+  await expect(web.getByLabel('Source for PGPASSWORD')).toHaveValue('db:password');
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Keep the original development Compose.');
+  await captureLayout(page, info, 'compose-service-placements');
+  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
+  await expect(page.getByText('Leave mail out of this deployment.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Run migrate before web deploys, using the consumer image and mapped inputs.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toBeVisible();
+  await captureLayout(page, info, 'compose-service-placement-review');
 }

@@ -5,7 +5,7 @@ import { bindConnectionReviews } from './connection-reviews.ts';
 
 export function bindMarketplaceConnectionReviews(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, installationId: string, request: typeof fetch) {
-  const customer = config.role === 'private' ? config.customerLaunch : undefined;
+  const customer = config.customerLaunch;
   if (!customer) return;
   const worker = customerLaunch(customer, request);
 

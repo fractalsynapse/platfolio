@@ -4,7 +4,7 @@ import { EnvironmentRemovalCommandSchema, physicalServiceName, RailwayEnvironmen
   RailwayRetainedPlacementSchema, RetainedLifecycleCommandSchema, samplePlan,
   StateSnapshotSchema, type HostingTarget, type ImageSwitchPin } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 
 test('the spoke restarts a retained release and removes only its reviewed staging resources with the hub unavailable', async () => {
   const railway = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
@@ -43,6 +43,7 @@ test('the spoke restarts a retained release and removes only its reviewed stagin
   }, railway);
   const app = hosting.bindInstance!(target)!;
   assert.equal((await app.applyPlan(plan)).verified, true);
+  assert.equal(verifiedCopies, 1);
   const snapshot = await app.readState(plan.instanceId);
   const observed = snapshot.services.find(({ name }) => name === physicalServiceName(service.name, 'staging'));
   assert.ok(observed?.deploymentId);
@@ -65,7 +66,7 @@ test('the spoke restarts a retained release and removes only its reviewed stagin
   assert.equal(railway.deploys, deploys);
   available = true;
   const resumed = StateSnapshotSchema.parse(await hosting.retainedLifecycle(resume));
-  assert.equal(verifiedCopies, 2);
+  assert.equal(verifiedCopies, 3);
   assert.equal(hubCalls, 0);
   assert.equal(resumed.services.find(({ environment }) => environment === 'staging')?.image, alias);
   assert.deepEqual(resumed.services.filter(({ environment }) => environment === 'production'),

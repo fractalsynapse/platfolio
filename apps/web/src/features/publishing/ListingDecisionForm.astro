@@ -1,0 +1,80 @@
+---
+import { randomUUID } from 'node:crypto';
+
+interface Props { view: 'visibility' | 'coverage'; page: string }
+
+const { view, page } = Astro.props;
+const visibility = [
+  { state: 'published', label: 'Public', button: 'Review making public', description: 'Appears in Explore and can be opened by its direct link.' },
+  { state: 'unlisted', label: 'Unlisted', button: 'Review unlisting', description: 'Hidden from Explore. Eligible buyers can use the existing direct link.' },
+  { state: 'retired', label: 'Retired', button: 'Review retirement', description: 'Closed to new acquisitions. Prior buyers return through their receipts.' },
+];
+---
+{view === 'visibility' ? <>
+  <ul class="panel workspace-list decision-options">
+    {visibility.map((option) => <li>
+      <div><strong>{option.label}</strong><p>{option.description}</p></div>
+      <form method="post">
+        <input type="hidden" name="action" value="review-visibility" />
+        <input type="hidden" name="visibility" value={option.state} />
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button secondary" type="submit">{option.button}</button>
+      </form>
+    </li>)}
+  </ul>
+  <p><a href={page}>Back to listing</a></p>
+</> : <div class="decision-grid">
+  <section aria-labelledby="coverage-form">
+    <h2 id="coverage-form">Buyer and coverage end</h2>
+    <form class="panel decision-form" method="post" data-coverage-form>
+      <input type="hidden" name="action" value="review-coverage" />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="endsAt" value="" />
+      <label>Buyer team ID <span aria-hidden="true">*</span>
+        <input name="buyerTeamId" required maxlength="128" pattern="[A-Za-z0-9_-]+" />
+      </label>
+      <label>Coverage ends
+        <input type="datetime-local" name="localEnd" aria-describedby="coverage-time-zone" />
+      </label>
+      <p id="coverage-time-zone">Your local time · Publisher grant</p>
+      <div class="workspace-actions">
+        <button class="button primary" type="submit" name="decision" value="grant">Review coverage grant</button>
+        <button class="button secondary" type="submit" name="decision" value="revoke">Review revocation</button>
+        <a href={page}>Cancel</a>
+      </div>
+    </form>
+  </section>
+  <aside class="panel decision-form">
+    <h2>What the buyer receives</h2>
+    <p>The buyer can acquire eligible releases during the grant. They choose when to deploy each acquisition.</p>
+    <p>Purchased coverage follows the buyer’s order.</p>
+  </aside>
+</div>}
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-coverage-form]')) {
+    form.addEventListener('submit', (event) => {
+      if ((event.submitter as HTMLButtonElement | null)?.value !== 'grant') return;
+      const picker = form.elements.namedItem('localEnd') as HTMLInputElement;
+      const end = new Date(picker.value);
+      if (!Number.isFinite(end.getTime()) || end.getTime() <= Date.now()) {
+        event.preventDefault();
+        picker.setCustomValidity('Choose a future end date.');
+        picker.reportValidity();
+        return;
+      }
+      (form.elements.namedItem('endsAt') as HTMLInputElement).value = end.toISOString();
+    });
+    form.querySelector<HTMLInputElement>('input[type=datetime-local]')?.addEventListener('input', ({ target }) => {
+      (target as HTMLInputElement).setCustomValidity('');
+    });
+  }
+</script>
+<style>
+  .decision-options { margin-block: 0 var(--space-4); }
+  .decision-options p, .decision-form p { margin: var(--space-1) 0; color: var(--muted); }
+  .decision-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: var(--space-4); }
+  .decision-form { display: grid; gap: var(--space-2); padding: var(--space-4); }
+  .decision-form label { display: grid; gap: var(--space-1); }
+  .decision-form h2 { margin: 0; }
+  @media (max-width: 700px) { .decision-grid { grid-template-columns: 1fr; } }
+</style>

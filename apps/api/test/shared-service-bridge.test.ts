@@ -6,8 +6,8 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, sharedServiceDiscoveryPath,
   spokeMarketplaceEnrollment, type SharedServiceQuery } from '@platfolio/workspaces/marketplace-enrollment';
-import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
-import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
+import { customerMarketplaceConnection } from '../../../packages/deployments/src/hosting/customer-marketplace-connection.ts';
+import type { MarketplaceGrant } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 import { productGateway } from '../src/product.ts';
 import { verifyServiceRelayThroughHttp } from './fixtures/service-relay-acceptance.ts';
 import { verifySpokeServiceRequests } from './fixtures/spoke-service-request-acceptance.ts';
@@ -22,7 +22,7 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
     process.env.PLATFOLIO_DB_SCHEMA = schema;
     process.env.PLATFOLIO_DB_MIGRATE = 'true';
   }
-  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  const env = { PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub, PLATFOLIO_IDENTITY_ISSUER: identity.issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: identity.audience, PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
     PLATFOLIO_HUB_BOOTSTRAP_KEY: secret, PLATFOLIO_CROSS_SPOKE_SERVICES: 'on', HOST: '127.0.0.1', PORT: '0' };

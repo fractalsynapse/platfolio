@@ -39,7 +39,7 @@ export const deploymentLabels = {
 } as const satisfies Record<components['schemas']['OperationState'], { label: string; tone: string }>;
 
 export function deploymentPin(pin: Pin) {
-  return pin.kind === 'source' ? pin.sourceCommit?.slice(0, 7) ?? pin.digest : `Release ${pin.digest.slice(7, 14)}`;
+  return pin.kind === 'source' ? pin.sourceTag ?? 'Recorded source' : `Release ${pin.digest.slice(7, 14)}`;
 }
 
 export function appRoutes(teamSlug: string, appSlug: string) {
@@ -64,8 +64,12 @@ export function lastProviderDeployment(environment: Environment) {
     result === 'verified' && reference && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(reference));
 }
 
+export function openAppUrl(environment: Environment) {
+  return environment.openAppUrl ?? (environment.openAppDestination ? undefined : environment.webUrl);
+}
+
 export function deployedWebUrl(environment: Environment | undefined, deploymentId: string) {
-  if (environment && lastProviderDeployment(environment)?.reference === deploymentId) return environment.webUrl;
+  if (environment && lastProviderDeployment(environment)?.reference === deploymentId) return openAppUrl(environment);
 }
 
 export function sameAppliedPin(left: Pin | undefined, right: Pin | undefined) {
@@ -96,7 +100,9 @@ export function deploymentPlacement(evidence: Observation[]) {
 export function sourceRepositoryHref(pin: Pin, compose: components['schemas']['ComposeSourceReference'] | undefined) {
   const repository = compose?.repository;
   if (pin.kind === 'source' && compose?.digest === pin.composeDigest && repository &&
-    /^[A-Za-z0-9-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/.test(repository) && /^[a-f0-9]{40}([a-f0-9]{24})?$/.test(pin.sourceCommit ?? '')) {
-    return 'https://github.com/' + repository + '/tree/' + pin.sourceCommit;
+    /^[A-Za-z0-9-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/.test(repository)) {
+    const origin = 'https://github.com/' + repository;
+    const tag = pin.sourceTag;
+    return tag ? origin + '/tree/refs/tags/' + tag.split('/').map(encodeURIComponent).join('/') : origin;
   }
 }

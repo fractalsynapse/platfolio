@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { SpokeRecoveryIndexSchema } from '../packages/contracts/src/spoke-recovery-bundle.ts';
 import { captureSpokeRecovery, loadSpokeRecoveryKey, recoveryPathOutside, verifySpokeRecovery }
   from '../packages/workspaces/src/recovery-bundle.ts';
-import { composeRecoveryVolumes } from './spoke-compose-volumes.ts';
+import { composeRecoveryVolumes } from '../packages/workspaces/src/spoke-compose-volumes.ts';
 import { publishRecoveryInventory } from '../packages/workspaces/src/recovery-inventory.ts';
 import { recoveryScheduleDue, runSpokeRecoverySchedule } from '../packages/workspaces/src/recovery-schedule.ts';
-import { composeSpokeRestore } from './spoke-compose-restore.ts';
+import { composeSpokeRestore } from '../packages/workspaces/src/spoke-compose-restore.ts';
 
 export async function runSpokeRecovery(args: string[]) {
   const { positionals: [action], values } = parseArgs({ args, allowPositionals: true, options: {

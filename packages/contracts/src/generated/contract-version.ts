@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `1a2e60d8b3b9dcbc`.
- * NONE 46.10.0 -> 46.10.0 (surface diff: 0 removed, 0 widened, 0 added, 0 reordered)
+ * Derived from the baseline digest `3efd90d4cd39123a`.
+ * MAJOR 53.15.0 -> 54.0.0 (surface diff: 0 removed, 2 widened, 3 added, 0 reordered); acknowledged: The two unpublished catalog constructors now require the shared audit writer so admissions and withdrawals are recorded atomically.
  */
-export const CONTRACT_VERSION: string = '46.10.0';
+export const CONTRACT_VERSION: string = '54.0.0';

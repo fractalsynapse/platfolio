@@ -1,59 +1,127 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import { inputOutputs, inputValue } from './hosting-form.ts';
+import { developmentSettings, inputOutputs, inputValue } from './hosting-form.ts';
+import ManagedDatabaseFacts from './ManagedDatabaseFacts.astro';
 
 interface Props {
   services: components['schemas']['DetectedComposeService'][];
   mappings: components['schemas']['ServiceHostingMapping'][];
   eligibleVolumes: components['schemas']['EligibleHostingVolume'][] | undefined;
-  allowSharedIdentity: boolean;
+  releaseImages: components['schemas']['Artifact'][] | undefined;
+  recipeAvailable?: boolean;
+  databases?: components['schemas']['HostingManagedDatabase'][] | undefined;
+  allowSourceSettings: boolean;
+  issues: components['schemas']['Issue'][];
+  origins?: components['schemas']['EnvironmentHostingMappings']['settingOrigins'] | undefined;
 }
-const { services, mappings, eligibleVolumes, allowSharedIdentity } = Astro.props;
+const originLabels = { compose: 'Compose', hosting_defaults: 'Maintainer default', workspace: 'Workspace override' };
+const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, databases, allowSourceSettings, issues, origins } = Astro.props;
 ---
 {services.map((service, index) => {
+  const mappingIndex = mappings.findIndex(({ service: name }) => name === service.name);
+  const origin = (field: string) => origins?.find((entry) => entry.field === '/services/' + mappingIndex + '/' + field)?.origin;
+  const label = (field: string) => { const value = origin(field); return value && originLabels[value]; };
   const saved = mappings.find(({ service: name }) => name === service.name);
-  return <fieldset class="panel hosting-service" data-hosting-service>
+  const releaseImage = releaseImages?.find(({ service: name }) => name === service.name);
+  const database = databases?.find(({ name }) => name === service.name);
+  const dependencies = databases?.filter(({ consumers }) => consumers.some(({ service: name }) => name === service.name)) ?? [];
+  const extra = saved?.inputs.filter((entry) => 'name' in entry && !service.inputs.includes(entry.input)) ?? [];
+  return <fieldset class="panel hosting-service" id={'hosting-service-' + service.name} data-hosting-service>
     <legend>{service.name}</legend>
-    <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
-      <option value="container" selected={saved?.runtime === 'container'}>Container</option>
+    {allowSourceSettings ? <label>Runtime <select name={index + '-runtime'} data-hosting-runtime>
+      <option value="container" selected={saved?.runtime === 'container' && !saved.placement}>Container</option>
       <option value="managed_postgres" selected={saved?.runtime === 'managed_postgres'}>Managed PostgreSQL</option>
-      <option value="managed_redis" selected={saved?.runtime === 'managed_redis'}>Managed Redis</option>
-    </select></label>
+      <option value="omit" selected={saved?.placement?.kind === 'omit'}>Leave out of this deployment</option>
+      {services.filter(({ name }) => name !== service.name)
+        .map(({ name }) => <option value={'pre-deploy:' + name}
+          selected={saved?.placement?.kind === 'pre_deploy' && saved.placement.consumerService === name}>Run before {name} deploys</option>)}
+    </select>{label('runtime') && <small>{label('runtime')}</small>}</label> : <>
+      <input type="hidden" name={index + '-runtime'} value="container" data-hosting-runtime />
+      <p class="release-runtime">Runtime <strong>Container</strong> · From release</p>
+      {releaseImage && <small>Image digest <code class="workspace-wrap-code">{releaseImage.digest}</code>
+        {recipeAvailable && <> · <a href="#recipe-pins">Release pins</a></>}</small>}
+    </>}
+    {dependencies.map(({ name }) => <small>Database <a href={'#' + (services.some((item) => item.name === name) ? 'hosting-service-' : 'hosting-db-') + name}>{name}</a></small>)}
+    <div class="hosting-options" data-hosting-options hidden={Boolean(saved?.placement)}>
+    {allowSourceSettings && <div class="hosting-options" data-hosting-container>
+      <label>Image source <select name={index + '-imageSource'}>
+        <option value="">From Compose</option>
+        {service.source === 'build' && <option value="build" selected={saved?.imageSource?.kind === 'build'}>Build in GitHub Actions</option>}
+        {service.image && <option value="compose_image" selected={saved?.imageSource?.kind === 'compose_image'}>Collect the image declared in Compose</option>}
+        {service.source === 'build' && <option value="publisher_release" selected={saved?.imageSource?.kind === 'publisher_release'}>Publisher’s release image</option>}
+      </select></label>
+      {service.source === 'build' && <label><input type="checkbox" name={index + '-useImageStartup'} checked={saved?.useImageStartup} />
+        Use the image’s startup command</label>}
+    </div>}
     <label>Public access <select name={index + '-exposure'} data-hosting-exposure>
       <option value="private" selected={saved?.exposure === 'private'}>Private</option>
       {service.containerPorts.length > 0 && <option value="https" selected={saved?.exposure === 'https'}>Public HTTPS</option>}
-    </select></label>
+    </select>{label('exposure') && <small>{label('exposure')}</small>}</label>
     {service.containerPorts.length > 0 ? <label>Container port <select name={index + '-port'} data-hosting-port>
       <option value="">Choose a port</option>
       {service.containerPorts.map((port) => <option value={port} selected={port === saved?.containerPort}>{port}</option>)}
-    </select></label> : <input type="hidden" name={index + '-port'} value="" />}
+    </select>{label('containerPort') && <small>{label('containerPort')}</small>}</label> : <input type="hidden" name={index + '-port'} value="" />}
     {service.containerPorts.length > 0 && <label data-hosting-readiness>
       HTTP readiness path <input name={index + '-healthPath'} maxlength="256" value={saved?.healthPath}
         placeholder="Use Compose or release default" spellcheck="false" autocomplete="off" />
+      {label('healthPath') && <small>{label('healthPath')}</small>}
+      {origin('healthPath') === 'workspace' && <small>Clear the path to use the current default when you save.</small>}
       <small>Optional. Use a path on this public container, such as <code>/healthz</code>.</small>
     </label>}
-    {allowSharedIdentity && service.containerPorts.length > 0 && <div>
+    {allowSourceSettings && service.containerPorts.length > 0 && <div>
       <label><input type="checkbox" name={index + '-sharedIdentity'} checked={saved?.sharedIdentity}
         aria-describedby={'shared-identity-help-' + index} /> Use Shared Identity</label>
       <small id={'shared-identity-help-' + index}>Approve the connection in Dependencies after this service is running.</small>
     </div>}
-    {service.inputs.map((input, item) => {
+    {!allowSourceSettings && service.inputs.length > 0 && <div>
+      <strong>Inputs from the release</strong>
+      <ul>{service.inputs.map((input) => <li><code>{input}</code></li>)}</ul>
+    </div>}
+    {allowSourceSettings && service.inputs.map((input, item) => {
       const entry = saved?.inputs.find((mapping) => mapping.input === input);
       const value = inputValue(entry);
+      const mappedIndex = saved?.inputs.findIndex((mapping) => mapping.input === input) ?? -1;
+      const provenance = label('inputs/' + mappedIndex);
       const field = index + '-input-' + item;
       return <div class="hosting-input">
         <label>Source for {input} <select name={field} data-hosting-input>
-          <option value="">Choose a source</option>
+          <option value="">From Compose</option>
           <option value="variable" selected={value === 'variable'}>Environment variable</option>
           <option value="secret" selected={value === 'secret'}>Secret reference</option>
           {services.filter(({ name }) => name !== service.name).flatMap(({ name }) =>
             inputOutputs.map(([output, label]) => <option value={name + ':' + output}
               selected={value === name + ':' + output}>{name} · {label}</option>))}
-        </select></label>
+        </select>{provenance && <small>{provenance}</small>}</label>
         <label data-hosting-name>Reference name for {input} <input name={field + '-name'} maxlength="128"
           value={entry && 'name' in entry ? entry.name : input} /></label>
       </div>;
     })}
+    {allowSourceSettings && <div class="hosting-options" data-hosting-container data-extra-inputs>
+      <div class="hosting-options" data-input-rows>
+        {extra.map((entry) => <div class="hosting-input">
+          <label>Input name <input name={index + '-extra-input'} value={entry.input} maxlength="128" autocomplete="off" /></label>
+          <label>Input type <select name={index + '-extra-kind'}>
+            <option value="variable" selected={entry.source === 'variable'}>Environment variable</option>
+            <option value="secret" selected={entry.source === 'secret'}>Vault secret</option>
+          </select></label>
+          <button class="button secondary" type="button" data-remove-input>Remove input</button>
+        </div>)}
+      </div>
+      <template>
+        <div class="hosting-input">
+          <label>Input name <input name={index + '-extra-input'} maxlength="128" autocomplete="off" /></label>
+          <label>Input type <select name={index + '-extra-kind'}><option value="variable">Environment variable</option>
+            <option value="secret">Vault secret</option></select></label>
+          <button class="button secondary" type="button" data-remove-input>Remove input</button>
+        </div>
+      </template>
+      <button class="button secondary" type="button" data-add-input>Add input</button>
+      <small>Enter the name here. Save its value through Configuration or Vault.</small>
+    </div>}
+    {allowSourceSettings && developmentSettings.filter(([name]) =>
+      issues.some(({ field }) => field === `services.${service.name}.${name}`) || saved?.omitDevelopmentSettings?.includes(name))
+      .map(([name, label]) => <label><input type="checkbox" name={index + '-omit-' + name}
+        checked={saved?.omitDevelopmentSettings?.includes(name)} /> Omit {label.toLowerCase()}</label>)}
     {service.volumes.map((volume, item) => {
       const selected = saved?.volumes.find((entry) => entry.volume === volume);
       const storage = selected?.storage;
@@ -67,19 +135,45 @@ const { services, mappings, eligibleVolumes, allowSharedIdentity } = Astro.props
           <option value={'disk:' + entry.resourceId}>Use {entry.displayName ?? entry.resourceId} · {entry.mountPath}</option>)}
       </select>{storage === 'existing' && !current && <small>Confirm the saved volume in Railway before deploying.</small>}</label>;
     })}
+    {database && <div data-managed-database><ManagedDatabaseFacts database={database} showName={false} /></div>}
+    </div>
   </fieldset>;
 })}
 
 <script>
 for (const service of document.querySelectorAll<HTMLElement>('[data-hosting-service]')) {
-  const runtime = service.querySelector<HTMLSelectElement>('[data-hosting-runtime]');
+  const runtime = service.querySelector<HTMLInputElement | HTMLSelectElement>('[data-hosting-runtime]');
   const exposure = service.querySelector<HTMLSelectElement>('[data-hosting-exposure]');
   const port = service.querySelector<HTMLSelectElement>('[data-hosting-port]');
   const readiness = service.querySelector<HTMLElement>('[data-hosting-readiness]');
-  if (!runtime || !exposure || !port || !readiness) continue;
-  const update = () => { readiness.hidden = runtime.value !== 'container' || exposure.value !== 'https' || port.value === ''; };
+  const options = service.querySelector<HTMLElement>('[data-hosting-options]');
+  if (!runtime || !options) continue;
+  const update = () => {
+    options.hidden = runtime.value === 'omit' || runtime.value.startsWith('pre-deploy:');
+    if (readiness) readiness.hidden = runtime.value !== 'container' || exposure?.value !== 'https' || !port?.value;
+    for (const container of service.querySelectorAll<HTMLElement>('[data-hosting-container]')) container.hidden = runtime.value !== 'container';
+    const database = service.querySelector<HTMLElement>('[data-managed-database]');
+    if (database) database.hidden = runtime.value !== 'managed_postgres';
+  };
   service.addEventListener('change', update);
   update();
+}
+for (const group of document.querySelectorAll<HTMLElement>('[data-extra-inputs]')) {
+  const rows = group.querySelector<HTMLElement>('[data-input-rows]')!;
+  const template = group.querySelector('template')!;
+  const add = group.querySelector<HTMLButtonElement>('[data-add-input]')!;
+  add.addEventListener('click', () => {
+    const item = template.content.cloneNode(true) as DocumentFragment;
+    const input = item.querySelector('input');
+    rows.append(item);
+    input?.focus();
+  });
+  rows.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element) || !target.closest('[data-remove-input]')) return;
+    target.closest('.hosting-input')?.remove();
+    add.focus();
+  });
 }
 for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting-input]')) {
   const name = source.closest('.hosting-input')?.querySelector<HTMLElement>('[data-hosting-name]');
@@ -93,6 +187,7 @@ for (const source of document.querySelectorAll<HTMLSelectElement>('[data-hosting
 <style>
 .hosting-service { display: grid; gap: .75rem; margin: 0; min-inline-size: 0; }
 .hosting-service legend { font-weight: 650; padding-inline: .4rem; }
-.hosting-input { display: grid; gap: .5rem; }
+.release-runtime { margin: 0; }
+.hosting-input, .hosting-options { display: grid; gap: .5rem; }
 .hosting-service [hidden] { display: none; }
 </style>

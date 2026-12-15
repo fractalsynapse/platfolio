@@ -1,4 +1,5 @@
-import { CapabilitySchema, MarketplaceRecoveryDeclarationSchema, RequiredCapabilitySchema } from '@platfolio/contracts';
+import { BundledPostgresSchema, CapabilitySchema, MarketplaceRecoveryDeclarationSchema, RequiredCapabilitySchema } from '@platfolio/contracts';
+import { GithubTagNameSchema } from '../../contracts/src/github-connection.ts';
 import { DEFAULT_STAGING_PREFIX } from './environments.ts';
 import { z } from 'zod';
 
@@ -18,6 +19,7 @@ const Service = z.object({
   port: z.number().int().min(1).max(65535).optional(),
   healthPath: z.string().startsWith('/').optional(),
   start: z.string().min(1).optional(),
+  bundledPostgres: BundledPostgresSchema.optional(),
   build: z.string().min(1).optional(),
   preDeploy: z.string().min(1).optional(),
   rootDirectory: z.string().min(1).optional(),
@@ -173,6 +175,11 @@ export const ManifestSchema = z.object({
     billing: z.object({ sku: Name, metered: z.enum(['none']).default('none') }).strict().optional(),
   }).strict(),
 }).strict();
+
+// Published install recipes carry the repository's exact tag as their version.
+export const PublishedManifestSchema = ManifestSchema.extend({
+  metadata: ManifestSchema.shape.metadata.extend({ version: GithubTagNameSchema.max(80) }),
+});
 
 export type Manifest = z.infer<typeof ManifestSchema>;
 export type ServiceSpec = Manifest['spec']['services'][string];

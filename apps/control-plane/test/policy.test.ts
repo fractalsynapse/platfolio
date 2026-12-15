@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
-import type { StarterLaunch, StarterRemoval } from '../src/starter-launch.ts';
+import type { StarterLaunch, StarterRemoval } from '../../../packages/deployments/src/hosting/starter-launch.ts';
 import { buildCapabilities, OPERATION_ACTIONS } from '../src/capabilities.ts';
 import { createIdentityFixture, defaultIdentityConfig, POLICY, reasonOf, signToken, uncoveredActions, type StoreResult, type PolicyAction } from '@platfolio/contracts';
 

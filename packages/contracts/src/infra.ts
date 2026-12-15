@@ -107,6 +107,14 @@ export function secretWriteScope(source: string | undefined): 'service' | 'share
   return source === 'shared-variable' ? 'shared-variable' : 'service';
 }
 
+const PostgresIdentifier = z.string().max(63).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+
+export const BundledPostgresSchema = z.strictObject({
+  service: z.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  username: PostgresIdentifier,
+  database: PostgresIdentifier,
+});
+
 export const ServicePlanSchema = z.object({
   name: NameSchema,
   image: z.string().min(1),
@@ -119,6 +127,8 @@ export const ServicePlanSchema = z.object({
   preDeployCommand: z.string().optional(),
   /** Owner-approved reservation. The binding worker places the inputs after a separate review. */
   sharedIdentity: z.literal(true).optional(),
+  /** Same-environment dependency. Only the database service owns the Vault password. */
+  bundledPostgres: BundledPostgresSchema.optional(),
   replicas: z.number().int().min(1),
   limits: z.object({ cpu: z.number().positive(), memoryMB: z.number().int().positive() }),
   env: z.array(z.object({ name: NameSchema, literal: z.string().optional() }).strict()),
@@ -292,6 +302,8 @@ export const ApplyResultSchema = z.object({
 
 export const KEEP_DATA_FEATURE = 'keep-data-on-removal';
 export const PINNED_RELEASE_REDEPLOY_FEATURE = 'redeploy-pinned-release';
+export const managedPostgresOutputs = { connection_url: 'DATABASE_URL', host: 'PGHOST', port: 'PGPORT',
+  database: 'POSTGRES_DB', username: 'POSTGRES_USER', password: 'POSTGRES_PASSWORD' } as const;
 
 export const HostingRemovalSchema = z.object({ data: z.enum(['keep', 'wipe']) }).strict();
 export type DeleteOptions = z.infer<typeof HostingRemovalSchema>;
@@ -346,11 +358,16 @@ export type Issue = z.infer<typeof IssueSchema>;
 
 /* ------------------------------------------------------------------- interface */
 
+/** Project provider-assigned ingress into optional exact names for human review. */
+export type GeneratedDomainNamer = (team: string, app: string, environment: string,
+  services: readonly string[], primary: string | undefined) => Readonly<Record<string, string>> | undefined;
+
 export interface InfraProvider {
   /** The provider's identity and supported subset. Must not throw. */
   describe(): CapabilityInfo;
   /** Pure check: no writes, no external calls. Empty array means the plan is valid. */
   validatePlan(plan: InfraPlan): Issue[];
+  nameGeneratedDomains?: GeneratedDomainNamer;
   /** Idempotent for the same planHash; must verify by read-back before reporting success. */
   applyPlan(plan: InfraPlan): Promise<ApplyResult>;
   /** Throw HostingProjectNotFound only when the provider confirms the project is absent. */
@@ -490,6 +507,13 @@ export function satisfiesRange(version: string, range: string): boolean {
  * Cross-field checks that no single-field schema can express. Shared by every provider on purpose:
  * duplicating these per implementation is how one provider ends up accepting a plan another rejects.
  */
+export function managedDatabaseIssues(plan: InfraPlan, supported: readonly string[]): Issue[] {
+  return plan.environments.flatMap((environment) => environment.databases
+    .filter(({ kind }) => !supported.includes(kind))
+    .map(({ name, kind }) => ({ path: ['environments', environment.name, 'databases', name],
+      code: 'unsupported-database-kind', message: `This hosting provider cannot provision managed ${kind}.` })));
+}
+
 export function planIssues(plan: unknown): Issue[] {
   const parsed = InfraPlanSchema.safeParse(plan);
   if (!parsed.success) {
@@ -523,6 +547,24 @@ export function planIssues(plan: unknown): Issue[] {
       if (service.port === undefined && service.healthPath) {
         issues.push({ path: ['environments', env.name, 'services', service.name, 'healthPath'],
           code: 'health-port-required', message: 'An HTTP health check needs a declared container port.' });
+      }
+      const connection = service.bundledPostgres;
+      if (connection) {
+        const source = services.get(connection.service);
+        if (!source || source === service || source.bundledPostgres || source.replicas !== 1 ||
+            source.command || source.preDeployCommand || source.port !== 5432 ||
+            source.env.some(({ name }) => ['PGPORT', 'POSTGRES_HOST_AUTH_METHOD', 'POSTGRES_INITDB_ARGS', 'POSTGRES_PASSWORD_FILE'].includes(name)) ||
+            env.domains.some(({ service: exposed }) => exposed === source.name) ||
+            !source.secrets.some(({ name, source: custody }) => name === 'POSTGRES_PASSWORD' &&
+              (custody === 'preserve' || custody === 'customer-held')) ||
+            (source.env.find(({ name }) => name === 'POSTGRES_USER')?.literal ?? 'postgres') !== connection.username ||
+            (source.env.find(({ name }) => name === 'POSTGRES_DB')?.literal ?? connection.username) !== connection.database ||
+            service.env.some(({ name }) => name === 'DATABASE_URL') ||
+            service.secrets.some(({ name }) => name === 'DATABASE_URL') ||
+            service.references?.some(({ variable }) => variable === 'DATABASE_URL')) {
+          issues.push({ path: ['environments', env.name, 'services', service.name, 'bundledPostgres'],
+            code: 'invalid-postgres-dependency', message: 'Use one private PostgreSQL service with its own declared Vault password and no other DATABASE_URL source.' });
+        }
       }
       for (const reference of service.references ?? []) {
         if (!databases.has(reference.database)) {

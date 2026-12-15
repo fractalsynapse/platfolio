@@ -21,16 +21,14 @@
 
 .platfolio-auth .ui-auth-wordmark {
   display: flex;
+  align-items: center;
   justify-content: flex-start;
+  gap: .45rem;
   font-size: 0;
 }
 
-.platfolio-auth .ui-auth-wordmark::before {
-  content: '';
-  inline-size: min(100%, 8rem);
-  aspect-ratio: 831 / 246;
-  background: url('../img/platfolio-wordmark.png') center / contain no-repeat;
-}
+.platfolio-auth .ui-auth-wordmark::before,
+.platfolio-auth .ui-auth-wordmark::after { content: ''; }
 
 .platfolio-auth-form,
 .platfolio-auth-field,

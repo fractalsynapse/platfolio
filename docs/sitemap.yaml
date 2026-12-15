@@ -1,6 +1,6 @@
-# Locked contract. Role-aware browser routes and shared contract governance.
+# Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.2
+version: 0.1.10
 governance:
   state: locked
   approval:
@@ -220,9 +220,13 @@ routes:
     role: both
     access: authentication_entry
     identityView: keycloak-sign-in
+    query: [ next, purpose ]
     flow: Resolve session before paint. Redirect authenticated visitors to the intended page. Otherwise open the
       installation’s Keycloak sign-in directly. The hub offers registration and Forgot password. A spoke
       offers Forgot password and any explicitly enabled registration and linked hub sign-in options.
+    workspaceDomainVerification: For purpose verify-workspace-domain, on the exact configured private Site address,
+      complete a local identity round trip when sign-in evidence for the current attachment, origin, and build is pending.
+      Reuse the identity session when possible, then return to the intended local page. Ignore this purpose on any other address.
   auth-callback:
     label: Complete sign-in
     path: /callback
@@ -323,6 +327,7 @@ routes:
         runVaultRecovery,
         downloadVaultRecovery,
         enrollMarketplace,
+        startMarketplacePairing,
         provisionIncludedRegistry,
         attachExistingRegistry
       ]
@@ -366,6 +371,15 @@ routes:
       spoke: [ listApps ]
       hub: [ listSpokes ]
     roleNotes: Show apps and health on the spoke. Show authorized spokes and publishing summary on the hub.
+  marketplace-pairing-review:
+    label: Connect private workspace to marketplace
+    path: /dashboard/teams/{teamSlug}/marketplace-pairings/{pairingId}
+    parent: connections
+    role: hub
+    access: team_owner
+    operations: [ getMarketplacePairingReview, approveMarketplacePairing ]
+    description: Open a pending spoke pairing after choosing an owned hub team. Approve marketplace access for the exact workspace.
+      The spoke checks progress automatically and remains usable while waiting. Independent deployments are not managed by the hub.
   members:
     label: Members
     path: /dashboard/teams/{teamSlug}/members
@@ -418,10 +432,11 @@ routes:
         beginConnection,
         getMarketplaceConnection,
         enrollMarketplace,
+        startMarketplacePairing,
         planMarketplaceDisconnection
       ]
     roleOperations:
-      spoke: [ getMarketplaceConnection, enrollMarketplace, planMarketplaceDisconnection ]
+      spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
     description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
       holds its private connection secrets.
   connection:
@@ -431,6 +446,10 @@ routes:
     role: both
     access: team_owner
     operations: [ getConnection, reauthorizeConnection, planConnectionChange ]
+    roleOperations:
+      spoke: [ getVault, setRailwayWorkspaceToken ]
+    description: On a private Railway connection, show the authorized workspace, connection health,
+      and rotation status. Owners can save or replace a workspace token and resume the originating task.
   registry:
     label: Container registry
     path: /dashboard/teams/{teamSlug}/connections/registry
@@ -456,6 +475,8 @@ routes:
     navigation: false
     scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
       and effective principal.
+    description: For a release, show the listing, tag, generated recipe, exact images, who can find the
+      release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:
     label: Operation
     path: /dashboard/operations/{operationId}
@@ -466,6 +487,10 @@ routes:
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
+    description: Preparation, deployment and publication use the same progress page. Update milestones
+      automatically, name the first blocker and resume the saved task. On success return to the originating
+      configuration or verified result. Keep direct links to operation evidence. Show a custom Platfolio
+      build's release and locked profile from the saved attempt.
   new-spoke:
     label: Launch private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/new
@@ -473,17 +498,22 @@ routes:
     role: hub
     access: team_owner
     operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange ]
-    scope: Guide authorization for a missing eligible Railway grant. Review the immutable package and named
-      provider workspace for the single production deployment.
+    scope: Guide authorization for a missing eligible Railway grant. Default to the first-party installer
+      and list custom builds admitted for the team. Show the release tag and enabled plugin versions before
+      reviewing the immutable package and provider workspace for one production deployment.
   spoke:
     label: Private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}
     parent: team
     role: hub
     access: team_member
-    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, planSpokeChange ]
+    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, planSpokeChange ]
     mutationAccess: team_owner
-    actions: [ open_private_workspace, update_exact_pin, remove_after_review ]
+    description: Show the active package and release. For an update, list builds admitted for the team and
+      carry the selected evidence to review. Resume an approved attempt using the original saved package.
+    actions: [ open_private_workspace, reveal_identity_admin_after_confirmation, update_exact_pin, remove_after_review ]
+    ownerSection: The original verified owner can open the active Identity administration console and reveal
+      its separate temporary password after confirming hub sign-in in the same browser.
   spoke-domains:
     label: Workspace domains
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}/domains
@@ -492,6 +522,9 @@ routes:
     access: team_owner
     operations: [ listSpokeDomains, planSpokeDomain, probeSpokeDomain ]
     feature: custom_domains
+    ownerSection: Show Site, API, Identity, and Registry with one custom hostname each. Copy DNS
+      records and review activation or removal for the selected service. Show the active address
+      and the remaining checks while a change is pending.
   hub-publishing:
     label: Publishing
     path: /dashboard/teams/{teamSlug}/publishing
@@ -567,6 +600,8 @@ routes:
         listPlatforms,
         resolveApp,
         listConnections,
+        listGithubRepositoryTags,
+        listGithubComposeFiles,
         prepareApp,
         getReceipt,
         acquireRelease,
@@ -574,6 +609,9 @@ routes:
         getRetainedRelease
       ]
     gate: requires_ready_spoke_for_normal_operations
+    description: Choose a repository, Git tag and Compose file. Start with compose.yaml when present. Keep
+      alternate files, ordered overrides and profiles under Compose options. Return here after a GitHub
+      connection. Inspection stays private and leads directly to the existing Configure step.
     inputs:
       [
         starter_template,
@@ -612,6 +650,8 @@ routes:
     role: spoke
     access: team_member
     operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange ]
+    description: Open app uses the resolved browser destination for this environment. Readiness comes
+      from the applied service checks.
     mutationAccess: team_owner
   deployments:
     label: Deployments
@@ -629,6 +669,8 @@ routes:
     access: team_member
     operations: [ getDeployment, getOperation, retryOperation, cancelOperation ]
     mutationAccess: team_owner
+    description: Show the verified tag, per-service images and deployment evidence. Create release opens
+      Publishing with this eligible verified deployment selected.
   configuration:
     label: Configuration
     path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/configuration
@@ -636,10 +678,19 @@ routes:
     role: spoke
     access: team_member
     operations:
-      [ getConfiguration, setConfiguration, placeSecret, getAppAccess, listAppAccessGrants,
-        inviteAppUser, planAppAccessChange ]
+      [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource, getAppReleaseRecipe,
+        listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
+        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
+        getEnvironment, setOpenAppDestination ]
     mutationAccess: team_owner
+    description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
+      each service. Include separate planned managed databases and their consumers before the deployment review.
+      A maintainer hosting file is pinned with the selected Compose source. Show detected defaults and workspace
+      overrides together, with an option to use the file's defaults for an overridden setting.
+      Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
+      to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
+      Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer
       serves end-user sign-in, invitation acceptance, and registration outside Platfolio operator routes.
   app-domains:
@@ -652,6 +703,8 @@ routes:
     mutationAccess: team_owner
     feature: custom_domains
     visibility: environment_has_web_service
+    ownerSection: Show each deployed public service with its active address and its custom hostname,
+      DNS records, and verification state.
   dependencies:
     label: Dependencies
     path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/dependencies
@@ -722,6 +775,8 @@ routes:
     access: team_member
     operations: [ listPublishingListings, createListing ]
     mutationAccess: team_owner
+    description: Resume private listings and release drafts, or start with a verified deployment. The hub
+      receives a release only after an exact review is approved and applied on this spoke.
   listing-editor:
     label: Listing and releases
     path: /dashboard/teams/{teamSlug}/publishing/{listingId}
@@ -733,12 +788,15 @@ routes:
         getPublishingListing,
         updateListing,
         listPublishingReleases,
+        listGithubRepositoryTags,
         draftRelease,
         planPublication,
         planListingVisibility,
         planCoverage
       ]
-    description: Review exactly what leaves the spoke. Unpublished source and builds remain private.
+    description: For hosted releases, derive the version and package from the verified deployment. Review the
+      copied or upstream image delivery and the generated Compose before publication. New Git tags can
+      produce private candidates. Each marketplace release requires a separate approval.
   support:
     label: Support
     path: /dashboard/teams/{teamSlug}/support/{projectId}
@@ -899,7 +957,7 @@ identityProvider:
         recovery must be usable on compact screens with the primary recovery action visible.
 workflowReview:
   discover: [ home, marketplace, marketplace-listing, marketplace-releases, workspace, invitations ]
-  prepareWorkspace: [ run-spoke, new-spoke, spoke, owner-setup, connections, registry ]
+  prepareWorkspace: [ run-spoke, new-spoke, spoke, owner-setup, connections, marketplace-pairing-review, registry ]
   deploy: [ app-new, marketplace-release, receipt, environment, review-plan, operation ]
   operate: [ apps, team-deployments, deployment, configuration, app-domains, spoke-domains, notifications, account-notifications ]
   connectServices: [ dependencies, account-sign-in, configuration ]

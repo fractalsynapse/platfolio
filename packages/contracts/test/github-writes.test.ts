@@ -161,9 +161,9 @@ test('required reviewers are part of the environment body, with the measured typ
   assert.deepEqual(bare?.body, { wait_timer: 0 }, 'omitting reviewers must not send an empty list, which means "remove the gate"');
 });
 
-test('a second install run moves the existing branch instead of failing', async () => {
+test('a repeated commit updates the review branch', async () => {
   // Measured behavior of GitHub's data API: POST /git/refs on an existing branch is 422 "Reference already
-  // exists". The install path has to survive being run twice, because re-offering an install PR is normal.
+  // exists". Reuse the existing review branch on retry.
   let first = true;
   const sent: { method: string; path: string }[] = [];
   const fetchImpl = (async (url: string, init?: { method?: string }) => {
@@ -202,7 +202,7 @@ test('a ref failure that is not "already exists" is not swallowed', async () => 
   await assert.rejects(() => writes.commitFiles({ repo: 'o/r', baseBranch: 'main', branch: 'x', message: 'm', files: { a: '1' } }), /failed \(403\)/);
 });
 
-test('a duplicate install PR updates the existing one instead of splitting the review', async () => {
+test('a duplicate pull request updates the existing review', async () => {
   const sent: { method: string; path: string }[] = [];
   const fetchImpl = (async (url: string, init?: { method?: string }) => {
     const path = url.replace('https://api.github.com', '');

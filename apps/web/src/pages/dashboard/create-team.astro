@@ -2,14 +2,13 @@
 import { randomUUID } from 'node:crypto';
 import { TeamAddressFields } from '@platfolio/ui/components/TeamAddressFields.tsx';
 import Workspace from '../../layouts/Workspace.astro';
-import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { resumeTeamTask } from '../../server/team.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
-const role = installationRole();
+const description = Astro.locals.gateway.teamCreation;
 let displayName = '';
 let slug = '';
 let key: string = randomUUID();
@@ -33,7 +32,7 @@ if (Astro.request.method === 'POST') {
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Create team</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">Create team</h1>
-    <p>{role === 'hub' ? 'Create a team to manage access and private workspaces.' : 'Create a team to manage access to your apps and shared services.'}</p>
+    <p>{description}</p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <form class="workspace-form" method="post">

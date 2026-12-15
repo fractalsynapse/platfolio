@@ -1,3 +1,4 @@
+import { customSpokePackageFixture } from './custom-spoke-package.ts';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
@@ -19,9 +20,12 @@ const provider = 'https://127.0.0.1:37883';
 const issuer = 'http://localhost:8081/realms/platfolio';
 const environment = {
   PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_API_ORIGIN: api,
-  PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_DEPLOY_PROFILE: 'hub',
   PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api',
   PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+  PLATFOLIO_DB_URL: process.env.PLATFOLIO_DB_URL,
+  PLATFOLIO_DB_SCHEMA: process.env.PLATFOLIO_DB_SCHEMA,
+  PLATFOLIO_WEB_SESSION_KEY: process.env.PLATFOLIO_WEB_SESSION_KEY,
   HOST: '127.0.0.1', PORT: '37882',
 };
 const config = configFromEnv(environment);
@@ -33,8 +37,9 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
-const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number }>();
-const domainSignIn = candidate === 'domain-sign-in';
+const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; endpointChecked?: boolean; providerDenied?: boolean; canonical?: boolean }>();
+const domainReconnect = candidate === 'domain-reconnect';
+const domainSignIn = candidate === 'domain-sign-in' || domainReconnect;
 const removed = new Set<string>();
 const interruptedUpdates = new Set<string>();
 const removalDigest = 'sha256:' + 'f'.repeat(64);
@@ -48,21 +53,31 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
     if (input.state !== state || input.code !== 'local-fixture-approval' || input.issuer !== provider) {
       throw new Error('Unrecognized local fixture response');
     }
+    const expiredDomainReads = new Set<string>();
     return { expires: Date.now() + 600_000, workspaces: [{ id: 'local-workspace', name: 'Local rehearsal' }],
       async launch() { throw new Error('The fixture requires a journal checkpoint'); },
       async recover(input, observe, recovery) {
         if (input.environments.join(',') !== 'production' || !recovery.firstSignIn) throw new Error('Unreviewed fixture input');
+        if (candidate === 'custom' && recovery.recipe?.profileDigest !== customSpokePackageFixture(1).recipe.profileDigest) {
+          throw new Error('The reviewed custom profile changed');
+        }
         await recovery.beforeWrite();
         if (!recovery.projectId) {
+          await observe.step('Create the hosting project', 'WORKING');
+          await wait(3_500);
           await observe.project(fixtureProjectId(recovery.id));
+          await observe.step('Verify the hosting project', 'READY');
+          await observe.step('Deploy and check production', 'WORKING');
+          await wait(3_500);
           await recovery.beforeWrite('production');
-          await observe.step('Verify the accepted launch', 'WORKING');
           throw new Error('The provider interrupted the first launch');
         }
         if (recovery.projectId !== fixtureProjectId(recovery.id) || !recovery.submitted.includes('production')) {
           throw new Error('Wrong launch checkpoint');
         }
-        await observe.step('Verify the accepted launch', 'READY');
+        await observe.step('Check the earlier deployment of production', 'WORKING');
+        await wait(3_500);
+        await observe.step('Check the earlier deployment of production', 'READY');
         recovery.observeApiOrigin?.('production', 'https://staged-fixture-api.up.railway.app');
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
       },
@@ -79,8 +94,11 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
           await observe.step('Verify the hosting project is gone', 'READY');
           return;
         }
-        if (candidate !== 'next' || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
+        if (!['next', 'custom'].includes(candidate ?? '') || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
             target.workspaceId !== 'local-workspace' || target.requested.join(',') !== 'production') throw new Error('Wrong update placement');
+        if (candidate === 'custom' && action.recipe?.profileDigest !== customSpokePackageFixture(2).recipe.profileDigest) {
+          throw new Error('The reviewed successor profile changed');
+        }
         await beforeWrite();
         await observe.step('Update private-identity-production', 'WORKING');
         if (!interruptedUpdates.has(target.projectId)) {
@@ -102,14 +120,30 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
       async domains(target, command, beforeWrite) {
         if (target.projectId !== 'fixture-' + target.id || target.workspaceId !== 'local-workspace' ||
           target.siteOrigin !== 'https://staged-fixture-site.up.railway.app') throw new Error('Wrong web service');
+        const service = command.service ?? 'site';
+        const id = service === 'site' ? target.id : target.id + '-' + service;
         if (command.action !== 'list') await beforeWrite();
-        if (command.action === 'attach') domains.set(target.id, { hostname: command.hostname, checked: false });
-        if (command.action === 'detach') domains.delete(target.id);
-        const current = domains.get(target.id);
+        if (command.action === 'attach') domains.set(id, { hostname: command.hostname, checked: false });
+        if (command.action === 'detach') domains.delete(id);
+        const current = domains.get(id);
         if (!current) return [];
-        if (command.action === 'activate' && domainSignIn && current.checked) current.activationChecks = 0;
-        if (command.action === 'list') current.checked = true;
-        return [{ id: target.id, host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
+        if (command.action === 'activate' && domainSignIn && current.checked) {
+          if (service === 'site') current.activationChecks = 0;
+          else current.canonical = true;
+        }
+        if (command.action === 'list') {
+          if (domainReconnect && service === 'registry' && !current.providerDenied) {
+            current.providerDenied = true;
+            expiredDomainReads.add(id);
+          }
+          if (domainReconnect && (expiredDomainReads.has(id) || service === 'site' && current.activationChecks === 1)) {
+            throw new Error('The fixture Railway grant expired');
+          }
+          current.checked = true;
+        }
+        return [{ id, host: current.hostname, ...(service === 'site' ? {} : {
+          service, canonical: Boolean(current.canonical), ingressOrigin: 'https://staged-fixture-' + service + '.up.railway.app',
+        }), dnsStatus: current.checked ? 'verified' : 'pending',
           certificateStatus: current.checked ? domainSignIn ? 'issued' : 'failed' : 'pending', records: [
             { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
               status: current.checked ? 'propagated' : 'requires-update', purpose: 'traffic' },
@@ -131,14 +165,19 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
 const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
   ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
   : fetch(url, options);
-const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? async (_host, _origin, _pin, id) => {
+const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? { endpoint: async (_host, _origin, _pin, id, service) => {
   const domain = domains.get(id);
   if (!domain?.checked) return { reachable: false };
+  if (service === 'registry' && !domain.endpointChecked) {
+    domain.endpointChecked = true;
+    return { reachable: false };
+  }
   const checks = domain.activationChecks;
   if (checks === undefined) return { reachable: true };
   domain.activationChecks = checks + 1;
   return { reachable: true, signIn: checks ? 'verified' : 'pending' };
-} : undefined)]);
+}, dns: async (record) => Array.from(domains.values()).some(({ hostname, checked }) => checked && hostname === record.fqdn)
+  ? [record.value] : [] } : undefined)]);
 consent.listen(37883, '127.0.0.1');
 async function stop() {
   consent.close();

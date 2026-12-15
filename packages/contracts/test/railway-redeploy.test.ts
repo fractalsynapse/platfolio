@@ -95,6 +95,45 @@ test('naming one service restarts exactly that service, reported by its PHYSICAL
   assert.equal(result.verified, true);
 });
 
+test('a reviewed pre-deploy command starts after its private database references are placed', async () => {
+  const plan = planWith((value) => {
+    value.environments = value.environments.filter(({ name }) => name === 'staging');
+    const environment = value.environments[0]!;
+    environment.databases = [{ name: 'main', kind: 'postgres' }];
+    environment.services[0]!.preDeployCommand = 'node migrate.mjs';
+    environment.services[0]!.references = [{ database: 'main', variable: 'PGPASSWORD', output: 'POSTGRES_PASSWORD' }];
+  });
+  for (const outcome of ['FAILED', 'SUCCESS'] as const) {
+    const mock = new RailwayMock();
+    const calls: Parameters<RailwayMock['graphql']>[0][] = [];
+    const provider = new RailwayInfraProvider({
+      credentials: mock, workspaceId: 'ws-1', deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {},
+      transport: { async graphql<T>(input: Parameters<RailwayMock['graphql']>[0]) {
+        calls.push(input);
+        const response = await mock.graphql<T>(input);
+        if (input.operation === 'serviceInstanceDeploy' && outcome === 'FAILED') {
+          const instance = mock.instances.get(`${input.variables?.environmentId}:${input.variables?.serviceId}`);
+          if (instance) instance.status = 'FAILED';
+        }
+        return response;
+      } },
+    });
+    const result = await provider.applyPlan(plan);
+    const deployment = calls.findIndex(({ operation }) => operation === 'serviceInstanceDeploy');
+    assert.ok(deployment > 0, JSON.stringify(result.failures));
+    const before = calls.slice(0, deployment);
+    const appCreate = before.find(({ operation }) => operation === 'serviceCreate');
+    assert.equal((appCreate?.variables?.input as { source?: unknown } | undefined)?.source, undefined);
+    const reference = before.findIndex(({ operation, variables }) => operation === 'variableUpsert' &&
+      JSON.stringify(variables).includes('main-staging.POSTGRES_PASSWORD'));
+    assert.ok(reference >= 0);
+    const placement = before.findIndex(({ operation, variables }) => operation === 'serviceInstanceUpdate' &&
+      JSON.stringify(variables).includes('"preDeployCommand":["node migrate.mjs"]'));
+    assert.ok(placement > reference);
+    assert.equal(result.verified, outcome === 'SUCCESS');
+  }
+});
+
 test('an acquired image sends provider registry credentials on create and renews them before redeploy', async () => {
   const mock = new RailwayMock();
   const real = mock.graphql.bind(mock);

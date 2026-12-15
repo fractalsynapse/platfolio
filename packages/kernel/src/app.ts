@@ -1,31 +1,24 @@
+import { GatewayProfileService } from './gateway-profile-service.ts';
+import type { GatewayProfile } from './gateway-profile.ts';
 import { Context } from 'cordis';
 import type { z } from 'zod';
 import { CustodyService, CustodyConfigSchema } from './custody.ts';
 import { IdentityService } from './identity.ts';
+import { installHosting, type HostingOptions } from './hosting.ts';
 import { requireServices } from './startup.ts';
 import { ServerService, ServerConfigSchema } from './server.ts';
 import { EmailService, EmailConfigSchema } from './email.ts';
 import { StoreService, StoreConfigSchema } from './store.ts';
 import { ScmService, ScmConfigSchema } from './scm.ts';
 import { ExtensionService, type ExtensionDescriptor } from './extension.ts';
-import { InfraService, ProviderConfigSchema, type HostingPlugin } from './infra-provider.ts';
 import type { IdentityConfig, Jwk, VariablePort, RedactionSinks } from '@platfolio/contracts';
-// D59: the default required contract range is derived, so this must import the generated value as a
-// runtime value -- a type-only import cannot carry it.
-import { CONTRACT_VERSION, FakeInfraProvider, RailwayInfraProvider } from '@platfolio/contracts';
-
-export interface KernelOptions {
+export interface KernelOptions extends HostingOptions {
+  gatewayProfile?: GatewayProfile;
   /** Email transport selection (D46). Absent means no email capability is installed at all. */
   email?: import('./email.ts').EmailConfigInput;
   /** Source control (D22): where platfolio reads a tenant's declared platform and asks for a run. */
   scm?: import('./scm.ts').ScmConfigInput;
-  provider?: string;
-  /** Build-time hosting plugins installed in this execution process. */
-  infrastructure?: readonly HostingPlugin[];
-  contract?: string;
   custody?: 'managed' | 'strict';
-  /** Required when provider is 'railway'. */
-  railway?: import('./infra-provider.ts').RailwayWiring;
   delivery?: 'relay-sealed' | 'relay-plain' | 'tenant-side' | 'runner-side';
   ports?: { variable?: VariablePort; sinks?: RedactionSinks };
   /**
@@ -39,7 +32,7 @@ export interface KernelOptions {
    * The transport's own settings. `cors` is passed as configuration data (an origin list), never as behaviour:
    * the kernel applies it, the composition root decides it. See `packages/kernel/src/cors.ts`.
    */
-  server?: { host?: string; port?: number; cors?: Partial<import('./cors.ts').CorsConfig> };
+  server?: Partial<z.input<typeof ServerConfigSchema>>;
   /**
    * Persistence driver and location. The store is a capability like every other: chosen by configuration, and
    * two implementations satisfy one conformance suite.
@@ -75,26 +68,9 @@ export async function createKernel(options: KernelOptions = {}): Promise<Context
   }
 }
 
-function missingRailway(): never {
-  throw new Error('provider "railway" requires options.railway { workspaceId, credentials }');
-}
-
 async function install(ctx: Context, options: KernelOptions): Promise<Context> {
-  const config = ProviderConfigSchema.parse({
-    provider: options.provider ?? 'fake',
-    contract: options.contract ?? `^${CONTRACT_VERSION}`, // derived default, D59
-    features: [],
-  });
+  await installHosting(ctx, options);
   const custody = CustodyConfigSchema.parse({ mode: options.custody ?? 'strict', delivery: options.delivery ?? 'relay-sealed' });
-  const providers = options.infrastructure === undefined
-    ? config.provider === 'railway'
-      ? [new RailwayInfraProvider(options.railway ?? missingRailway())]
-      : config.provider === 'fake' ? [new FakeInfraProvider()] : []
-    : options.infrastructure;
-  if (options.infrastructure === undefined && !providers.length) {
-    throw new Error(`Infrastructure provider "${config.provider}" is not configured`);
-  }
-  await ctx.plugin(InfraService, { ...config, providers, developmentAlias: options.infrastructure === undefined && config.provider === 'fake' });
   await ctx.plugin(CustodyService, custody);
   // Ports are attached by the composition root. This line was lost once already while the function was being
   // restructured into install(), and the kernel test caught it by counting provider writes -- a reminder that a
@@ -131,6 +107,7 @@ async function install(ctx: Context, options: KernelOptions): Promise<Context> {
   if (options.server) {
     await ctx.plugin(ServerService, ServerConfigSchema.parse({ ...options.server }));
   }
+  if (options.gatewayProfile) await ctx.plugin(GatewayProfileService, options.gatewayProfile);
   if (options.extensions?.length) {
     // One fiber registers every capability's routes and runs its boot hooks, after the transport exists so
     // routes have somewhere to go and before traffic arrives so an empty table is caught here, not in prod.

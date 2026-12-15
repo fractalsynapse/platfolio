@@ -43,6 +43,10 @@ export interface RailwayTransport {
  * Default transport. Railway returns authorization denials as **HTTP 200 with `errors[]`**, so a
  * successful status code means nothing here; anything that is not `data` is an error.
  */
+export class RailwayAuthorizationDenied extends Error {
+  constructor(operation: string) { super(`railway ${operation}: Not Authorized`); }
+}
+
 export class HttpRailwayTransport implements RailwayTransport {
   private readonly endpoint: string;
   private readonly fetchImpl: typeof fetch;
@@ -68,6 +72,7 @@ export class HttpRailwayTransport implements RailwayTransport {
       const timeout = AbortSignal.timeout(this.requestTimeoutMs);
       response = await this.fetchImpl(this.endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers,
         body: JSON.stringify({ query: args.query, ...(args.variables ? { variables: args.variables } : {}) }),
         signal: args.signal ? AbortSignal.any([timeout, args.signal]) : timeout,
@@ -76,9 +81,15 @@ export class HttpRailwayTransport implements RailwayTransport {
       // Network text can echo the request; keep the message free of anything caller-supplied.
       throw new Error(`railway transport: ${args.operation} failed to reach the API (${(error as Error).name}: ${(error as Error).message.slice(0, 120)})`);
     }
+    if (response.status === 401 || response.status === 403) throw new RailwayAuthorizationDenied(args.operation);
     const body = (await response.json().catch(() => null)) as GraphQLResponse<T> | null;
     if (!body) throw new Error(`railway transport: ${args.operation} returned a non-JSON body (HTTP ${response.status})`);
     if (body.errors?.length) {
+      if (body.errors.every(({ message, extensions }) =>
+        /^(?:not authorized|unauthorized|invalid token)[.!]?$/i.test(message.trim()) ||
+        ['UNAUTHENTICATED', 'UNAUTHORIZED', 'FORBIDDEN'].includes(extensions?.code ?? ''))) {
+        throw new RailwayAuthorizationDenied(args.operation);
+      }
       const code = body.errors[0]?.extensions?.code ?? 'unknown';
       // Messages come from Railway; our own sentinel values never appear in them because we never put a
       // secret value into a query string -- values travel only in GraphQL variables.

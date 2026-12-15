@@ -2,6 +2,8 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 import { openEnvironmentSection } from './section-link.ts';
 
+export const starterWebProductionOrigin = 'https://platfolio-workspace-starter-web-oci-production.up.railway.app';
+
 export async function openAcquiredConfiguration(page: Page, info: TestInfo) {
   await expect(page.getByText('Pinned release image')).toBeVisible();
   await page.getByRole('button', { name: 'Configure environment' }).click();
@@ -61,7 +63,7 @@ export async function verifyHeaderLabelReview(page: Page, info: TestInfo) {
   const previousDeployment = page.url();
   const openApp = page.getByRole('link', { name: 'Open app', exact: true });
   const endpoint = (await openApp.getAttribute('href'))!;
-  expect(endpoint).toMatch(/^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
+  expect(endpoint).toBe(starterWebProductionOrigin);
   await page.getByText('Show exact pins').click();
   const applied = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).innerText();
   await page.goto(configuration);
@@ -81,10 +83,7 @@ export async function verifyHeaderLabelReview(page: Page, info: TestInfo) {
   await expect(change).toContainText('Production · web');
   await captureLayout(page, info, 'app-display-review');
   await page.getByRole('button', { name: 'Apply header label to production' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Configuration applied');
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuration applied', exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(openApp).toHaveAttribute('href', endpoint);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(openApp).toHaveAttribute('href', endpoint);
@@ -115,4 +114,28 @@ async function verifySavedVariableReview(page: Page, configuration: string, info
   await review.getByRole('button', { name: 'Review apply' }).click();
   await expect(page.getByRole('region', { name: 'Proposed setting' })).toContainText('Fixture Studio');
   await expect(page.getByRole('region', { name: 'Proposed setting' })).toContainText('Resume Studio');
+}
+
+export async function verifyOpenAppDestination(page: Page) {
+  const deployment = page.url();
+  const openApp = page.getByRole('link', { name: 'Open app', exact: true });
+  const original = (await openApp.getAttribute('href'))!;
+  const environment = deployment.split('/deployments/')[0]!;
+  const configuration = environment + '/configuration';
+  await page.goto(configuration);
+  const destination = page.locator('#open-app-destination');
+  await expect(destination.getByLabel('Public service')).toHaveValue('web');
+  await destination.getByLabel('Path', { exact: true }).fill('/docs');
+  const expected = new URL('/docs', original).href;
+  await expect(destination.locator('[data-open-app-preview]')).toHaveText(expected);
+  await destination.getByRole('button', { name: 'Save destination' }).click();
+  await expect(destination.getByRole('status').filter({ hasText: 'Open app destination saved.' })).toBeVisible();
+  await page.goto(deployment);
+  await expect(openApp).toHaveAttribute('href', expected);
+  await page.goto(environment);
+  await expect(openApp).toHaveAttribute('href', expected);
+  await page.goto(configuration);
+  await destination.getByRole('button', { name: 'Use default address' }).click();
+  await page.goto(deployment);
+  await expect(openApp).toHaveAttribute('href', original);
 }

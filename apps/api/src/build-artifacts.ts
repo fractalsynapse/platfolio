@@ -37,7 +37,7 @@ export function bindBuildArtifacts(contract: ProductContract, origin: string,
       try {
         const status = await builds.recordArtifacts(assignment, ({ source, runId, repositoryId }) =>
           runId !== undefined && repositoryId !== undefined && matchesGithubBuildRun(claims, {
-            repo: source.repository, workflow: source.workflow, commit: source.commit, runId, repositoryId: String(repositoryId),
+            repo: source.repository, workflow: source.workflow, commit: source.commit, ...(source.tag ? { ref: 'refs/tags/' + source.tag } : {}), runId, repositoryId: String(repositoryId),
           }), body as components['schemas']['RegistryPushEvidence'], key);
         if (status !== 200) return productProblem(status);
         const accepted = { accepted: true };

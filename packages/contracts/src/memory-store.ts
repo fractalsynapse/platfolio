@@ -1,13 +1,20 @@
+import { memorySpokePackages } from './memory-spoke-packages.ts';
+import type { MarketplacePairing } from './marketplace-pairing.ts';
+import { effectiveCoverage, nextCoverageGrant, publisherCoverage, type CoverageChange,
+  type CoverageScope, type SavedCoverageGrant } from './marketplace-coverage.ts';
+import { initialMarketplaceListingRevision, marketplaceListingDecisionRevision, type ApprovedMarketplacePublication, type ApprovedMarketplaceResult,
+  type ApprovedMarketplaceSelection, type MarketplaceListingScope, type MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { memoryNotificationInbox } from './memory-notification-inbox.ts';
 import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
-import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import { appDeploymentInProgress, appRemovalFencesBindings, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
   type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope, type AppWorkEntry, type AppWorkWindow } from './app-deployment.ts';
 import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
+import type { PublicationDraftRecord } from './spoke-publication-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
@@ -80,6 +87,18 @@ const ok = <T>(value: T): StoreResult<T> => ({ ok: true, value });
 const err = (e: StoreError): StoreResult<never> => ({ ok: false, ...e });
 const copy = <T>(value: T): T => structuredClone(value);
 
+function holdsFirstDeployment(record: AppDeploymentRecord) {
+  return record.action === 'deploy' && !record.previous &&
+    (appDeploymentInProgress(record) || record.state === 'succeeded');
+}
+
+function deploymentConflicts(candidate: AppDeploymentRecord, records: Iterable<AppDeploymentRecord>) {
+  return [...records].some((record) => record.id !== candidate.id && record.appId === candidate.appId &&
+    record.environment === candidate.environment &&
+    (appDeploymentInProgress(candidate) && appDeploymentInProgress(record) ||
+      holdsFirstDeployment(candidate) && holdsFirstDeployment(record)));
+}
+
 /** Validate and copy in one step; a rejected write comes back as a typed refusal. */
 function admit<T>(schema: z.ZodType<T>, value: unknown, label: string): { accepted: true; value: T } | { accepted: false; reason: string } {
   const parsed = schema.safeParse(value);
@@ -92,11 +111,49 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  readonly spokePackages = memorySpokePackages((event) => this.appendAudit(event));
   readonly appCheckpoints = memoryAppCheckpoints();
   readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());
   readonly serviceDrafts = memoryServiceDrafts(this, () => this.clock());
   readonly serviceAdvertisements = memoryServiceAdvertisements((id) => this.closed ? undefined : this.marketplaceLinks.get(id));
   readonly serviceRequests = memorySpokeServiceRequests(this);
+  private readonly pairingRows = new Map<string, MarketplacePairing>();
+  readonly marketplacePairings: Store['marketplacePairings'] = {
+    register: async (row, now) => {
+      if (this.closed) return false;
+      for (const [id, saved] of this.pairingRows) if (saved.expiresAt <= now) this.pairingRows.delete(id);
+      if (this.pairingRows.has(row.id) || this.pairingRows.size >= 1000 ||
+          [...this.pairingRows.values()].filter(({ spokeId }) => spokeId === row.spokeId).length >= 3) return false;
+      this.pairingRows.set(row.id, copy(row));
+      return true;
+    },
+    read: async (id, now) => {
+      const row = this.pairingRows.get(id);
+      return !this.closed && row && row.expiresAt > now ? copy(row) : undefined;
+    },
+    approve: async (id, approval, now) => {
+      const owner = await this.getTeamMember(approval.teamId, approval.actorId);
+      const row = this.pairingRows.get(id);
+      if (this.closed || !owner.ok || owner.value.role !== 'owner' || !row || row.expiresAt <= now || row.approval) return false;
+      row.approval = copy(approval);
+      return true;
+    },
+    redeem: async (id, input) => {
+      const approval = this.pairingRows.get(id)?.approval;
+      if (!approval) return;
+      const owner = await this.getTeamMember(approval.teamId, approval.actorId);
+      const row = this.pairingRows.get(id);
+      if (this.closed || !owner.ok || owner.value.role !== 'owner' || !row || row.expiresAt <= input.now ||
+          approval.verifiedUntil <= input.now ||
+          [...this.installationJournals.values()].some(({ projectId }) => projectId === row.spokeId)) return;
+      const link = this.marketplaceLinks.get(row.spokeId);
+      if (link) return !link.disconnected && link.teamId === approval.teamId && link.registryDigest === input.registryDigest
+        ? row.sealedGrant : undefined;
+      this.marketplaceLinks.set(row.spokeId, { teamId: approval.teamId, registryDigest: input.registryDigest, disconnected: false });
+      row.sealedGrant = input.sealedGrant;
+      return row.sealedGrant;
+    },
+  };
   readonly serviceRelay = memoryServiceRelay((id) => this.closed ? undefined : this.marketplaceLinks.get(id),
     (id) => this.serviceAdvertisements.publication(id), () => Date.parse(this.clock()));
   readonly teamBackupPolicy = memoryTeamBackupPolicy();
@@ -147,16 +204,20 @@ export class MemoryStore implements Store {
   }
 
   async findVerifiedAppBuild(scope: Parameters<Store['findVerifiedAppBuild']>[0]) {
-    const { teamId, appId, environment, pinDigest } = scope;
+    const { teamId, appId, environment, pinDigest, prepared } = scope;
     const found = [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.appId === appId &&
-      entry.environment === environment && entry.pinDigest === pinDigest && entry.state === 'succeeded')
+      entry.environment === environment && entry.pinDigest === pinDigest && entry.state === 'succeeded' &&
+      (!prepared || entry.source.tag === prepared.tag && entry.source.commit === entry.definitionCommit &&
+        entry.verifiedArtifacts && entry.preparation && prepared.entries.every(({ service, source }) =>
+          entry.preparation?.entries.some((image) => image.service === service && image.source === source))))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))[0];
     return found && copy(found);
   }
 
   async pendingAppBuilds(teamId: string, at: string) {
     return [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.state !== 'uncertain' &&
-      (activeBuild(entry.state) || entry.state === 'awaiting_artifacts' && entry.artifactReport) && entry.nextCheck <= at)
+      (activeBuild(entry.state) || entry.state === 'awaiting_artifacts' &&
+        (entry.artifactReport || entry.preparation?.entries.every(({ source }) => source !== 'build'))) && entry.nextCheck <= at)
       .sort((a, b) => a.nextCheck.localeCompare(b.nextCheck) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
   }
 
@@ -185,10 +246,8 @@ export class MemoryStore implements Store {
     const existing = this.appDeployments.get(id);
     if (existing) return copy(existing);
     if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
-    if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment &&
-      (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous &&
-        entry.state !== 'cancelled' && !(entry.state === 'failed' && entry.reason === 'secret_required')))) return;
     const record = queuedAppDeployment(intent);
+    if (deploymentConflicts(record, this.appDeployments.values())) return;
     this.appDeployments.set(id, record);
     this.recordTeamWork(deploymentTeamActivity(record));
     return copy(record);
@@ -253,8 +312,7 @@ export class MemoryStore implements Store {
     const current = this.appDeployments.get(record.id);
     if (!current || current.teamId !== record.teamId || current.appId !== record.appId || current.action !== record.action ||
       current.environment !== record.environment || record.revision !== current.revision + 1) return;
-    if (appDeploymentInProgress(record) && [...this.appDeployments.values()].some((entry) => entry.id !== record.id &&
-      entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
+    if (deploymentConflicts(record, this.appDeployments.values())) return;
     this.appDeployments.set(record.id, record);
     this.recordTeamWork(deploymentTeamActivity(record, current.state));
     const app = this.appDrafts.get(record.appId);
@@ -1100,6 +1158,84 @@ export class MemoryStore implements Store {
     return 'created';
   }
 
+  private readonly approvedCatalogDigests = new Map<string, string>();
+
+  async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication): Promise<CatalogRecoveryResult> {
+    const { platform, descriptor, publicationDigest, recipeDigest, visibility, summary, presentation, changes, delivery } = input;
+    const { id, publisherTeamId, slug, variant } = platform;
+    const link = this.marketplaceLinks.get(input.spokeId);
+    const publisher = this.teams.get(publisherTeamId);
+    if (this.closed || !publisher || !link || link.teamId !== publisherTeamId || link.disconnected ||
+        link.registryDigest !== input.registryDigest) return 'not-found';
+    const key = id + '@' + descriptor.version;
+    const old = this.recoveredCatalog.get(key);
+    if (old) return this.approvedCatalogDigests.get(key) === publicationDigest ? 'existing' : 'conflict';
+    const owner = this.marketplacePlatforms.get(id);
+    const matchingSlug = [...this.marketplacePlatforms.values()].find((row) => row.publisherTeamId === publisherTeamId && row.slug === slug);
+    if (owner && (owner.publisherTeamId !== publisherTeamId || owner.variant !== variant || owner.slug !== slug || owner.title !== platform.title) ||
+        matchingSlug && matchingSlug.id !== id) return 'conflict';
+    const releases = this.platformReleases.get(id) ?? new Map<string, MarketplacePlatformDescriptor>();
+    if (releases.has(descriptor.version)) return 'conflict';
+    const publishedAt = new Date().toISOString();
+    const first = [...this.recoveredCatalog.values()].find((record) => record.platform.id === id);
+    if (first && (first.visibility !== visibility || first.summary !== summary ||
+        !isDeepStrictEqual(first.presentation, presentation) || first.platform.title !== platform.title)) return 'conflict';
+    const record = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.platform.approved-publication',
+      target: key, detail: { publisherTeamId, publicationDigest } });
+    if (!record.ok) return 'conflict';
+    this.marketplacePlatforms.set(id, copy(platform));
+    releases.set(descriptor.version, copy(descriptor));
+    this.platformReleases.set(id, releases);
+    this.approvedCatalogDigests.set(key, publicationDigest);
+    this.recoveredCatalog.set(key, { platform: copy(platform), descriptor: copy(descriptor), visibility,
+      publisher: publisher.name, summary, firstPublishedAt: first?.firstPublishedAt ?? publishedAt, publishedAt,
+      releaseId: newId('release'), delivery, recipeDigest, acquisitions: 0,
+      ...(presentation ? { presentation: copy(presentation) } : {}), ...(changes ? { changes } : {}) });
+    return 'created';
+  }
+
+  async findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    const key = selection.platformId + '@' + selection.version;
+    const record = this.recoveredCatalog.get(key);
+    const link = this.marketplaceLinks.get(selection.spokeId);
+    if (this.closed || record?.platform.publisherTeamId !== selection.publisherTeamId ||
+        !link || link.teamId !== selection.publisherTeamId || link.disconnected || link.registryDigest !== selection.registryDigest) return;
+    return this.approvedCatalogDigests.get(key) === selection.publicationDigest ? copy(record) : 'conflict';
+  }
+
+  private marketplaceListingRetired(platformId: string) {
+    return [...this.recoveredCatalog.values()].some(({ platform, visibility }) => platform.id === platformId && visibility === 'retired');
+  }
+
+  private readonly marketplaceListingRevisions = new Map<string, string>();
+
+  private marketplaceListingAvailability({ platformId, publisherTeamId, spokeId, registryDigest }: MarketplaceListingScope) {
+    const link = this.marketplaceLinks.get(spokeId);
+    if (this.closed || !link || link.teamId !== publisherTeamId || link.disconnected || link.registryDigest !== registryDigest) return;
+    const listing = [...this.recoveredCatalog.values()].find(({ platform }) => platform.id === platformId && platform.publisherTeamId === publisherTeamId);
+    return listing && { state: listing.visibility, revision: this.marketplaceListingRevisions.get(platformId) ?? initialMarketplaceListingRevision };
+  }
+
+  async readMarketplaceListingAvailability(scope: MarketplaceListingScope) {
+    return this.marketplaceListingAvailability(scope);
+  }
+
+  async changeMarketplaceListingAvailability(input: MarketplaceListingAvailabilityChange) {
+    const current = this.marketplaceListingAvailability(input);
+    if (!current) return;
+    const revision = marketplaceListingDecisionRevision(input);
+    if (current.revision === revision && current.state === input.state) return current;
+    if (current.revision !== input.expectedRevision) return 'conflict' as const;
+    const audit = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.listing.visibility',
+      target: input.platformId, detail: { previous: current.state, state: input.state, operationId: input.operationId } });
+    if (!audit.ok) return 'conflict' as const;
+    for (const listing of this.recoveredCatalog.values()) {
+      if (listing.platform.id === input.platformId) listing.visibility = input.state;
+    }
+    this.marketplaceListingRevisions.set(input.platformId, revision);
+    return { revision, state: input.state };
+  }
+
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
     return this.closed ? [] : [...this.recoveredCatalog.values()].map(copy);
   }
@@ -1142,7 +1278,7 @@ export class MemoryStore implements Store {
     }).sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  private readonly marketplaceMaintenance = new Map<string, string>();
+  private readonly marketplaceMaintenance = new Map<string, SavedCoverageGrant>();
   private readonly marketplaceOrders = new Map<string, MarketplaceOrderRecord>();
   private readonly marketplacePilotOrders = new Map<string, string>();
   private readonly marketplaceCheckoutRequests = new Map<string, { input: MarketplaceCheckoutInput; orderId: string }>();
@@ -1199,6 +1335,9 @@ export class MemoryStore implements Store {
       const through = this.marketplaceBenefitThrough(teamId, offer.kind, project, now);
       const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through);
       if (!access.ok) return access;
+      if (offer.kind === 'release' && access.value?.state !== 'acquired' && this.marketplaceListingRetired(project)) {
+        return err({ code: 'not-found', what: 'offer', id: quote.id });
+      }
       if (access.value) return ok(copy(access.value));
       const fee = marketplaceConnectFee(quote);
       const binding = this.marketplaceSellers.get(quote.sellerTeamId);
@@ -1226,7 +1365,7 @@ export class MemoryStore implements Store {
     const dates = this.ordersFor(teamId, kind, projectId).flatMap(({ fulfillment, payment }) =>
       fulfillment.state === 'fulfilled' && payment !== 'refunded' ? [fulfillment.through] : []);
     const granted = kind === 'release' && this.marketplaceMaintenance.get(JSON.stringify([projectId, teamId]));
-    if (granted) dates.push(granted);
+    if (granted && !granted.revoked) dates.push(granted.endsAt);
     const newest = dates.map((date) => Date.parse(date)).sort((a, b) => b - a)[0];
     return newest !== undefined && newest > Date.parse(now) ? new Date(newest).toISOString() : undefined;
   }
@@ -1322,9 +1461,45 @@ export class MemoryStore implements Store {
     return ok(copy(fulfilled));
   }
 
+  async readMarketplacePublisherCoverage(scope: CoverageScope) {
+    if (this.closed || !this.marketplaceListingAvailability(scope) || !this.teams.has(scope.buyerTeamId)) return;
+    const grant = this.marketplaceMaintenance.get(JSON.stringify([scope.platformId, scope.buyerTeamId]));
+    return publisherCoverage(scope, grant, Date.parse(this.clock()));
+  }
+
+  async readMarketplaceBuyerCoverage({ buyerTeamId, platformId, spokeId, registryDigest }:
+    Pick<CoverageScope, 'buyerTeamId' | 'platformId' | 'spokeId' | 'registryDigest'>) {
+    const platform = this.marketplacePlatforms.get(platformId);
+    const link = this.marketplaceLinks.get(spokeId);
+    if (this.closed || !platform || ![...this.recoveredCatalog.values()].some(({ platform }) => platform.id === platformId) ||
+        !link || link.teamId !== buyerTeamId || link.registryDigest !== registryDigest || link.disconnected) return;
+    const scope = { buyerTeamId, platformId, publisherTeamId: platform.publisherTeamId, spokeId, registryDigest };
+    const grant = this.marketplaceMaintenance.get(JSON.stringify([platformId, buyerTeamId]));
+    const paid = this.ordersFor(buyerTeamId, 'release', platformId).flatMap(({ fulfillment, payment }) =>
+      fulfillment.state === 'fulfilled' && payment !== 'refunded' ? [fulfillment.through] : []).sort().at(-1);
+    const now = Date.parse(this.clock());
+    return effectiveCoverage(publisherCoverage(scope, grant, now).coverage, paid, now);
+  }
+
+  async changeMarketplaceCoverage(input: CoverageChange) {
+    if (this.closed || !this.marketplaceListingAvailability(input) || !this.teams.has(input.buyerTeamId)) return;
+    const key = JSON.stringify([input.platformId, input.buyerTeamId]);
+    const saved = this.marketplaceMaintenance.get(key);
+    const now = Date.parse(this.clock());
+    const next = nextCoverageGrant(input, saved, now);
+    if (typeof next === 'string') return next;
+    if (next !== saved) {
+      const audit = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.listing.coverage',
+        target: input.platformId, detail: { buyerTeamId: input.buyerTeamId, action: input.action, operationId: input.operationId } });
+      if (!audit.ok) return 'conflict' as const;
+      this.marketplaceMaintenance.set(key, next);
+    }
+    return publisherCoverage(input, next, now);
+  }
+
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== publisherTeamId || !this.teams.has(buyerTeamId)) return false;
-    this.marketplaceMaintenance.set(JSON.stringify([platformId, buyerTeamId]), through);
+    this.marketplaceMaintenance.set(JSON.stringify([platformId, buyerTeamId]), { endsAt: through, revoked: false, revision: newId('coverage') });
     return true;
   }
 
@@ -1434,6 +1609,7 @@ export class MemoryStore implements Store {
     const key = JSON.stringify([link.teamId, release.platformId, release.version]);
     const saved = this.marketplaceAcquisitions.get(key);
     if (saved && saved.descriptorDigest !== release.descriptorDigest) return;
+    if (!saved && this.marketplaceListingRetired(release.platformId)) return;
     if (!saved && requiresMaintenance && !this.marketplaceBenefitThrough(link.teamId, 'release', release.platformId, this.clock())) return;
     const record = saved ?? { id: newId('acquisition'), teamId: link.teamId, acquiredAt: this.clock(), descriptorDigest: release.descriptorDigest };
     this.marketplaceAcquisitions.set(key, record);
@@ -1945,7 +2121,7 @@ export class MemoryStore implements Store {
   }
 
   private saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): AppEnvironmentWriteResult {
-    const draft = AppEnvironmentDraftSchema.parse(input.draft);
+    let draft = AppEnvironmentDraftSchema.parse(input.draft);
     const app = this.appDrafts.get(draft.appId);
     const member = this.members.get(draft.teamId + '\u0000' + input.actorId);
     if (!member || app?.teamId !== draft.teamId) return { status: 'missing' };
@@ -1957,7 +2133,7 @@ export class MemoryStore implements Store {
     const existing = this.appEnvironments.get(name);
 
     if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
-    if (appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if ((!updating || !input.change) && appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
     if (this.appRemovalFence(draft.appId, draft.name)) return { status: 'conflict' };
     if (updating && !existing) return { status: 'missing' };
     if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
@@ -1965,6 +2141,7 @@ export class MemoryStore implements Store {
       if (existing) return { status: 'conflict' };
       if ([...this.appEnvironments.values()].filter((row) => row.appId === draft.appId).length >= 100) return { status: 'limit' };
     }
+    if (updating && existing) draft = mergeAppEnvironmentWrite(draft, existing, input.change);
     this.appEnvironments.set(name, draft);
     this.appEnvironmentEdits.set(request, { ...input, draft });
     return { status: 'saved', draft: copy(draft) };
@@ -1986,6 +2163,46 @@ export class MemoryStore implements Store {
     return AppDraftSchema.parse(draft);
   }
 
+  private readonly appDefinitionRevisions = new Map<string, AppDraft>();
+  private readonly publicationDrafts = new Map<string, PublicationDraftRecord>();
+
+  async listPublicationDrafts(teamId: string, kind: PublicationDraftRecord['kind']) {
+    return [...this.publicationDrafts.values()].filter((record) => record.teamId === teamId && record.kind === kind).map(copy);
+  }
+
+  async readPublicationDraft(teamId: string, id: string) {
+    const record = this.publicationDrafts.get(teamId + '\u0000' + id);
+    return record && copy(record);
+  }
+
+  async writePublicationDraft(record: PublicationDraftRecord, previousRevision?: string) {
+    const key = record.teamId + '\u0000' + record.id;
+    const prior = this.publicationDrafts.get(key);
+    if (this.closed || prior?.revision !== previousRevision || prior && prior.kind !== record.kind) return;
+    this.publicationDrafts.set(key, copy(record));
+    return copy(record);
+  }
+
+  async reviseAppDraft(input: AppDraft, expectedOperationId: string) {
+    const next = AppDraftSchema.parse(input);
+    const current = this.appDrafts.get(next.id);
+    const replay = [...this.appDefinitionRevisions.values(), ...this.appDrafts.values()].find((entry) =>
+      entry.teamId === next.teamId && entry.authorId === next.authorId && entry.requestDigest === next.requestDigest);
+    if (replay) return replay.inputDigest === next.inputDigest ? AppDraftSchema.parse(replay) : undefined;
+    if (this.closed || current?.teamId !== next.teamId || current.operationId !== expectedOperationId ||
+      current.slug !== next.slug || !current.compose || !next.compose) return;
+    this.appDefinitionRevisions.set(current.operationId, current);
+    this.appDrafts.set(next.id, next);
+    return AppDraftSchema.parse(next);
+  }
+
+  async findAppDefinition(teamId: string, appId: string, digest: string) {
+    const current = await this.findAppDraft(teamId, { id: appId });
+    if (current && appDraftDefinitionDigest(current) === digest) return current;
+    const past = [...this.appDefinitionRevisions.values()].find((entry) => entry.teamId === teamId && entry.id === appId && entry.compose?.digest === digest);
+    return past && AppDraftSchema.parse(past);
+  }
+
   async listAppDrafts(teamId: string) {
     if (this.closed) return [];
     return [...this.appDrafts.values()].filter((entry) => entry.teamId === teamId).map((entry) => AppDraftSchema.parse(entry));
@@ -1999,14 +2216,14 @@ export class MemoryStore implements Store {
   }
 
   async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
-    const found = [...this.appDrafts.values()].find((draft) =>
+    const found = [...this.appDrafts.values(), ...this.appDefinitionRevisions.values()].find((draft) =>
       draft.teamId === teamId && draft.authorId === authorId && draft.requestDigest === requestDigest);
     return found && AppDraftSchema.parse(found);
   }
 
   async findAppDraftByOperation(operationId: string) {
     if (this.closed) return;
-    const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId);
+    const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId) ?? this.appDefinitionRevisions.get(operationId);
     return found && AppDraftSchema.parse(found);
   }
 
@@ -2052,6 +2269,22 @@ export class MemoryStore implements Store {
     }
     return ok({ person: copy(person.value), created: true });
   }
+  async rebindLocalIdentityIssuer(previous: string, current: string) {
+    if (this.closed) throw new Error('The store is closed');
+    const bindings = [...this.identities.values()].filter(({ issuer }) => issuer === previous);
+    for (const { subject, personId } of bindings) {
+      const target = this.identities.get(`${current}\u0000${subject}`);
+      if (target && target.personId !== personId) throw new Error('The new identity address already has a conflicting account binding');
+    }
+    for (const binding of bindings) {
+      const key = `${current}\u0000${binding.subject}`;
+      if (!this.identities.has(key)) this.identities.set(key, { ...binding, issuer: current });
+    }
+    for (const [personId, preference] of this.notificationEmail) {
+      if (preference.issuer === previous) this.notificationEmail.set(personId, { ...preference, issuer: current });
+    }
+  }
+
   async getPerson(id: string) {
     const found = this.persons.get(id);
     return found ? ok(copy(found)) : err({ code: 'not-found', what: 'person', id });

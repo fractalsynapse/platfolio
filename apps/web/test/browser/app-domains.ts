@@ -16,10 +16,6 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   await expect(page.getByRole('heading', { name: 'Review domain change' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to domains' })).toHaveAttribute('href', new URL(domainPage).pathname);
   await page.getByRole('button', { name: 'Approve domain change' }).click();
-  await expect(page.getByRole('heading', { name: 'Domain attached to Railway' })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Railway attachment' })).toContainText('Verified');
-  await expect(page.getByText(/add the required DNS records and check HTTPS and the app endpoint/)).toBeVisible();
-  await page.getByRole('link', { name: 'View domains' }).click();
   await expect(page).toHaveURL(domainPage);
   const records = page.getByRole('list', { name: 'Required DNS records' });
   const routing = records.getByRole('listitem', { name: 'Route traffic' });
@@ -35,14 +31,16 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   await expect(page.getByText('Waiting for DNS')).toBeVisible();
   await expect(page.getByText('Waiting for HTTPS')).toBeVisible();
   await captureLayout(page, info, 'app-domain-dns-pending');
-  await page.getByRole('button', { name: 'Check again', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Domain check complete' })).toBeVisible();
-  await page.getByRole('link', { name: 'View domains' }).click();
+  const check = page.waitForResponse((response) => response.url() === domainPage &&
+    response.request().resourceType() === 'fetch' && response.ok());
+  await page.getByRole('button', { name: 'Check DNS now', exact: true }).click();
+  await check;
+  await expect(page.getByRole('status').filter({ hasText: 'Checking automatically every 10 seconds.' })).toBeVisible();
+  await expect(page).toHaveURL(domainPage);
   await page.getByRole('button', { name: 'Review removal' }).click();
   await expect(page.getByRole('heading', { name: 'Review domain change' })).toBeVisible();
   await page.getByRole('button', { name: 'Approve domain change' }).click();
-  await expect(page.getByRole('heading', { name: 'Domain removed from Railway' })).toBeVisible();
-  await page.getByRole('link', { name: 'View domains' }).click();
+  await expect(page).toHaveURL(domainPage);
   await expect(page.getByRole('link', { name: 'Add custom domain' })).toBeVisible();
   await expect(records).toHaveCount(0);
   await page.goto(evidence);

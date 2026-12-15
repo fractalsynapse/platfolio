@@ -26,15 +26,12 @@ async function placeSecret(page: Page, info: TestInfo, replace: boolean) {
 }
 
 export async function verifyAppSecretPlacement(page: Page, info: TestInfo) {
-  await page.getByRole('button', { name: 'Approve and deploy' }).click();
-  await expect(page).toHaveURL(/\/dashboard\/operations\//);
-  const configuration = page.getByRole('link', { name: 'Open configuration' });
-  await expect(configuration).toBeVisible({ timeout: 45_000 });
-  await configuration.click();
+  await page.getByRole('link', { name: 'Back to configuration' }).click();
   const configurationUrl = page.url();
   const row = page.getByRole('region', { name: 'Secrets' }).getByRole('listitem').filter({ hasText: secretName });
   await expect(row).toContainText('Missing');
   await placeSecret(page, info, false);
+  await expect(row).toContainText('Vault');
   await page.getByRole('button', { name: 'Review apply' }).click();
   await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
   await page.getByRole('button', { name: 'Approve and deploy' }).click();

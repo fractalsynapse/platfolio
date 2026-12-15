@@ -1,5 +1,5 @@
 export { createKernel, disposeKernel, type KernelOptions } from './app.ts';
-export { InfraService, ProviderConfigSchema, type HostingPlugin } from './infra-provider.ts';
+export { InfraService, hostingCapability, ProviderConfigSchema, type HostingPlugin } from './infra-provider.ts';
 export { CustodyService, CustodyConfigSchema } from './custody.ts';
 export { IdentityService } from './identity.ts';
 export { ServerService, ServerConfigSchema, matchPath, type RouteDefinition, type Request, type Response_ } from './server.ts';
@@ -15,3 +15,6 @@ export { EmailConfigSchema, EmailService, type EmailConfig, type EmailConfigInpu
 export { ScmConfigSchema, ScmService, ScmNotConfiguredError, type ScmConfig, type ScmConfigInput } from './scm.ts';
 
 export { createAgentWorker } from './agent-runner.ts';
+
+export { matchesWorkerCredential, runWorker } from './worker.ts';
+export { withHosting, type HostingOptions } from './hosting.ts';

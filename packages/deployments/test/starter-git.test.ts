@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,6 +27,10 @@ test('the starter handoff copies the reviewed tree into a new root and refuses a
   });
   await gitAt(source, ['init', '-q', '-b', 'main']);
   await writeFile(join(source, 'compose.yaml'), content);
+  await writeFile(join(source, 'compose.first.yaml'), '# first\n');
+  await writeFile(join(source, 'compose.second.yaml'), '# second\n');
+  await writeFile(join(source, 'environment.yaml'), 'variables: {}\n');
+  await symlink('compose.yaml', join(source, 'linked-compose.yaml'));
   await writeFile(join(source, '.github', 'workflows', 'build.yaml'), 'name: Build\n');
   await gitAt(source, ['add', '.']);
   await gitAt(source, ['commit', '-qm', 'Released source']);
@@ -40,6 +44,15 @@ test('the starter handoff copies the reviewed tree into a new root and refuses a
   const prepared = await snapshot.inspect(released);
   assert.deepEqual(prepared.workflows, ['.github/workflows/build.yaml']);
   assert.equal(prepared.compose, content);
+  const materials = await snapshot.readMaterials({ ...released,
+    overrides: ['compose.second.yaml', 'compose.first.yaml'], inventory: 'environment.yaml' });
+  assert.deepEqual(materials.inputs.map(({ path }) => path),
+    ['compose.yaml', 'compose.second.yaml', 'compose.first.yaml', 'environment.yaml']);
+  assert.equal(materials.inputs[0]?.digest, digest);
+  assert.deepEqual(materials.workflows.map(({ path }) => path), prepared.workflows);
+  await assert.rejects(snapshot.readMaterials({ ...released, overrides: ['compose.yaml'] }), /distinct starter file paths/);
+  await assert.rejects(snapshot.readMaterials({ ...released, overrides: ['linked-compose.yaml'] }), /regular files/);
+  await assert.rejects(snapshot.readMaterials({ ...released, overrides: ['../compose.yaml'] }), /distinct starter file paths/);
   await assert.rejects(snapshot.inspect({ ...released, composeDigest: 'sha256:' + '0'.repeat(64) }), /Compose file.*digest/);
   const destination = { url: pathToFileURL(target).href, branch: 'main' };
   const result = await snapshot.publish(released, prepared, destination);

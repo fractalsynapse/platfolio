@@ -1,10 +1,54 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { signToken } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
-import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
+import { marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
 
 export const fixtureSpokeOrigin = 'https://fixture-spoke.up.railway.app';
+
+export function marketplaceFixtureControls(options: {
+  hubOrigin: string; internalOrigin: string; workerConfig: string;
+  identity: Parameters<typeof signToken>[0]; online(value: boolean): Promise<void>;
+  publishSchemaUpgrade(): Promise<{ version: string }>;
+  publishNotificationRelease(): Promise<{ version: string }>;
+}) {
+  const { hubOrigin, internalOrigin, workerConfig, identity, online, publishNotificationRelease, publishSchemaUpgrade } = options;
+  const enrollment = spokeMarketplaceEnrollment(workerConfig, hubOrigin);
+  let reachable = true;
+
+  return (incoming: IncomingMessage, outgoing: ServerResponse) => {
+    const path = incoming.url;
+    const post = incoming.method === 'POST';
+    const fail = () => outgoing.writeHead(503).end();
+    if (post && (path === '/fixture/recovery-offline' || path === '/fixture/recovery-online')) {
+      reachable = path.endsWith('-online');
+      incoming.resume();
+      void online(reachable).then(() => outgoing.writeHead(204).end()).catch(fail);
+    } else if (!reachable) {
+      incoming.resume();
+      fail();
+    } else if (post && (path === '/fixture/publish-release-notification' || path === '/fixture/publish-schema-upgrade')) {
+      incoming.resume();
+      const publish = path.endsWith('schema-upgrade') ? publishSchemaUpgrade : publishNotificationRelease;
+      void publish().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ version }))).catch(fail);
+    } else if (post && path === '/fixture/marketplace-reauthorization') {
+      incoming.resume();
+      const token = signToken(identity, { subject: 'launch-owner', scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
+      void fetch(internalOrigin + '/api/v2/teams/' + enrollment.hubTeamId + '/connections', {
+        method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
+          'Idempotency-Key': 'fixture-reauthorize-marketplace' },
+        body: JSON.stringify({ integrationId: 'marketplace', label: 'Platfolio marketplace',
+          continuation: 'marketplace-setup', resource: enrollment.intentId }),
+      }).then(async (result) => {
+        outgoing.writeHead(result.status, { 'content-type': 'application/json' }).end(await result.text());
+      }).catch(fail);
+    } else return false;
+    return true;
+  };
+}
 
 export async function seedMarketplaceLaunch(store: KernelContext['store'], issuer: string, origin: string, secret: string) {
   const owner = await store.resolvePerson({ issuer, subject: 'launch-owner' });

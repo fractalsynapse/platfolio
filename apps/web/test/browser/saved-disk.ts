@@ -26,8 +26,10 @@ export async function verifySavedDisk(page: Page) {
     const storage = page.getByLabel('Storage for assets');
     await expect(storage.getByRole('option', { name: 'Use web-production-volume · /srv/assets' })).toHaveAttribute('value', 'disk:' + disk.id);
     await storage.selectOption('disk:' + disk.id);
+    const sharedIdentity = page.getByRole('checkbox', { name: 'Use Shared Identity', exact: true });
+    await sharedIdentity.check();
     await page.getByRole('button', { name: 'Save hosting settings' }).click();
-    await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
+    await expect(page.getByRole('status').filter({ hasText: 'Hosting settings saved for production.' })).toBeVisible();
     await expect(storage).toHaveValue('existing');
     await expect(storage.locator('option:checked')).toHaveText('Keep web-production-volume');
     const viewport = page.viewportSize();
@@ -41,9 +43,9 @@ export async function verifySavedDisk(page: Page) {
     await page.getByLabel('Public access').selectOption('private');
     await page.getByRole('button', { name: 'Save hosting settings' }).click();
     await expect(page.getByRole('alert')).toContainText('Choose one public HTTPS container for Shared Identity');
-    await page.getByRole('checkbox', { name: 'Use Shared Identity', exact: true }).uncheck();
+    await sharedIdentity.uncheck();
     await page.getByRole('button', { name: 'Save hosting settings' }).click();
-    await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
+    await expect(page.getByRole('status').filter({ hasText: 'Hosting settings saved for production.' })).toBeVisible();
     await expect(storage).toHaveValue('existing');
     const updated = (await read())?.mappings.services.find(({ service }) => service === 'web');
     assert.equal(updated?.exposure, 'private');

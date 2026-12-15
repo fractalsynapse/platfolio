@@ -5,18 +5,18 @@ import ConnectionRows from '../../../../../features/account/ConnectionRows.astro
 import { connectionLabels, readConnections } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
-import { installationRole } from '../../../../../server/installation.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
-const hub = installationRole() === 'hub';
+const gateway = Astro.locals.gateway;
+const includedServices = gateway.has('local-connections');
 const [items, registry] = await Promise.all([
   readConnections(client, team.id),
-  hub ? undefined : client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } })
-    .then(({ data }) => data).catch(() => undefined),
+  includedServices ? client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } })
+    .then(({ data }) => data).catch(() => undefined) : undefined,
 ]);
 if (!items) Astro.response.status = 503;
 const providers = items?.filter(({ integrationId }) => integrationId !== 'marketplace') ?? [];
@@ -27,7 +27,7 @@ const tones = { pending: 'info', verified: 'success', expired: 'attention', revo
 const providerItems = providers.map((item) => {
   const name = item.label ?? item.integrationId;
   const { integrationId, status } = item;
-  const description = integrationId === 'railway' ? hub ? 'Launch and update private workspaces' : 'Hosting for this workspace’s apps'
+  const description = integrationId === 'railway' ? gateway.railwayDescription
     : integrationId === 'github' ? 'Source and build access for selected repositories' : 'Provider access for this team';
   return { name, glyph: integrationId === 'github' ? '⌘' : '↔', description, status: connectionLabels[status], tone: tones[status],
     ...(item.evidence?.observedAt ? { checked: item.evidence.observedAt } : {}),
@@ -36,8 +36,7 @@ const providerItems = providers.map((item) => {
 });
 ---
 <Workspace title="Connections" team={team} teams={teams}>
-  <WorkspaceHeading title="Connections" description={hub ? 'Review the provider grants this team uses to launch and manage private Platfolio.'
-    : 'Manage integrations used by this team’s apps and deployments.'}>
+  <WorkspaceHeading title="Connections" description={gateway.connectionDescription}>
     <a class="button primary" href="/integrations">Browse integrations</a>
   </WorkspaceHeading>
   <section class="workspace-block workspace-full">
@@ -45,7 +44,7 @@ const providerItems = providers.map((item) => {
     {providerItems.length ? <ConnectionRows items={providerItems} /> : items ? <p>No connections have been recorded for this team.</p> :
       <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
   </section>
-  {!hub && <section class="workspace-block workspace-full">
+  {includedServices && <section class="workspace-block workspace-full">
     <h2>Included services</h2>
     <ConnectionRows items={[
       { name: 'Container registry', glyph: '▣', description: 'Private registry for this workspace',
@@ -57,6 +56,5 @@ const providerItems = providers.map((item) => {
         action: 'Open marketplace', accessibleAction: 'Open marketplace connection' },
     ]} />
   </section>}
-  <p class="muted">{hub ? 'Provider access is scoped to the resources shown on each connection.'
-    : 'Reuse a verified connection during deployment. Provider credentials stay on this private installation.'}</p>
+  <p class="muted">{gateway.connectionsFooter}</p>
 </Workspace>

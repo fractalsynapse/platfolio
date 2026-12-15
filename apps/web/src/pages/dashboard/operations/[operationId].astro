@@ -10,19 +10,25 @@ import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavig
 import ServiceBindingProgress from '../../../features/deployment/ServiceBindingProgress.astro';
 import ServiceSuccessorProgress from '../../../features/deployment/ServiceSuccessorProgress.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
-import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
+import RemovalProgress from '../../../features/deployment/RemovalProgress.astro';
+import WorkspaceRemovalTarget from '../../../features/setup/WorkspaceRemovalTarget.astro';
+import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import WorkspaceUpdateProgress from '../../../features/setup/WorkspaceUpdateProgress.astro';
+import WorkspaceLaunchProgress from '../../../features/setup/WorkspaceLaunchProgress.astro';
 import FederationProgress from '../../../features/setup/FederationProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
 import Workspace from '../../../layouts/Workspace.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
-import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { redirect, safeDestination, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
-import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
+import SpokeInstallerEvidence from '../../../features/setup/SpokeInstallerEvidence.astro';
+import { installerLabel, spokePackageLabel } from '../../../server/installation.ts';
+import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
+import ReleasePublicationProgress from '../../../features/publishing/ReleasePublicationProgress.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
@@ -56,10 +62,18 @@ const stop = operation.action === 'stop_keep_data';
 const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
+const waitingOnRemovalInventory = removing && operation.state === 'uncertain' &&
+  operation.evidence.some(({ source, result, reference }) =>
+    source === 'provider' && result === 'pending' && reference?.startsWith('Remaining workloads '));
 const update = operation.action === 'update_private_workspace';
+const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const sellerDecision = operation.action === 'marketplace_listing_visibility' || operation.action === 'marketplace_buyer_coverage';
+const sellerHeading = operation.action === 'marketplace_listing_visibility' ? 'Listing visibility verified' : 'Buyer coverage verified';
+const sellerBack = operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link?.href;
+const releasePublication = operation.action === 'publish_release';
 const appAccessRevocation = operation.action === 'revoke_app_grant';
 const appEnrollment = operation.action === 'change_enrollment';
 const appAccessChange = appAccessRevocation || appEnrollment;
@@ -73,6 +87,7 @@ const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
 const deploymentCancelled = operation.action === 'deploy' && operation.state === 'cancelled';
 const build = operation.action === 'build_source';
+const imagePreparation = build ? operation.imagePreparation : undefined;
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
 const registryAttach = operation.action === 'attach_registry';
@@ -81,27 +96,30 @@ const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
 if (!team && !setup && !workspaceBackup && !federation) return Astro.rewrite('/404');
-const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
+const fromSetup = setup && Astro.locals.gateway.has('workspace-setup') && Astro.url.searchParams.get('from') === 'setup';
+const vaultRepair = fromSetup && operation.action === 'unlock_vault' && Astro.url.searchParams.get('repairVault') === '1';
+const vaultReturn = vaultRepair ? safeDestination(Astro.url.searchParams.get('returnTo'), '/dashboard/setup') : undefined;
 const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
 if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
-const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
+const setupLink = vaultReturn && operation.state === 'succeeded' ? vaultReturn :
+  '/dashboard/setup' + (vaultReturn ? '?' + new URLSearchParams({ repairVault: '1', returnTo: vaultReturn })
+    : authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
 const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : '/dashboard/administration';
 const backupsPage = workspaceBackup ? base + '/recovery' : base + '/backups';
 const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
+const needsRailway = operation.action === 'probe_workspace_domain' &&
+  operation.blockers.some(({ code }) => code === 'provider_authorization_required');
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const successorBlocked = successor && operation.blockers.length > 0;
 const restoredBinding = cutover && operation.state === 'cancelled';
 const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
-const updateRevision = update ? createHash('sha256').update(JSON.stringify([operation.state, operation.evidence, operation.blockers])).digest('hex') : undefined;
-const revision = updateRevision ?? (successor ? operation.state + ':' + (operation.evidence.find(({ source }) => source === 'application')?.reference ?? '') : undefined);
-const next = fromSetup && ready ? setupLink : undefined;
-if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
-  const verified = operation.evidence.filter(({ result }) => result === 'verified').length;
-  return Response.json({ working, next, verified, checks: operation.evidence.length, revision }, { headers: { 'Cache-Control': 'no-store' } });
-}
-const canRetry = operation.retryable && (!retention || team?.role === 'owner');
+// Stable evidence changes refresh the view while an operation is still active.
+const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
+const revision = createHash('sha256').update(JSON.stringify([operation.state, checks, imagePreparation, operation.blockers,
+  operation.retryable, operation.cancellable])).digest('hex');
+const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
@@ -116,7 +134,8 @@ const domainProgress = attachedAppDomain ? 'Railway attachment' : detachedAppDom
 const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
-const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
+const heading = imagePreparation ? ready ? 'Images verified' : working ? 'Preparing images' : 'Image preparation needs attention'
+  : successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
   : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
   : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
   : stop ? ready ? 'Stopped with storage retained' : working ? 'Stopping workloads' : 'Stop needs attention'
@@ -132,9 +151,10 @@ const heading = successor ? title : binding ? revokingBinding ? 'Revoking Shared
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
     : deploymentCancelled ? 'Deployment cancelled' : title;
-const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
-  : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
-  : 'Follow the GitHub run for the selected commit.')
+const description = imagePreparation ? 'Platfolio verifies the selected images in this workspace’s registry.'
+  : build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
+  : operation.state === 'verifying' ? 'GitHub confirmed the tag built. The registry images still need verification.'
+  : 'Follow the GitHub run for the selected tag.')
   : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
   : deploymentCancelled ? 'The prepared services and storage are still available. Open Configuration to review a new deployment.'
   : backupPolicy ? workspaceBackup ? 'Review the schedule and latest evidence in Backup and recovery.'
@@ -159,8 +179,7 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
   : disconnectName === 'Marketplace'
   ? 'The hub confirmed revocation. Installed apps, receipts, and verified retained releases stay available in this workspace.'
   : disconnectName === 'GitHub' ? 'GitHub confirmed removal and the spoke retired the App key. Running apps keep their current deployments.'
-  : disconnect ? (installationRole() === 'hub' ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
-    : 'The spoke removed its active Railway grant. Running deployments keep their current services and storage.')
+  : disconnect ? Astro.locals.gateway.railwayDisconnected
   : starter ? (ready ? 'GitHub confirmed the starter commit and its CI workflows in the selected repository.'
     : 'Review the repository change before Platfolio creates the starter commit.')
   : preparedApp ? (ready ? 'The source is available to review in this workspace.' : 'Review the source issues before setting up deployment.')
@@ -185,6 +204,26 @@ const app = (deployment || build || appDomain || checkpoint || appHealth || hand
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
+const imageConfiguration = imagePreparation && environmentPage ? environmentPage + '/configuration?hosting=edit' : undefined;
+const fromImagePreparation = Boolean(imageConfiguration && Astro.url.searchParams.get('from') === 'prepare-images');
+const publishingPage = releasePublication ? base + '/publishing' : undefined;
+const publishedListing = releasePublication && ready && operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link;
+const listingPath = publishedListing && URL.parse(publishedListing.href)?.pathname;
+const publicationReturn = publishingPage && listingPath && listingPath.startsWith(publishingPage + '/') ? listingPath : undefined;
+const next = publicationReturn ?? (ready && fromImagePreparation ? imageConfiguration + '&images=' + encodeURIComponent(operation.id)
+  : fromSetup && ready ? setupLink : undefined);
+if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
+  const verified = imagePreparation ? imagePreparation.filter(({ state }) => state === 'verified').length
+    : operation.evidence.filter(({ result }) => result === 'verified').length;
+  return Response.json({ working, ready, next, verified, checks: imagePreparation?.length ?? operation.evidence.length, revision, needsRailway,
+    blocker: operation.blockers[0]?.message }, { headers: { 'Cache-Control': 'no-store' } });
+}
+const fromVerification = Astro.url.searchParams.get('from') === 'verification';
+const verificationReturn = appDomain && environmentPage ? environmentPage + '/domains'
+  : domain ? workspacePage : appHealth ? environmentPage : undefined;
+if (Astro.request.method === 'GET' && ready && fromVerification && verificationReturn) {
+  return redirect(verificationReturn + (needsRailway ? '?railway=required' : ''));
+}
 const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && !binding && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
 const currentEnvironment = configuring && ready && team && operation.scope.appId && operation.scope.environment
   ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
@@ -193,7 +232,8 @@ const currentEnvironment = configuring && ready && team && operation.scope.appId
 const webUrl = deployedWebUrl(currentEnvironment?.data, operation.id);
 const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
   promotion ? routes?.environment('staging') : undefined) : undefined;
-const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
+const operationUrl = fromVerification && verificationReturn ? Astro.url.pathname + '?from=verification'
+  : withDeploymentReturn(Astro.url.pathname, returnTo?.href);
 const handoverAddress = handover && operation.scope.teamId && operation.scope.appId && operation.scope.environment ? {
   teamId: operation.scope.teamId, appId: operation.scope.appId, environment: operation.scope.environment, handoverId: operation.id,
 } : undefined;
@@ -258,28 +298,36 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, workspaceRecord] = await Promise.all([
-  (disconnect || restore || removingSpoke || update || publication || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || stage || restore || removingSpoke || update || launch || publication || releasePublication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
-  (removingSpoke || update) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
+  (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
     params: { path: { teamId: team.id, spokeId } },
   }).catch(() => null),
 ]);
 const removalPlan = removingSpoke && reviewed ? reviewed.data : undefined;
-const workspace = workspaceRecord && workspaceRecord.data;
-if (update && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
-const updatePin = update ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
-const updateRelease = updatePin?.releaseId ? await client.GET('/spoke-packages/{releaseId}', {
-  params: { path: { releaseId: updatePin.releaseId } },
-}).then(({ data }) => data).catch(() => undefined) : undefined;
+const workspace = workspaceRecord ? workspaceRecord.data : undefined;
+if ((launch || update) && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+const workspacePin = launch || update ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
+const releaseId = workspacePin?.releaseId ?? (launch ? workspace?.packageReleaseId : undefined);
+const launchConnectionId = launch && reviewed && reviewed.data?.targetConnection;
+const [workspaceRelease, launchConnection] = await Promise.all([
+  releaseId && client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId }, ...(team ? { query: { teamId: team.id } } : {}) } }).then(({ data }) => data).catch(() => undefined),
+  team && launchConnectionId && client.GET('/teams/{teamId}/connections/{connectionId}', {
+    params: { path: { teamId: team.id, connectionId: launchConnectionId } },
+  }).then(({ data }) => data).catch(() => undefined),
+]);
+const workspacePackage = workspaceRelease ? installerLabel(workspaceRelease) : spokePackageLabel(operation.spokePackage?.releaseTag, workspacePin?.sourceCommit);
 const removalName = removingSpoke && workspace ? workspace.name : undefined;
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
+const schemaCheckpoint = stage && reviewed && reviewed.data?.stagingSchemaUpgrade ? reviewed.data.restorePointId : undefined;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
 const restoreEnvironment = environmentName(operation.scope.environment ?? '');
 const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
 const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth || binding ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
+if (sellerDecision && (!team || !reviewed || !reviewed.data || !sellerBack)) return sessionUnavailable();
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
 if (retirement && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) return Astro.rewrite('/404');
 if (appAccessChange && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) {
@@ -303,10 +351,30 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
-{federation ? <FederationProgress {operation} {working} /> : updateRevision && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
+{federation ? <FederationProgress {operation} {working} {revision} />
+: releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
+  <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
+</Workspace>
+: sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /
+    <span aria-current="page">{reviewed.data.changes[0]}</span></nav>
+  <WorkspaceHeading title={sellerHeading} description={reviewed.data.changes[0] + ' · ' + team.displayName}>
+    <StatusChip slot="status" tone="success">Verified</StatusChip>
+  </WorkspaceHeading>
+  <ListingDecisionDetails plan={reviewed.data} publisher={team.displayName} verified />
+  <div class="workspace-actions"><a class="button primary" href={sellerBack}>Back to listing</a></div>
+</Workspace>
+: launch && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
+  <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}
+    installer={workspacePackage} {workspacePage} teamPage={base} {operationUrl} {revision}
+    {working} canRetry={canRetry && team.role === 'owner'} {error} />
+  {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
+</Workspace>
+: update && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceUpdateProgress {operation} spoke={workspace} team={{ displayName: team.displayName, href: base }} {workspacePage} {operationUrl}
-    packageLabel={spokePackageLabel(updateRelease?.version, updatePin?.sourceCommit)} revision={updateRevision} {working} {...(error ? { error } : {})}
+    packageLabel={workspacePackage} {revision} {working} {...(error ? { error } : {})}
     canRetry={canRetry === true && team.role === 'owner'} />
+  {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
 </Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>
@@ -384,7 +452,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
     {rollback && <StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'Verifying' : 'Needs attention'}</StatusChip>}
-    {removingSpoke && ready && <StatusChip tone="success">Removed</StatusChip>}
+    {(removingSpoke || removing) && ready && <StatusChip tone="success">Removed</StatusChip>}
     <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
       : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
       : removalName ? removalName + ' · Production'
@@ -394,16 +462,38 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
   {(restore || retained || removing || binding && !successor) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={binding ? environmentPage + '/dependencies' : lifecyclePage} />}
   <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke || binding) && 'workspace-full']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    <OperationProgress {working} {...(next ? { next } : {})} {...(revision ? { revision } : {})} />
-    {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
-    {removing && <h2>{progress}</h2>}
-    {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
+    <OperationProgress {working} {revision} quiet={successor} {...(next ? { next } : {})} />
+    {imagePreparation && <section class="panel panel-body">
+      <h2>Image preparation</h2>
+      <ul>{imagePreparation.map(({ service, state, source }) => <li>
+        <strong>{service}</strong> · {state === 'verified' ? 'Verified' : state === 'collecting' ? 'Copying to the workspace registry'
+          : state === 'verifying' ? 'Verifying the selected image' : state === 'building' ? 'Building in GitHub'
+          : state === 'blocked' ? 'Needs attention' : 'Queued'}
+        <small> · {source === 'build' ? 'GitHub build' : source === 'publisher_release' ? 'Publisher’s release image' : 'Image declared in Compose'}</small>
+      </li>)}</ul>
+      {imageConfiguration && <a href={imageConfiguration}>Back to Configuration</a>}
+    </section>}
+    {retained && <p class="workspace-notice">{description}</p>}
+    {removalName && removalPlan ? <RemovalProgress {operation} target={removalName + ' · Production'} scope="workspace">
+      <WorkspaceRemovalTarget slot="target" plan={removalPlan} name={removalName} heading="Removal target" />
+    </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment"
+      waitingOnInventory={waitingOnRemovalInventory}>
+      <section slot="target" aria-labelledby="app-removal-target">
+        <h2 id="app-removal-target">Removal target</h2>
+        <WorkspaceFacts stacked>
+          {team && <div><dt>Team</dt><dd>{team.displayName}</dd></div>}
+          {app && app.data && <div><dt>App</dt><dd>{app.data.displayName}</dd></div>}
+          <div><dt>Environment</dt><dd>{restoreEnvironment}</dd></div>
+        </WorkspaceFacts>
+      </section>
+    </RemovalProgress>
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
       {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
     : successor ? <ServiceSuccessorProgress {operation} {cutover} restoring={restoringBinding} restored={restoredBinding} />
     : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
-    {!restore && !successor && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
+    {!restore && !successor && operation.blockers.map(({ code, message }) =>
+      <p class={waitingOnRemovalInventory && code === 'provider_unavailable' ? 'workspace-notice' : 'workspace-error'} role="status">{message}</p>)}
     <div class="workspace-actions">
       {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
       {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">
@@ -453,11 +543,13 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
           promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
           checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing || removingSpoke ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : 'Resume launch'}</button>
       </form>}
-      {canRetry && !build && !retention && !checkpoint && !restore && !successor && <form method="post">
+      {canRetry && !build && !retention && !checkpoint && !restore && !successor &&
+        (!waitingOnRemovalInventory || operation.blockers.some(({ code }) => code === 'provider_authorization_required')) && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
       </form>}
       {backupPolicy && <a class="button primary" href={backupsPage}>Back to backups</a>}
+      {schemaCheckpoint && !ready && !working && environmentPage && <a href={environmentPage + '/lifecycle?point=' + encodeURIComponent(schemaCheckpoint)}>Review checkpoint recovery</a>}
       {restoreLink && !ready && operation.state !== 'cancelled' && <a href={restoreLink} target="_blank" rel="noreferrer">Open Railway</a>}
       {lifecyclePage && (!(restore || retained || removing) || !ready) && <a href={lifecyclePage}>Back to Lifecycle</a>}
       {operation.cancellable && (!cutover || team?.role === 'owner') && <form method="post">
@@ -468,7 +560,3 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     </div>
   </section>
 </Workspace>}
-
-<style>
-  .removal-verified { background: var(--success-bg); color: var(--success); }
-</style>

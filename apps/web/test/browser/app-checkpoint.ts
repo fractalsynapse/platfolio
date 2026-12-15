@@ -21,6 +21,8 @@ export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'View restore point' }).click();
   await expect(page.getByRole('heading', { name: 'Restore point', exact: true })).toBeVisible();
   await expect(page.getByText('web.assets', { exact: true })).toBeVisible();
+  await expect(page.getByText(/verified storage backup.*data recovery check/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review checkpoint restore' })).toHaveCount(0);
   await captureLayout(page, info, 'verified-checkpoint');
   await page.getByRole('link', { name: 'Back to Lifecycle' }).click();
   await expect(page.getByRole('link', { name: 'Review point' })).toHaveCount(1);

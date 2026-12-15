@@ -24,7 +24,7 @@ const label = change?.name === 'UI_BRAND' ? 'Public header label' : 'Variable';
     <section aria-labelledby="setting-deployment">
       <h2 id="setting-deployment">Deployment scope</h2>
       <WorkspaceFacts stacked>
-        {plan.expected?.sourceCommit && <div><dt>Repository commit</dt><dd><code>{plan.expected.sourceCommit}</code></dd></div>}
+        {plan.expected?.sourceTag && <div><dt>Git tag</dt><dd><code>{plan.expected.sourceTag}</code></dd></div>}
         {plan.expected?.releaseId && <div><dt>Release</dt><dd>{plan.expected.releaseId}</dd></div>}
         <div><dt>{service.service} image digest</dt><dd><code>{service.imageDigest}</code></dd></div>
         <div><dt>Configuration key</dt><dd><code>{change.name}</code></dd></div>

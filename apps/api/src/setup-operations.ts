@@ -6,7 +6,7 @@ import { setupExecutionScope, type SetupAction, type SetupOperation } from '../.
 const reports = {
   verify_mail: { reference: 'Installation mail relay', failure: 'The relay did not send the verification email. Check the SMTP settings and try again.',
     uncertain: 'Check the active relay before entering its password again.' },
-  initialize_vault: { reference: 'Vault initialization', failure: 'The vault could not prepare the recovery file. Use the owner key you saved for this workspace.',
+  initialize_vault: { reference: 'Vault initialization', failure: 'The vault could not prepare the recovery file. If initialization already started, retry with the same owner key.',
     uncertain: 'Check secret storage. Use the original owner key to resume preparation.' },
   unlock_vault: { reference: 'Vault worker access', failure: 'The vault could not verify worker access. Check the recovery file and owner key.',
     uncertain: 'Check secret storage before submitting the recovery file again.' },

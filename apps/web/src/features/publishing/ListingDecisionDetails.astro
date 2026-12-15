@@ -1,0 +1,64 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+
+interface Props { plan: components['schemas']['Plan']; publisher: string; verified?: boolean }
+
+const { plan, publisher, verified = false } = Astro.props;
+const coverage = plan.action === 'marketplace_buyer_coverage';
+const name = plan.changes[0] ?? 'Marketplace listing';
+const state = coverage ? undefined : plan.changes[1]?.split(' → ')[1];
+const retired = state === 'retired';
+const verb = coverage ? plan.changes[3] : state === 'published' ? 'Public' : state === 'unlisted' ? 'Unlisted' : 'Retired';
+---
+{verified ? <>
+  <p class="workspace-notice verified"><strong>{retired ? name + ' is retired' : 'The hub recorded the reviewed change'}</strong><br />
+    {retired ? 'Closed to new acquisitions. Prior buyers return through their receipts.' : plan.changes.at(-1)}</p>
+  <h2>Hub read-back</h2>
+  <ul class="panel workspace-list">
+    <li><div><strong>{coverage ? 'Publisher grant' : 'Discovery state'}</strong><span>{verb}</span></div><StatusChip tone="success">Verified</StatusChip></li>
+    <li><div><strong>Existing receipts and copies</strong><span>Prior buyers keep access to their exact releases.</span></div><StatusChip tone="success">Preserved</StatusChip></li>
+    <li><div><strong>Running deployments</strong><span>Private workspaces keep their recorded pins.</span></div><StatusChip tone="success">Preserved</StatusChip></li>
+  </ul>
+</> : <>
+  {retired && <p class="workspace-notice attention"><strong>Retirement closes new acquisitions</strong><br />
+    Existing buyers keep the exact receipts and retained copies they already have.</p>}
+  <div class="marketplace-decision-review">
+    <section>
+      <h2>Buyer impact</h2>
+      <ul class="panel workspace-list">
+        {coverage ? <>
+          <li><div><strong>Current coverage</strong><span>{plan.changes[2]}</span></div></li>
+          <li><div><strong>Publisher grant</strong><span>{verb}</span></div></li>
+        </> : <>
+          <li><div><strong>Marketplace discovery</strong>
+            <span>{state === 'published' ? name + ' appears in Explore.' : name + ' is removed from Explore.'}</span></div>
+            <StatusChip>{state === 'published' ? 'Visible' : 'Hidden'}</StatusChip>
+          </li>
+          <li><div><strong>New acquisitions</strong><span>{plan.changes[2]}</span></div>
+            <StatusChip tone={retired ? 'attention' : 'neutral'}>{retired ? 'Closed' : 'Eligible buyers'}</StatusChip>
+          </li>
+        </>}
+        <li><div><strong>Existing receipts and copies</strong><span>{plan.changes.at(-1)}</span></div>
+          <StatusChip tone="success">Preserved</StatusChip></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Change scope</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Listing</dt><dd>{name}</dd></div>
+        <div><dt>Publisher</dt><dd>{publisher}</dd></div>
+        <div><dt>{coverage ? 'Buyer team' : 'New state'}</dt><dd>{coverage ? plan.changes[1]?.replace(/^Buyer team /, '') : verb}</dd></div>
+        <div><dt>Running buyer deployments</dt><dd>Keep their current version and digest.</dd></div>
+      </WorkspaceFacts>
+    </section>
+  </div>
+</>}
+<style>
+  .marketplace-decision-review { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); }
+  .marketplace-decision-review :is(h2, ul), ul.workspace-list { margin-block: 0 var(--space-2); }
+  .verified { color: var(--success); background: var(--success-bg); }
+  .attention { color: var(--attention); background: var(--attention-bg); }
+  @media (max-width: 700px) { .marketplace-decision-review { grid-template-columns: 1fr; } }
+</style>

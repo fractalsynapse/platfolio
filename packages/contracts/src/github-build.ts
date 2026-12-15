@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { GithubComposeSourceSchema } from './github-connection.ts';
 
-export const GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true }).extend({
+export const GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true, tag: true }).extend({
   workflow: z.string().max(120).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/),
   buildId: z.uuid(),
   attempt: z.number().int().positive().max(1000),

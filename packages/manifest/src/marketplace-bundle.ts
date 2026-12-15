@@ -15,27 +15,48 @@ function hasCredentialLiteral(value: unknown): boolean {
       !variableReference.test(String(item))) || hasCredentialLiteral(item));
 }
 
+export function hasInlineRecipeCredentials(compose: string, configuration?: unknown) {
+  return hasCredentialLiteral(parseYaml(compose, { uniqueKeys: true })) || hasCredentialLiteral(configuration);
+}
+
 export function marketplaceBundleManifest(
   recipe: NonNullable<MarketplacePlatformDescriptor['bundle']>,
   images: readonly string[],
   variant: 'shared-service' | 'hosted-application',
   version?: string,
+  portable = false,
 ) {
   const deployment = recipe.deployment;
   const configuration = deployment && parseComposeDeploymentConfiguration(deployment.configuration);
-  if (deployment && (hasCredentialLiteral(parseYaml(recipe.compose, { uniqueKeys: true })) || hasCredentialLiteral(configuration))) {
+  if (deployment && hasInlineRecipeCredentials(recipe.compose, configuration)) {
     throw new Error('Remove inline credentials from the publication files. Declare secret names in the companion inventory.');
   }
+  // A reviewed release provides the exact pins for built and collected services.
+  const releaseImage = (name: string) =>
+    deployment && Object.hasOwn(deployment.services, name) ? deployment.services[name] : undefined;
   const parsed = parseCompose(recipe.compose, deployment ? {
-    configuration: configuration!,
-    resolveArtifact: (name) => Object.hasOwn(deployment.services, name) ? deployment.services[name] : undefined,
+    configuration: configuration!, publishedRecipe: portable,
+    resolveArtifact: releaseImage, resolvePreparedImage: releaseImage,
   } : {});
   const inventory = parseInventory(recipe.inventory);
+  // In the portable source these are Compose substitutions. Provider plans take the
+  // corresponding values from the buyer's runtime configuration and Vault.
+  if (portable && parsed.manifest) {
+    for (const service of Object.values(parsed.manifest.spec.services)) {
+      if (service.bundledPostgres && service.env.DATABASE_URL === '${DATABASE_URL}') delete service.env.DATABASE_URL;
+    }
+    for (const { name, service, kind } of inventory.entries) {
+      if (!service || kind !== 'value' && kind !== 'secret') continue;
+      const runtime = parsed.manifest.spec.services[service];
+      if (runtime?.env[name] === '${' + name + '}') delete runtime.env[name];
+    }
+  }
   const generatedPublicDomain = parsed.manifest && Object.values(parsed.manifest.spec.services).some(({ public: visible }) => visible);
   if (!parsed.manifest || parsed.issues.length || inventory.issues.length ||
       validateInventory(inventory.entries, parsed.manifest).length ||
-      validateManifest(parsed.manifest).some(({ code }) => code !== 'kind-web-unreachable' ||
-        (variant !== 'shared-service' && !generatedPublicDomain))) {
+      validateManifest(parsed.manifest, Boolean(deployment && portable)).some(({ code }) =>
+        !(code === 'kind-web-unreachable' && (variant === 'shared-service' || generatedPublicDomain)) &&
+        !(code === 'image-tag-missing' && portable))) {
     throw new Error('Supply a valid deployment recipe and environment registry without inline credentials.');
   }
   const expected = new Set(Object.values(parsed.manifest.spec.services).map(({ image, digest }) => `${image}@${digest}`));

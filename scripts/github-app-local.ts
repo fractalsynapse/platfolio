@@ -97,7 +97,7 @@ async function pollInstallations(appId: number, privateKeyPem: string, slug: str
       if (found) {
         writeSecrets({ installationId: found.id, account: found.account.login });
         console.log(`\n  Installed: installation ${String(found.id)} on ${found.account.login}`);
-        console.log(`  Credentials in ${secretsFile} (0600, untracked). Next step: environments and the install PR.`);
+        console.log(`  Credentials in ${secretsFile} (0600, untracked).`);
         return;
       }
       process.stdout.write('.');

@@ -22,7 +22,7 @@ import type { Manifest } from './schema.ts';
 export interface InstanceConfig {
   instanceId: string;
   teamId: string;
-  /** Default `railway`. */
+  /** A provider selected by the caller, or an unbound placement for inspection. */
   provider?: string;
   /**
    * Real image coordinates substituted for the template's documented ones, keyed by service name. This is
@@ -47,7 +47,7 @@ export interface InstanceConfig {
 // and being strict here is the cheap side of the trade -- the alternative is deploying a placeholder.
 const PLACEHOLDER = /^sha256:([0-9a-f])\1{63}$/;
 
-export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan {
+export function compilePlacement(manifest: Manifest, config: Omit<InstanceConfig, 'provider'>): Omit<InfraPlan, 'provider'> {
   const platform = manifest.metadata.name;
   const enabled = enabledEnvironments(manifest);
   if (config.environment !== undefined && config.environments !== undefined) throw new Error('Specify either one environment or an environment list');
@@ -61,6 +61,8 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
     throw new Error(`Environment "${config.environment}" is not enabled`);
   }
   const database = manifest.spec.resources?.database;
+  const databaseKind = database?.kind;
+  if (databaseKind === 'mongo') throw new Error('MongoDB is unavailable as a managed database in the hosting contract');
   const storage = manifest.spec.resources?.storage;
   const declaredVolumes = manifest.spec.resources?.volumes ?? [];
   const bindings = config.existingVolumes ?? [];
@@ -95,6 +97,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
           digest,
           ...(svc.start ? { command: svc.start } : {}),
           ...(svc.preDeploy ? { preDeployCommand: svc.preDeploy } : {}),
+          ...(svc.bundledPostgres ? { bundledPostgres: svc.bundledPostgres } : {}),
           ...(config.sharedIdentityService === name ? { sharedIdentity: true as const } : {}),
           ...(svc.port !== undefined ? { port: svc.port, healthPath: svc.healthPath ?? '/' } : {}),
           // Staging is a duplicate that sleeps by default (D23): one replica, never the production count.
@@ -109,13 +112,20 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
         };
       });
 
+    const postgresServices = new Set(services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
+    for (const service of services) {
+      if (!postgresServices.has(service.name)) continue;
+      service.port ??= 5432;
+      delete service.healthPath;
+    }
     const placedNames = new Set(services.map((s) => s.name));
     if (bindings.some(({ service }) => !placedNames.has(service))) throw new Error('Selected volume service must be placed in the chosen environment');
     const domains = config.domains === 'omit' ? [] : services.flatMap((s) => {
       const svc = manifest.spec.services[s.name]!;
-      if (s.port === undefined) return [];
+      const port = s.port;
+      if (port === undefined) return [];
       if (config.domains === 'generated' || (config.domains === 'generated-public' && svc.public)) {
-        return [{ host: `${s.name}.generated.up.railway.app`, service: s.name, port: s.port, verificationName: `${s.name}-verify` }];
+        return [{ host: `${s.name}.generated.invalid`, service: s.name, port, verificationName: `${s.name}-verify` }];
       }
       if (!svc.public) return [];
       // Declared per-environment hosts (D68) win; absent them this is the old derivation exactly -- production
@@ -124,7 +134,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
       return effectiveDomains(svc, envName, stagingPrefix).map((host) => ({
         host,
         service: s.name,
-        port: s.port,
+        port,
         verificationName,
       }));
     });
@@ -137,7 +147,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
       // and the provider provisions it there (D57). This used to be justified the other way round -- "the
       // provider provisions one and the duplicate receives it" -- and what the duplicate received was
       // production's connection string, which is why staging could not reach a database it appeared to have.
-      databases: database && placedNames.size ? [{ name: database.name, kind: database.kind }] : [],
+      databases: database && databaseKind && placedNames.size ? [{ name: database.name, kind: databaseKind }] : [],
       buckets: storage && placedNames.size ? [{ name: storage.name, ...(storage.region ? { region: storage.region } : {}) }] : [],
       volumes: declaredVolumes
         .filter((v) => placedNames.has(v.service))
@@ -150,10 +160,9 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
     };
   });
 
-  const plan = {
+  return {
     instanceId: config.instanceId,
     teamId: config.teamId,
-    provider: config.provider ?? 'railway',
     // D59: the version a plan carries is the derived one, not a number this builder maintains.
     contract: CONTRACT_VERSION,
     // Hash of the rendered desired state, so a re-apply of an unchanged manifest is idempotent.
@@ -161,6 +170,8 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
     manifestRef: { template: platform, version: manifest.metadata.version },
     environments,
   };
+}
 
-  return InfraPlanSchema.parse(plan);
+export function buildPlan(manifest: Manifest, { provider, ...config }: InstanceConfig): InfraPlan {
+  return InfraPlanSchema.parse({ ...compilePlacement(manifest, config), provider: provider ?? 'unbound' });
 }

@@ -2,13 +2,15 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { configuredHubSignInRegistration, installationBootstrap, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { presentSpoke, spokePackage } from '@platfolio/workspaces';
+import { presentSpoke } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
-import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
-import { domainAction, type DomainReview } from '@platfolio/workspaces/domains';
+import { addressFingerprint, reviewedWorkspaceAdditions, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
+import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
+import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
+import { replayRailwayInstaller } from '@platfolio/contracts/railway-installation';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -22,15 +24,16 @@ type Operation = components['schemas']['Operation'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined,
-  customDomainsEnabled: boolean, probeWorkspaceEndpoint?: Parameters<typeof workspaceDomainOperations>[3]) {
+  customDomainsEnabled: boolean, domainChecks?: Parameters<typeof workspaceDomainOperations>[3]) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
   const registration = configuredHubSignInRegistration(config);
-  const release = spokePackage(config.installation?.configuration, config.build);
+  const packages = workspacePackages(store, config.installation?.configuration, config.build);
+  const release = packages.standard;
   const active = new Set<() => void>();
-  const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active);
-  const domains = workspaceDomainOperations(context, connections, active, probeWorkspaceEndpoint);
+  const removal = workspaceRemoval(store, connections, installationId, siteOrigin, active, packages.installedPin);
+  const domains = workspaceDomainOperations(context, connections, active, domainChecks);
 
   const reply = (review: WorkspaceReview | DomainReview | WorkspaceRemovalReview, row: InstallationJournal, actorId = row.personId) => {
     if ('kind' in review && review.kind === 'workspace-removal') return removal.result(review, row, actorId);
@@ -43,7 +46,11 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       id: review.id, scope: { installationId: review.installationId, teamId: row.teamId, spokeId: row.id, environment: 'production' },
       action: domain ? domainAction(review.command) : 'target' in review ? 'update_private_workspace' : 'launch_private_workspace',
       state, createdAt: review.createdAt, ...(!domain || review.command.action !== 'probe' ? { planId: review.id } : {}),
-      evidence: status.evidence ?? [], blockers: [], link: { rel: 'operation', href },
+      evidence: status.evidence ?? [],
+      ...(!domain && review.release.buildEvidence ? { spokePackage: review.release.buildEvidence } : {}),
+      blockers: domain && review.command.action === 'probe' && row.events.some(({ step }) => step === railwayDomainAuthorization)
+        ? [{ code: 'provider_authorization_required', message: railwayDomainAuthorization }] : [],
+      link: { rel: 'operation', href },
       retryable: state === 'failed' || state === 'uncertain',
       ...(status.state === 'succeeded' && !domain ? { observed: review.release.pin } : {}),
     };
@@ -64,7 +71,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     }
     const grant = connections?.grant(owner, review.hostingConnectionId, target.workspaceId);
     if (!grant?.maintain) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
-    const maintenance = { action: 'update', environment: 'production', revision: review.release.pin.sourceCommit!, packageReleaseId: review.release.id } as const;
+    const additionsSubmitted = row.updateOperationId === review.id && row.maintenance?.action === 'update' &&
+      row.maintenance.additionsSubmitted === true;
+    const maintenance = { action: 'update', environment: 'production', revision: review.release.pin.sourceCommit!,
+      packageReleaseId: review.release.id, ...(additionsSubmitted ? { additionsSubmitted } : {}) } as const;
     const next: InstallationJournal = { ...row, state: 'running', leaseUntil: leaseDeadline(), version: row.version + 1,
       updateOperationId: review.id, maintenance, events: row.updateOperationId === review.id ? row.events : [] };
     if (!await store.saveInstallationJournal(next)) {
@@ -72,8 +82,14 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const run = grant.maintain.bind(grant);
-    const placement = registration ? { ...target, hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : target;
-    runInstallation(store, next, active, (observer, beforeWrite) => run(placement, maintenance, observer, beforeWrite));
+    const placement = { ...target,
+      ...(registration ? { hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : {}),
+      ...(bootstrap ? { identityAdministrator: await bootstrap.verifier(row, maintenance.environment, 'identity-admin') } : {}),
+    };
+    const reviewed = { ...maintenance, addServices: reviewedWorkspaceAdditions(review) };
+    runInstallation(store, next, active, (observer, beforeWrite, checkpoint) => run(placement, {
+      ...reviewed, ...(review.recipe ? { recipe: review.recipe } : {}), checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
+    }, observer, beforeWrite));
     return reply(review, next);
   }
 
@@ -90,11 +106,26 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       const result = await domains.run(review, owner, Boolean(existing));
       return 'row' in result ? reply(review, result.row) : result;
     }
-    if (!release) return { status: 503 } as const;
-    if (review.release.id !== release.id || review.release.pin.recipeDigest !== release.pin.recipeDigest) {
+    if (!release && !review.recipe) return { status: 503 } as const;
+    const currentPackage = review.release.id === release?.id && review.release.pin.recipeDigest === release.pin.recipeDigest;
+    const savedRecipe = review.release.buildEvidence && review.recipe &&
+      review.release.buildEvidence.digest === review.intent.packageEvidenceDigest &&
+      review.recipe.profileDigest === review.release.buildEvidence.profileDigest &&
+      'sha256:' + review.recipe.templateDigest === review.release.buildEvidence.recipeDigest &&
+      review.recipe.revision === review.release.buildEvidence.sourceCommit && review.recipe.releaseTag === review.release.buildEvidence.releaseTag &&
+      config.installation && replayRailwayInstaller(config.installation.configuration, review.recipe) ? review.recipe : undefined;
+    if ('target' in review) {
+      return currentPackage || savedRecipe ? update(review, owner, Boolean(existing))
+        : { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
+    }
+    const { sourceCommit, recipeDigest, images } = review.release.pin;
+    const priorRecipe = !currentPackage && existing?.packageReleaseId === review.release.id && existing.revision === sourceCommit &&
+      sourceCommit && recipeDigest && images
+      ? { revision: sourceCommit, templateDigest: recipeDigest.slice('sha256:'.length), images } : undefined;
+    const recipe = savedRecipe ?? priorRecipe;
+    if (!currentPackage && (!recipe || !config.installation || !replayRailwayInstaller(config.installation.configuration, recipe))) {
       return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }
-    if ('target' in review) return update(review, owner, Boolean(existing));
     if (!secret || !bootstrap) return { status: 503 } as const;
     const email = operator.claims.emailVerified ? operator.claims.email : undefined;
     if (!email || addressFingerprint(secret, owner.personId, email) !== review.ownerAddressFingerprint) {
@@ -105,7 +136,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     if (!grant?.recover) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
     const row: InstallationJournal = {
       ...existing, id: review.id, ...owner, name, workspaceId: providerWorkspace, provider: 'railway',
-      revision: review.release.pin.sourceCommit!, packageReleaseId: release.id,
+      revision: review.release.pin.sourceCommit!, packageReleaseId: review.release.id,
       requested: ['production'], submitted: existing?.submitted ?? [], environments: existing?.environments ?? [],
       events: existing?.events ?? [], state: 'running', managedFirstSignIn: ['production'],
       version: existing ? existing.version + 1 : 0, leaseUntil: leaseDeadline(),
@@ -122,8 +153,12 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const apiOrigins = new Map<'production', string>();
     runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
       id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
+      ...(row.projectCreateSubmitted ? { projectCreateSubmitted: true } : {}),
+      ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
+      ...(recipe ? { recipe } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
       firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      identityAdministrator: (environment) => bootstrap.verifier(row, environment, 'identity-admin'),
       ...(registration ? { hubSignInRegistration: (environment: InstallationJournal['requested'][number]) =>
         registration.enrollment(row, environment) } : {}),
       ...(config.marketplaceEnabled ? { marketplaceEnrollment: (projectId: string) => marketplaceEnrollmentPlacement(secret,
@@ -131,6 +166,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       observeApiOrigin: (environment, origin) => { if (environment === 'production') apiOrigins.set(environment, origin); },
       beforeWrite: (environment) => checkpoint((current) => environment
         ? { submitted: [...new Set([...current.submitted, environment])] } : {}),
+      beforeProjectCreate: () => checkpoint(() => ({ projectCreateSubmitted: true })),
     }), apiOrigins);
     return reply(review, row);
   }

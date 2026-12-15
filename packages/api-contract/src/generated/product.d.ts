@@ -732,7 +732,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List verified versions of the dedicated private Platfolio package */
+        /**
+         * List verified private Platfolio packages
+         * @description Without teamId, expose the first-party package only. With teamId, require active team membership and filter by the team's grants before returning custom packages or paginating. Unknown or ungranted packages and teams use the hidden-resource response.
+         */
         get: operations["listSpokePackages"];
         put?: never;
         post?: never;
@@ -749,7 +752,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the exact production installer package */
+        /**
+         * Read an exact private Platfolio package
+         * @description Without teamId, expose the first-party package only. With teamId, require active team membership and filter by the team's grants before returning custom packages or paginating. Unknown or ungranted packages and teams use the hidden-resource response.
+         */
         get: operations["getSpokePackage"];
         put?: never;
         post?: never;
@@ -804,7 +810,7 @@ export interface paths {
         put?: never;
         /**
          * Review launch, update, or removal for a pinned spoke
-         * @description The hub provisions only the dedicated spoke package and never deploys hub roles or customer apps. Review the private installation, provider workspace grant, package identity, and any resource removal before applying.
+         * @description Review the selected spoke package, private installation, provider workspace grant, and any removal. Require packageEvidenceDigest for a custom package admitted to this team and bind the selected evidence to the saved plan digest and operation. Withdrawal prevents new selections. Resume an approved attempt with the original saved selection and reconcile before writing.
          */
         post: operations["planSpokeChange"];
         delete?: never;
@@ -833,6 +839,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal the spoke Identity administrator bootstrap in the owner browser
+         * @description The original verified workspace owner must confirm their hub sign-in and return in the same browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse after the first password change. The console URL uses the verified active Identity origin. No MCP binding.
+         */
+        post: operations["revealSpokeIdentityAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/spokes/{spokeId}/domains": {
         parameters: {
             query?: never;
@@ -840,7 +866,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read this private installation’s HTTPS and DNS evidence */
+        /**
+         * Read the workspace’s active addresses and per-service DNS and HTTPS evidence
+         * @description Covers Site, API, Identity, and Registry. Private services have no public address.
+         */
         get: operations["listSpokeDomains"];
         put?: never;
         post?: never;
@@ -859,7 +888,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Review attaching or detaching a spoke’s web hostname */
+        /**
+         * Review a private workspace hostname change for one public service
+         * @description Attach a hostname to Site, API, Identity, or Registry. Activate it after the required checks pass, or detach the exact current hostname with a verified fallback. An approved change updates the active service address only after its dependent routes and clients have passed verification.
+         */
         post: operations["planSpokeDomain"];
         delete?: never;
         options?: never;
@@ -992,6 +1024,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/marketplace-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start marketplace pairing for the local spoke
+         * @description Requires a local owner and a ready Vault. Starts a ten-minute pairing with the configured hub. Return only a hub approval link containing a public pairing ID.
+         */
+        post: operations["startMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/marketplace-pairings/{pairingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review a marketplace pairing for a team
+         * @description Requires a verified hub account and owner permission on the selected team. Show the workspace and key fingerprint before approval.
+         */
+        get: operations["getMarketplacePairingReview"];
+        put?: never;
+        /**
+         * Approve marketplace access for the reviewed spoke and team
+         * @description Requires recent interactive authentication, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
+         */
+        post: operations["approveMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/marketplace-connection/disconnection-plans": {
         parameters: {
             query?: never;
@@ -1079,6 +1155,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/connections/github/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tags in an authorized GitHub repository
+         * @description Uses the private installation grant. Returns names for existing Git tags only.
+         */
+        get: operations["listGithubRepositoryTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/connections/github/compose-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Compose files in the selected Git tag
+         * @description Uses the same authorized repository as the tag picker. Return paths only, with the cursor bound to the caller, repository and resolved tag. Incomplete discovery still allows a relative path.
+         */
+        get: operations["listGithubComposeFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/connections": {
         parameters: {
             query?: never;
@@ -1128,6 +1244,26 @@ export interface paths {
         put?: never;
         /** Reauthorize the same integration target and resume its saved action */
         post: operations["reauthorizeConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/connections/railway/workspace-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Verify and save a Railway workspace token in the spoke Vault
+         * @description Only the private workspace owner can submit a browser-sealed token for the selected Railway workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing credential. A failed verification preserves the previous connection. No token is returned.
+         */
+        put: operations["setRailwayWorkspaceToken"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1269,7 +1405,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a Compose import, source starter, or exact acquired release
-         * @description Persist an app draft and verify the selected source or receipt. This can prepare CI and artifacts but does not provision an environment. Keep supplied Compose bytes intact and report separate platform settings.
+         * @description A Compose request inspects the selected source locally. With an existing app ID it saves a new definition for review on the same app, preserving the running deployment and previous definitions. Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment, or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs.
          */
         post: operations["prepareApp"];
         delete?: never;
@@ -1341,9 +1477,29 @@ export interface paths {
         };
         /**
          * Reopen the original Compose file inside the spoke workspace
-         * @description An interactive team owner may read the unchanged UTF-8 Compose text saved for this app. Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
+         * @description An interactive team owner may read one unchanged UTF-8 Compose file from this saved definition. Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
          */
         get: operations["getAppComposeSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/deployment-definition/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the exact acquired recipe saved on this spoke
+         * @description Resolve the selected definition through the app's saved acquisition. Return the exact admitted Compose, inventory, optional hosting overlay, and ordered image references after verifying the receipt's recipe digest. This read works from the spoke's retained records, before any hosting review. It excludes live configuration, effective credential values, pull grants, and private provider coordinates.
+         */
+        get: operations["getAppReleaseRecipe"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1377,9 +1533,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read desired and applied versions with observed readiness */
+        /** Read desired and applied versions with observed readiness and the Open app destination */
         get: operations["getEnvironment"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/open-app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the Open app destination for an applied public service
+         * @description Save a navigation preference for this environment. Resolve the named service in the current applied deployment. A null body field clears the preference. Reject stale, private, or unaddressable targets. Saving does not probe the path, change readiness or DNS, or deploy.
+         */
+        put: operations["setOpenAppDestination"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1433,7 +1609,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read the hosting mappings saved for one app environment */
+        /**
+         * Read the hosting mappings saved for one app environment
+         * @description Include the planned managed databases and their consumer input names when the selected definition and saved mappings resolve them. Project these facts from the same interpretation used by the deployment review. This projection requires neither a review record nor provider provisioning.
+         */
         get: operations["getHostingMappings"];
         /**
          * Save separate hosting mappings for one app environment
@@ -1592,8 +1771,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask the approved repository workflow to build a concrete commit
-         * @description Dispatches the scoped build only. Environment mutation follows reviewed deployment apply.
+         * Prepare the exact images for a saved Compose definition
+         * @description Reuse or verify each required image from the selected build, declared registry image, or authorized upstream release. Copy verified OCI graphs to the spoke registry and verify readback. Journal per-service progress and keep retries on the saved source, settings and image digests. Deployment and publication are separately reviewed operations. This operation has no hub side effect.
          */
         post: operations["requestBuild"];
         delete?: never;
@@ -1613,7 +1792,7 @@ export interface paths {
         put?: never;
         /**
          * Review deployment, configuration, release, or app lifecycle changes
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval.
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -2081,7 +2260,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -2359,7 +2538,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Prepare the exact reviewed source revision or OCI digest set */
+        /**
+         * Prepare the exact reviewed source revision or OCI digest set
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+         */
         post: operations["draftRelease"];
         delete?: never;
         options?: never;
@@ -2378,7 +2560,7 @@ export interface paths {
         put?: never;
         /**
          * Review publishing an approved release and its access mode
-         * @description The spoke owns CI and repository permissions. Only the explicit digest set and reviewed recipe or source release leave the spoke. The hub verifies publishable evidence before public visibility.
+         * @description Compute the review and full release digest locally. Show the exact version, recipe, per-service images, visibility and delivery. Only the original reviewed projection can be sent after an authorized human approves and the plan is applied. A changed projection requires a fresh plan and approval.
          */
         post: operations["planPublication"];
         delete?: never;
@@ -2438,6 +2620,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/marketplace/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a short-lived spoke pairing challenge
+         * @description Rate-limited machine operation. Registration binds the spoke ID and public keys to a challenge. It grants no marketplace access.
+         */
+        post: operations["registerMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/marketplace/pairings/{pairingId}/redemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem approved spoke pairing with proof of key possession
+         * @description Requires a proof from the registered spoke key. Return pending or a sealed marketplace-only credential. A replay of the identical approved proof can retrieve the same sealed result before expiry.
+         */
+        post: operations["redeemMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/marketplace/acquisitions": {
         parameters: {
             query?: never;
@@ -2464,7 +2686,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify and accept specifically approved publication artifacts */
+        /**
+         * Verify and accept specifically approved publication artifacts
+         * @description Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically registers the release. Reject altered, expired, cross-team or unapproved submissions before intake. Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
+         */
         post: operations["acceptPublication"];
         delete?: never;
         options?: never;
@@ -3767,6 +3992,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/marketplace/listings/{listingId}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a publisher's current listing visibility and revision
+         * @description Authenticate a read proof from the connected publisher spoke, scoped to this exact listing and operation. A listing outside the enrolled publisher team is hidden.
+         */
+        get: operations["readMarketplaceListingVisibility"];
+        /**
+         * Apply a publisher's exact approved listing visibility decision
+         * @description Require a fresh installation grant and a separate owner approval proof bound to the plan, listing, current revision, requested state and request key. Compare the revision atomically with the write. An identical retry may return the observed decision while it remains current. A later decision requires a new review. Retired closes new acquisitions and offers while preserving exact receipts, retained copies, previously placed orders and deployed pins.
+         */
+        put: operations["applyMarketplaceListingVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/marketplace/listings/{listingId}/coverage/{buyerTeamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+                buyerTeamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one buyer's listing coverage or the publisher's exact grant
+         * @description The signed read proof includes the listing, buyer and view. For buyer view, require the enrolled team to match the buyer and disclose that team's effective coverage. For publisher view, require listing ownership. Return only its own grant and revision, with pending indicating no grant has been made. Keep orders, payments and independently granted coverage outside the publisher view. A request is exact and cannot enumerate teams or grants.
+         */
+        get: operations["readMarketplaceListingCoverage"];
+        /**
+         * Apply an exact approved grant or revocation for one buyer
+         * @description Resolve the publisher from the active enrollment. Verify a separate owner approval proof covering the review, exact buyer and listing, expected revision, action, end date when granting, and request key. Grant a future end date and use the hub clock. Revocation ends only the publisher's grant for future use. Paid coverage, existing receipts and running releases are preserved. Serialize the change with new acquisition. Accept an identical retry of the current decision and reject a stale revision.
+         */
+        put: operations["applyMarketplaceListingCoverage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4028,8 +4306,26 @@ export interface components {
             version: string;
             pin: components["schemas"]["Pin"];
             summary?: string;
+            displayName?: string;
+            buildEvidence?: components["schemas"]["SpokePackageEvidence"];
+        } & unknown;
+        /** @description Immutable evidence for a custom build verified by an installation operator. The digest binds the release, its provenance, the installer recipe, and its profile and image pins. */
+        SpokePackageEvidence: {
+            digest: components["schemas"]["Digest"];
+            releaseId: components["schemas"]["Id"];
+            releaseTag: components["schemas"]["GithubTagName"];
+            sourceCommit: string;
+            profileDigest: components["schemas"]["Digest"];
+            recipeDigest: components["schemas"]["Digest"];
+            images: components["schemas"]["Artifact"][];
+            plugins: {
+                id: string;
+                version: string;
+            }[];
         };
         Spoke: {
+            /** @description The exact evidence recorded for a custom private Platfolio build. */
+            spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
             name: string;
             state: components["schemas"]["OperationState"];
@@ -4045,6 +4341,8 @@ export interface components {
             action: "launch";
             name: components["schemas"]["Slug"];
             packageReleaseId: components["schemas"]["Id"];
+            /** @description Required for a custom package. Must match the admitted evidence for the selected release. */
+            packageEvidenceDigest?: components["schemas"]["Digest"];
             hostingConnectionId: components["schemas"]["Id"];
             providerWorkspace: components["schemas"]["Id"];
         };
@@ -4053,6 +4351,8 @@ export interface components {
             action: "update";
             spokeId: components["schemas"]["Id"];
             packageReleaseId: components["schemas"]["Id"];
+            /** @description Required for a custom package. Must match the admitted evidence for the selected release. */
+            packageEvidenceDigest?: components["schemas"]["Digest"];
             expectedReleaseId: components["schemas"]["Id"];
         };
         SpokeRemoval: {
@@ -4068,6 +4368,15 @@ export interface components {
             username: string;
             /** @description One-time operator bootstrap only. No caching, logging, telemetry, or agent projection. */
             temporaryPassword: string;
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        IdentityAdminBootstrap: {
+            /** @constant */
+            username: "admin";
+            /** @description One-time Identity administrator bootstrap. No caching, logging, telemetry, or agent projection. */
+            temporaryPassword: string;
+            /** Format: uri */
+            consoleUrl: string;
             expiresAt: components["schemas"]["Timestamp"];
         };
         MailStatus: {
@@ -4117,6 +4426,50 @@ export interface components {
             linkedAt?: components["schemas"]["Timestamp"];
             evidence?: components["schemas"]["Observation"];
         };
+        MarketplacePairingStart: {
+            /** @constant */
+            enable: true;
+        };
+        MarketplacePairingRegistration: {
+            spokeId: components["schemas"]["Id"];
+            workspaceName: string;
+            /** @description Ed25519 public key, raw unpadded base64url. */
+            signingPublicKey: string;
+            /** @description X25519 public key, raw unpadded base64url. */
+            encryptionPublicKey: string;
+        };
+        MarketplacePairingChallenge: {
+            id: components["schemas"]["Id"];
+            nonce: string;
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        MarketplacePairingReview: {
+            id: components["schemas"]["Id"];
+            spokeId: components["schemas"]["Id"];
+            workspaceName: string;
+            hubTeamId: components["schemas"]["Id"];
+            keyFingerprint: string;
+            reviewDigest: string;
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @enum {unknown} */
+            state: "pending" | "approved" | "connected";
+        };
+        MarketplacePairingApproval: {
+            reviewDigest: string;
+        };
+        MarketplacePairingProof: {
+            /** @description Ed25519 signature over the pairing challenge, encoded as unpadded base64url. */
+            signature: string;
+        };
+        MarketplacePairingRedemption: {
+            /** @constant */
+            state: "pending";
+        } | {
+            /** @constant */
+            state: "connected";
+            /** @description Marketplace credential encrypted to the requesting worker's registered public key. */
+            sealedGrant: string;
+        };
         MarketplaceEnrollment: {
             hubTeamId: components["schemas"]["Id"];
             /** @constant */
@@ -4165,8 +4518,21 @@ export interface components {
             label?: string;
             allowedResources?: string[];
             approvedBy?: components["schemas"]["Id"];
+            /** @description Safe access method and rotation evidence for the private Railway connection only. */
+            railwayAccess?: {
+                /** @enum {string} */
+                method: "oauth" | "workspace_token";
+                /** @enum {string} */
+                rotation?: "scheduled" | "action_needed";
+                rotationDueAt?: components["schemas"]["Timestamp"];
+            };
             evidence?: components["schemas"]["Observation"];
             usedBy?: components["schemas"]["Scope"][];
+        };
+        RailwayWorkspaceTokenWrite: {
+            workspaceId: components["schemas"]["Id"];
+            /** @description Workspace token encrypted to the spoke installation worker public key from VaultStatus. */
+            encryptedHandoff: string;
         };
         ConnectionCreate: {
             integrationId: components["schemas"]["Id"];
@@ -4224,12 +4590,32 @@ export interface components {
             username: string;
             token: string;
         };
+        /** @description Exact Git tag name, without the refs/tags/ prefix. The server validates the Git name and looks it up in the connected repository. */
+        GithubTagName: string;
+        GithubTagPage: {
+            items: components["schemas"]["GithubTagName"][];
+            nextCursor?: string;
+        };
+        /** @description Repository-relative file path. Resolve inside the exact tagged tree and reject escapes. */
+        ComposePath: string;
+        GithubComposeFilePage: {
+            items: components["schemas"]["ComposePath"][];
+            /** @description Whether discovery covered the entire tagged tree. */
+            complete: boolean;
+            nextCursor?: components["schemas"]["Cursor"];
+        };
         ComposeInput: {
             /** @constant */
             kind: "compose";
-            composePath: string;
+            composePath: components["schemas"]["ComposePath"];
+            /** @description Omit to discover .platfolio/hosting.yaml relative to the primary Compose file. Select an alternate file in the same tagged tree or pass null to continue without repository defaults. */
+            hostingDefaultsPath?: components["schemas"]["ComposePath"] | null;
+            /** @description Optional explicitly selected files at the same tag, applied in the listed order using Compose merge rules. */
+            overrides?: components["schemas"]["ComposePath"][];
+            /** @description Explicitly enabled Compose profiles. Omission uses the default active services. */
+            profiles?: string[];
             repository: string;
-            commit: string;
+            tag: components["schemas"]["GithubTagName"];
             connectionId?: components["schemas"]["Id"];
         };
         ComposeDocument: {
@@ -4239,6 +4625,12 @@ export interface components {
             /** @description Standard Compose text without inline secret values. Referenced build contexts and auxiliary files must be accessible from the approved source. */
             text: string;
             source?: components["schemas"]["ComposeInput"];
+            hostingDefaults?: components["schemas"]["HostingDefaultsDocument"];
+        };
+        HostingDefaultsDocument: {
+            filename: string;
+            /** @description Separate hosting YAML for a file-only import. Use named credential references and public defaults. Linked imports use the file from the resolved Git tree. */
+            text: string;
         };
         StarterInput: {
             /** @constant */
@@ -4259,11 +4651,28 @@ export interface components {
             filename: string;
             digest: components["schemas"]["Digest"];
             repository?: string;
+            tag?: components["schemas"]["GithubTagName"];
             commit?: string;
         };
         AppComposeSource: {
             source: components["schemas"]["ComposeSourceReference"];
             text: string;
+        };
+        AppReleaseRecipe: {
+            definitionDigest: components["schemas"]["Digest"];
+            releaseId: components["schemas"]["Id"];
+            version: string;
+            /** @description Exact saved UTF-8 Compose text in the acquired recipe. */
+            compose: string;
+            /** @description Exact saved inventory with input names, portable defaults, and references. */
+            inventory: string;
+            /** @description Exact saved hosting overlay when the recipe contains one. */
+            configuration?: string;
+            /** @description Exact published image pins. Preserve source image order for recipes without per-service pins. */
+            images: {
+                service?: components["schemas"]["ComposeServiceName"];
+                reference: string;
+            }[];
         };
         DetectedComposeService: {
             name: components["schemas"]["ComposeServiceName"];
@@ -4279,6 +4688,11 @@ export interface components {
             /** @enum {string} */
             sourceKind: "compose" | "compose_document" | "starter" | "acquisition";
             compose?: components["schemas"]["ComposeSourceReference"];
+            hostingDefaults?: components["schemas"]["ComposeSourceReference"];
+            /** @description Exact overlay inputs in merge order, with their original text digests. */
+            overrides?: components["schemas"]["ComposeSourceReference"][];
+            availableProfiles?: string[];
+            profiles?: string[];
             releaseId?: components["schemas"]["Id"];
             services: components["schemas"]["DetectedComposeService"][];
             issues: components["schemas"]["Issue"][];
@@ -4295,7 +4709,15 @@ export interface components {
             source: "resource";
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
-            output: "connection_url" | "host" | "port";
+            output: "connection_url" | "host" | "port" | "database" | "username" | "password";
+        };
+        HostingServicePlacement: {
+            /** @constant */
+            kind: "omit";
+        } | {
+            /** @constant */
+            kind: "pre_deploy";
+            consumerService: components["schemas"]["ComposeServiceName"];
         };
         HostingVolumeMapping: {
             volume: components["schemas"]["ComposeServiceName"];
@@ -4316,6 +4738,15 @@ export interface components {
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
             runtime: "container" | "managed_postgres" | "managed_redis";
+            /** @description Inferred for a single unambiguous Compose source. Confirm a source when build and image coexist or when adopting a publisher's existing release image. */
+            imageSource?: components["schemas"]["HostingImageSource"];
+            /** @description A discovered Dockerfile target in the selected build context, with the choice recorded in image preparation. */
+            buildTarget?: string;
+            /**
+             * @description Use the verified image's own command and entrypoint in place of the Compose development overrides.
+             * @constant
+             */
+            useImageStartup?: true;
             /** @enum {string} */
             exposure: "private" | "https";
             containerPort?: number;
@@ -4326,9 +4757,28 @@ export interface components {
              * @constant
              */
             sharedIdentity?: true;
+            /** @description Explicit handling for a Compose source service that will not run as a separate hosted container. */
+            placement?: components["schemas"]["HostingServicePlacement"];
+            /** @description Show each explicit omission in the plan. Only supported omissions for the chosen runtime may be saved. */
+            omitDevelopmentSettings?: ("extra_hosts" | "memswap_limit" | "tmpfs" | "develop" | "working_dir")[];
+            /** @description Handle explicit local bind mounts by target path. Without a reviewed mapping an unsupported mount blocks deployment. */
+            bindMounts?: components["schemas"]["HostingBindMount"][];
+            /** @description Map Compose inputs or declare an extra variable or secret name for a container. An extra input uses the same input and name. Save values separately through Configuration or Vault. */
             inputs: components["schemas"]["HostingInputMapping"][];
             volumes: components["schemas"]["HostingVolumeMapping"][];
-        };
+        } & (unknown & unknown);
+        HostingImageSource: {
+            /** @enum {string} */
+            kind: "build" | "compose_image" | "publisher_release";
+            /** @description An eligible saved spoke connection. A publisher release image must be discovered and paired with this source service by verified release evidence. Callers cannot supply an arbitrary image or digest here. */
+            registryConnectionId?: components["schemas"]["Id"];
+        } & unknown;
+        HostingBindMount: {
+            target: string;
+            /** @enum {string} */
+            action: "omit" | "named_volume";
+            volume?: components["schemas"]["ComposeServiceName"];
+        } & unknown;
         HostingMappings: {
             /** @description Digest of the inspected Compose text or pinned deployment recipe */
             definitionDigest: components["schemas"]["Digest"];
@@ -4338,9 +4788,29 @@ export interface components {
         EnvironmentHostingMappings: {
             revision: components["schemas"]["HostingMappingRevision"];
             mappings: components["schemas"]["HostingMappings"];
+            /** @description Sources for effective settings when an imported configuration contributes defaults. Fields use JSON Pointers into mappings. Saved workspace overrides take precedence within the selected environment. */
+            settingOrigins?: {
+                field: string;
+                /** @enum {string} */
+                origin: "compose" | "hosting_defaults" | "workspace";
+            }[];
             issues: components["schemas"]["Issue"][];
+            /** @description Planned resources for mappings.definitionDigest and this revision. An empty list confirms no managed database in the resolved draft. Omit if the selected definition cannot resolve resources. */
+            managedDatabases?: components["schemas"]["HostingManagedDatabase"][];
             /** @description Verified options for the owning app and environment. Omitted when inventory is unavailable or the caller is a member without owner access. */
             eligibleVolumes?: components["schemas"]["EligibleHostingVolume"][];
+        };
+        HostingManagedDatabase: {
+            name: components["schemas"]["ComposeServiceName"];
+            /** @constant */
+            kind: "postgres";
+            /** @enum {string} */
+            origin: "release" | "compose" | "hosting_mapping";
+            consumers: {
+                service: components["schemas"]["ComposeServiceName"];
+                input: string;
+                output: string;
+            }[];
         };
         EligibleHostingVolume: {
             service: components["schemas"]["ComposeServiceName"];
@@ -4350,10 +4820,12 @@ export interface components {
             displayName?: string;
         };
         AppCreate: {
-            slug: components["schemas"]["Slug"];
-            displayName: string;
+            slug?: components["schemas"]["Slug"];
+            displayName?: string;
             source: components["schemas"]["AppSource"];
-        };
+            /** @description For a new Compose definition on an existing app. Reuse the existing team, name, URL and environments. */
+            appId?: components["schemas"]["Id"];
+        } & unknown;
         Artifact: {
             service: components["schemas"]["Slug"];
             digest: components["schemas"]["Digest"];
@@ -4366,6 +4838,7 @@ export interface components {
             kind: "source" | "release";
             releaseId?: components["schemas"]["Id"];
             sourceCommit?: string;
+            sourceTag?: components["schemas"]["GithubTagName"];
             composeDigest?: components["schemas"]["Digest"];
             recipeDigest?: components["schemas"]["Digest"];
             images?: components["schemas"]["Artifact"][];
@@ -4383,6 +4856,14 @@ export interface components {
             latestOperationId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"];
         };
+        OpenAppDestination: {
+            service: components["schemas"]["ComposeServiceName"];
+            /** @description A same-origin URL path. Reject dot segments, query strings, fragments, credentials, escape sequences and alternate origins. Resolve against the active verified address of this exact service. */
+            path: string;
+        };
+        OpenAppDestinationWrite: {
+            destination: components["schemas"]["OpenAppDestination"] | null;
+        };
         Environment: {
             name: components["schemas"]["Slug"];
             /** @enum {string} */
@@ -4392,6 +4873,9 @@ export interface components {
             hostingConnectionId?: components["schemas"]["Id"];
             evidence: components["schemas"]["Observation"][];
             webUrl?: components["schemas"]["WebUrl"];
+            openAppDestination?: components["schemas"]["OpenAppDestination"];
+            /** @description Resolved browser destination for a running environment. Without a saved preference, use the normal app link. If the selected service no longer has an eligible active address, omit this field and report that the owner must update the destination. */
+            openAppUrl?: components["schemas"]["WebUrl"];
             workerProcessing?: components["schemas"]["WorkerProcessingObservation"][];
         };
         /** @enum {string} */
@@ -4415,6 +4899,7 @@ export interface components {
             state: components["schemas"]["OperationState"];
             desired?: components["schemas"]["Pin"];
             applied?: components["schemas"]["Pin"];
+            definitionDigest?: components["schemas"]["Digest"];
             operationId?: components["schemas"]["Id"];
             summary?: components["schemas"]["DeploymentHistorySummary"];
             review?: components["schemas"]["DeploymentHistoryReview"];
@@ -4520,6 +5005,18 @@ export interface components {
             service: components["schemas"]["Slug"];
             currentDomainId?: components["schemas"]["Id"];
         };
+        WorkspaceDomainPlan: {
+            /**
+             * @description Attach prepares DNS and HTTPS. Activate makes the verified hostname canonical. Detach requires a verified fallback if the domain is active.
+             * @enum {string}
+             */
+            action: "attach" | "activate" | "detach";
+            hostname: string;
+            /** @enum {string} */
+            service: "site" | "api" | "identity" | "registry";
+            /** @description Required for activation and removal. Existing site activation requests that use attach with this ID continue to address the same pending site hostname. */
+            currentDomainId?: components["schemas"]["Id"];
+        };
         ServiceContract: {
             id: components["schemas"]["Id"];
             name: string;
@@ -4612,6 +5109,7 @@ export interface components {
             candidateReleaseId?: components["schemas"]["Id"];
             stagingDeploymentId?: components["schemas"]["Id"];
             expectedAppliedDigest?: components["schemas"]["Digest"];
+            /** @description Required for restore. For stage_release, supply only for a schema transition in staging. Use a verified checkpoint of the currently applied release in the same app environment. */
             restorePointId?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
             previousDeploymentId?: components["schemas"]["Id"];
@@ -4712,7 +5210,15 @@ export interface components {
             canRecordVerification: boolean;
             verification?: components["schemas"]["AppHandoverVerification"];
         };
+        PlannedStagingSchemaUpgrade: {
+            currentSchema: string;
+            candidateSchema: string;
+            checkpointCapturedAt: components["schemas"]["Timestamp"];
+            checkpointRetainedUntil?: components["schemas"]["Timestamp"];
+        };
         Plan: {
+            /** @description The exact evidence recorded for a custom private Platfolio build. */
+            spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
             digest: components["schemas"]["Digest"];
             scope: components["schemas"]["Scope"];
@@ -4725,13 +5231,16 @@ export interface components {
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            /** @description Present on a reviewed staging schema transition. The same plan binds its restorePointId, original pin, and proposed pin. The worker also verifies the saved provider placement and data. */
+            stagingSchemaUpgrade?: components["schemas"]["PlannedStagingSchemaUpgrade"];
+            publication?: components["schemas"]["ReleasePublicationProjection"];
             handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
             restorePointId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"][];
             review?: components["schemas"]["Link"];
-        };
+        } & unknown;
         ApprovalWrite: {
             digest: components["schemas"]["Digest"];
             intendedExecutorGrantId?: components["schemas"]["Id"];
@@ -4747,6 +5256,8 @@ export interface components {
             approvalId: components["schemas"]["Id"];
         };
         Operation: {
+            /** @description The exact evidence recorded for a custom private Platfolio build. */
+            spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
             scope: components["schemas"]["Scope"];
             action: string;
@@ -4761,7 +5272,20 @@ export interface components {
             retryable?: boolean;
             before?: components["schemas"]["Pin"];
             observed?: components["schemas"]["Pin"];
+            definitionDigest?: components["schemas"]["Digest"];
+            /** @description Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence. */
+            imagePreparation?: components["schemas"]["PreparedServiceImage"][];
         };
+        PreparedServiceImage: {
+            service: components["schemas"]["ComposeServiceName"];
+            /** @enum {string} */
+            source: "build" | "compose_image" | "publisher_release";
+            /** @enum {string} */
+            state: "queued" | "building" | "collecting" | "verifying" | "blocked" | "verified";
+            artifact?: components["schemas"]["Artifact"];
+            evidence?: components["schemas"]["Observation"];
+            blocker?: components["schemas"]["Issue"];
+        } & unknown;
         /**
          * @default all
          * @enum {string}
@@ -4816,18 +5340,34 @@ export interface components {
             status: "draft" | "verified" | "published" | "withdrawn";
             publishedAt?: components["schemas"]["Timestamp"];
             /** @enum {string} */
-            delivery?: "source" | "hub_registry" | "public_upstream" | "private_proxy";
+            delivery?: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             changes?: string;
-        };
+            sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
+        } & unknown;
         ReleaseDraft: {
             listingId: components["schemas"]["Id"];
-            version: string;
-            pin: components["schemas"]["Pin"];
+            /** @description An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing. */
+            deploymentId: components["schemas"]["Id"];
+            /**
+             * @description Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
+             * @enum {string}
+             */
+            delivery: "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             /** @enum {string} */
-            delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy";
-            changes?: string;
+            visibility: "published" | "unlisted";
+            /** @description Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub. */
             upstreamConnectionId?: components["schemas"]["Id"];
+            changes?: string;
+        } | {
+            listingId: components["schemas"]["Id"];
+            version: components["schemas"]["GithubTagName"];
+            pin: components["schemas"]["Pin"];
+            /** @constant */
+            delivery: "source";
+            changes?: string;
             sourceConnectionId?: components["schemas"]["Id"];
+            /** @description Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow. */
+            publicationWorkflow?: components["schemas"]["SourceWorkflowPath"];
         };
         PublicationPlan: {
             draftReleaseId: components["schemas"]["Id"];
@@ -4846,6 +5386,8 @@ export interface components {
             platformTitle?: string;
             /** @description The version of the exact acquired release. */
             version?: string;
+            /** @description The approved source metadata saved with a source starter receipt for the buyer's repository and CI handoff. Present on source starter acquisitions and absent on OCI acquisitions. */
+            sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
         };
         Acquire: {
             releaseId: components["schemas"]["Id"];
@@ -5111,10 +5653,94 @@ export interface components {
         PublishEvidence: {
             draftReleaseId: components["schemas"]["Id"];
             planId: components["schemas"]["Id"];
+            /** @description The exact approved plan digest, binding the canonical projection and release identity to the authorized installation and publisher. */
             digest: components["schemas"]["Digest"];
-            artifacts: components["schemas"]["Artifact"][];
-            recipeDigest?: components["schemas"]["Digest"];
-            sourceCommit?: string;
+            /** @enum {string} */
+            phase: "begin" | "finalize";
+            /** @description Exact intake returned by begin for this plan and projection. */
+            intakeId?: components["schemas"]["Id"];
+            /** @description Short-lived spoke-signed proof issued only after exact human-approved apply. Verify installation, hub audience, grant, plan and projection digest, operation purpose, and expiry. Keep out of browser, MCP and logs. */
+            approvalProof: string;
+            projection: components["schemas"]["ReleasePublicationProjection"];
+        } & unknown;
+        /** @description The only listing and release data sent across the bridge. Derive publisher from the hub enrollment, verify listing ownership and validate the exact canonical projection approved on the spoke. */
+        ReleasePublicationProjection: {
+            listing: components["schemas"]["ListingWrite"] & unknown;
+            /** @description Exact verified tag within the marketplace's version limit. */
+            version: components["schemas"]["GithubTagName"] & unknown;
+            /** @enum {string} */
+            visibility: "published" | "unlisted";
+            /**
+             * @description Matches the image delivery mode when uniform. Mixed requires more than one image delivery mode.
+             * @enum {string}
+             */
+            delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
+            /** @description Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag. */
+            sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
+            /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */
+            images?: components["schemas"]["ReleaseImage"][];
+            recipe?: components["schemas"]["InstallRecipe"];
+            changes?: string;
+        } & unknown;
+        SourceReleaseFile: {
+            /** @description Case-sensitive, repository-relative regular file. Reject redirects outside the repository, symlinks, submodules, duplicate paths and path traversal. */
+            path: string;
+            /** @description SHA-256 of the exact public Git blob bytes at the pinned commit. */
+            digest: components["schemas"]["Digest"];
+        };
+        SourceWorkflowPath: string;
+        /** @description Public coordinates and digests for one GitHub source tree. Source text and publisher connection details are excluded. The exact tree also pins the application source used by the buyer. */
+        SourceReleaseMaterials: {
+            /** @description Canonical owner and repository name, verified by numeric repository ID on github.com. */
+            repository: string;
+            repositoryId: number;
+            /** @description Full GitHub commit resolved from the exact release tag. Retain for verification and show the tag in the browser. */
+            commit: string;
+            compose: components["schemas"]["SourceReleaseFile"];
+            /** @description Selected public Compose overrides in reviewed merge order. */
+            overrides: components["schemas"]["SourceReleaseFile"][];
+            /** @description Selected Compose profiles, using the same format as the saved app definition. */
+            profiles: string[];
+            /** @description Optional public input inventory file from the source tree. No live settings or Vault values are exported. */
+            inventory?: components["schemas"]["SourceReleaseFile"];
+            /** @description Workflow file descriptors in path order for review and buyer verification. */
+            workflows: (components["schemas"]["SourceReleaseFile"] & {
+                path?: components["schemas"]["SourceWorkflowPath"];
+            })[];
+            /** @description A member of workflows approved for a GitHub Actions run at this tag. The spoke verifies the exact correlated successful run before beginning hub intake. */
+            publicationWorkflow: components["schemas"]["SourceWorkflowPath"];
+        };
+        ReleaseImage: {
+            service: components["schemas"]["ComposeServiceName"];
+            digest: components["schemas"]["Digest"];
+            /** @description Exact distribution repository. The spoke and hub validate digest ownership, repository mapping, and manifest and blob availability for the supported delivery mode. */
+            repository: string;
+            /** @enum {string} */
+            delivery: "hub_registry" | "public_upstream" | "private_proxy";
+            mediaType?: string;
+        };
+        InstallRecipe: {
+            /** @description Digest of canonical recipe content, including the named input inventory. Both peers verify it and the image map before acceptance. */
+            digest: components["schemas"]["Digest"];
+            /** @description Generated portable Compose with exact image references and sanitized runtime declarations. Excludes source build steps, private defaults, credentials, workspaces, provider IDs, and local bind paths. */
+            compose: string;
+            inputs: {
+                service: components["schemas"]["ComposeServiceName"];
+                name: string;
+                /** @enum {string} */
+                kind: "variable" | "secret" | "service_binding";
+                required: boolean;
+            }[];
+        };
+        PublicationIntake: {
+            id: components["schemas"]["Id"];
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @description Worker-only short-lived access to upload approved OCI graphs into isolated intake scope. Issued only when an approved image uses hub registry delivery. It grants no general registry or public pull access. */
+            transfer?: {
+                registry: components["schemas"]["WebUrl"];
+                username: string;
+                token: string;
+            };
         };
         HubEnrollment: {
             intentId: components["schemas"]["Id"];
@@ -5349,10 +5975,13 @@ export interface components {
             id: components["schemas"]["Id"];
             expiresAt: components["schemas"]["Timestamp"];
         };
+        /** @description A Git-linked definition must resolve to an existing Git tag. An unlinked upload can prepare only its declared registry images. Use definition and hosting revision for the saved configuration, or select a tag for an existing build workflow. If both are supplied they must match. Resolve and bind the effective definition and hosting revision once before side effects. */
         BuildDispatch: {
-            sourceCommit: string;
+            sourceTag?: components["schemas"]["GithubTagName"];
             workflowRef?: string;
-        };
+            definitionDigest?: components["schemas"]["Digest"];
+            hostingRevision?: components["schemas"]["HostingMappingRevision"];
+        } | unknown | unknown;
         RegistryPushEvidence: {
             connectionId: components["schemas"]["Id"];
             artifacts: components["schemas"]["Artifact"][];
@@ -5475,6 +6104,13 @@ export interface components {
                 /** @enum {string} */
                 https: "pending" | "ready" | "failed";
                 observedAt: components["schemas"]["Timestamp"];
+            }[];
+            /** @description Effective HTTPS address for each public service. The named provider address is used until a custom address passes all activation checks. */
+            readonly activeAddresses?: {
+                service: components["schemas"]["Slug"];
+                url: components["schemas"]["WebUrl"];
+                /** @enum {string} */
+                source: "provider" | "custom";
             }[];
         };
         IntegrationPage: {
@@ -5707,6 +6343,37 @@ export interface components {
             realm: string;
             encryptedHandoff: string;
         };
+        /** @description Opaque hub revision for the exact listing or publisher coverage grant. */
+        MarketplaceListingDecisionRevision: string;
+        /** @description Short-lived proof signed by the spoke worker after the owner applies the exact review. Binds the active installation, hub audience, operation, plan, request key and complete decision. Keep out of browser and MCP responses and logs. */
+        MarketplaceListingDecisionProof: string;
+        MarketplaceListingVisibilityState: {
+            listingId: components["schemas"]["Id"];
+            /** @enum {string} */
+            state: "published" | "unlisted" | "retired";
+            revision: components["schemas"]["MarketplaceListingDecisionRevision"];
+        };
+        MarketplaceListingVisibilityDecision: {
+            planId: components["schemas"]["Id"];
+            digest: components["schemas"]["Digest"];
+            expectedRevision: components["schemas"]["MarketplaceListingDecisionRevision"];
+            /** @enum {string} */
+            state: "published" | "unlisted" | "retired";
+            approvalProof: components["schemas"]["MarketplaceListingDecisionProof"];
+        };
+        MarketplacePublisherCoverageState: {
+            coverage: components["schemas"]["Coverage"];
+            revision: components["schemas"]["MarketplaceListingDecisionRevision"];
+        };
+        MarketplaceListingCoverageDecision: {
+            planId: components["schemas"]["Id"];
+            digest: components["schemas"]["Digest"];
+            expectedRevision: components["schemas"]["MarketplaceListingDecisionRevision"];
+            /** @enum {string} */
+            action: "grant" | "revoke";
+            endsAt?: components["schemas"]["Timestamp"];
+            approvalProof: components["schemas"]["MarketplaceListingDecisionProof"];
+        } & unknown;
     };
     responses: {
         /** @description Invalid or unverified input */
@@ -5796,6 +6463,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Select a saved definition for this app. Omission uses the definition shown by the requested app view. */
+        DefinitionDigest: components["schemas"]["Digest"];
         Idempotency: string;
         Revision: string;
         Cursor: components["schemas"]["Cursor"];
@@ -7481,6 +8150,7 @@ export interface operations {
     listSpokePackages: {
         parameters: {
             query?: {
+                teamId?: components["schemas"]["Id"];
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -7509,7 +8179,9 @@ export interface operations {
     };
     getSpokePackage: {
         parameters: {
-            query?: never;
+            query?: {
+                teamId?: components["schemas"]["Id"];
+            };
             header?: never;
             path: {
                 releaseId: components["schemas"]["Id"];
@@ -7667,6 +8339,40 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    revealSpokeIdentityAdmin: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                spokeId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityAdminBootstrap"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listSpokeDomains: {
         parameters: {
             query?: {
@@ -7713,7 +8419,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DomainPlan"];
+                "application/json": components["schemas"]["WorkspaceDomainPlan"];
             };
         };
         responses: {
@@ -8063,6 +8769,113 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    startMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingStart"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserFlow"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getMarketplacePairingReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                pairingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingReview"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    approveMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                pairingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingApproval"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingReview"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     planMarketplaceDisconnection: {
         parameters: {
             query?: never;
@@ -8279,6 +9092,72 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    listGithubRepositoryTags: {
+        parameters: {
+            query: {
+                repository: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tags in the selected repository */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubTagPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listGithubComposeFiles: {
+        parameters: {
+            query: {
+                repository: string;
+                tag: components["schemas"]["GithubTagName"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compose file suggestions in the selected tag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubComposeFilePage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listConnections: {
         parameters: {
             query?: {
@@ -8403,6 +9282,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrowserFlow"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setRailwayWorkspaceToken: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RailwayWorkspaceTokenWrite"];
+            };
+        };
+        responses: {
+            /** @description Verified connection summary. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -8818,7 +9734,10 @@ export interface operations {
     };
     getAppDeploymentDefinition: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Select a saved definition for this app. Omission uses the definition shown by the requested app view. */
+                definitionDigest?: components["parameters"]["DefinitionDigest"];
+            };
             header?: never;
             path: {
                 teamId: components["schemas"]["Id"];
@@ -8847,7 +9766,12 @@ export interface operations {
     };
     getAppComposeSource: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Select a saved definition for this app. Omission uses the definition shown by the requested app view. */
+                definitionDigest?: components["parameters"]["DefinitionDigest"];
+                /** @description Exact saved file path. Omission selects the base file. */
+                path?: components["schemas"]["ComposePath"];
+            };
             header?: never;
             path: {
                 teamId: components["schemas"]["Id"];
@@ -8871,6 +9795,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAppReleaseRecipe: {
+        parameters: {
+            query: {
+                /** @description The exact release recipe digest selected in the app and environment. */
+                definitionDigest: components["schemas"]["Digest"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact retained recipe and its release identity */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppReleaseRecipe"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };
@@ -8972,6 +9930,44 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setOpenAppDestination: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenAppDestinationWrite"];
+            };
+        };
+        responses: {
+            /** @description Environment with its saved destination and resolved Open app URL when available. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };
@@ -9101,7 +10097,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Mappings, revision, validation issues, and eligible attached volumes for the owner when the provider inventory is verified. */
+            /** @description Mappings, revision, validation issues, planned databases, and eligible attached volumes when verified. */
             200: {
                 headers: {
                     /** @description Same revision supplied in the response body for MCP callers */
@@ -11276,6 +12272,74 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    registerMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingRegistration"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingChallenge"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    redeemMarketplacePairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pairingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplacePairingProof"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePairingRedemption"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     issueSpokeReceipt: {
         parameters: {
             query?: never;
@@ -11325,13 +12389,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Result */
+            /** @description The approved byte transfer grant or the verified release, according to the requested phase */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Release"];
+                    "application/json": components["schemas"]["PublicationIntake"] | components["schemas"]["Release"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -14239,6 +15303,138 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readMarketplaceListingVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authoritative status and revision for the publisher's review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceListingVisibilityState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    applyMarketplaceListingVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                listingId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplaceListingVisibilityDecision"];
+            };
+        };
+        responses: {
+            /** @description Verified visibility and its current revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceListingVisibilityState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readMarketplaceListingCoverage: {
+        parameters: {
+            query: {
+                view: "buyer" | "publisher";
+            };
+            header?: never;
+            path: {
+                listingId: components["schemas"]["Id"];
+                buyerTeamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Coverage for the authorized view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Coverage"] | components["schemas"]["MarketplacePublisherCoverageState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    applyMarketplaceListingCoverage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                listingId: components["schemas"]["Id"];
+                buyerTeamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketplaceListingCoverageDecision"];
+            };
+        };
+        responses: {
+            /** @description The publisher grant after verification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplacePublisherCoverageState"];
+                };
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];

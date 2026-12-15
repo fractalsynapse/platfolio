@@ -182,6 +182,9 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
       {point.schemaVersion && <div><dt>Data schema</dt><dd>{point.schemaVersion}</dd></div>}
       <div><dt>Covered data</dt><dd>{point.dataScopes?.join(', ') || 'Awaiting verification'}</dd></div>
     </WorkspaceFacts>
+    {point.status === 'verified' && !point.schemaVersion && <p class="workspace-notice" data-tone="attention">
+      This checkpoint has a verified storage backup. To restore it from Platfolio, the release must declare a data recovery check.
+    </p>}
     <div class="workspace-actions">
       {point.status === 'verified' && point.schemaVersion && pin && <form method="post">
         <input type="hidden" name="requestKey" value={requestKey} />

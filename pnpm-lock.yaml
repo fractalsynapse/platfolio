@@ -220,6 +220,9 @@ importers:
       '@platfolio/teams':
         specifier: workspace:*
         version: link:../../packages/teams
+      '@platfolio/web-session':
+        specifier: workspace:*
+        version: link:../../packages/web-session
       '@platfolio/workspaces':
         specifier: workspace:*
         version: link:../../packages/workspaces
@@ -242,6 +245,9 @@ importers:
       '@platfolio/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@platfolio/deployments':
+        specifier: workspace:*
+        version: link:../../packages/deployments
       '@platfolio/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -261,6 +267,21 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  apps/installation-worker:
+    dependencies:
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@platfolio/deployments':
+        specifier: workspace:*
+        version: link:../../packages/deployments
+      '@platfolio/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
+
   apps/mcp:
     dependencies:
       '@modelcontextprotocol/server':
@@ -270,6 +291,24 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
+
+  apps/support-worker:
+    dependencies:
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@platfolio/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
+      yaml:
+        specifier: ^2.7.0
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   apps/web:
     dependencies:
@@ -285,6 +324,12 @@ importers:
       '@platfolio/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@platfolio/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@platfolio/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -368,9 +413,21 @@ importers:
       '@platfolio/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@platfolio/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@platfolio/manifest':
         specifier: workspace:*
         version: link:../manifest
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../workspaces
+      yaml:
+        specifier: ^2.7.0
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/kernel:
     dependencies:
@@ -380,6 +437,9 @@ importers:
       cordis:
         specifier: 4.0.0-rc.12
         version: 4.0.0-rc.12
+      yaml:
+        specifier: ^2.7.0
+        version: 2.9.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -392,6 +452,15 @@ importers:
       yaml:
         specifier: ^2.7.0
         version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/plugin-sdk:
+    dependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -434,6 +503,9 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/pg':
         specifier: ^8.23.1
@@ -447,6 +519,18 @@ importers:
       '@platfolio/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@platfolio/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@platfolio/manifest':
+        specifier: workspace:*
+        version: link:../manifest
+      yaml:
+        specifier: ^2.7.0
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
 packages:
 

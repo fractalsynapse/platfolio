@@ -17,15 +17,31 @@ The backend accepts a separate YAML or JSON configuration:
 | `services.<name>.hosting` | Hosted exposure, domain, secret placement, health and other service settings |
 | `services.<name>.compose` | Replacements for Compose fields in the hosted copy |
 | `services.<name>.unset` | Development fields to remove from the hosted copy |
+| `services.<name>.artifact` | The release candidate image key when a workload reuses a built image |
+| `profiles` | Named selections of service mappings and omissions |
 
 The [Compose adapter](../../packages/manifest/src/compose.ts) owns the accepted
 fields, precedence, and validation errors. It reads the original source and
 applies changes in memory. Existing repositories and acquired recipes can
-still carry embedded `x-platfolio` metadata. Platfolio's own hub settings are
-read from `x-platfolio-hub` in [the first-party Compose file](../../compose.yaml).
+still carry embedded `x-platfolio` metadata. Platfolio's own hub and spoke
+read the same [hosting file](../../.platfolio/hosting.yaml) alongside standard
+[Compose](../../compose.yaml). The first-party hosting file's
+`developmentOnlyServices` also records which services the local overlay adds.
+A spoke app can import that file as [maintainer defaults](../design-index.md#proposed-maintainer-hosting-defaults).
+Put it alongside the Compose project or attach it to a file import. App defaults
+can describe exposure, a public readiness path, managed database references,
+Vault input names, public variable defaults, and local services and settings to
+omit. The `production` and `staging` profiles can supply per-environment
+settings. The workspace still chooses its provider connection, existing disk
+IDs, approved runtime image pins, and secret values.
 The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.
+
+Compose anchors and merge keys resolve before field validation. Inspection
+includes inherited input names, preserves explicit overrides, and checks
+inherited credentials the same way as inline declarations. The source file
+and its digest are preserved for review. [Docker Compose fragments](https://docs.docker.com/reference/compose-file/fragments/)
 
 In a private workspace, an owner can set an HTTP readiness path in an app
 environment’s hosting settings. The override applies to the selected public

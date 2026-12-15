@@ -1,0 +1,82 @@
+name: Verify Platfolio
+description: Run lightweight contract checks, developer tests, or the full local acceptance suite.
+inputs:
+  suite:
+    description: light, development, or full
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+    - name: Install workspace dependencies
+      shell: bash
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile
+
+    - name: Check repository and contracts
+      if: inputs.suite == 'light'
+      shell: bash
+      run: |
+        pnpm run check
+        pnpm run product:check
+        pnpm run contracts:check
+        pnpm exec tsx --test packages/workspaces/test/ci-spoke.test.ts packages/manifest/test/platform-candidate.test.ts
+
+    - name: Run the developer suite
+      if: inputs.suite == 'development'
+      shell: bash
+      run: pnpm run verify
+
+    - name: Run the complete repository and local acceptance suite
+      id: full
+      if: inputs.suite == 'full'
+      shell: bash
+      run: |
+        export COMPOSE_PROJECT_NAME=platfolio-ci-product PLATFOLIO_STRIPE_MODE=off
+        echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> "$GITHUB_ENV"
+        echo "project=$COMPOSE_PROJECT_NAME" >> "$GITHUB_OUTPUT"
+        echo "PLATFOLIO_STRIPE_MODE=$PLATFOLIO_STRIPE_MODE" >> "$GITHUB_ENV"
+        compose() { docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml "$@"; }
+        compose up --wait --wait-timeout 120 main mailpit
+        password=$(compose exec -T main printenv POSTGRES_PASSWORD)
+        export PLATFOLIO_DB_URL="postgresql://postgres:${password}@127.0.0.1:5432/platfolio"
+        pnpm run db:migrate
+        pnpm run verify
+        pnpm run email:smoke
+
+    - name: Install Chromium
+      if: inputs.suite == 'full'
+      shell: bash
+      run: |
+        pnpm exec playwright install --with-deps chromium
+
+    # The host-side Astro process needs to write its generated files before the catalog container uses the checkout.
+    - name: Verify spoke setup, hub sign-in, shared services, and offline recovery
+      if: inputs.suite == 'full'
+      shell: bash
+      run: pnpm exec tsx apps/api/test/fixtures/private-setup.ts --with-hub-federation
+
+    - name: Start the product and prepare the local catalog
+      if: inputs.suite == 'full'
+      shell: bash
+      run: |
+        docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml up --build --wait --wait-timeout 240
+        pnpm run identity:seed
+        pnpm run identity:theme --enable-self-service --enable-account-profile --local-mailpit
+        pnpm exec tsx scripts/seed-local-catalog.ts "$COMPOSE_PROJECT_NAME"
+
+    - name: Verify the browser, HTTP, and MCP flows
+      if: inputs.suite == 'full'
+      shell: bash
+      run: |
+        pnpm exec tsx scripts/check-local-gateways.ts
+        pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
+        pnpm run test:browser
+
+    - name: Remove the catalog rehearsal stack
+      if: always() && steps.full.outputs.project != ''
+      shell: bash
+      run: docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml down --volumes

@@ -4,9 +4,9 @@ import { AppAccessGrantInspectionSchema, AppAccessGrantPageSchema, AppAccessInvi
   appAccessAuthorityPath, type AppAccessGrantIntent } from '../packages/contracts/src/app-access-authority.ts';
 import type { AppAccessWorkerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { ServiceBindingCredentialSchema } from '../packages/contracts/src/service-binding-peer.ts';
-import { customerAppAccessAuthority } from './customer-app-access-authority.ts';
-import { customerBindingScope } from './customer-binding-transport.ts';
-import type { customerOpenBao } from './customer-openbao.ts';
+import { customerAppAccessAuthority } from '../packages/deployments/src/hosting/customer-app-access-authority.ts';
+import { customerBindingScope } from '../packages/deployments/src/hosting/customer-binding-transport.ts';
+import type { customerOpenBao } from '../packages/deployments/src/hosting/customer-openbao.ts';
 
 export async function verifyAppAccessWorker(input: {
   command: AppAccessWorkerCommand; configuration: ReturnType<typeof ServiceBindingCredentialSchema.parse>['configuration'];

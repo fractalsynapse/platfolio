@@ -1,4 +1,4 @@
-import type { RecentEnvironment } from '@platfolio/web-session';
+import type { RecentEnvironment } from '@platfolio/web-session/protocol';
 import type { components } from '@platfolio/api-contract/product-types';
 import { appRoutes, environmentName, environmentRemovalEvidence } from '../features/deployment/app-overview.ts';
 import type { productClient } from './product.ts';

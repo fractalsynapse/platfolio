@@ -1,0 +1,70 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  endpoint: string;
+  repository?: string;
+  page?: components['schemas']['GithubTagPage'] | undefined;
+  selected?: string;
+  unavailable?: boolean;
+}
+const { endpoint, repository, page, selected, unavailable } = Astro.props;
+const message = unavailable ? 'Platfolio couldn’t load tags. Check the GitHub connection.'
+  : repository && !page?.items.length ? 'This repository has no tags. Create a tag in GitHub to continue.' : '';
+---
+<div data-github-tags={endpoint} data-repository={repository} data-cursor={page?.nextCursor}>
+  <label>Git tag <select name="tag" required aria-describedby="github-tag-status">
+    <option value="">Select a tag</option>
+    {page?.items.map((tag) => <option value={tag} selected={tag === selected}>{tag}</option>)}
+  </select></label>
+  <p class="muted" id="github-tag-status" role="status">{message}</p>
+  <button class="button secondary" type="button" data-more-tags hidden={!page?.nextCursor}>Show older tags</button>
+</div>
+
+<style>
+  [data-more-tags][hidden] { display: none; }
+</style>
+
+<script>
+  import type { components } from '@platfolio/api-contract/product-types';
+
+  for (const picker of document.querySelectorAll<HTMLElement>('[data-github-tags]')) {
+    const repositoryField = picker.closest('form')?.querySelector<HTMLSelectElement>('select[name="repository"]');
+    const tags = picker.querySelector<HTMLSelectElement>('select[name="tag"]')!;
+    const status = picker.querySelector<HTMLElement>('[role="status"]')!;
+    const more = picker.querySelector<HTMLButtonElement>('[data-more-tags]')!;
+    let pending: AbortController | undefined;
+    async function load(append: boolean) {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      const repository = repositoryField?.value ?? picker.dataset.repository;
+      if (!append) {
+        tags.length = 1;
+        tags.value = '';
+        delete picker.dataset.cursor;
+      }
+      more.hidden = true;
+      status.textContent = repository ? 'Loading tags…' : '';
+      if (!repository) return;
+      try {
+        const url = new URL(picker.dataset.githubTags!, location.origin);
+        url.searchParams.set('repository', repository);
+        if (append && picker.dataset.cursor) url.searchParams.set('cursor', picker.dataset.cursor);
+        const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: request.signal });
+        if (!response.ok) throw new Error('GitHub tags could not be loaded');
+        const page: components['schemas']['GithubTagPage'] = await response.json();
+        if (request.signal.aborted) return;
+        const existing = new Set(Array.from(tags.options, ({ value }) => value));
+        for (const tag of page.items) if (!existing.has(tag)) tags.add(new Option(tag, tag));
+        status.textContent = tags.length > 1 ? '' : 'This repository has no tags. Create a tag in GitHub to continue.';
+        picker.dataset.cursor = page.nextCursor ?? '';
+        more.hidden = !page.nextCursor;
+      } catch {
+        if (!request.signal.aborted) status.textContent = 'Platfolio couldn’t load tags. Check the GitHub connection.';
+      }
+    }
+    repositoryField?.addEventListener('change', () => void load(false));
+    more.addEventListener('click', () => void load(true));
+  }
+</script>

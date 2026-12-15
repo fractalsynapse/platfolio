@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { MarketplaceSourceMaterialsSchema } from './marketplace-source.ts';
 
 export const MarketplaceReleaseSelectionSchema = z.object({
   version: z.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
@@ -27,7 +28,9 @@ const MarketplaceDescriptorDigestSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const MarketplacePlatformSourceSchema = z.object({
   repo: z.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
   revision: MarketplaceReleaseSelectionSchema.shape.revision,
-}).strict();
+  materials: MarketplaceSourceMaterialsSchema.optional(),
+}).strict().refine(({ repo, revision, materials }) =>
+  !materials || materials.repository === repo && materials.commit === revision);
 const MarketplaceImagesSchema = z.array(z.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
 export const MarketplaceArtifactVersionSchema = z.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
 const MarketplaceBundleSchema = z.object({
@@ -77,7 +80,7 @@ export const MarketplacePlatformPublicationSchema = z.object({
 
 export const MarketplacePlatformReleaseSchema = z.object({
   platformId: MarketplacePlatformIdSchema,
-  version: MarketplaceReleaseSelectionSchema.shape.version,
+  version: z.string().min(1).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/),
   source: MarketplacePlatformSourceSchema.optional(),
   images: MarketplaceImagesSchema,
   installer: MarketplaceReleasePublicationSchema.shape.installer,
@@ -91,10 +94,19 @@ export const MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSch
 );
 export type MarketplacePlatformDescriptor = z.infer<typeof MarketplacePlatformDescriptorSchema>;
 
+export function releasedServiceImages(bundle: NonNullable<MarketplacePlatformDescriptor['bundle']>) {
+  return Object.entries(bundle.deployment?.services ?? {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+}
+
+export function retainedRecipeDigest(bundle: NonNullable<MarketplacePlatformDescriptor['bundle']>) {
+  const recipe = [bundle.compose, bundle.inventory, bundle.deployment?.configuration ?? null, releasedServiceImages(bundle)];
+  return 'sha256:' + createHash('sha256').update(JSON.stringify(recipe)).digest('hex');
+}
+
 export function marketplacePlatformDescriptorDigest(descriptor: MarketplacePlatformDescriptor): string {
   const parsed = MarketplacePlatformDescriptorSchema.parse(descriptor);
   const deployment = parsed.bundle?.deployment;
-  if (deployment) deployment.services = Object.fromEntries(Object.entries(deployment.services).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  if (deployment) deployment.services = Object.fromEntries(releasedServiceImages(parsed.bundle!));
   return createHash('sha256').update(JSON.stringify(parsed)).digest('hex');
 }
 
@@ -125,8 +137,9 @@ export interface MarketplaceCatalogPublication extends MarketplacePublishedPlatf
   firstPublishedAt: string;
   releaseId: string;
   publishedAt: string;
-  delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy';
+  delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy' | 'mixed';
   composeDigest?: string;
+  recipeDigest?: string;
   changes?: string;
   acquisitions: number;
 }

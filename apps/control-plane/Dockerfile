@@ -32,33 +32,39 @@ COPY packages/accounts/package.json packages/accounts/
 COPY packages/deployments/package.json packages/deployments/
 COPY packages/teams/package.json packages/teams/
 COPY packages/workspaces/package.json packages/workspaces/
+COPY packages/web-session/package.json packages/web-session/
 COPY apps/control-plane/package.json apps/control-plane/
 COPY apps/api/package.json apps/api/
 COPY apps/mcp/package.json apps/mcp/
+COPY apps/installation-worker/package.json apps/installation-worker/
+COPY apps/support-worker/package.json apps/support-worker/
 COPY pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --prod --filter @platfolio/api...
+RUN pnpm install --frozen-lockfile --prod --filter @platfolio/api... --filter @platfolio/installation-worker... --filter @platfolio/support-worker...
 # The migrations are a runtime file, not a build-time extra: a deployment with PLATFOLIO_DB_MIGRATE=true cannot
 # migrate without `db/`, and `docker build` reports no problem when it is missing. The OpenAPI document no
 # longer needs its own COPY because it lives inside apps/control-plane (moved there with the app it governs),
 # so the layer that copies the app carries the spec -- which is the same fact the container had to learn the
 # hard way once already, when the document sat outside the app and the image omitted it.
 COPY db ./db
+COPY scripts/spoke-package-admission.ts ./scripts/spoke-package-admission.ts
 COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
+COPY packages/plugin-sdk ./packages/plugin-sdk
+COPY .platfolio/plugins ./.platfolio/plugins
 COPY packages/api-contract ./packages/api-contract
 COPY packages/catalog ./packages/catalog
 COPY packages/accounts ./packages/accounts
 COPY packages/deployments ./packages/deployments
 COPY packages/teams ./packages/teams
 COPY packages/workspaces ./packages/workspaces
+COPY packages/web-session ./packages/web-session
 COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane
 COPY apps/api ./apps/api
 COPY apps/mcp ./apps/mcp
 COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
-COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts ./apps/identity/src/
-# Ship every private worker module together. The boot smoke test exercises the built image's entry point.
-COPY scripts/customer-*.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts scripts/marketplace-image-verification.ts scripts/keycloak-application-realm.ts scripts/public-https.ts ./scripts/
+COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts apps/identity/src/browser-identity.ts \
+  apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
 # CI records the commit and build time; a verified release tag is supplied at deployment.
 # Defaults that satisfy the published schema. The inherited values here were `unknown`, copied from the
 # status-api Dockerfile, and the OpenAPI spec for /version requires a hex commit and a date-time build time --
@@ -80,12 +86,14 @@ CMD ["node", "apps/api/src/index.ts"]
 
 FROM control-plane-runtime AS support-worker
 USER root
+COPY --chown=node:node apps/support-worker ./apps/support-worker
 RUN npm install --global --ignore-scripts --no-audit --no-fund @openai/codex@0.173.0 \
     && codex --version \
     && install -d -o node -g node -m 0700 /var/lib/platfolio/codex
 USER node
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "apps/control-plane/src/support-worker/index.ts"]
+CMD ["node", "apps/support-worker/src/index.ts"]
 
 FROM control-plane-runtime AS control-plane
+COPY --chown=node:node apps/installation-worker ./apps/installation-worker

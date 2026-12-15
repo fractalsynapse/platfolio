@@ -1,0 +1,17 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  title?: string | undefined;
+  slug?: string | undefined;
+  summary?: string | undefined;
+  kind?: components['schemas']['PlatformKind'] | undefined;
+  fixedSlug?: boolean;
+}
+const { title, slug, summary, kind: selected, fixedSlug } = Astro.props;
+const kinds = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' };
+---
+<label>Listing name<input name="title" required maxlength="120" value={title} /></label>
+<label>Marketplace URL name<input name="slug" required readonly={fixedSlug} maxlength="63" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} /></label>
+<label>Type<select name="kind">{Object.entries(kinds).map(([kind, name]) => <option value={kind} selected={kind === selected}>{name}</option>)}</select></label>
+<label>Summary<textarea name="summary" required maxlength="1200" rows="3">{summary}</textarea></label>

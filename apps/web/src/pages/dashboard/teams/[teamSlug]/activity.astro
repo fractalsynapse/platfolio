@@ -7,7 +7,6 @@ import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astr
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
 import { environmentName } from '../../../../features/deployment/app-overview.ts';
 import { readProductCollection } from '../../../../server/collection.ts';
-import { installationRole } from '../../../../server/installation.ts';
 import { siteOrigin } from '../../../../server/oidc.ts';
 import { redirect, safeDestination, sessionUnavailable } from '../../../../server/session.ts';
 import { readTeamPage } from '../../../../server/team.ts';
@@ -19,14 +18,14 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const path = base + '/activity';
-const atSpoke = installationRole() === 'spoke';
+const includeApps = Astro.locals.gateway.has('app-hosting');
 const query = Astro.url.searchParams;
-const appId = atSpoke && query.get('appId');
-const environment = atSpoke && query.get('environment');
+const appId = includeApps && query.get('appId');
+const environment = includeApps && query.get('environment');
 const type = query.get('type');
 const cursor = query.get('cursor') ?? undefined;
 const from = safeDestination(query.get('from'));
-const fromDeployments = atSpoke && from.split('?')[0] === base + '/deployments' ? from : undefined;
+const fromDeployments = includeApps && from.split('?')[0] === base + '/deployments' ? from : undefined;
 const filters = { ...(appId ? { appId } : {}), ...(environment ? { environment } : {}), ...(type ? { type } : {}) };
 const href = (add: Record<string, string>) => {
   const params = new URLSearchParams({ ...(fromDeployments ? { from: fromDeployments } : {}), ...add });
@@ -34,7 +33,7 @@ const href = (add: Record<string, string>) => {
 };
 const [result, apps, members] = await Promise.all([
   readActivityPage(client, team.id, filters, cursor),
-  atSpoke ? readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
+  includeApps ? readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
     params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } } })) : Promise.resolve([]),
   readProductCollection((cursor) => client.GET('/teams/{teamId}/members', {
     params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } } })),
@@ -59,10 +58,10 @@ const scopedLink = (link: { href: string; rel: string }) => {
   <WorkspaceHeading title="Activity" description="See who requested, approved, and verified team work." />
   <WorkspaceCollectionFilters action={path} label="Activity filters">
     {fromDeployments && <input type="hidden" name="from" value={fromDeployments} />}
-    {atSpoke && <label>App<select name="appId"><option value="">All apps</option>
+    {includeApps && <label>App<select name="appId"><option value="">All apps</option>
       {apps.map((app) => <option value={app.id} selected={app.id === appId}>{app.displayName}</option>)}
     </select></label>}
-    {atSpoke && <label>Environment<select name="environment"><option value="">All environments</option>
+    {includeApps && <label>Environment<select name="environment"><option value="">All environments</option>
       {environments.map((name) => <option value={name} selected={name === environment}>{environmentName(name)}</option>)}
     </select></label>}
     <label>Activity type<select name="type"><option value="">All activity</option>

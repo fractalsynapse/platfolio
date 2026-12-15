@@ -1,0 +1,9 @@
+---
+interface Props { target: string }
+const { target } = Astro.props;
+---
+<h2>Confirm permanent removal</h2>
+<slot name="checks" />
+<label for="remove-target"><span>Type <code>{target}</code> to confirm</span></label>
+<input id="remove-target" name="removeTarget" required autocomplete="off" spellcheck="false" />
+<slot />

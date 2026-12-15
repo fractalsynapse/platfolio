@@ -9,7 +9,7 @@ import type { KernelContext, Request, RouteDefinition } from '@platfolio/kernel'
 import type { scoped } from './capabilities.ts';
 import type { NotificationDirectory } from './notification-directory.ts';
 import { badRequest, notFound, send, spec, unauthorized } from './respond.ts';
-import type { SupportConfig } from './support-config.ts';
+import type { SupportConfig } from '@platfolio/workspaces/support-config';
 
 const reservations = '/api/v1/support/credit-reservations/';
 const proposals = '/api/v1/support/proposals/';
@@ -183,7 +183,7 @@ export function supportDelivery(access: Access) {
     ...(['GET', 'PUT'] as const).map(method => {
       const operation = method === 'GET' ? 'getFeedbackCredits' : 'putFeedbackCredits';
       return plain(method, reports + '{reportId}/credits', operation, async (request, params, context) => {
-        if (config?.role !== 'private') return missing();
+        if (!config || !('publisherKey' in config)) return missing();
         const session = await access.session(context, request);
         if (!session) return unauthorized('feedback-session');
         const report = await access.report(context, params.reportId, session.reporter);
@@ -207,7 +207,7 @@ export function supportDelivery(access: Access) {
     }),
     plain('PUT', reservations + '{reservationId}', 'settleFeedbackCredits', async (request, params, context) => {
       const operation = 'settleFeedbackCredits';
-      if (config?.role !== 'hub') return missing();
+      if (!config || !('publisherDigest' in config)) return missing();
       if (!access.publisher(request)) return unauthorized('publisher-credential');
       const parsed = FeedbackCreditCommandSchema.safeParse(input(operation, request));
       const id = params.reservationId;
@@ -245,7 +245,7 @@ export function supportDelivery(access: Access) {
       const operation = method === 'GET' ? 'getProposalDelivery' : 'putProposalDelivery';
       return scope(method, reviews, operation, 'support.manage', async ({ context, teamId }, request, params) => {
         const id = params.proposalId;
-        if (config?.role !== 'private' || !id || !uuid.test(id) || !await access.maintainer(context, teamId)) return missing();
+        if ((!config || !('publisherKey' in config)) || !id || !uuid.test(id) || !await access.maintainer(context, teamId)) return missing();
         const technicalReview = await context.store.getProposalReview(project, id);
         if (!technicalReview) return missing();
         const history = await context.store.listProposalDelivery(project, id);
@@ -271,7 +271,7 @@ export function supportDelivery(access: Access) {
     }),
     plain('PUT', proposals + '{proposalId}/delivery', 'receiveProposalDelivery', async (request, params, context) => {
       const operation = 'receiveProposalDelivery';
-      if (config?.role !== 'hub') return missing();
+      if (!config || !('publisherDigest' in config)) return missing();
       if (!access.publisher(request)) return unauthorized('publisher-credential');
       const id = params.proposalId;
       const parsed = ProposalMilestoneSchema.safeParse(input(operation, request));
@@ -283,7 +283,7 @@ export function supportDelivery(access: Access) {
     }),
     plain('PUT', proposals + '{proposalId}/delivery/recipients', 'relayProposalRecipients', async (request, params, context) => {
       const operation = 'relayProposalRecipients';
-      if (config?.role !== 'hub') return missing();
+      if (!config || !('publisherDigest' in config)) return missing();
       if (!access.publisher(request)) return unauthorized('publisher-credential');
       const id = params.proposalId;
       const supplied = input(operation, request);
@@ -303,7 +303,7 @@ export function supportDelivery(access: Access) {
   ];
 
   async function reconcile(context: KernelContext) {
-    if (config?.role === 'private') {
+    if (config && 'publisherKey' in config) {
       for (const id of await context.store.listTrackedFeedbackCredits(project)) {
         const report = await access.report(context, id);
         if (report) await syncCredit(context, report);

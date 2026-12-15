@@ -1,0 +1,63 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (!/^[A-Za-z0-9_-]{43}$/.test(Astro.params.pairingId ?? '')) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, pairingId: Astro.params.pairingId! };
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  if (form?.get('action') === 'confirm-sign-in') {
+    return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true);
+  }
+  if (form?.get('action') === 'approve') {
+    const approved = await client.POST('/teams/{teamId}/marketplace-pairings/{pairingId}', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: { reviewDigest: String(form.get('reviewDigest') ?? '') },
+    }).catch(() => null);
+    if (approved?.data) return redirect(Astro.url.pathname);
+    error = approved?.error?.detail ?? 'Platfolio couldn’t approve this pairing. Check the request and try again.';
+  }
+}
+const response = await client.GET('/teams/{teamId}/marketplace-pairings/{pairingId}', { params: { path } }).catch(() => null);
+if (response?.response.status === 404) return Astro.rewrite('/404');
+const review = response?.data;
+if (!review) return sessionUnavailable();
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+---
+<Workspace title="Connect private workspace to marketplace" {team} {teams}>
+  <div class="workspace-heading">
+    <a href={base + '/connections'}>Connections</a>
+    <h1 class="workspace-title">Connect private workspace to marketplace</h1>
+    <p>Approve marketplace access for this private workspace and team.</p>
+  </div>
+  <section class="workspace-block pairing-review">
+    <WorkspaceFacts>
+    {[
+      { label: 'Private workspace', value: review.workspaceName },
+      { label: 'Hub team', value: team.displayName },
+      { label: 'Access', value: 'Marketplace only' },
+      { label: 'Deployment control', value: 'Repository CI' },
+    ].map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+      <div><dt>Key fingerprint</dt><dd><code title={review.keyFingerprint}>{review.keyFingerprint.slice(0, 23)}…</code></dd></div>
+    </WorkspaceFacts>
+    {error && <p role="alert" class="workspace-error">{error}</p>}
+    {review.state === 'pending' ? <form method="post" class="workspace-actions">
+      <input type="hidden" name="reviewDigest" value={review.reviewDigest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" name="action" value="approve">Approve marketplace access</button>
+      {error && <button class="button secondary" name="action" value="confirm-sign-in">Confirm hub sign-in</button>}
+    </form> : <p class="workspace-notice" role="status">Marketplace access approved. Return to the private workspace tab.</p>}
+  </section>
+</Workspace>
+
+<style>
+  .pairing-review .workspace-actions, .pairing-review .workspace-notice { margin-block-start: 1rem; }
+</style>

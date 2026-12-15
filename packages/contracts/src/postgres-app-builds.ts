@@ -37,15 +37,22 @@ export function postgresAppBuilds(pool: Pool, tables: { builds: string; apps: st
       if (!z.uuid().safeParse(id).success) return;
       return (await records(`SELECT document FROM ${builds} WHERE id = $1`, [id]))[0];
     },
-    async findVerifiedAppBuild({ teamId, appId, environment, pinDigest }) {
+    async findVerifiedAppBuild({ teamId, appId, environment, pinDigest, prepared }) {
       const [found] = await records(`SELECT document FROM ${builds} WHERE team_id = $1 AND app_id = $2::uuid AND environment = $3
-        AND state = 'succeeded' AND document->>'pinDigest' = $4 ORDER BY document->>'updatedAt' DESC, id DESC LIMIT 1`,
-        [teamId, appId, environment, pinDigest]);
+        AND state = 'succeeded' AND document->>'pinDigest' = $4
+        AND ($5::text IS NULL OR (document #>> '{source,tag}' = $5
+          AND document #>> '{source,commit}' = document->>'definitionCommit'
+          AND document ? 'verifiedArtifacts'
+          AND document #> '{preparation,entries}' @> $6::jsonb))
+        ORDER BY document->>'updatedAt' DESC, id DESC LIMIT 1`,
+        [teamId, appId, environment, pinDigest, prepared?.tag ?? null, prepared ? JSON.stringify(prepared.entries) : null]);
       return found;
     },
     pendingAppBuilds(teamId, at) {
       return records(`SELECT document FROM ${builds} WHERE team_id = $1 AND next_check <= $2::timestamptz
-        AND (state IN ('queued', 'dispatching', 'running') OR (state = 'awaiting_artifacts' AND document ? 'artifactReport'))
+        AND (state IN ('queued', 'dispatching', 'running') OR (state = 'awaiting_artifacts' AND
+          (document ? 'artifactReport' OR (document ? 'preparation' AND NOT
+            jsonb_path_exists(document, '$.preparation.entries[*] ? (@.source == "build")')))))
         ORDER BY next_check, id LIMIT 20`, [teamId, at]);
     },
     async writeAppBuild(next) {

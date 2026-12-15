@@ -1,8 +1,15 @@
+import { postgresSpokePackages } from './postgres-spoke-packages.ts';
+import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
+import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
+import { readMarketplaceBuyerCoverage, readMarketplaceCoverageGrant, saveMarketplaceCoverageGrant } from './postgres-marketplace-coverage.ts';
+import { marketplaceListingAvailability, changeMarketplaceListingAvailability, lockMarketplaceListingVisibility } from './postgres-listing-availability.ts';
+import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
+import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
-import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
-import { AppDraftSchema, type AppDraft } from './app-draft.ts';
+import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import { postgresAppCheckpoints } from './postgres-app-checkpoints.ts';
 import { postgresRegistryHandovers } from './postgres-registry-handovers.ts';
@@ -13,6 +20,7 @@ import { postgresSpokeServiceRequests } from './postgres-spoke-service-requests.
 import { postgresTeamBackupPolicy } from './postgres-team-backup-policy.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
+import type { PublicationDraftRecord } from './spoke-publication-draft.ts';
 import { postgresAppBuilds } from './postgres-app-builds.ts';
 import { postgresAppWork } from './postgres-app-work.ts';
 import { activityTransaction, postgresTeamActivity, type WriteTeamActivity } from './postgres-team-activity.ts';
@@ -125,10 +133,12 @@ function admit<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?
 interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
+  readonly spokePackages: Store['spokePackages'];
   readonly appCheckpoints: Store['appCheckpoints'];
   readonly registryHandovers: Store['registryHandovers'];
   readonly serviceDrafts: Store['serviceDrafts'];
   readonly serviceAdvertisements: Store['serviceAdvertisements'];
+  readonly marketplacePairings: Store['marketplacePairings'];
   readonly serviceRelay: Store['serviceRelay'];
   readonly serviceRequests: Store['serviceRequests'];
   readonly teamBackupPolicy: Store['teamBackupPolicy'];
@@ -161,6 +171,7 @@ export class PostgresStore implements Store {
     const recordActivity: WriteTeamActivity = async (client, event) => {
       if (event && !(await this.appendAuditRecord(client, event)).ok) throw new Error('Cannot record team activity');
     };
+    this.spokePackages = postgresSpokePackages(this.pool, this.q('spoke_package_grants'), recordActivity);
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') }, recordActivity);
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
     this.hubLinkRecords = postgresHubLinkRecords(this.pool, this.q('hub_link_continuations'));
@@ -189,6 +200,8 @@ export class PostgresStore implements Store {
     this.serviceAdvertisements = postgresServiceAdvertisements(this.pool, {
       advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
     });
+    this.marketplacePairings = postgresMarketplacePairing(this.pool, { pairings: this.q('marketplace_pairings'),
+      links: this.q('marketplace_links'), members: this.q('team_members'), journals: this.q('installation_journals') });
     this.serviceRelay = postgresServiceRelay(this.pool, {
       advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
       keys: this.q('hub_service_relay_keys'), messages: this.q('hub_service_relay_messages'),
@@ -1005,11 +1018,42 @@ export class PostgresStore implements Store {
     });
   }
 
+  async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication) {
+    return recordApprovedMarketplacePublication(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace publication');
+    });
+  }
+
+  async readMarketplaceListingAvailability(scope: MarketplaceListingScope) {
+    return marketplaceListingAvailability(this.pool, this.q.bind(this), scope);
+  }
+
+  async changeMarketplaceListingAvailability(input: MarketplaceListingAvailabilityChange) {
+    return changeMarketplaceListingAvailability(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit listing availability');
+    });
+  }
+
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
+    const rows = await this.marketplaceCatalogRows();
+    return rows.map(({ publication }) => publication);
+  }
+
+  async findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    const [row] = await this.marketplaceCatalogRows(selection);
+    return row && (row.matchesApproval ? row.publication : 'conflict');
+  }
+
+  private async marketplaceCatalogRows(selection?: ApprovedMarketplaceSelection) {
+    const match = selection ? 'meta.approved_projection_digest = $4' : 'FALSE';
+    const filter = selection ? `AND platform.publisher_team_id = $1 AND platform.id = $2 AND release.version = $3
+      AND EXISTS (SELECT 1 FROM ${this.q('marketplace_links')} AS link
+        WHERE link.team_id = $1 AND link.installation_id = $5 AND link.registry_digest = $6 AND NOT link.disconnected)` : '';
     const result = await this.pool.query(
       `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
               publisher.name AS publisher, listing.visibility, listing.summary, listing.presentation, listing.published_at AS first_published_at,
-              release.descriptor, meta.id AS release_id, meta.published_at, meta.delivery, meta.compose_digest, meta.changes,
+              release.descriptor, meta.id AS release_id, meta.published_at, meta.delivery, meta.compose_digest, meta.approved_recipe_digest, meta.changes,
+              ${match} AS matches_approval,
               (SELECT count(DISTINCT a.team_id) FROM ${this.q('marketplace_platform_acquisitions')} a WHERE a.platform_id = platform.id) AS acquisitions
        FROM ${this.q('marketplace_listing_metadata')} listing
        JOIN ${this.q('marketplace_platforms')} platform ON platform.id = listing.platform_id
@@ -1017,16 +1061,24 @@ export class PostgresStore implements Store {
        JOIN ${this.q('marketplace_platform_releases')} release ON release.platform_id = platform.id
        JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = release.platform_id AND meta.version = release.version
        WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL
-         AND listing.published_at <= now() AND meta.published_at <= now()`,
+         AND listing.published_at <= now() AND meta.published_at <= now() ${filter}`,
+      selection ? [selection.publisherTeamId, selection.platformId, selection.version, selection.publicationDigest,
+        selection.spokeId, selection.registryDigest] : [],
     );
-    return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }) => ({
-      platform: MarketplacePublisherPlatformSchema.parse({ id, variant, slug, title, publisherTeamId }),
-      descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
-      publisher: row.publisher, visibility: row.visibility, summary: row.summary, firstPublishedAt: iso(row.first_published_at),
-      releaseId: row.release_id, publishedAt: iso(row.published_at), delivery: row.delivery, acquisitions: Number(row.acquisitions),
-      ...(row.presentation === null ? {} : { presentation: row.presentation as unknown }),
-      ...(row.compose_digest === null ? {} : { composeDigest: row.compose_digest }),
-      ...(row.changes === null ? {} : { changes: row.changes }),
+    return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }): {
+      matchesApproval: boolean; publication: MarketplaceCatalogPublication;
+    } => ({
+      matchesApproval: row.matches_approval === true,
+      publication: {
+        platform: MarketplacePublisherPlatformSchema.parse({ id, variant, slug, title, publisherTeamId }),
+        descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
+        publisher: row.publisher, visibility: row.visibility, summary: row.summary, firstPublishedAt: iso(row.first_published_at),
+        releaseId: row.release_id, publishedAt: iso(row.published_at), delivery: row.delivery, acquisitions: Number(row.acquisitions),
+        ...(row.presentation === null ? {} : { presentation: row.presentation as unknown }),
+        ...(row.compose_digest === null ? {} : { composeDigest: row.compose_digest }),
+        ...(row.approved_recipe_digest === null ? {} : { recipeDigest: row.approved_recipe_digest }),
+        ...(row.changes === null ? {} : { changes: row.changes }),
+      },
     }));
   }
 
@@ -1182,13 +1234,18 @@ export class PostgresStore implements Store {
           return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
         }
         const receipt = receiptRow ? { id: String(receiptRow.id), teamId, acquiredAt: iso(receiptRow.acquired_at) } : undefined;
+        const listing = offer.kind === 'release'
+          ? (await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [project])).rows[0] : undefined;
         const through = (await client.query(`SELECT max(cover.through) AS through FROM (
           SELECT through FROM ${this.q('marketplace_purchased_benefits')} WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3
           UNION ALL SELECT eligible_through FROM ${this.q('marketplace_maintenance')}
-          WHERE buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
-        ) AS cover WHERE cover.through > now()`, [teamId, offer.kind, project])).rows[0]?.through;
+          WHERE NOT revoked AND buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
+        ) AS cover WHERE cover.through > statement_timestamp()`, [teamId, offer.kind, project])).rows[0]?.through;
         const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through ? iso(through) : undefined);
         if (!access.ok) return access;
+        if (listing?.visibility === 'retired' && access.value?.state !== 'acquired') {
+          return err({ code: 'not-found', what: 'offer', id: quote.id });
+        }
         if (access.value) return ok(access.value);
         const fee = marketplaceConnectFee(quote);
         if (fee !== undefined) {
@@ -1319,15 +1376,58 @@ export class PostgresStore implements Store {
     });
   }
 
+  async readMarketplacePublisherCoverage(scope: CoverageScope) {
+    const table = this.q.bind(this);
+    const result = await this.inTransaction(async (client) => {
+      if (!await marketplaceListingAvailability(client, table, scope, 'read')) return ok(undefined);
+      const existing = await client.query(`SELECT 1 FROM ${table('teams')} WHERE id = $1`, [scope.buyerTeamId]);
+      if (!existing.rowCount) return ok(undefined);
+      const grant = await readMarketplaceCoverageGrant(client, table, scope.platformId, scope.buyerTeamId);
+      return ok(publisherCoverage(scope, grant, Date.now()));
+    });
+    return result.ok ? result.value : undefined;
+  }
+
+  async readMarketplaceBuyerCoverage(scope: Pick<CoverageScope, 'buyerTeamId' | 'platformId' | 'spokeId' | 'registryDigest'>) {
+    return readMarketplaceBuyerCoverage(this.pool, this.q.bind(this), scope);
+  }
+
+  async changeMarketplaceCoverage(input: CoverageChange): Promise<CoverageResult> {
+    const table = this.q.bind(this);
+    const result = await this.withMarketplaceBuyer<CoverageResult>(input.buyerTeamId, async (client) => {
+      if (!await marketplaceListingAvailability(client, table, input, 'read')) return ok(undefined);
+      const saved = await readMarketplaceCoverageGrant(client, table, input.platformId, input.buyerTeamId);
+      const { rows: [{ now }] } = await client.query(`SELECT statement_timestamp() AS now`);
+      const timestamp = (now as Date).getTime();
+      const next = nextCoverageGrant(input, saved, timestamp);
+      if (typeof next === 'string') return ok(next);
+      if (next !== saved) {
+        await saveMarketplaceCoverageGrant(client, table, input.platformId, input.buyerTeamId, next);
+        const audit = await this.appendAuditRecord(client, { actorKind: 'controller', actorRef: input.spokeId,
+          action: 'marketplace.listing.coverage', target: input.platformId,
+          detail: { buyerTeamId: input.buyerTeamId, action: input.action, operationId: input.operationId } });
+        if (!audit.ok) return audit;
+      }
+      return ok(publisherCoverage(input, next, timestamp));
+    });
+    if (result.ok) return result.value;
+    if (result.code === 'not-found') return;
+    throw new Error('Could not save the marketplace coverage decision');
+  }
+
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
-    const result = await this.pool.query(
-      `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through)
-       SELECT platform.id, buyer.id, $4::timestamptz FROM ${this.q('marketplace_platforms')} AS platform
-       JOIN ${this.q('teams')} AS buyer ON buyer.id = $3
-       WHERE platform.publisher_team_id = $1 AND platform.id = $2
-       ON CONFLICT (platform_id, buyer_team_id) DO UPDATE SET eligible_through = EXCLUDED.eligible_through`,
-      [publisherTeamId, platformId, buyerTeamId, through]);
-    return result.rowCount === 1;
+    const result = await this.withMarketplaceBuyer(buyerTeamId, async client => {
+      const saved = await client.query(
+        `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through, revision)
+         SELECT platform.id, $3, $4::timestamptz, $5 FROM ${this.q('marketplace_platforms')} AS platform
+         WHERE platform.publisher_team_id = $1 AND platform.id = $2
+         ON CONFLICT (platform_id, buyer_team_id) DO UPDATE
+         SET eligible_through = EXCLUDED.eligible_through, revision = EXCLUDED.revision, revoked = false`,
+        [publisherTeamId, platformId, buyerTeamId, through, newId('coverage')],
+      );
+      return ok(saved.rowCount === 1);
+    });
+    return result.ok && result.value;
   }
 
   async hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput) {
@@ -1441,28 +1541,40 @@ export class PostgresStore implements Store {
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
-    const result = await this.pool.query(
-      `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
-       SELECT $3, link.team_id, $4, $5, $6 FROM ${this.q('marketplace_links')} AS link
-       WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
-         AND (NOT $7::boolean OR EXISTS (
-           SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
-           WHERE term.platform_id = $4 AND term.buyer_team_id = link.team_id AND term.eligible_through > now()
-         ) OR EXISTS (
-           SELECT 1 FROM ${this.q('marketplace_purchased_benefits')} AS benefit
-           WHERE benefit.project_id = $4 AND benefit.buyer_team_id = link.team_id AND benefit.kind = 'release' AND benefit.through > now()
-         ) OR EXISTS (
-           SELECT 1 FROM ${this.q('marketplace_platform_acquisitions')} AS prior
-           WHERE prior.platform_id = $4 AND prior.team_id = link.team_id AND prior.version = $5 AND prior.descriptor_digest = $6
-         ))
-       FOR SHARE OF link
-       ON CONFLICT (team_id, platform_id, version) DO UPDATE SET descriptor_digest = receipt.descriptor_digest
-       WHERE receipt.descriptor_digest = EXCLUDED.descriptor_digest
-       RETURNING id, team_id AS "teamId", acquired_at AS "acquiredAt"`,
-      [installationId, registryDigest, newId('acquisition'), release.platformId, release.version, release.descriptorDigest, requiresMaintenance],
+    const { rows: [buyer] } = await this.pool.query<{ teamId: string }>(
+      `SELECT team_id AS "teamId" FROM ${this.q('marketplace_links')}
+       WHERE installation_id = $1 AND registry_digest = $2 AND NOT disconnected`, [installationId, registryDigest],
     );
-    const saved = result.rows[0];
-    return saved ? { id: String(saved.id), teamId: String(saved.teamId), acquiredAt: iso(saved.acquiredAt) } : undefined;
+    if (!buyer) return;
+    // Checkout, settlement and publisher grants take the same buyer lock. Read coverage in a
+    // new statement after acquiring it so a completed refund or grant change governs admission.
+    const result = await this.withMarketplaceBuyer(buyer.teamId, async client => {
+      const { rows: [listing] } = await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [release.platformId]);
+      const { rows: [saved] } = await client.query(
+        `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
+         SELECT $4, link.team_id, $5, $6, $7 FROM ${this.q('marketplace_links')} AS link
+         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND link.team_id = $3 AND NOT link.disconnected
+           AND (EXISTS (
+             SELECT 1 FROM ${this.q('marketplace_platform_acquisitions')} AS prior
+             WHERE prior.platform_id = $5 AND prior.team_id = $3 AND prior.version = $6 AND prior.descriptor_digest = $7
+           ) OR (NOT $8::boolean AND (NOT $9::boolean OR EXISTS (
+             SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
+             WHERE term.platform_id = $5 AND term.buyer_team_id = $3 AND NOT term.revoked AND term.eligible_through > statement_timestamp()
+           ) OR EXISTS (
+             SELECT 1 FROM ${this.q('marketplace_purchased_benefits')} AS benefit
+             WHERE benefit.project_id = $5 AND benefit.buyer_team_id = $3 AND benefit.kind = 'release'
+               AND benefit.through > statement_timestamp()
+           ))))
+         FOR SHARE OF link
+         ON CONFLICT (team_id, platform_id, version) DO UPDATE SET descriptor_digest = receipt.descriptor_digest
+         WHERE receipt.descriptor_digest = EXCLUDED.descriptor_digest
+         RETURNING id, team_id AS "teamId", acquired_at AS "acquiredAt"`,
+        [installationId, registryDigest, buyer.teamId, newId('acquisition'), release.platformId, release.version,
+          release.descriptorDigest, listing?.visibility === 'retired', requiresMaintenance],
+      );
+      return ok(saved ? { id: String(saved.id), teamId: String(saved.teamId), acquiredAt: iso(saved.acquiredAt) } : undefined);
+    });
+    return result.ok ? result.value : undefined;
   }
 
   async listMarketplaceReleases() {
@@ -2276,8 +2388,8 @@ export class PostgresStore implements Store {
   }
 
   private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {
-    const draft = AppEnvironmentDraftSchema.parse(input.draft);
-    const { teamId, appId, name, revision, mappings } = draft;
+    let draft = AppEnvironmentDraftSchema.parse(input.draft);
+    const { teamId, appId, name, mappings } = draft;
     const updating = 'previousRevision' in input;
     const edit = updating ? 'map' : 'create';
     const client = await this.pool.connect();
@@ -2298,16 +2410,17 @@ export class PostgresStore implements Store {
            WHERE app_id = $1 AND actor_id = $2 AND edit = $3 AND request_key = $4`, [appId, input.actorId, edit, input.key]);
       if (previous) return appEnvironmentReplay({ requestHash: previous.request_hash,
         draft: AppEnvironmentDraftSchema.parse(previous.document) }, input.requestHash);
-      if (scope.digest !== mappings.definitionDigest) return { status: 'stale' };
+      if ((!updating || !input.change) && scope.digest !== mappings.definitionDigest) return { status: 'stale' };
       if (await this.appDeployments.hasAppRemovalFence(appId, name, client)) return { status: 'conflict' };
 
       if (updating) {
-        const { rows: [current] } = await client.query<{ revision: string }>(
-          `SELECT revision FROM ${this.q('app_environments')} WHERE app_id = $1 AND name = $2`, [appId, name]);
+        const { rows: [current] } = await client.query<{ revision: string; document: unknown }>(
+          `SELECT revision, document FROM ${this.q('app_environments')} WHERE app_id = $1 AND name = $2`, [appId, name]);
         if (!current) return { status: 'missing' };
         if (current.revision !== input.previousRevision) return { status: 'stale' };
+        draft = mergeAppEnvironmentWrite(draft, AppEnvironmentDraftSchema.parse(current.document), input.change);
         await client.query(`UPDATE ${this.q('app_environments')}
-           SET revision = $3, document = $4 WHERE app_id = $1 AND name = $2`, [appId, name, revision, draft]);
+           SET revision = $3, document = $4 WHERE app_id = $1 AND name = $2`, [appId, name, draft.revision, draft]);
       } else {
         const { rows: [capacity] } = await client.query<{ count: number; existing: boolean }>(
           `SELECT COUNT(*)::int AS count, COALESCE(BOOL_OR(name = $2), false) AS existing
@@ -2315,7 +2428,7 @@ export class PostgresStore implements Store {
         if (capacity!.existing) return { status: 'conflict' };
         if (capacity!.count >= 100) return { status: 'limit' };
         const inserted = await client.query(`INSERT INTO ${this.q('app_environments')} (app_id, name, revision, document)
-           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [appId, name, revision, draft]);
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [appId, name, draft.revision, draft]);
         if (!inserted.rowCount) return { status: 'conflict' };
       }
       await client.query(
@@ -2345,6 +2458,65 @@ export class PostgresStore implements Store {
     return prior?.inputDigest === draft.inputDigest ? prior : undefined;
   }
 
+  async reviseAppDraft(input: AppDraft, expectedOperationId: string) {
+    const draft = AppDraftSchema.parse(input);
+    if (!draft.compose) return;
+    const prior = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
+    if (prior) return prior.inputDigest === draft.inputDigest ? prior : undefined;
+    const { rows } = await this.pool.query(
+      `WITH selected AS (
+         SELECT * FROM ${this.q('app_drafts')} WHERE id = $1 AND team_id = $2 AND operation_id = $3 AND slug = $7
+           AND document ? 'compose' FOR UPDATE
+       ), archived AS (
+         INSERT INTO ${this.q('app_definition_revisions')}
+           (app_id, team_id, author_id, operation_id, request_digest, definition_digest, document)
+         SELECT id, team_id, author_id, operation_id, request_digest, document #>> '{compose,digest}', document FROM selected
+         RETURNING app_id
+       )
+       UPDATE ${this.q('app_drafts')} AS draft SET document = $4, operation_id = $5, author_id = $6, request_digest = $8
+       FROM archived WHERE draft.id = archived.app_id RETURNING draft.document`,
+      [draft.id, draft.teamId, expectedOperationId, draft, draft.operationId, draft.authorId, draft.slug, draft.requestDigest]);
+    if (rows[0]) return AppDraftSchema.parse(rows[0].document);
+    const replay = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
+    return replay?.inputDigest === draft.inputDigest ? replay : undefined;
+  }
+
+  async findAppDefinition(teamId: string, appId: string, digest: string) {
+    const current = await this.findAppDraft(teamId, { id: appId });
+    if (current && appDraftDefinitionDigest(current) === digest) return current;
+    if (!current) return;
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_definition_revisions')} WHERE team_id = $1 AND app_id = $2 AND definition_digest = $3 LIMIT 1`,
+      [teamId, appId, digest]);
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
+  }
+
+  async listPublicationDrafts(teamId: string, kind: PublicationDraftRecord['kind']) {
+    const { rows } = await this.pool.query<PublicationDraftRecord>(
+      `SELECT team_id AS "teamId", id, kind, revision, document FROM ${this.q('spoke_publication_drafts')}
+       WHERE team_id = $1 AND kind = $2 ORDER BY id`, [teamId, kind]);
+    return rows;
+  }
+
+  async readPublicationDraft(teamId: string, id: string) {
+    const { rows } = await this.pool.query<PublicationDraftRecord>(
+      `SELECT team_id AS "teamId", id, kind, revision, document FROM ${this.q('spoke_publication_drafts')}
+       WHERE team_id = $1 AND id = $2`, [teamId, id]);
+    return rows[0];
+  }
+
+  async writePublicationDraft(record: PublicationDraftRecord, previousRevision?: string) {
+    const table = this.q('spoke_publication_drafts');
+    const values = [record.teamId, record.id, record.kind, record.revision, record.document];
+    const { rows } = await this.pool.query<PublicationDraftRecord>(previousRevision === undefined
+      ? `INSERT INTO ${table} (team_id, id, kind, revision, document) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING RETURNING team_id AS "teamId", id, kind, revision, document`
+      : `UPDATE ${table} SET revision = $4, document = $5 WHERE team_id = $1 AND id = $2 AND kind = $3 AND revision = $6
+         RETURNING team_id AS "teamId", id, kind, revision, document`,
+    previousRevision === undefined ? values : [...values, previousRevision]);
+    return rows[0];
+  }
+
   async listAppDrafts(teamId: string) {
     const { rows } = await this.pool.query(
       `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 ORDER BY slug`, [teamId]);
@@ -2361,7 +2533,8 @@ export class PostgresStore implements Store {
 
   async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
     const { rows } = await this.pool.query(
-      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3
+       UNION ALL SELECT document FROM ${this.q('app_definition_revisions')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
       [teamId, authorId, requestDigest]);
     return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
@@ -2369,7 +2542,8 @@ export class PostgresStore implements Store {
   async findAppDraftByOperation(operationId: string) {
     if (!z.uuid().safeParse(operationId).success) return;
     const { rows } = await this.pool.query(
-      `SELECT document FROM ${this.q('app_drafts')} WHERE operation_id = $1`, [operationId]);
+      `SELECT document FROM ${this.q('app_drafts')} WHERE operation_id = $1
+       UNION ALL SELECT document FROM ${this.q('app_definition_revisions')} WHERE operation_id = $1`, [operationId]);
     return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
 
@@ -2677,6 +2851,28 @@ export class PostgresStore implements Store {
     }
     const created = await this.getPerson(id);
     return created.ok ? ok({ person: created.value, created: true }) : err({ code: 'conflict', reason: reasonOf(created) });
+  }
+
+  async rebindLocalIdentityIssuer(previous: string, current: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`LOCK TABLE ${this.q('identities')} IN SHARE ROW EXCLUSIVE MODE`);
+      const conflict = await client.query(`SELECT 1 FROM ${this.q('identities')} AS source
+        JOIN ${this.q('identities')} AS target ON target.issuer = $2 AND target.subject = source.subject
+        WHERE source.issuer = $1 AND target.person_id <> source.person_id LIMIT 1`, [previous, current]);
+      if (conflict.rowCount) throw new Error('The new identity address already has a conflicting account binding');
+      await client.query(`INSERT INTO ${this.q('identities')} (issuer, subject, person_id, verified_at)
+        SELECT $2, subject, person_id, verified_at FROM ${this.q('identities')} WHERE issuer = $1
+        ON CONFLICT (issuer, subject) DO NOTHING`, [previous, current]);
+      await client.query(`UPDATE ${this.q('notification_email_preferences')} SET issuer = $2 WHERE issuer = $1`, [previous, current]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async getPerson(id: string) {

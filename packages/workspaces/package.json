@@ -4,7 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./spoke-packages": "./src/spoke-packages.ts",
     "./spoke-pin": "./src/spoke-pin.ts",
+    "./installation-plan": "./src/installation-plan.ts",
     "./runner": "./src/runner.ts",
     "./connections": "./src/connections.ts",
     "./plan-review": "./src/plan-review.ts",
@@ -17,10 +19,18 @@
     "./recovery-status": "./src/recovery-status.ts",
     "./recovery-policy": "./src/recovery-policy.ts",
     "./github-connection": "./src/github-connection.ts",
-    "./marketplace-enrollment": "./src/marketplace-enrollment.ts"
+    "./marketplace-enrollment": "./src/marketplace-enrollment.ts",
+    "./support-config": "./src/support-config.ts",
+    "./installation-topology": "./src/installation-topology.ts",
+    "./ci-spoke-operation": "./src/ci-spoke-operation.ts",
+    "./github-installation-journal": "./src/github-installation-journal.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
-    "@platfolio/contracts": "workspace:*"
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/kernel": "workspace:*",
+    "@platfolio/manifest": "workspace:*",
+    "yaml": "^2.7.0",
+    "zod": "^4.6.7"
   }
 }

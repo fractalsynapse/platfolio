@@ -1,3 +1,5 @@
+import type { CoverageChange, CoverageResult, CoverageScope, CoverageState, PublisherCoverageState } from './marketplace-coverage.ts';
+import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailability, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
 import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
 import type { AppDraft } from './app-draft.ts';
@@ -13,6 +15,7 @@ import type { WorkspaceReviews } from './workspace-review.ts';
 import type { TeamActivityQuery } from './team-activity.ts';
 import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
+import type { SpokePublicationDrafts } from './spoke-publication-draft.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import type { HubLinkRecords } from './hub-link.ts';
 import type { PersonalNotifications } from './personal-notifications.ts';
@@ -556,10 +559,12 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly spokePackages: import('./spoke-package-catalog.ts').SpokePackageCatalog;
   readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
   readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
   readonly serviceDrafts: import('./service-drafts.ts').ServiceDrafts;
   readonly serviceAdvertisements: import('./service-advertisements.ts').ServiceAdvertisements;
+  readonly marketplacePairings: import('./marketplace-pairing.ts').MarketplacePairingStore;
   readonly serviceRelay: import('./service-relay.ts').ServiceRelay;
   readonly serviceRequests: import('./spoke-service-requests.ts').SpokeServiceRequests;
   readonly teamBackupPolicy: import('./team-backup-policy.ts').TeamBackupPolicyJournal;
@@ -624,6 +629,13 @@ export interface Store {
   getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
+  recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication): Promise<CatalogRecoveryResult>;
+  findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult>;
+  readMarketplaceListingAvailability(scope: MarketplaceListingScope): Promise<MarketplaceListingAvailability | undefined>;
+  changeMarketplaceListingAvailability(change: MarketplaceListingAvailabilityChange): Promise<MarketplaceListingAvailability | 'conflict' | undefined>;
+  readMarketplacePublisherCoverage(scope: CoverageScope): Promise<PublisherCoverageState | undefined>;
+  readMarketplaceBuyerCoverage(scope: Pick<CoverageScope, 'buyerTeamId' | 'platformId' | 'spokeId' | 'registryDigest'>): Promise<CoverageState | undefined>;
+  changeMarketplaceCoverage(change: CoverageChange): Promise<CoverageResult>;
   recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult>;
   readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]>;
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
@@ -718,6 +730,11 @@ export interface Store {
   createAppEnvironment(input: AppEnvironmentCreate): Promise<AppEnvironmentWriteResult>;
   writeAppEnvironment(input: AppEnvironmentWrite): Promise<AppEnvironmentWriteResult>;
   reserveAppDraft(input: AppDraft): Promise<AppDraft | undefined>;
+  reviseAppDraft(input: AppDraft, expectedOperationId: string): Promise<AppDraft | undefined>;
+  findAppDefinition(teamId: string, appId: string, digest: string): Promise<AppDraft | undefined>;
+  listPublicationDrafts: SpokePublicationDrafts['listPublicationDrafts'];
+  readPublicationDraft: SpokePublicationDrafts['readPublicationDraft'];
+  writePublicationDraft: SpokePublicationDrafts['writePublicationDraft'];
   findAppDraft(teamId: string, address: { id: string } | { slug: string }): Promise<AppDraft | undefined>;
   findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string): Promise<AppDraft | undefined>;
   findAppDraftByOperation(operationId: string): Promise<AppDraft | undefined>;
@@ -814,6 +831,8 @@ export interface Store {
    * than trusting a caller to name one.
    */
   resolvePerson(input: { issuer: string; subject: string; kind?: Person['kind']; label?: string }): Promise<StoreResult<{ person: Person; created: boolean }>>;
+  /** Preserve the local realm's subject mappings when its public issuer address changes. */
+  rebindLocalIdentityIssuer(previous: string, current: string): Promise<void>;
   getPerson(id: string): Promise<StoreResult<Person>>;
   readPersonProfile(personId: string): Promise<import('./person-profile.ts').ProfileSnapshot | undefined>;
   readPublicPersonProfile(handle: string): Promise<import('./person-profile.ts').PersonProfile | undefined>;
