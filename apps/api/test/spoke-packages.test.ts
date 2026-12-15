@@ -70,6 +70,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
           return { expires: Date.now() + 60_000, workspaces: [{ id: 'approved-workspace', name: 'Approved workspace' }],
             async launch() { assert.fail('launches must advance the durable journal'); },
             async recover(input, observer, recovery) {
+              assert.equal(recovery.deploymentControl, 'hub_managed');
               assert.deepEqual(input.environments, ['production']);
               assert.equal(input.workspaceId, 'approved-workspace');
               assert.equal(input.ownerEmail, 'workspace-owner@example.test');
@@ -89,7 +90,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               await observer.step('Verified production', 'READY');
             },
             async maintain(target, action, observer, beforeWrite) {
-              const { hubSignInRegistration, identityAdministrator, ...placement } = target;
+              const { hubSignInRegistration, identityAdministrator, deploymentControl, ...placement } = target;
+              assert.equal(deploymentControl, action.action === 'update' ? 'hub_managed' : undefined);
               if (action.action === 'update') assert.ok(identityAdministrator?.verifier && identityAdministrator.salt);
               assert.deepEqual(placement, { id: priorId, projectId: priorProject, workspaceId: 'approved-workspace',
                 name: 'existing-spoke', requested: ['production'] });

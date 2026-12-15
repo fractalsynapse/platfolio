@@ -34,6 +34,7 @@ import { bindWorkspaceReaders } from './workspaces.ts';
 import { bindWorkspaceConnections } from './workspace-connection.ts';
 import { bindWorkspaceReviews } from './workspace-reviews.ts';
 import { bindWorkspaceLaunch } from './workspace-launch.ts';
+import { bindWorkspaceUpdateAvailability } from './workspace-update-availability.ts';
 import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
 import { bindPrivateSetup } from './private-setup.ts';
 import { bindSetupMail } from './setup-mail.ts';
@@ -339,6 +340,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const stopRelayExpiry = serviceRelay.length ? startServiceRelayExpiry(context.store.serviceRelay,
         () => context.logger.warn('Could not clear expired service relay payloads. Will retry.')) : undefined;
       const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
+      const workspaceUpdates = bind('workspace-setup', () => bindWorkspaceUpdateAvailability(contract, context, config, env));
       const federation = bind('hub-federation', () => bindHubFederation(contract, context, config, id, siteOrigin, setupJournal, fetchKeys)) ?? [];
       const registry = bind('local-connections', () => bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal));
       const drafts = hostsApps ? bindAppDrafts(contract, context, id, siteOrigin, {
@@ -402,7 +404,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const search = bindSearch(contract, context, installation, siteOrigin, acquisitions?.browse ? localHosting?.teamId : undefined,
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys)) ?? []),
-        ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
+        ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates] : []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),

@@ -1,0 +1,52 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  availability: components['schemas']['WorkspaceUpdateAvailability'] | undefined;
+}
+const { availability } = Astro.props;
+const provenance = availability?.deploymentControl;
+const installed = availability?.installed?.version ?? availability?.installedVersion;
+const source = provenance === 'repository_ci' ? 'Repository CI'
+  : provenance === 'hub_managed' ? 'Platfolio Hub' : 'Unverified';
+---
+<div class="workspace-updates workspace-block workspace-full">
+  <section class="panel" aria-labelledby="workspace-updates">
+    <h2 id="workspace-updates">Workspace updates</h2>
+    {availability?.status === 'repository_ci' ? <>
+      <strong>Managed by your repository</strong>
+      <p>Deploy Platfolio updates through your repository workflow.</p>
+    </> : availability?.status === 'binding_required' ?
+      <div class="workspace-notice attention" role="status">
+        <strong>Hub update connection required</strong>
+        <p>Ask the Hub team owner to update this workspace from its original Hub workspace page.</p>
+      </div>
+    : availability ?
+      <div class="workspace-notice attention" role="status">
+        <strong>Deployment control unverified</strong>
+        <p>Check the original deployment to find out how to update this workspace.</p>
+      </div>
+    : <p class="workspace-error" role="alert">
+      Platfolio couldn’t read workspace update status. <a href="/dashboard/administration#workspace-updates">Try again</a>
+    </p>}
+  </section>
+  {availability && <section class="panel" aria-labelledby="workspace-update-installation">
+    <h2 id="workspace-update-installation">Installation details</h2>
+    <dl>
+      <div><dt>Installed version</dt><dd>{installed ?? 'Unavailable'}</dd></div>
+      <div><dt>Deployment control</dt><dd>{source}</dd></div>
+    </dl>
+  </section>}
+</div>
+
+<style>
+  .workspace-updates { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+  .panel { min-width: 0; padding: 1rem; }
+  .attention { color: var(--attention); background: var(--attention-bg); }
+  h2 { font-size: 1.125rem; margin: 0 0 .65rem; }
+  p { margin: .25rem 0 0; }
+  dl, dd { margin: 0; }
+  dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; padding: .45rem 0; }
+  dd { font-weight: 650; overflow-wrap: anywhere; }
+  @container (width < 37rem) { .workspace-updates { grid-template-columns: minmax(0, 1fr); } }
+</style>

@@ -1,6 +1,7 @@
 ---
 import MailSettings from '../../features/setup/MailSettings.astro';
 import FederationSettings from '../../features/setup/FederationSettings.astro';
+import WorkspaceUpdates from '../../features/setup/WorkspaceUpdates.astro';
 import WorkspaceHeading from '../../features/account/WorkspaceHeading.astro';
 import ObservationTime from '../../features/deployment/ObservationTime.astro';
 import InstallationAdministration from '../../layouts/InstallationAdministration.astro';
@@ -12,13 +13,15 @@ const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const client = productClient(Astro.request, identity.access);
 const federationAvailable = Astro.locals.gateway.has('hub-federation');
-const [relay, recovery, federation] = await Promise.all([
+const identityView = federationAvailable && Astro.url.searchParams.get('view') === 'sign-in';
+const showUpdates = Astro.locals.gateway.has('workspace-setup') && !identityView;
+const [relay, recovery, federation, workspaceUpdates] = await Promise.all([
   client.GET('/setup/mail').catch(() => null),
   Astro.locals.privateSetup && client.GET('/recovery/backup-status').catch(() => null),
   federationAvailable ? client.GET('/identity/federation').catch(() => null) : null,
+  showUpdates ? client.GET('/workspace-updates').catch(() => null) : null,
 ]);
 if (relay?.response.status === 403 || relay?.response.status === 404) return Astro.rewrite('/404');
-const identityView = federationAvailable && Astro.url.searchParams.get('view') === 'sign-in';
 const review = identityView && Astro.url.searchParams.get('review') === '1';
 if (identityView && federation?.response.status === 404) return Astro.rewrite('/404');
 if (!relay?.data) Astro.response.status = 503;
@@ -49,6 +52,7 @@ if (review && federation?.data && Astro.request.method === 'POST') {
       <p class="workspace-error" role="status">Platfolio couldn’t read sign-in settings. <a href="?view=sign-in">Check again</a></p>}
   </> : <>
   <WorkspaceHeading title="Administration" description="Manage services for this installation." />
+  {showUpdates && workspaceUpdates?.response.status !== 403 && <WorkspaceUpdates availability={workspaceUpdates?.data} />}
   {recovery && recovery.data && <section class="workspace-block" aria-labelledby="installation-recovery">
     <div class="panel workspace-actions recovery-service">
       <div>

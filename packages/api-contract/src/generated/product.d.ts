@@ -2218,7 +2218,7 @@ export interface paths {
         };
         /**
          * Read a scoped immutable review plan and blockers
-         * @description Resolve the record to its installation, team, resource, plan creator or delegated grant before projection.
+         * @description Resolve the record to its installation, team, resource, plan creator or delegated grant before projection. A spoke-initiated workspace review and its Railway continuation require the scoped local owner browser session. The managing Hub reads its own original journal under its existing policy.
          */
         get: operations["getPlan"];
         put?: never;
@@ -2240,7 +2240,7 @@ export interface paths {
         put?: never;
         /**
          * Record human approval bound to the exact plan and digest
-         * @description Require the authorized human to confirm through the first-party review flow. Check step-up when required and bind the approval record to the intended executor and current authority. Approval ID is not independent authority.
+         * @description Require the authorized human to confirm through the first-party review flow. Check step-up when required and bind the approval record to the intended executor and current authority. A spoke-initiated workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review. Approval ID is not independent authority.
          */
         post: operations["approvePlan"];
         delete?: never;
@@ -2260,7 +2260,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -2278,7 +2278,7 @@ export interface paths {
         };
         /**
          * Read status and verification evidence for a resumable operation
-         * @description Reauthorize the underlying action and scope before projection. Private payment, app-access, and account security evidence stays within its authorized first-party views.
+         * @description Reauthorize the underlying action and scope before projection. Private payment, app-access, and account security evidence stays within its authorized first-party views. The local journal for spoke-initiated updates requires the scoped local owner browser session.
          */
         get: operations["getOperation"];
         put?: never;
@@ -2300,7 +2300,7 @@ export interface paths {
         put?: never;
         /**
          * Resume only a reconciled and retryable stage of the saved operation
-         * @description Use the same operation and durable request intent. Resolve uncertain provider outcomes first. If authority, target, expected state or approved inputs changed, require a new plan.
+         * @description Use the same operation and durable request intent. Resolve uncertain provider outcomes first. If authority, target, expected state or approved inputs changed, require a new plan. Spoke-initiated workspace update retries require an interactive local owner.
          */
         post: operations["retryOperation"];
         delete?: never;
@@ -4045,6 +4045,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check workspace update availability and deployment control
+         * @description Resolve deployment control from verified installation provenance. Contact the managing Hub only for a bound hub-managed installation. Return last successful check evidence on temporary Hub outage. Return repository_ci after marketplace pairing of a CI-deployed spoke. Periodic reads and manual checks have the same read-only effect.
+         */
+        get: operations["getWorkspaceUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-updates/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a review of one exact managed workspace update
+         * @description Require the current local installation owner. Save a local plan mapped to the exact Hub review. Return a Railway reauthorization blocker with the saved plan when applicable. A mismatched installed pin, ineligible release, unknown deployment authority or unavailable binding prevents preview. The same request key resumes the saved intent.
+         */
+        post: operations["planWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-updates/operations/{operationId}/verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the updated workspace from the local owner session
+         * @description Require the local owner to open the updated workspace and confirm the saved operation. The spoke verifies its running exact package, local owner sign-in, Vault readiness and existing app pins against its local evidence. Report only the verified booleans and package identity to the Hub. A failed check leaves the existing operation awaiting verification.
+         */
+        post: operations["verifyWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-spoke-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read eligible releases for the bound managed installation
+         * @description Resolve the installation, Hub team and target from the verified managed update binding. Return only eligible releases for this original managed installation and the current verified installed pin. Apply the existing team package grants and withdrawal rules. Resolve missing or revoked bindings outside the visible scope.
+         */
+        get: operations["getManagedWorkspaceUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-spoke-updates/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare the exact update against the original Hub journal
+         * @description Prepare the immutable review under the existing Hub update journal. Resolve the original project and Production environment from the binding. Preserve a Railway reconnect blocker in the review when provider access expires. Reject ineligible selections, mismatched installed pins and CI-deployed installations.
+         */
+        post: operations["planManagedWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-spoke-updates/plans/{planId}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an exact approval from the bound workspace
+         * @description Require a signed owner approval assertion issued by the bound spoke after a fresh interactive local owner check. Verify plan digest, local approval ID, local actor reference, proof expiry, exact approved target and installed pin. Journal the accepted approval once. If Railway expires after approval, keep the operation blocked with its same scoped reconnect link. A stale or expired unsubmitted review requires a fresh approval. Replays return the same operation.
+         */
+        post: operations["applyManagedWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-spoke-updates/operations/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the bound workspace update operation
+         * @description Return the update operation bound to this installation. Provider success enters awaiting_owner_check. The operation succeeds after verified local owner evidence is recorded. Project link and actor information are limited to the authorized installation.
+         */
+        get: operations["getManagedWorkspaceUpdateOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-spoke-updates/operations/{operationId}/retries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume the approved workspace update after reconciliation
+         * @description Resume the same durable operation after revalidating its binding, target and approved digest. A retry reconciles provider state and uses the saved approval and pinned plan. New provider writes after a change of approved scope require a new review.
+         */
+        post: operations["retryManagedWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-spoke-updates/operations/{operationId}/verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record verified local readiness for the approved update
+         * @description Accept readiness evidence signed by the bound spoke after the local owner verification action. Match the observed package and operation to the existing provider-verified operation before reporting completion. A replay returns the same verification outcome.
+         */
+        post: operations["verifyManagedWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5216,6 +5396,91 @@ export interface components {
             checkpointCapturedAt: components["schemas"]["Timestamp"];
             checkpointRetainedUntil?: components["schemas"]["Timestamp"];
         };
+        WorkspaceUpdateAvailability: ({
+            /** @enum {unknown} */
+            deploymentControl: "hub_managed" | "repository_ci" | "unverified";
+            /** @enum {unknown} */
+            status: "up_to_date" | "update_available" | "hub_unavailable" | "binding_required" | "repository_ci" | "unverified";
+            installedVersion?: string;
+            lastCheckedAt?: components["schemas"]["Timestamp"];
+            installed?: components["schemas"]["WorkspaceUpdateRelease"];
+            releases?: components["schemas"]["WorkspaceUpdateRelease"][];
+            operation?: components["schemas"]["Link"];
+        } & (unknown & unknown)) & ({
+            /** @constant */
+            deploymentControl?: "hub_managed";
+            /** @enum {unknown} */
+            status?: "up_to_date" | "update_available" | "hub_unavailable" | "binding_required";
+        } | {
+            /** @constant */
+            deploymentControl?: "repository_ci";
+            /** @constant */
+            status?: "repository_ci";
+        } | {
+            /** @constant */
+            deploymentControl?: "unverified";
+            /** @constant */
+            status?: "unverified";
+        });
+        WorkspaceUpdateRelease: {
+            releaseId: components["schemas"]["Id"];
+            version: string;
+            packageDigest: components["schemas"]["Digest"];
+            recipeDigest: components["schemas"]["Digest"];
+            buildEvidenceDigest?: components["schemas"]["Digest"];
+            summary?: string;
+        };
+        WorkspaceUpdateSelection: {
+            expectedReleaseId: components["schemas"]["Id"];
+            expectedPackageDigest: components["schemas"]["Digest"];
+            releaseId: components["schemas"]["Id"];
+            packageDigest: components["schemas"]["Digest"];
+            recipeDigest: components["schemas"]["Digest"];
+            buildEvidenceDigest?: components["schemas"]["Digest"];
+        };
+        WorkspaceUpdateReviewDetails: {
+            installed: components["schemas"]["WorkspaceUpdateRelease"];
+            proposed: components["schemas"]["WorkspaceUpdateRelease"];
+            target: {
+                /** @constant */
+                provider: "railway";
+                workspaceId: components["schemas"]["Id"];
+                workspaceName: string;
+                projectId: components["schemas"]["Id"];
+                projectName: string;
+                /** @constant */
+                environment: "production";
+            };
+            /** @description Link with rel reconnect_railway to the original managed Hub over HTTPS. Its opaque continuation grants no access. Hub team owner authorization and the exact verified spoke origin and saved local record determine whether the flow can return to this spoke. */
+            reconnectRailway?: components["schemas"]["Link"];
+        };
+        WorkspaceUpdateProgress: {
+            /**
+             * @description The operation stays in verifying while awaiting_owner_check. The provider result alone cannot move it to succeeded.
+             * @enum {unknown}
+             */
+            phase: "applying" | "awaiting_railway" | "awaiting_owner_check" | "verified" | "needs_attention";
+            /** @description Link with rel reconnect_railway to the original managed Hub over HTTPS. Its opaque continuation grants no access. Hub team owner authorization and the exact verified spoke origin and saved local record determine whether the flow can return to this spoke. */
+            reconnectRailway?: components["schemas"]["Link"];
+            hubProgress?: components["schemas"]["Link"];
+        } & unknown;
+        /** @description Server-generated local owner assertion included in the signed request body. actorRef is a stable spoke-scoped opaque reference for audit. The saved review digest binds the immutable package, target and scope. */
+        ManagedWorkspaceUpdateApproval: {
+            digest: components["schemas"]["Digest"];
+            approvalId: components["schemas"]["Id"];
+            actorRef: components["schemas"]["Id"];
+            approvedAt: components["schemas"]["Timestamp"];
+            approvalExpiresAt: components["schemas"]["Timestamp"];
+        };
+        ManagedWorkspaceUpdateVerification: {
+            packageDigest: components["schemas"]["Digest"];
+            /** @constant */
+            localOwnerAccess: true;
+            /** @constant */
+            vaultReady: true;
+            /** @constant */
+            appPinsRetained: true;
+        };
         Plan: {
             /** @description The exact evidence recorded for a custom private Platfolio build. */
             spokePackage?: components["schemas"]["SpokePackageEvidence"];
@@ -5228,6 +5493,7 @@ export interface components {
             expiresAt: components["schemas"]["Timestamp"];
             blockers: components["schemas"]["Issue"][];
             changes: string[];
+            workspaceUpdate?: components["schemas"]["WorkspaceUpdateReviewDetails"];
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
@@ -5240,7 +5506,7 @@ export interface components {
             restorePointId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"][];
             review?: components["schemas"]["Link"];
-        } & unknown;
+        } & (unknown & unknown);
         ApprovalWrite: {
             digest: components["schemas"]["Digest"];
             intendedExecutorGrantId?: components["schemas"]["Id"];
@@ -5273,9 +5539,10 @@ export interface components {
             before?: components["schemas"]["Pin"];
             observed?: components["schemas"]["Pin"];
             definitionDigest?: components["schemas"]["Digest"];
+            workspaceUpdate?: components["schemas"]["WorkspaceUpdateProgress"];
             /** @description Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence. */
             imagePreparation?: components["schemas"]["PreparedServiceImage"][];
-        };
+        } & (unknown & unknown & unknown & unknown);
         PreparedServiceImage: {
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
@@ -15434,6 +15701,305 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketplacePublisherCoverageState"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWorkspaceUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped workspace update record */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceUpdateAvailability"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceUpdateSelection"];
+            };
+        };
+        responses: {
+            /** @description Scoped workspace update record */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    verifyWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped workspace update record */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getManagedWorkspaceUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped workspace update record */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceUpdateAvailability"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planManagedWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceUpdateSelection"];
+            };
+        };
+        responses: {
+            /** @description Scoped workspace update record */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    applyManagedWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                planId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedWorkspaceUpdateApproval"];
+            };
+        };
+        responses: {
+            /** @description Scoped workspace update record */
+            202: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getManagedWorkspaceUpdateOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped workspace update record */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    retryManagedWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped workspace update record */
+            202: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    verifyManagedWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedWorkspaceUpdateVerification"];
+            };
+        };
+        responses: {
+            /** @description Scoped workspace update record */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             400: components["responses"]["Invalid"];

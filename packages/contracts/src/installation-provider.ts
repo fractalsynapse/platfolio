@@ -20,7 +20,11 @@ export const identityBootstrapVerifier = z.object({
 }).strict();
 export type IdentityBootstrapVerifier = z.infer<typeof identityBootstrapVerifier>;
 
+export const installationDeploymentControlVariable = 'PLATFOLIO_DEPLOYMENT_CONTROL';
+type InstallationDeploymentControl = 'hub_managed' | 'repository_ci';
+
 export interface InstallationTarget {
+  deploymentControl?: InstallationDeploymentControl;
   id: string;
   projectId: string;
   name: string;
@@ -78,6 +82,7 @@ export interface InstallationRecipePin {
   images: readonly { service: string; repository?: string; digest: string }[];
 }
 export interface InstallationRecovery {
+  deploymentControl?: InstallationDeploymentControl;
   recipe?: InstallationRecipePin;
   id: string;
   teamSlug?: string;

@@ -238,6 +238,8 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.deepEqual(saved, { state: 'ready', host: input.host, port: input.port, username: input.username, from: input.from, transport: 'tls' });
   assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'prepare_vault');
   assert.equal((await rest.GET('/teams', { headers: ownerHeaders })).response.status, 200);
+  const updateStatus = () => rest.GET('/workspace-updates', { headers: ownerHeaders });
+  assert.deepEqual((await updateStatus()).data, { deploymentControl: 'unverified', status: 'unverified' });
   assert.equal((await rest.GET('/setup/vault', { headers: ownerHeaders })).data?.workerPublicKey, workerPublicKey);
   assert.equal((await rest.GET('/setup/vault', { headers: strangerHeaders })).data?.workerPublicKey, undefined);
   const initialize = (headers: typeof ownerHeaders, handoff = encryptedHandoff) => rest.POST('/setup/vault/recovery', {
@@ -361,6 +363,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
     requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
   }));
+  assert.deepEqual((await updateStatus()).data, { deploymentControl: 'unverified', status: 'unverified' });
   const observed = await mcp.callTool({ name: 'platfolio_get_marketplace_connection', arguments: team });
   assert.deepEqual(observed.structuredContent, { ok: true, result: connection.data });
   const railwayObserved = await mcp.callTool({ name: 'platfolio_get_connection', arguments: railwayPath });

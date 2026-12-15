@@ -82,7 +82,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const run = grant.maintain.bind(grant);
-    const placement = { ...target,
+    const placement = { ...target, deploymentControl: 'hub_managed' as const,
       ...(registration ? { hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : {}),
       ...(bootstrap ? { identityAdministrator: await bootstrap.verifier(row, maintenance.environment, 'identity-admin') } : {}),
     };
@@ -152,7 +152,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const run = grant.recover.bind(grant);
     const apiOrigins = new Map<'production', string>();
     runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
-      id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
+      id: row.id, deploymentControl: 'hub_managed', ...(row.projectId ? { projectId: row.projectId } : {}),
       ...(row.projectCreateSubmitted ? { projectCreateSubmitted: true } : {}),
       ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
       ...(recipe ? { recipe } : {}),

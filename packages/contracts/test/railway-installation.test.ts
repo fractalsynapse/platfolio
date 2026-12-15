@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { installationDeploymentControlVariable } from '../src/installation-provider.ts';
 import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
 import { reconcileInstallation, type InstallationDeploymentPlan } from '../src/installation-deployment.ts';
 import { inspectRailwayInstaller, railwayInstallationAccess, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
@@ -410,12 +411,16 @@ test('a reviewed private workload addition resumes on the original services afte
 test('an approved spoke update places only the new private workload through the Railway writer', async () => {
   const run = fixture();
   const id = 'reviewed-topology';
-  const target = { id, projectId, workspaceId, name: input.name, requested: ['production'] as const };
+  const target = { id, projectId, workspaceId, name: input.name, requested: ['production'] as const, deploymentControl: 'hub_managed' as const };
   const observe = {
     async step() {}, async project(value: string) { run.observer.project(value); }, async environment() {},
   };
   const grant = await run.grant;
-  await grant.recover!({ ...input, environments: ['production'] }, observe, { id, verified: [], submitted: [], async beforeWrite() {} });
+  await grant.recover!({ ...input, environments: ['production'] }, observe,
+    { id, deploymentControl: 'hub_managed', verified: [], submitted: [], async beforeWrite() {} });
+  const api = Object.values(run.deployments.get('env-production')?.services ?? {}).find(({ name }) => name === 'private-api-production');
+  const apiVariables = api?.variables as Record<string, unknown> | undefined;
+  assert.deepEqual(apiVariables?.[installationDeploymentControlVariable], { defaultValue: 'hub_managed' });
   const installer = { services: { ...raw.services, extra: { name: 'auxiliary-worker-staging', source: { image } } } };
   const next = await run.connect(installer);
   assert.ok(next.maintain);
@@ -426,6 +431,7 @@ test('an approved spoke update places only the new private workload through the 
   await next.maintain(target, { ...update, addServices: ['auxiliary-worker'],
     async checkpointAddition() { checkpointed = true; } }, observe, async () => {});
   assert.ok(checkpointed);
+  assert.ok(run.domainUpdates.includes('private-api-production ' + installationDeploymentControlVariable + ' hub_managed'));
   assert.equal(run.calls.filter((operation) => operation === 'projectCreate').length, 1);
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 2);
   const services = Object.values(run.deployments.get('env-production')?.services ?? {});

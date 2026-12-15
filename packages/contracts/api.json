@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "54.0.0",
-  "bump": "MAJOR 53.15.0 -> 54.0.0 (surface diff: 0 removed, 2 widened, 3 added, 0 reordered); acknowledged: The two unpublished catalog constructors now require the shared audit writer so admissions and withdrawals are recorded atomically.",
-  "digest": "3efd90d4cd39123a",
+  "version": "54.1.0",
+  "bump": "MINOR 54.0.0 -> 54.1.0 (surface diff: 0 removed, 0 widened, 2 added, 0 reordered)",
+  "digest": "8ce82f56aa0a6121",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -9262,6 +9262,8 @@
     "installation-provider.d.ts: code: string;",
     "installation-provider.d.ts: complete(input: {",
     "installation-provider.d.ts: declare const installationEnvironment: z.ZodEnum<{",
+    "installation-provider.d.ts: deploymentControl?: InstallationDeploymentControl;",
+    "installation-provider.d.ts: deploymentControl?: InstallationDeploymentControl;",
     "installation-provider.d.ts: digest: string;",
     "installation-provider.d.ts: digest: string;",
     "installation-provider.d.ts: domainId: string;",
@@ -9275,6 +9277,7 @@
     "installation-provider.d.ts: expires: number;",
     "installation-provider.d.ts: export declare const InstallationLaunchInputSchema: z.ZodObject<{",
     "installation-provider.d.ts: export declare const identityBootstrapVerifier: z.ZodObject<{",
+    "installation-provider.d.ts: export declare const installationDeploymentControlVariable = \"PLATFOLIO_DEPLOYMENT_CONTROL\";",
     "installation-provider.d.ts: export declare const installationPublicServices: readonly [\"site\", \"api\", \"identity\", \"registry\"];",
     "installation-provider.d.ts: export interface InstallationAuthorization {",
     "installation-provider.d.ts: export interface InstallationAuthorizationRequest {",

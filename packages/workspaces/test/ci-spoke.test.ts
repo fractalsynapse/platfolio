@@ -49,6 +49,7 @@ function fixture() {
     expires: Infinity, workspaces: [{ id: workspaceId, name: 'Workspace' }],
     async launch() { assert.fail('CI must always reconcile the journaled launch'); },
     async recover(input, observer, prior) {
+      assert.equal(prior.deploymentControl, 'repository_ci');
       const environment = input.environments.find((target) => !prior.verified.includes(target))!;
       assert.ok(environment);
       assert.deepEqual(prior.verified, input.environments.filter((target) => target !== environment));
@@ -75,6 +76,7 @@ function fixture() {
       return { digest: f.inventoryDigest, placementDigest: f.placementDigest, services: [], volumes: [], domains: [] };
     },
     async maintain(target, action, observer) {
+      assert.equal(target.deploymentControl, 'repository_ci');
       assert.equal(target.projectId, projectId);
       assert.deepEqual([...target.requested].sort(), [...placed].sort());
       assert.equal(action.action, 'update');
