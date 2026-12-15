@@ -6,7 +6,6 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { recordedSpokePin } from '@platfolio/workspaces';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
@@ -79,9 +78,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     } else {
       const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === intent.spokeId);
       if (!row) return { status: 404 };
-      const installed = row.packageReleaseId?.startsWith('spoke-custom-')
-        ? await packages.get(owner, row.packageReleaseId, true) : undefined;
-      const recorded = installed?.release.pin ?? recordedSpokePin(row.packageReleaseId);
+      const recorded = await packages.installedPin(owner, row.packageReleaseId);
       if (!row.projectId || row.state !== 'ready' || !recorded || recorded.releaseId !== intent.expectedReleaseId ||
           recorded.releaseId === release.id || !row.environments.some(({ name, revision }) => name === 'production' && revision === recorded.sourceCommit)) {
         return { status: 409, reason: 'Reload the workspace and check the installed release before reviewing an update' };

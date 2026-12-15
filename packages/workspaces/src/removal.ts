@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { InstallationJournal } from '../../contracts/src/installation-journal.ts';
 import type { InstallationRemovalInventory, InstallationTarget } from '../../contracts/src/installation-provider.ts';
-import { recordedSpokePin } from './spoke-pin.ts';
 import { workspaceServiceAddress } from './domains.ts';
 
 type Plan = components['schemas']['Plan'];
@@ -17,11 +16,10 @@ export type WorkspaceRemovalReview = {
   plan: Plan;
 };
 
-export function workspaceRemovalTarget(row: InstallationJournal) {
-  const pin = recordedSpokePin(row.packageReleaseId);
+export function workspaceRemovalTarget(row: InstallationJournal, pin: components['schemas']['SpokePackage']['pin'] | undefined) {
   const { id, projectId, workspaceId, name, requested } = row;
   const production = row.environments.find((entry) => entry.name === 'production');
-  if (!projectId || requested.length !== 1 || requested[0] !== 'production' || !pin || !production ||
+  if (!projectId || requested.length !== 1 || requested[0] !== 'production' || !pin || pin.releaseId !== row.packageReleaseId || !production ||
       production.revision !== pin.sourceCommit || row.provider !== 'railway' || row.removedAt) return;
   const site = workspaceServiceAddress(row, 'site')?.url;
   if (site) return { target: { id, projectId, workspaceId, name, requested }, pin, site };

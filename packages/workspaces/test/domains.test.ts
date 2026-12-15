@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { InstallationDomainEvidence, InstallationJournal } from '../../contracts/src/installation-journal.ts';
 import { presentSpoke } from '../src/directory.ts';
 import { workspaceRemovalTarget } from '../src/removal.ts';
+import { recordedSpokePin } from '../src/spoke-pin.ts';
 import { observePublishedDomain, observeWorkspaceDomains, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceServiceAddress } from '../src/domains.ts';
 
 const target = { id: 'workspace', projectId: 'provider-project', name: 'workspace', workspaceId: 'provider-workspace',
@@ -82,14 +83,15 @@ test('public links follow the verified Site without switching another service ea
     packageReleaseId: `spoke-${revision}-${'d'.repeat(64)}`, submitted: ['production'], domains: [api, site],
     environments: [{ name: 'production', revision, origin: target.siteOrigin, apiOrigin: providerApi }] };
   assert.equal(presentSpoke(row).site, target.siteOrigin);
-  assert.equal(workspaceRemovalTarget(row)?.site, target.siteOrigin);
+  const pin = recordedSpokePin(row.packageReleaseId);
+  assert.equal(workspaceRemovalTarget(row, pin)?.site, target.siteOrigin);
   const active = { ...row, domains: [api, { ...site, identityVerified: true }] };
   const customSite = 'https://' + site.host;
   assert.equal(presentSpoke(active).site, customSite);
-  assert.equal(workspaceRemovalTarget(active)?.site, customSite);
+  assert.equal(workspaceRemovalTarget(active, pin)?.site, customSite);
   assert.deepEqual(workspaceServiceAddress(active, 'site'), { url: customSite, source: 'custom' });
   assert.deepEqual(workspaceServiceAddress(active, 'api'), { url: providerApi, source: 'provider' });
-  assert.equal(workspaceRemovalTarget({ ...active, domains: [api] })?.site, target.siteOrigin);
+  assert.equal(workspaceRemovalTarget({ ...active, domains: [api] }, pin)?.site, target.siteOrigin);
   assert.deepEqual(workspaceServiceAddress({ ...row, domains: [{ ...api, canonical: true }] }, 'api'),
     { url: 'https://' + api.host, source: 'custom' });
 });

@@ -9,7 +9,7 @@ import { boot, configFromEnv, installationAuthorizationCallback } from '@platfol
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 
-test('a team selects attested packages and resumes one interrupted launch before upgrading its original project', async (t) => {
+test('a team resumes, upgrades, and removes its original project on attested packages', async (t) => {
   const first = customSpokePackageFixture(1);
   const second = customSpokePackageFixture(2);
   const identity = createIdentityFixture();
@@ -27,6 +27,9 @@ test('a team selects attested packages and resumes one interrupted launch before
   let submissions = 0;
   let retries = 0;
   let upgrades = 0;
+  let removals = 0;
+  const removalInventory = { digest: 'sha256:' + 'f'.repeat(64), placementDigest: 'sha256:' + 'e'.repeat(64),
+    services: ['private-site-production'], volumes: ['fixture-data'], domains: ['private-site.up.railway.app'] };
   config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
     id: 'railway', revision: first.recipe.revision,
     authorize: () => ({ state: 'fixture-admission-state', url: 'https://railway.example.test/authorize', async complete() {
@@ -47,11 +50,20 @@ test('a team selects attested packages and resumes one interrupted launch before
           assert.deepEqual(recovery.submitted, ['production']);
           await observer.environment('production', 'https://private-site.up.railway.app');
         },
+        async inspectRemoval(target) {
+          assert.equal(target.projectId, 'fixture-project');
+          return removalInventory;
+        },
         async maintain(target, action, observer, beforeWrite) {
           assert.equal(target.projectId, 'fixture-project');
           assert.deepEqual(target.requested, ['production']);
-          assert.equal(action.action, 'update');
-          if (action.action !== 'update') assert.fail();
+          if (action.action === 'wipe') {
+            assert.equal(action.inventoryDigest, removalInventory.digest);
+            await beforeWrite();
+            removals++;
+            await observer.step('Verify the hosting project is gone', 'READY');
+            return;
+          }
           assert.deepEqual(action.recipe, second.recipe);
           await beforeWrite();
           upgrades++;
@@ -170,4 +182,16 @@ test('a team selects attested packages and resumes one interrupted launch before
   assert.equal(audit.filter(({ action }) => action === 'spoke.package.withdrawn').length, 1);
   assert.equal(upgrades, 1);
   assert.equal(submissions, 1);
+
+  assert.equal(await spokePackages.withdraw(team.id, second.release.id, 'fixture-operator'), true);
+  const removal = await rest.POST('/teams/{teamId}/spoke-plans', { headers, params: { path, header: key() },
+    body: { action: 'remove', spokeId: plan.id, checkpointIds: [] } });
+  assert.equal(removal.response.status, 201, JSON.stringify(removal.error));
+  assert.deepEqual(removal.data?.expected, second.release.pin);
+  assert.equal(removal.data?.evidence?.[0]?.reference, 'fixture-project');
+  await apply(removal.data);
+  await read(removal.data!.id, 'succeeded');
+  assert.equal(removals, 1);
+  const remaining = await rest.GET('/teams/{teamId}/spokes', { headers, params: { path } });
+  assert.ok(remaining.data && !remaining.data.items.some(({ id }) => id === plan.id));
 });

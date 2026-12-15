@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Remove workspaces installed from signed packages
+
+Workspace removal uses the installed package attestation, even after the team
+withdraws it from new selections. The review stays scoped to the original
+Railway project and production environment.
+
 ### Added — Team-scoped custom private workspace installers
 
 Installation operators can admit attested, tagged spoke packages to a team. Owners select the exact package in the existing launch and update forms. Resuming an interrupted launch reuses the saved package, and readiness checks the running profile digest. Staging rehearsal tags build and attest a package in Integration without deploying or publishing a production release.
