@@ -1,7 +1,7 @@
 import { railwayIsWorkspaceToken, railwayWorkspaceTokenHasScope } from './railway-workspace-token.ts';
 import { reviewedPairingSettings } from './railway-installation-pairing.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import { identityBootstrapVerifier, installationDeploymentControlVariable, installationPublicServices } from './installation-provider.ts';
+import { identityBootstrapVerifier, installationDeploymentControlVariable, installationPublicServices, managedUpdateCredentialVariable } from './installation-provider.ts';
 import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames } from './railway-installation-addresses.ts';
 import type { InstallationAuthorization, InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
@@ -58,7 +58,7 @@ export interface RailwayInstallationConfig {
   verifyServiceAddress?: typeof verifyRuntimeAddress;
 }
 function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment,
-  input?: InstallationLaunchInput & Pick<InstallationTarget, 'identityAdministrator' | 'deploymentControl'>,
+  input?: InstallationLaunchInput & Pick<InstallationTarget, 'identityAdministrator' | 'deploymentControl' | 'managedUpdateCredential'>,
   hubSignInRegistration?: string, hostnames?: Record<string, string>) {
   const names = installerServiceNames(config, environment);
   const services = Object.fromEntries(Object.entries(config.services ?? {}).map(([key, service]) => {
@@ -109,6 +109,10 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
     }
     if (logical === 'api') {
       delete variables[installationDeploymentControlVariable];
+      delete variables[managedUpdateCredentialVariable];
+      if (input?.deploymentControl === 'hub_managed' && input.managedUpdateCredential) {
+        setTemplateValue(variables, managedUpdateCredentialVariable, input.managedUpdateCredential);
+      }
       if (input?.deploymentControl) setTemplateValue(variables, installationDeploymentControlVariable, input.deploymentControl);
       if (hubSignInRegistration) setTemplateValue(variables, 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', hubSignInRegistration);
     }
@@ -248,7 +252,8 @@ async function createInstallation(reconciler: InstallationReconciler, write: Rai
       const [owner, identityAdministrator] = await Promise.all([recovery?.firstSignIn?.(name), recovery?.identityAdministrator?.(name)]);
       const config = forEnvironment(serializedConfig, name,
         { ...input, ...owner, ...(identityAdministrator ? { identityAdministrator } : {}),
-          ...(recovery?.deploymentControl ? { deploymentControl: recovery.deploymentControl } : {}) },
+          ...(recovery?.deploymentControl ? { deploymentControl: recovery.deploymentControl } : {}),
+          ...(recovery?.managedUpdateCredential ? { managedUpdateCredential: recovery.managedUpdateCredential } : {}) },
         recovery?.hubSignInRegistration?.(name), hostnames || undefined);
       const deployment = planRailwayInstallation(name, installer.revision, installer.templateDigest, Object.values(config.services));
       return { name, hostnames, config, deployment };
@@ -466,6 +471,8 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
       ...(name === names.api ? {
         ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}),
         ...(target.deploymentControl ? { [installationDeploymentControlVariable]: target.deploymentControl } : {}),
+        ...(target.deploymentControl === 'hub_managed' && target.managedUpdateCredential
+          ? { [managedUpdateCredentialVariable]: target.managedUpdateCredential } : {}),
         ...(sessionsBehindApi ? { [sessionKeyName]: sessionKeyReference, HOST: '::' } : {}),
         ...(target.hubSignInRegistration ? { [registrationKey]: target.hubSignInRegistration } : {}),
         ...(typeof sharedServicesSetting === 'string' ? { PLATFOLIO_CROSS_SPOKE_SERVICES: sharedServicesSetting } : {}),

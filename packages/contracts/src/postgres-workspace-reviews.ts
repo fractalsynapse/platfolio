@@ -9,15 +9,17 @@ import { reviewTeamActivity } from './team-activity.ts';
 import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
-  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation,
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", approved_at AS "approvedAt", managed_update_submission AS "managedUpdateSubmission", completed_at AS "completedAt", operation,
   app_domain_execution AS "appDomainExecution", app_health_execution AS "appHealthExecution", app_access_execution AS "appAccessExecution"`;
-type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt'> & {
-  expiresAt: Date; approvalId: string | null; operation: unknown; completedAt: Date | null;
+type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt' | 'approvedAt'> & {
+  expiresAt: Date; approvalId: string | null; operation: unknown; approvedAt: Date | null; completedAt: Date | null;
 };
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, appHealthExecution, appAccessExecution, ...fields } = row;
+  const { expiresAt, approvalId, operation, completedAt, approvedAt, managedUpdateSubmission, appDomainExecution, appHealthExecution, appAccessExecution, ...fields } = row;
   return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
+    ...(approvedAt ? { approvedAt: approvedAt.toISOString() } : {}),
+    ...(managedUpdateSubmission ? { managedUpdateSubmission } : {}),
     ...(completedAt ? { completedAt: completedAt.toISOString() } : {}),
     ...(appDomainExecution ? { appDomainExecution: AppDomainExecutionSchema.parse(appDomainExecution) } : {}),
     ...(appHealthExecution ? { appHealthExecution: AppHealthExecutionSchema.parse(appHealthExecution) } : {}),
@@ -64,7 +66,7 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
       return activityTransaction(pool, async (client) => {
         const where = `id = $1 AND actor_id = $2 AND plan_digest = $3 AND expires_at > $4::timestamptz AND ${authorized('p.team_id', '$2')}`;
         const values = [id, actorId, digest, now];
-        const changed = await client.query<Row>(`UPDATE ${tables.reviews} p SET approval_id = $5::uuid
+        const changed = await client.query<Row>(`UPDATE ${tables.reviews} p SET approval_id = $5::uuid, approved_at = $4::timestamptz
           WHERE ${where} AND approval_id IS NULL RETURNING ${projection}`, [...values, approvalId]);
         const row = display(changed.rows[0]);
         if (row) {
@@ -73,6 +75,39 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
         }
         return display((await client.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p WHERE ${where}`, values)).rows[0]);
       });
+    },
+    async submitManagedWorkspaceUpdate(id, actorId, approvalId, submission) {
+      if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p
+        SET managed_update_submission = COALESCE(managed_update_submission, $4::jsonb)
+        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND ${authorized('p.team_id', '$2')} AND (
+          (managed_update_submission IS NULL AND expires_at > ($4::jsonb->>'submittedAt')::timestamptz) OR
+          managed_update_submission->>'intentDigest' = $4::jsonb->>'intentDigest') RETURNING ${projection}`,
+        [id, actorId, approvalId, submission]);
+      return display(rows[0]);
+    },
+    async finishManagedWorkspaceUpdate(id, actorId, approvalId, now) {
+      if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET completed_at = COALESCE(completed_at, $4::timestamptz)
+        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND managed_update_submission IS NOT NULL
+          AND (operation IS NULL OR operation->>'state' = 'ready') AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
+        [id, actorId, approvalId, now]);
+      return display(rows[0]);
+    },
+    async rejectLocalWorkspaceUpdate(id, actorId, now) {
+      if (!z.uuid().safeParse(id).success) return;
+      await pool.query(`UPDATE ${tables.reviews} p
+        SET managed_update_submission = managed_update_submission || jsonb_build_object('rejectedAt', $3::text)
+        WHERE id = $1 AND actor_id = $2 AND document->>'kind' = 'managed-update-local' AND ${authorized('p.team_id', '$2')}
+          AND managed_update_submission IS NOT NULL AND managed_update_submission->>'rejectedAt' IS NULL AND completed_at IS NULL`,
+        [id, actorId, now]);
+    },
+    async latestLocalWorkspaceUpdate(teamId, actorId) {
+      const { rows } = await pool.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p
+        WHERE team_id = $1 AND actor_id = $2 AND ${authorized('p.team_id', '$2')} AND document->>'kind' = 'managed-update-local'
+          AND managed_update_submission IS NOT NULL AND managed_update_submission->>'rejectedAt' IS NULL AND completed_at IS NULL
+        ORDER BY managed_update_submission->>'submittedAt' DESC LIMIT 1`, [teamId, actorId]);
+      return display(rows[0]);
     },
     async completeWorkspaceReview(id, actorId, approvalId, now) {
       if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;

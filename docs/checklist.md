@@ -2244,6 +2244,6 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 - [x] Verify through owner-scoped HTTP and MCP that a marketplace-connected spoke retains Repository CI deployment control. The local PostgreSQL fixture also verified the unverified status of a legacy spoke after marketplace pairing. Railway and CI fixtures checked provenance at placement and upgrade.
 - [x] Verify the Administration deployment-control states and owner-only visibility using the local Site route and API fixtures in both themes at 1440 and 360 px.
 - [ ] Verify these Administration states with a hosted spoke during staging acceptance.
-- [ ] Establish the original installer binding and verify the managing Hub’s signed release and review responses.
-- [ ] Approve one exact release from the spoke, resume the saved operation after Railway reauthorization or an interruption, and complete the local verification.
+- [x] Exercise the installer binding and signed release and review responses with separate local Hub and spoke gateways. Reject tampered replies, spent read proofs and stale selections. An unavailable Hub preserves the last successful check.
+- [x] Exercise exact local-owner approval, expired Railway authorization, a lost provider attempt, retry-key replay, a spoke restart and final Vault verification against PostgreSQL-backed journals. Verify the real Administration, review and progress pages at desktop and compact widths in both themes using local API fixtures.
 - [ ] Verify the Hub-managed update on staging with stable provider resources and separate app pins. Verify CI retains update control after marketplace pairing and account for any rehearsal resources.

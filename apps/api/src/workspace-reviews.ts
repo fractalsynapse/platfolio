@@ -29,7 +29,14 @@ import type { ServiceReplacementReview } from '@platfolio/deployments/service-bi
 import type { ServiceRetirementReview } from '@platfolio/deployments/service-retirements';
 import { isAppAccessReview, type AppAccessReview } from '@platfolio/deployments/app-access-reviews';
 
-export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
+import { isManagedWorkspaceUpdate, type bindManagedWorkspaceUpdates } from './managed-workspace-updates.ts';
+import type { LocalWorkspaceUpdateReview, bindWorkspaceUpdateAvailability } from './workspace-update-availability.ts';
+export type ManagedUpdateServices = {
+  local: ReturnType<typeof bindWorkspaceUpdateAvailability> | undefined;
+  hub: ReturnType<typeof bindManagedWorkspaceUpdates> | undefined;
+};
+
+export type StoredReviewDocument = LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
   ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview;
 
@@ -37,7 +44,7 @@ const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(inpu
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
@@ -111,7 +118,16 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     const stored = await store.readWorkspaceReview(String(path.planId), personId);
     if (!stored) return { status: 404 };
     const review = stored.document as StoredReviewDocument;
+    if (isManagedWorkspaceUpdate(review)) {
+      if (operator?.claims.clientId !== 'platfolio-web') return { status: 404 };
+      const row = await store.managedUpdateJournal(review.target.id);
+      const bound = row && await managedUpdates?.hub?.readBoundReview(row, stored.id);
+      if (!row || !bound) return { status: 404 };
+      const body = managedUpdates!.hub!.planView(bound.review, row);
+      return { status: 200, body };
+    }
     if ('kind' in review) {
+      if (review.kind === 'managed-update-local') return await managedUpdates?.local?.authenticatedPlan(review, stored, operator) ?? { status: 404 };
       if (review.kind === 'registry-handover') {
         const selection = HandoverSelectionSchema.safeParse(review);
         return selection.success && selection.data.installationId === installationId && operator?.claims.clientId === 'platfolio-web'
@@ -147,6 +163,12 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
+    if (isManagedWorkspaceUpdate(review)) return { status: 403, reason: 'Approve this update from the private workspace.' };
+    if ('kind' in review && review.kind === 'managed-update-local') {
+      if (!managedUpdates?.local) return { status: 404 };
+      const blocker = await managedUpdates.local.canApprove(review, stored, operator);
+      if (blocker) return blocker;
+    }
     if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||
       operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };

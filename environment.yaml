@@ -288,6 +288,14 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Provisioning records repository_ci or hub_managed on the spoke API. Marketplace enrollment has no authority to set this value. Older deployments without provenance report unverified."
+  - name: PLATFOLIO_MANAGED_UPDATE_CREDENTIAL
+    kind: secret
+    secret: true
+    environments: [staging, production]
+    service: api
+    required: false
+    deployedTo: railway:variable
+    note: "The original Hub installer places the spoke's dedicated update key, binding and pinned Hub reply key on the spoke API. Repository CI deployments do not receive this credential."
   - name: PLATFOLIO_INSTALLATION_ID
     kind: value
     secret: false

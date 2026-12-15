@@ -34,6 +34,7 @@ import { bindWorkspaceReaders } from './workspaces.ts';
 import { bindWorkspaceConnections } from './workspace-connection.ts';
 import { bindWorkspaceReviews } from './workspace-reviews.ts';
 import { bindWorkspaceLaunch } from './workspace-launch.ts';
+import { bindManagedWorkspaceUpdates } from './managed-workspace-updates.ts';
 import { bindWorkspaceUpdateAvailability } from './workspace-update-availability.ts';
 import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
 import { bindPrivateSetup } from './private-setup.ts';
@@ -314,7 +315,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return StateSnapshotSchema.safeParse(response.body).data ?? false;
         },
       });
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled);
+      const workspaceUpdates = bind('workspace-setup', () => bindWorkspaceUpdateAvailability(contract, context, config, env, id, siteOrigin, fetchKeys));
+      const managedWorkspaceUpdates = launch && workspace?.connections && bindManagedWorkspaceUpdates(contract, context, config,
+        id, siteOrigin, apiOrigin, workspace.connections, launch);
+      const managedUpdates = { local: workspaceUpdates, hub: managedWorkspaceUpdates };
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = bind('marketplace-spoke', () => bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin));
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
@@ -322,7 +327,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
@@ -340,7 +345,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const stopRelayExpiry = serviceRelay.length ? startServiceRelayExpiry(context.store.serviceRelay,
         () => context.logger.warn('Could not clear expired service relay payloads. Will retry.')) : undefined;
       const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
-      const workspaceUpdates = bind('workspace-setup', () => bindWorkspaceUpdateAvailability(contract, context, config, env));
       const federation = bind('hub-federation', () => bindHubFederation(contract, context, config, id, siteOrigin, setupJournal, fetchKeys)) ?? [];
       const registry = bind('local-connections', () => bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal));
       const drafts = hostsApps ? bindAppDrafts(contract, context, id, siteOrigin, {
@@ -404,7 +408,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const search = bindSearch(contract, context, installation, siteOrigin, acquisitions?.browse ? localHosting?.teamId : undefined,
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys)) ?? []),
-        ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates] : []), ...connectionReaders, ...(registry?.readers ?? []),
+        ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
@@ -439,7 +443,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
-        ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor || appAccess ? [applications.retry] : []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor || appAccess || workspaceUpdates ? [applications.retry] : []),
         ...(deploymentExecutor ? [applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(processingIngress ? [processingIngress] : []),
@@ -449,7 +453,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(publications?.routes ?? []), ...(listingDecisions?.routes ?? []), ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
-        ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation]);
+        ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation, ...(workspaceUpdates?.routes ?? [])]);
+      mountRoutes(managedWorkspaceUpdates?.routes ?? [], 8192);
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
       mountRoutes(serviceRelay, 40_960);

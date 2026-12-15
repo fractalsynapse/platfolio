@@ -21,10 +21,12 @@ export const identityBootstrapVerifier = z.object({
 export type IdentityBootstrapVerifier = z.infer<typeof identityBootstrapVerifier>;
 
 export const installationDeploymentControlVariable = 'PLATFOLIO_DEPLOYMENT_CONTROL';
+export const managedUpdateCredentialVariable = 'PLATFOLIO_MANAGED_UPDATE_CREDENTIAL';
 type InstallationDeploymentControl = 'hub_managed' | 'repository_ci';
 
 export interface InstallationTarget {
   deploymentControl?: InstallationDeploymentControl;
+  managedUpdateCredential?: string;
   id: string;
   projectId: string;
   name: string;
@@ -83,6 +85,7 @@ export interface InstallationRecipePin {
 }
 export interface InstallationRecovery {
   deploymentControl?: InstallationDeploymentControl;
+  managedUpdateCredential?: string;
   recipe?: InstallationRecipePin;
   id: string;
   teamSlug?: string;

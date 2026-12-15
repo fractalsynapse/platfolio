@@ -26,6 +26,20 @@ const review = identityView && Astro.url.searchParams.get('review') === '1';
 if (identityView && federation?.response.status === 404) return Astro.rewrite('/404');
 if (!relay?.data) Astro.response.status = 503;
 let error: string | undefined;
+let updateError: string | undefined;
+const submittedForm = showUpdates && Astro.request.method === 'POST' ? await Astro.request.clone().formData().catch(() => null) : null;
+if (submittedForm?.get('action') === 'review-workspace-update') {
+  const value = (name: string) => String(submittedForm.get(name) ?? '');
+  const buildEvidenceDigest = value('buildEvidenceDigest');
+  const result = await client.POST('/workspace-updates/plans', {
+    params: { header: { 'Idempotency-Key': value('requestKey') } },
+    body: { expectedReleaseId: value('expectedReleaseId'), expectedPackageDigest: value('expectedPackageDigest'),
+      releaseId: value('releaseId'), packageDigest: value('packageDigest'), recipeDigest: value('recipeDigest'),
+      ...(buildEvidenceDigest ? { buildEvidenceDigest } : {}) },
+  }).catch(() => null);
+  if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+  updateError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the workspace update review.';
+}
 if (review && federation?.data && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const key = form?.get('requestKey');
@@ -38,7 +52,7 @@ if (review && federation?.data && Astro.request.method === 'POST') {
     if (saved?.data) return redirect(new URL(saved.data.link.href).pathname);
     error = saved?.error?.detail ?? 'Platfolio couldn’t save the sign-in change.';
   }
-} else if (!identityView && relay?.data && Astro.request.method === 'POST') {
+} else if (!identityView && relay?.data && Astro.request.method === 'POST' && !updateError) {
   const result = await submitRelay(Astro.request, client, 'administration');
   if (result.response) return result.response;
   error = result.error;
@@ -52,7 +66,7 @@ if (review && federation?.data && Astro.request.method === 'POST') {
       <p class="workspace-error" role="status">Platfolio couldn’t read sign-in settings. <a href="?view=sign-in">Check again</a></p>}
   </> : <>
   <WorkspaceHeading title="Administration" description="Manage services for this installation." />
-  {showUpdates && workspaceUpdates?.response.status !== 403 && <WorkspaceUpdates availability={workspaceUpdates?.data} />}
+  {showUpdates && workspaceUpdates?.response.status !== 403 && <WorkspaceUpdates availability={workspaceUpdates?.data} error={updateError} />}
   {recovery && recovery.data && <section class="workspace-block" aria-labelledby="installation-recovery">
     <div class="panel workspace-actions recovery-service">
       <div>
