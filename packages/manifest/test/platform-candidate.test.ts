@@ -370,8 +370,13 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
   assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);
   const productionHosts = { ...hosts, artifacts: 'registry.example.com' };
+  const productionStorage = { ...r2, bucket: 'fixture-production-releases' };
+  const productionWithoutPublisher = hubPlan('production', pin, productionHosts, 'owner@example.com', undefined, undefined,
+    '1.2.3', productionStorage).environments[0]!;
+  assert.equal(productionWithoutPublisher.services.find(({ name }) => name === 'api')!.env
+    .find(({ name }) => name === 'PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM')?.literal, '');
   const production = hubPlan('production', pin, productionHosts, 'owner@example.com', undefined, undefined, '1.2.3',
-    { ...r2, bucket: 'fixture-production-releases' }, undefined, 'team-publisher').environments[0]!;
+    productionStorage, undefined, 'team-publisher').environments[0]!;
   const productionApi = production.services.find(({ name }) => name === 'api')!;
   assert.equal(productionApi.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_BACKEND')?.literal,
     'http://artifact-backend-production.railway.internal:5000');

@@ -16,6 +16,7 @@ import { artifactR2Config } from '../packages/deployments/src/artifacts/marketpl
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
+import { checkR2Registry } from './check-r2-registry.ts';
 import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const root = new URL('../', import.meta.url);
@@ -31,6 +32,16 @@ export function hubMail(env: NodeJS.ProcessEnv) {
   return { settings: { PLATFOLIO_SMTP_HOST: host, PLATFOLIO_SMTP_PORT: port,
     PLATFOLIO_SMTP_USER: user, PLATFOLIO_EMAIL_FROM: from }, password };
 }
+export function hostedHubRegistry(env: NodeJS.ProcessEnv) {
+  const host = env.PLATFOLIO_HUB_ARTIFACT_HOST;
+  const r2 = artifactR2Config(env);
+  const accessKey = env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
+  const secretKey = env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
+  if (!host || !r2) throw new Error('Set the required hub registry hostname and private R2 endpoint and bucket in CI.');
+  if (!accessKey?.trim() || !secretKey?.trim()) throw new Error('Set this hub’s R2 bucket credentials in CI.');
+  return { host: hubHostname(host), r2, accessKey, secretKey };
+}
+
 const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
@@ -102,7 +113,8 @@ async function main() {
   const site = values['site-host'] ?? process.env.PLATFOLIO_HUB_SITE_HOST;
   const api = values['api-host'] ?? process.env.PLATFOLIO_HUB_API_HOST;
   const identity = values['auth-host'] ?? process.env.PLATFOLIO_HUB_AUTH_HOST;
-  const artifacts = process.env.PLATFOLIO_HUB_ARTIFACT_HOST;
+  const registry = values.apply ? hostedHubRegistry(process.env) : undefined;
+  const artifacts = registry?.host ?? process.env.PLATFOLIO_HUB_ARTIFACT_HOST;
   const hosts = { site: site!, api: api!, identity: identity!, ...(artifacts ? { artifacts } : {}) };
   const owner = values['owner-email'] ?? process.env.PLATFOLIO_INSTALL_OWNER_EMAIL;
   if (!candidateFile || !site || !api || !identity || !owner) throw new Error('Supply the exact CI candidate, three hub hostnames and initial owner email.');
@@ -134,10 +146,7 @@ async function main() {
       await databaseTemplate(),
       'staging', crossSpokeServices, artifacts ? 'https://' + hubHostname(artifacts) : undefined)
     : undefined;
-  const r2 = artifactR2Config(process.env);
-  const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
-  const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
-  if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
+  const r2 = registry?.r2 ?? artifactR2Config(process.env);
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hubHostname(site));
   const mail = target === 'preview' ? undefined : hubMail(process.env);
   const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
@@ -154,7 +163,7 @@ async function main() {
   { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
-  if (!values.apply) return;
+  if (!registry) return;
 
   const workspaceId = process.env.RAILWAY_WORKSPACE_ID;
   const ownerPassword = process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD;
@@ -162,18 +171,19 @@ async function main() {
   if (!token || !workspaceId || !ownerPassword || !/^[a-zA-Z0-9_-]{32,}$/.test(ownerPassword) || !adminPassword) {
     throw new Error('Set the selected Railway grant and both initial Keycloak credentials in CI.');
   }
+  await checkR2Registry(registry.r2, registry.accessKey, registry.secretKey);
   const credential = { kind: 'workspace', token } as const;
   const access = { transport, credential };
   const relayKey = randomBytes(32).toString('base64url');
   const signInKey = randomBytes(32).toString('base64url');
   const bootstrapKey = randomBytes(32).toString('base64url');
   const webSessionKey = randomBytes(32).toString('hex');
-  const artifactKey = artifacts ? randomBytes(32).toString('base64url') : undefined;
+  const artifactKey = randomBytes(32).toString('base64url');
   const secretReferences = [
     { sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_MAIL_RELAY_KEY' },
     { sourceService: 'site', targetService: 'api', name: 'PLATFOLIO_WEB_SESSION_KEY' },
     ...(installer ? [{ sourceService: 'identity', targetService: 'api', name: 'PLATFOLIO_HUB_SIGN_IN_KEY' }] : []),
-    ...(artifacts ? [{ sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' }] : []),
+    { sourceService: 'artifact-gateway', targetService: 'api', name: 'PLATFOLIO_ARTIFACT_KEY' },
   ];
   const railwayTarget = await resolveRailwayHubTarget(access, {
     workspaceId, environment, planInstanceId: plan.instanceId, preview: target === 'preview',
@@ -187,7 +197,7 @@ async function main() {
     reportDomains: (domains) => dnsReport(domains, values['dns-output']),
     verifyPublic: () => verifyDeployedInstallation({
       origins: { site: 'https://' + hosts.site, api: 'https://' + hosts.api, identity: 'https://' + hosts.identity,
-        ...(hosts.artifacts ? { registry: 'https://' + hosts.artifacts } : {}) },
+        registry: 'https://' + registry.host },
       commit: candidate.sourceCommit, pluginProfileDigest: plugins.digest, role: 'hub', releaseTag: candidate.releaseTag,
       requireRegistration: Boolean(mail), verifyConnect: Boolean(stripe?.connect),
     }),
@@ -196,8 +206,8 @@ async function main() {
       : name === 'PLATFOLIO_ARTIFACT_KEY' && service === 'artifact-gateway' ? artifactKey
       : name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY' && service === 'api' ? bootstrapKey
       : name === 'PLATFOLIO_WEB_SESSION_KEY' && service === 'site' ? webSessionKey
-      : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? r2AccessKey
-      : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_SECRETKEY' ? r2SecretKey
+      : service === 'artifact-backend' && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? registry.accessKey
+      : service === 'artifact-backend' && name === 'REGISTRY_STORAGE_S3_SECRETKEY' ? registry.secretKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
@@ -244,7 +254,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } catch (error) {
     let detail = error instanceof Error ? error.message : 'Unexpected failure while applying the hub plan.';
     for (const secret of [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD,
-      process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD]) {
+      process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD,
+      process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID, process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY]) {
       if (secret) detail = detail.replaceAll(secret, '[redacted]');
     }
     detail = redactCredentialShaped(detail).replace(/\s+/g, ' ').slice(0, 400);

@@ -549,7 +549,7 @@ and are selected by digest.
 
 Release verifies the production service and image identities, Keycloak discovery
 and signing keys, the browser sign-in redirect, the API session boundary,
-the MCP authorization challenge, and registry readiness and authentication. It records checksums,
+the MCP authorization challenge, both OCI registry workloads, registry readiness, and the anonymous OCI authentication challenge. It records checksums,
 release notes and the immutable image inventory for separate publication approval.
 Pre-release tags get the suite and provenance. A stable bare SemVer tag is required
 for a production deploy.
@@ -584,9 +584,15 @@ Routine hub deployments require explicit project and environment IDs.
 | Target and public addresses | `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_PROJECT_ID`, `PLATFOLIO_HUB_ENVIRONMENT_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`, `PLATFOLIO_HUB_AUTH_HOST` |
 | Initial owner and Keycloak | Variable `PLATFOLIO_INSTALL_OWNER_EMAIL`. Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, `KC_BOOTSTRAP_ADMIN_PASSWORD` |
 | Workspace launch | `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`. Register the client against the hub API's `/api/v1/hosting/installation-authorization/callback` |
-| Hub registry | When enabled, configure `PLATFOLIO_HUB_ARTIFACT_HOST`, `PLATFOLIO_ARTIFACT_R2_ORIGIN`, `PLATFOLIO_ARTIFACT_R2_BUCKET`, and the two `PLATFOLIO_ARTIFACT_R2_*` access secrets. Production registry activation also requires `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` |
+| Hub registry | Required on hosted hubs. Set `PLATFOLIO_HUB_ARTIFACT_HOST`, `PLATFOLIO_ARTIFACT_R2_ORIGIN`, `PLATFOLIO_ARTIFACT_R2_BUCKET`, and the two `PLATFOLIO_ARTIFACT_R2_*` access secrets. Use a separate private bucket and a bucket-scoped object credential for each environment |
+| Marketplace publishing | Set `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` only when an exact team is approved to publish |
 | Commerce | Keep `PLATFOLIO_STRIPE_MODE=off` and `PLATFOLIO_STRIPE_CHECKOUT=paused` for the hosting pilot |
 | Optional capabilities | Mail, recovery and shared-service settings are listed in the [environment registry](../environment.yaml) |
+
+Hub CI rejects missing registry configuration before applying to Railway. It verifies
+Distribution can write a manifest and read back its blob using signed URLs in an
+isolated bucket prefix. For a new registry, acceptance also requires pulling an
+exact reviewed image digest through the public gateway with a scoped credential.
 
 For a new hub, copy the records from **Hub DNS** in the deploy summary or the `hub-dns-<target>-<attempt>`
 artifact. Add each record in the zone listed, including the ownership TXT records. Use the relative name
