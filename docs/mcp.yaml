@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.20
+version: 0.1.21
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -71,12 +71,18 @@ bindings:
     Marketplace publication requires interactive owner apply on the spoke. Product tools can prepare a
     private draft, preview it and follow authorized evidence. They cannot approve, begin, apply, or retry
     delivery to the hub. Bridge intake and upload grants are installation-worker only.
+    Spoke-initiated workspace update review, approval, apply, retry and local verification require an
+    interactive local owner. The shared journal mutation tools cannot execute this action.
   journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
-    app access, payment, and account management plans and evidence out of product tool results.
+    app access, payment, and account management plans and evidence out of product tool results. Use
+    platfolio_get_workspace_updates for spoke update status. Omit managed workspace update plan and
+    operation records from the generic journal tools.
   credentialPolicy: Agent API keys authenticate the HTTP transport only. Never accept them in tool arguments or
     return them in tool results. Never accept passwords, provider credentials, payment data, registry keys,
     vault or recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP.
   browserOnly:
+    - planWorkspaceUpdate
+    - verifyWorkspaceUpdate
     - approvePlan
     - revealSpokeBootstrap
     - revealSpokeIdentityAdmin
@@ -571,6 +577,32 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: new-spoke
+  platfolio_get_workspace_updates:
+    description: Read the deployment control, installed release, and eligible updates for this spoke.
+      Access requires an effective local-owner read grant. A CI-deployed spoke reports repository_ci.
+      Strip interactive continuation links and keep bridge credentials and approval assertions server-side.
+    audience: product
+    operationId: getWorkspaceUpdates
+    installation: spoke
+    policy: { actor: owner, scope: installation, capability: setup:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+    inputSchema: { type: object, additionalProperties: false, maxProperties: 0 }
+    argumentBindings: {}
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/WorkspaceUpdateAvailability }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: installation-admin
   platfolio_get_spoke_package:
     description: Read an exact private Platfolio package. Omit teamId to use first-party packages. Custom packages
       require active membership in the named team and its package grant.

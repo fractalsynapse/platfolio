@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.32
+  version: 0.1.33
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -5272,7 +5272,8 @@ paths:
       summary: Read a scoped immutable review plan and blockers
       tags: [ Change journal ]
       description: Resolve the record to its installation, team, resource, plan creator or delegated grant before
-        projection.
+        projection. A spoke-initiated workspace review and its Railway continuation require the scoped local
+        owner browser session. The managing Hub reads its own original journal under its existing policy.
       x-installation: both
       security:
         - Operator: []
@@ -5300,8 +5301,9 @@ paths:
       summary: Record human approval bound to the exact plan and digest
       tags: [ Change journal ]
       description: Require the authorized human to confirm through the first-party review flow. Check step-up when
-        required and bind the approval record to the intended executor and current authority. Approval ID is
-        not independent authority.
+        required and bind the approval record to the intended executor and current authority. A spoke-initiated
+        workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review.
+        Approval ID is not independent authority.
       x-installation: both
       security:
         - InteractiveOperator: []
@@ -5344,6 +5346,8 @@ paths:
         requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes
         require interactive team-owner execution. A delegated executor cannot apply those plans.
         Marketplace publication also requires interactive team-owner execution on the spoke.
+        A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local
+        review mediates the signed Hub application and retains the same journaled operation on replay.
       x-installation: both
       security:
         - Operator: []
@@ -5383,7 +5387,8 @@ paths:
       operationId: getOperation
       summary: Read status and verification evidence for a resumable operation
       description: Reauthorize the underlying action and scope before projection. Private payment, app-access,
-        and account security evidence stays within its authorized first-party views.
+        and account security evidence stays within its authorized first-party views. The local journal for
+        spoke-initiated updates requires the scoped local owner browser session.
       tags: [ Change journal ]
       x-installation: both
       security:
@@ -5416,7 +5421,8 @@ paths:
       summary: Resume only a reconciled and retryable stage of the saved operation
       tags: [ Change journal ]
       description: Use the same operation and durable request intent. Resolve uncertain provider outcomes first.
-        If authority, target, expected state or approved inputs changed, require a new plan.
+        If authority, target, expected state or approved inputs changed, require a new plan. Spoke-initiated
+        workspace update retries require an interactive local owner.
       x-installation: both
       security:
         - Operator: []
@@ -9702,6 +9708,302 @@ paths:
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /workspace-updates:
+    get:
+      operationId: getWorkspaceUpdates
+      summary: Check workspace update availability and deployment control
+      tags: [ Spokes ]
+      description: >-
+        Resolve deployment control from verified installation provenance. Contact the managing Hub only for a bound hub-managed installation. Return last successful check evidence on temporary Hub outage. Return repository_ci after marketplace pairing of a CI-deployed spoke. Periodic reads and manual checks have the same read-only effect.
+      x-installation: spoke
+      security: [ { Operator: [] } ]
+      x-policy: { actor: owner, scope: installation, capability: setup:read, effect: read }
+      responses:
+        "200":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceUpdateAvailability" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /workspace-updates/plans:
+    post:
+      operationId: planWorkspaceUpdate
+      summary: Save a review of one exact managed workspace update
+      tags: [ Spokes ]
+      description: >-
+        Require the current local installation owner. Save a local plan mapped to the exact Hub review. Return a Railway reauthorization blocker with the saved plan when applicable. A mismatched installed pin, ineligible release, unknown deployment authority or unavailable binding prevents preview. The same request key resumes the saved intent.
+      x-installation: spoke
+      security: [ { InteractiveOperator: [] } ]
+      x-policy: { actor: interactive_operator, scope: installation, capability: setup:write, effect: preview }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceUpdateSelection" }
+      responses:
+        "201":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /workspace-updates/operations/{operationId}/verifications:
+    post:
+      operationId: verifyWorkspaceUpdate
+      summary: Verify the updated workspace from the local owner session
+      tags: [ Spokes ]
+      description: >-
+        Require the local owner to open the updated workspace and confirm the saved operation. The spoke verifies its running exact package, local owner sign-in, Vault readiness and existing app pins against its local evidence. Report only the verified booleans and package identity to the Hub. A failed check leaves the existing operation awaiting verification.
+      x-installation: spoke
+      security: [ { InteractiveOperator: [] } ]
+      x-policy: { actor: interactive_operator, scope: resolved_record, capability: plan:apply, effect: record }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "200":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /managed-spoke-updates:
+    get:
+      operationId: getManagedWorkspaceUpdates
+      summary: Read eligible releases for the bound managed installation
+      tags: [ Spokes ]
+      description: >-
+        Resolve the installation, Hub team and target from the verified managed update binding. Return only eligible releases for this original managed installation and the current verified installed pin. Apply the existing team package grants and withdrawal rules. Resolve missing or revoked bindings outside the visible scope.
+      x-installation: hub
+      security: [ { ManagedWorkspaceUpdatePeer: [] } ]
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read }
+      responses:
+        "200":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceUpdateAvailability" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /managed-spoke-updates/plans:
+    post:
+      operationId: planManagedWorkspaceUpdate
+      summary: Prepare the exact update against the original Hub journal
+      tags: [ Spokes ]
+      description: >-
+        Prepare the immutable review under the existing Hub update journal. Resolve the original project and Production environment from the binding. Preserve a Railway reconnect blocker in the review when provider access expires. Reject ineligible selections, mismatched installed pins and CI-deployed installations.
+      x-installation: hub
+      security: [ { ManagedWorkspaceUpdatePeer: [] } ]
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: preview }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceUpdateSelection" }
+      responses:
+        "201":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /managed-spoke-updates/plans/{planId}/applications:
+    post:
+      operationId: applyManagedWorkspaceUpdate
+      summary: Accept an exact approval from the bound workspace
+      tags: [ Spokes ]
+      description: >-
+        Require a signed owner approval assertion issued by the bound spoke after a fresh interactive local owner check. Verify plan digest, local approval ID, local actor reference, proof expiry, exact approved target and installed pin. Journal the accepted approval once. If Railway expires after approval, keep the operation blocked with its same scoped reconnect link. A stale or expired unsubmitted review requires a fresh approval. Replays return the same operation.
+      x-installation: hub
+      security: [ { ManagedWorkspaceUpdatePeer: [] } ]
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: apply }
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManagedWorkspaceUpdateApproval" }
+      responses:
+        "202":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /managed-spoke-updates/operations/{operationId}:
+    get:
+      operationId: getManagedWorkspaceUpdateOperation
+      summary: Read the bound workspace update operation
+      tags: [ Spokes ]
+      description: >-
+        Return the update operation bound to this installation. Provider success enters awaiting_owner_check. The operation succeeds after verified local owner evidence is recorded. Project link and actor information are limited to the authorized installation.
+      x-installation: hub
+      security: [ { ManagedWorkspaceUpdatePeer: [] } ]
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /managed-spoke-updates/operations/{operationId}/retries:
+    post:
+      operationId: retryManagedWorkspaceUpdate
+      summary: Resume the approved workspace update after reconciliation
+      tags: [ Spokes ]
+      description: >-
+        Resume the same durable operation after revalidating its binding, target and approved digest. A retry reconciles provider state and uses the saved approval and pinned plan. New provider writes after a change of approved scope require a new review.
+      x-installation: hub
+      security: [ { ManagedWorkspaceUpdatePeer: [] } ]
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: retry }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "202":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /managed-spoke-updates/operations/{operationId}/verifications:
+    post:
+      operationId: verifyManagedWorkspaceUpdate
+      summary: Record verified local readiness for the approved update
+      tags: [ Spokes ]
+      description: >-
+        Accept readiness evidence signed by the bound spoke after the local owner verification action. Match the observed package and operation to the existing provider-verified operation before reporting completion. A replay returns the same verification outcome.
+      x-installation: hub
+      security: [ { ManagedWorkspaceUpdatePeer: [] } ]
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: record }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManagedWorkspaceUpdateVerification" }
+      responses:
+        "200":
+          description: Scoped workspace update record
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     Operator:
@@ -9723,6 +10025,20 @@ components:
         bearerFormat: JWT,
         description: "Revocable bilateral hub–spoke grant tied to the spoke, team, operation class and resource."
       }
+    ManagedWorkspaceUpdatePeer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Ed25519 compact JWS from the update-specific key registered by the original Hub installer. The claims
+        iss, aud and sub are the managed installation ID, exact Hub API origin and registered binding ID.
+        Require iat and exp as NumericDates at most 60 seconds apart and a unique jti within the binding.
+        Require method (uppercase HTTP method), path (exact request path), and bodyDigest (sha256 digest of
+        the exact body bytes, including the empty body for GET). The requestKey claim is required exactly
+        when the Idempotency-Key header is present and equals its value. Recheck the active binding and its
+        journal on every request. A repeated GET proof is rejected. A replay of the same authenticated
+        mutation and request key returns the saved result, while reuse of the key with changed request
+        intent conflicts. This credential is server-to-server only.
     WorkerGrant:
       {
         type: http,
@@ -11970,6 +12286,123 @@ components:
         candidateSchema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,63}$' }
         checkpointCapturedAt: { $ref: "#/components/schemas/Timestamp" }
         checkpointRetainedUntil: { $ref: "#/components/schemas/Timestamp" }
+    WorkspaceUpdateAvailability:
+      type: object
+      additionalProperties: false
+      required: [ deploymentControl, status ]
+      properties:
+        deploymentControl: { enum: [ hub_managed, repository_ci, unverified ] }
+        status: { enum: [ up_to_date, update_available, hub_unavailable, binding_required, repository_ci, unverified ] }
+        installedVersion: { type: string, minLength: 1, maxLength: 80 }
+        lastCheckedAt: { $ref: "#/components/schemas/Timestamp" }
+        installed: { $ref: "#/components/schemas/WorkspaceUpdateRelease" }
+        releases:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/WorkspaceUpdateRelease" }
+        operation: { $ref: "#/components/schemas/Link" }
+      oneOf:
+        - properties:
+            deploymentControl: { const: hub_managed }
+            status: { enum: [ up_to_date, update_available, hub_unavailable, binding_required ] }
+        - properties:
+            deploymentControl: { const: repository_ci }
+            status: { const: repository_ci }
+          not: { anyOf: [ { required: [ releases ] }, { required: [ operation ] } ] }
+        - properties:
+            deploymentControl: { const: unverified }
+            status: { const: unverified }
+          not: { anyOf: [ { required: [ releases ] }, { required: [ operation ] } ] }
+      allOf:
+        - if: { properties: { status: { enum: [ up_to_date, update_available ] } } }
+          then: { required: [ installed, lastCheckedAt ] }
+        - if: { properties: { status: { const: update_available } } }
+          then: { required: [ releases ], properties: { releases: { minItems: 1 } } }
+          else: { not: { required: [ releases ] } }
+    WorkspaceUpdateRelease:
+      type: object
+      additionalProperties: false
+      required: [ releaseId, version, packageDigest, recipeDigest ]
+      properties:
+        releaseId: { $ref: "#/components/schemas/Id" }
+        version: { type: string, minLength: 1, maxLength: 80 }
+        packageDigest: { $ref: "#/components/schemas/Digest" }
+        recipeDigest: { $ref: "#/components/schemas/Digest" }
+        buildEvidenceDigest: { $ref: "#/components/schemas/Digest" }
+        summary: { type: string, minLength: 1, maxLength: 1800 }
+    WorkspaceUpdateSelection:
+      type: object
+      additionalProperties: false
+      required: [ expectedReleaseId, expectedPackageDigest, releaseId, packageDigest, recipeDigest ]
+      properties:
+        expectedReleaseId: { $ref: "#/components/schemas/Id" }
+        expectedPackageDigest: { $ref: "#/components/schemas/Digest" }
+        releaseId: { $ref: "#/components/schemas/Id" }
+        packageDigest: { $ref: "#/components/schemas/Digest" }
+        recipeDigest: { $ref: "#/components/schemas/Digest" }
+        buildEvidenceDigest: { $ref: "#/components/schemas/Digest" }
+    WorkspaceUpdateReviewDetails:
+      type: object
+      additionalProperties: false
+      required: [ installed, proposed, target ]
+      properties:
+        installed: { $ref: "#/components/schemas/WorkspaceUpdateRelease" }
+        proposed: { $ref: "#/components/schemas/WorkspaceUpdateRelease" }
+        target:
+          type: object
+          additionalProperties: false
+          required: [ provider, workspaceId, workspaceName, projectId, projectName, environment ]
+          properties:
+            provider: { const: railway }
+            workspaceId: { $ref: "#/components/schemas/Id" }
+            workspaceName: { type: string, minLength: 1, maxLength: 160 }
+            projectId: { $ref: "#/components/schemas/Id" }
+            projectName: { type: string, minLength: 1, maxLength: 160 }
+            environment: { const: production }
+        reconnectRailway:
+          $ref: "#/components/schemas/Link"
+          description: Link with rel reconnect_railway to the original managed Hub over HTTPS. Its opaque
+            continuation grants no access. Hub team owner authorization and the exact verified spoke
+            origin and saved local record determine whether the flow can return to this spoke.
+    WorkspaceUpdateProgress:
+      type: object
+      additionalProperties: false
+      required: [ phase ]
+      properties:
+        phase:
+          enum: [ applying, awaiting_railway, awaiting_owner_check, verified, needs_attention ]
+          description: The operation stays in verifying while awaiting_owner_check. The provider result
+            alone cannot move it to succeeded.
+        reconnectRailway:
+          $ref: "#/components/schemas/Link"
+          description: Link with rel reconnect_railway to the original managed Hub over HTTPS. Its opaque
+            continuation grants no access. Hub team owner authorization and the exact verified spoke
+            origin and saved local record determine whether the flow can return to this spoke.
+        hubProgress: { $ref: "#/components/schemas/Link" }
+      allOf:
+        - if: { properties: { phase: { const: awaiting_railway } } }
+          then: { required: [ reconnectRailway ] }
+    ManagedWorkspaceUpdateApproval:
+      type: object
+      additionalProperties: false
+      required: [ digest, approvalId, actorRef, approvedAt, approvalExpiresAt ]
+      description: Server-generated local owner assertion included in the signed request body. actorRef is a stable
+        spoke-scoped opaque reference for audit. The saved review digest binds the immutable package, target and scope.
+      properties:
+        digest: { $ref: "#/components/schemas/Digest" }
+        approvalId: { $ref: "#/components/schemas/Id" }
+        actorRef: { $ref: "#/components/schemas/Id" }
+        approvedAt: { $ref: "#/components/schemas/Timestamp" }
+        approvalExpiresAt: { $ref: "#/components/schemas/Timestamp" }
+    ManagedWorkspaceUpdateVerification:
+      type: object
+      additionalProperties: false
+      required: [ packageDigest, localOwnerAccess, vaultReady, appPinsRetained ]
+      properties:
+        packageDigest: { $ref: "#/components/schemas/Digest" }
+        localOwnerAccess: { const: true }
+        vaultReady: { const: true }
+        appPinsRetained: { const: true }
     Plan:
       type: object
       additionalProperties: false
@@ -11994,6 +12427,7 @@ components:
           type: array
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 500 }
+        workspaceUpdate: { $ref: "#/components/schemas/WorkspaceUpdateReviewDetails" }
         expected: { $ref: "#/components/schemas/Pin" }
         proposed: { $ref: "#/components/schemas/Pin" }
         configurationChange: { $ref: "#/components/schemas/PlannedConfigurationChange" }
@@ -12025,6 +12459,18 @@ components:
                 required: [ environment ]
                 properties:
                   environment: { const: staging }
+        - if: { required: [ workspaceUpdate ] }
+          then:
+            required: [ expected, proposed, review ]
+            properties:
+              action: { const: update_private_workspace }
+              approval: { const: human_step_up }
+              expected: { properties: { kind: { const: release } } }
+              proposed: { required: [ images ], properties: { kind: { const: release }, images: { minItems: 1 } } }
+              scope:
+                required: [ environment, spokeId ]
+                properties:
+                  environment: { const: production }
     ApprovalWrite:
       type: object
       additionalProperties: false
@@ -12077,11 +12523,47 @@ components:
         before: { $ref: "#/components/schemas/Pin" }
         observed: { $ref: "#/components/schemas/Pin" }
         definitionDigest: { $ref: "#/components/schemas/Digest" }
+        workspaceUpdate: { $ref: "#/components/schemas/WorkspaceUpdateProgress" }
         imagePreparation:
           type: array
           maxItems: 100
           description: Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence.
           items: { $ref: "#/components/schemas/PreparedServiceImage" }
+      allOf:
+        - if: { required: [ workspaceUpdate ] }
+          then:
+            properties:
+              action: { const: update_private_workspace }
+              cancellable: { const: false }
+              scope:
+                required: [ environment, spokeId ]
+                properties:
+                  environment: { const: production }
+        - if:
+            required: [ workspaceUpdate ]
+            properties:
+              workspaceUpdate:
+                properties:
+                  phase: { const: awaiting_owner_check }
+          then:
+            properties: { state: { const: verifying } }
+        - if:
+            required: [ workspaceUpdate ]
+            properties:
+              workspaceUpdate:
+                properties:
+                  phase: { const: verified }
+          then:
+            required: [ observed ]
+            properties: { state: { const: succeeded } }
+        - if:
+            required: [ workspaceUpdate ]
+            properties: { state: { const: succeeded } }
+          then:
+            properties:
+              workspaceUpdate:
+                properties:
+                  phase: { const: verified }
     PreparedServiceImage:
       type: object
       additionalProperties: false
