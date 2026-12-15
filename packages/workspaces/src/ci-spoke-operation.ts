@@ -69,7 +69,7 @@ type Journal = {
 
 function target(row: CiInstallationSnapshot): InstallationTarget {
   return { id: row.installationId, projectId: row.projectId!, name: row.review.name, workspaceId: row.review.workspaceId,
-    requested: environmentsOf(row) };
+    requested: environmentsOf(row), deploymentControl: 'repository_ci' };
 }
 
 export async function runCiSpokeOperation(options: {
@@ -164,6 +164,7 @@ export async function runCiSpokeOperation(options: {
     }
   } else {
     const recovery: InstallationRecovery = {
+      deploymentControl: 'repository_ci',
       id: row.installationId, teamSlug: review.team, ...(row.projectId ? { projectId: row.projectId } : {}),
       projectCreateSubmitted: row.createSubmitted, verified: siblingEnvironment ? [siblingEnvironment] : [], submitted: row.placementSubmitted ? [environment] : [],
       async beforeProjectCreate() { await save({ createSubmitted: true }); },

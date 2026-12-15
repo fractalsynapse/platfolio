@@ -1,0 +1,90 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import StatusChip from '../account/StatusChip.astro';
+import OperationProgress from '../deployment/OperationProgress.astro';
+import ProgressMilestones from '../deployment/ProgressMilestones.astro';
+import type { ProgressMilestone } from '../deployment/progress-milestones.ts';
+import VerificationList from '../deployment/VerificationList.astro';
+
+type Schemas = components['schemas'];
+interface Props { operation: Schemas['Operation']; plan: Schemas['Plan'] | undefined; hub: boolean; revision: string; error?: string | undefined }
+const { operation, plan, hub, revision, error } = Astro.props;
+const { phase, hubProgress, reconnectRailway } = operation.workspaceUpdate!;
+const target = plan?.workspaceUpdate?.target;
+const approved = plan?.workspaceUpdate?.proposed;
+const waiting = phase === 'awaiting_railway';
+const ready = phase === 'awaiting_owner_check' || phase === 'verified';
+const updating = phase === 'applying';
+const outcome = phase === 'verified' ? 'Workspace update verified' : ready ? 'Verify the updated workspace'
+  : waiting ? 'Railway access required' : updating ? 'Updating ' + (target?.projectName ?? 'workspace') : 'Workspace update needs attention';
+const title = ready || !target ? outcome : 'Updating ' + target.projectName;
+const writing = operation.evidence.some(({ source, result }) => source === 'provider' && (result === 'pending' || result === 'verified'));
+const steps: ProgressMilestone[] = [
+  { title: 'Check the original target', description: target ? target.workspaceName + ' · ' + target.projectName : 'Original workspace project',
+    status: ready || writing ? 'Verified' : 'Waiting', tone: ready || writing ? 'success' : 'neutral' },
+  { title: 'Apply the approved release', description: approved ? 'Platfolio ' + approved.version : 'Exact approved installer',
+    status: ready ? 'Applied' : waiting ? 'Paused' : updating ? 'Applying' : 'Unconfirmed', tone: ready ? 'success' : updating ? 'neutral' : 'attention' },
+  { title: 'Verify Site and API', description: 'Build identity and workspace role', status: ready ? 'Verified' : 'Pending', tone: ready ? 'success' : 'neutral' },
+  { title: 'Verify in the private workspace', description: 'Local sign-in, Vault readiness, and existing app pins',
+    status: phase === 'verified' ? 'Verified' : ready ? 'Owner check' : 'Pending',
+    tone: phase === 'verified' ? 'success' : ready ? 'attention' : 'neutral' },
+];
+const spoke = operation.evidence.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
+---
+<WorkspaceHeading {title} description={target ? target.projectName + ' · Production' : 'Production'}>
+  <StatusChip slot="status" tone={phase === 'verified' ? 'success' : updating ? 'neutral' : 'attention'}>
+    {phase === 'verified' ? 'Verified' : waiting ? 'Railway access required' : ready ? 'Owner check required' : updating ? 'In progress' : 'Needs attention'}
+  </StatusChip>
+</WorkspaceHeading>
+<OperationProgress working={updating} watch={updating || phase === 'needs_attention' || waiting} {revision} quiet />
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{waiting && <p class="workspace-notice attention"><strong>Reconnect the original Railway workspace</strong><br />
+  A Hub team owner can renew access and resume this approved update.</p>}
+{phase === 'awaiting_owner_check' && <p class="workspace-notice"><strong>Site and API are ready</strong><br />
+  Confirm local access and verify Vault and app pins to finish the update.</p>}
+{phase === 'needs_attention' && <p class="workspace-notice attention">{operation.blockers[0]?.message ?? 'Resume the saved update to check the original project.'}</p>}
+<div class="progress-grid">
+  <section class="panel" aria-labelledby="managed-workspace-progress">
+    <h2 id="managed-workspace-progress">Update progress</h2>
+    <ProgressMilestones label="Update progress" {steps} />
+  </section>
+  <div>
+    {target && <section class="panel" aria-labelledby="managed-workspace-target">
+      <h2 id="managed-workspace-target">Original Railway target</h2>
+      <dl><dt>Workspace</dt><dd>{target.workspaceName}</dd><dt>Project</dt><dd>{target.projectName}</dd><dt>Environment</dt><dd>Production</dd></dl>
+    </section>}
+    {approved && <section class="panel" aria-labelledby="managed-workspace-release">
+      <h2 id="managed-workspace-release">Release</h2>
+      <dl><dt>Approved</dt><dd>{approved.version}</dd><dt>Observed</dt><dd>{ready ? approved.version : 'Waiting for verification'}</dd>
+        <dt>Package digest</dt><dd><code>{approved.packageDigest}</code></dd></dl>
+    </section>}
+  </div>
+</div>
+<div class="workspace-actions">
+  {hub && waiting && <form method="post"><input type="hidden" name="requestKey" value={randomUUID()} />
+    <button class="button primary" type="submit" name="action" value="reconnect">Reconnect Railway</button></form>}
+  {!hub && waiting && reconnectRailway && <a class="button primary" href={reconnectRailway.href}>Reconnect Railway ↗</a>}
+  {!hub && phase === 'awaiting_owner_check' && <form method="post"><input type="hidden" name="requestKey" value={randomUUID()} />
+    <button class="button primary" type="submit" name="action" value="verify">Verify workspace</button></form>}
+  {!hub && phase === 'needs_attention' && operation.retryable && <form method="post"><input type="hidden" name="requestKey" value={randomUUID()} />
+    <button class="button primary" type="submit" name="action" value="resume">Resume update</button></form>}
+  {hub && spoke && <a href={spoke}>Return to private workspace</a>}
+  {!hub && hubProgress && updating && <a href={hubProgress.href}>View progress in the Hub ↗</a>}
+  {!hub && <a href="/dashboard/administration#workspace-updates">Back to Administration</a>}
+</div>
+{operation.evidence.some(({ reference }) => reference) && <details><summary>Service deployment details</summary>
+  <VerificationList observations={operation.evidence.filter(({ reference }) => reference)} label="Service deployment details" />
+</details>}
+<style>
+  .progress-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 1rem; }
+  .panel { padding: 1rem; min-width: 0; margin-bottom: 1rem; }
+  .attention { color: var(--attention); background: var(--attention-bg); }
+  h2 { font-size: 1.125rem; margin: 0 0 .65rem; }
+  dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .45rem; }
+  dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }
+  code { overflow-wrap: anywhere; font-size: .82rem; }
+  details { margin-top: 1rem; }
+  @container (width < 37rem) { .progress-grid { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+</style>

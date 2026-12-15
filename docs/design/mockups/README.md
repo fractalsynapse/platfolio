@@ -1667,3 +1667,41 @@ Compact password recovery entry: [light](realms/platfolio/login-actions/reset-cr
 - The example starts on an exact marketplace release and shows **Starter Web 0.1.0** as the return destination. Show this context only after the intended destination has been validated. For a direct sign-in with no originating task, the destination is the user’s dashboard. The draft continuation contract still needs a way to carry the exact selection from an anonymous visit through sign-in. [Draft continuation operation](../../openapi.yaml)
 - The compact authentication views place the form and primary action first, then show the installation and return context without the decorative artwork.
 - The pictures cover the eight customer-facing Keycloak views in the sitemap, with variants for the hub, private spoke, and important outcomes. First-owner workspace setup and signed-in account management are later review rounds.
+
+## Draft · Spoke-initiated workspace updates
+
+These mockups use an illustrative workspace and release. The existing Administration, review and operation routes host the proposed flow. The reviewed Hub update screens remain in [Update the existing workspace](#update-the-existing-workspace). [Draft contract and workflow](../../design-index.md#26-update-the-spoke-itself)
+
+### Workspace update availability
+
+Existing route `/dashboard/administration`.
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Update available | [Light](dashboard/administration/workspace-updates/available/light.webp) · [Dark](dashboard/administration/workspace-updates/available/dark.webp) | [Light](dashboard/administration/workspace-updates/available/compact-light.webp) · [Dark](dashboard/administration/workspace-updates/available/compact-dark.webp) |
+| Up to date | [Light](dashboard/administration/workspace-updates/up-to-date/light.webp) · [Dark](dashboard/administration/workspace-updates/up-to-date/dark.webp) | [Light](dashboard/administration/workspace-updates/up-to-date/compact-light.webp) · [Dark](dashboard/administration/workspace-updates/up-to-date/compact-dark.webp) |
+| Hub unavailable | [Light](dashboard/administration/workspace-updates/hub-unavailable/light.webp) · [Dark](dashboard/administration/workspace-updates/hub-unavailable/dark.webp) | [Light](dashboard/administration/workspace-updates/hub-unavailable/compact-light.webp) · [Dark](dashboard/administration/workspace-updates/hub-unavailable/compact-dark.webp) |
+| Hub update connection required | [Light](dashboard/administration/workspace-updates/binding-required/light.webp) · [Dark](dashboard/administration/workspace-updates/binding-required/dark.webp) | [Light](dashboard/administration/workspace-updates/binding-required/compact-light.webp) · [Dark](dashboard/administration/workspace-updates/binding-required/compact-dark.webp) |
+| Deployment control unverified | [Light](dashboard/administration/workspace-updates/unverified/light.webp) · [Dark](dashboard/administration/workspace-updates/unverified/dark.webp) | [Light](dashboard/administration/workspace-updates/unverified/compact-light.webp) · [Dark](dashboard/administration/workspace-updates/unverified/compact-dark.webp) |
+| Repository CI in control | [Light](dashboard/administration/workspace-updates/repository-ci/light.webp) · [Dark](dashboard/administration/workspace-updates/repository-ci/dark.webp) | [Light](dashboard/administration/workspace-updates/repository-ci/compact-light.webp) · [Dark](dashboard/administration/workspace-updates/repository-ci/compact-dark.webp) |
+
+### Exact workspace update review
+
+Existing route `/dashboard/changes/{planId}`.
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Exact release ready for owner approval | [Light](dashboard/changes/update-studio-sandbox/from-spoke/light.webp) · [Dark](dashboard/changes/update-studio-sandbox/from-spoke/dark.webp) | [Light](dashboard/changes/update-studio-sandbox/from-spoke/compact-light.webp) · [Dark](dashboard/changes/update-studio-sandbox/from-spoke/compact-dark.webp) |
+| Railway needs reauthorization before submission | [Light](dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/light.webp) · [Dark](dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/dark.webp) | [Light](dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/compact-light.webp) · [Dark](dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/compact-dark.webp) |
+| Installed release changed | [Light](dashboard/changes/update-studio-sandbox/from-spoke/stale/light.webp) · [Dark](dashboard/changes/update-studio-sandbox/from-spoke/stale/dark.webp) | [Light](dashboard/changes/update-studio-sandbox/from-spoke/stale/compact-light.webp) · [Dark](dashboard/changes/update-studio-sandbox/from-spoke/stale/compact-dark.webp) |
+
+### Workspace update progress and verification
+
+Existing route `/dashboard/operations/{operationId}`.
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Applying the approved release | [Light](dashboard/operations/update-studio-sandbox/from-spoke/light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/dark.webp) | [Light](dashboard/operations/update-studio-sandbox/from-spoke/compact-light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/compact-dark.webp) |
+| Saved operation waiting for Railway | [Light](dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/dark.webp) | [Light](dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/compact-light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/compact-dark.webp) |
+| Provider verified, local owner check due | [Light](dashboard/operations/update-studio-sandbox/from-spoke/verify-local/light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/verify-local/dark.webp) | [Light](dashboard/operations/update-studio-sandbox/from-spoke/verify-local/compact-light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/verify-local/compact-dark.webp) |
+| Workspace update verified | [Light](dashboard/operations/update-studio-sandbox/from-spoke/complete/light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/complete/dark.webp) | [Light](dashboard/operations/update-studio-sandbox/from-spoke/complete/compact-light.webp) · [Dark](dashboard/operations/update-studio-sandbox/from-spoke/complete/compact-dark.webp) |

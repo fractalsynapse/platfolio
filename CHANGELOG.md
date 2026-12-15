@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Update a Hub-managed workspace from its own Administration page
+
+Private workspace owners can check the managing Hub for eligible releases, review
+exact images and the original hosting target, and approve from their private
+session. A saved update survives a restart and can resume after renewing the
+original Railway authorization. Repository CI controls updates to CI-deployed
+spokes, including after marketplace pairing.
+
 ### Fixed — Remove workspaces installed from signed packages
 
 Workspace removal uses the installed package attestation, even after the team

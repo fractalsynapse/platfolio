@@ -1,0 +1,100 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import ObservationTime from '../deployment/ObservationTime.astro';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props {
+  availability: components['schemas']['WorkspaceUpdateAvailability'] | undefined;
+  error?: string | undefined;
+}
+const { availability, error } = Astro.props;
+const provenance = availability?.deploymentControl;
+const installed = availability?.installed;
+const version = installed?.version ?? availability?.installedVersion;
+const source = provenance === 'repository_ci' ? 'Repository CI'
+  : provenance === 'hub_managed' ? 'Platfolio Hub' : 'Unverified';
+const refresh = '/dashboard/administration#workspace-updates';
+const operation = availability?.operation;
+const saved = operation && URL.parse(operation.href);
+const operationPath = saved && /^\/dashboard\/operations\/[a-f0-9-]{36}$/.test(saved.pathname) ? saved.pathname : undefined;
+---
+<div class="workspace-updates workspace-block workspace-full">
+  <section class="panel" aria-labelledby="workspace-updates">
+    <h2 id="workspace-updates">Workspace updates</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {operationPath ? <>
+      <p>An update is in progress.</p>
+      <div class="workspace-actions"><a class="button primary" href={operationPath}>View update progress</a></div>
+    </> : availability?.status === 'update_available' && installed ? <>
+      {availability.releases?.map((release) => (
+        <form method="post" class="release-option">
+          <div class="release-heading">
+            <strong>Platfolio {release.version}</strong>
+            <StatusChip tone="neutral">Update available</StatusChip>
+          </div>
+          <p>{release.summary ?? 'Verified installer from the managing Hub.'}</p>
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <input type="hidden" name="expectedReleaseId" value={installed.releaseId} />
+          <input type="hidden" name="expectedPackageDigest" value={installed.packageDigest} />
+          <input type="hidden" name="releaseId" value={release.releaseId} />
+          <input type="hidden" name="packageDigest" value={release.packageDigest} />
+          <input type="hidden" name="recipeDigest" value={release.recipeDigest} />
+          {release.buildEvidenceDigest && <input type="hidden" name="buildEvidenceDigest" value={release.buildEvidenceDigest} />}
+          <div class="workspace-actions">
+            <button class="button primary" type="submit" name="action" value="review-workspace-update">Review update</button>
+            <a class="button secondary" href={refresh}>Check for updates</a>
+          </div>
+        </form>
+      ))}
+    </> : availability?.status === 'up_to_date' ? <>
+      <div class="release-heading"><strong>You’re up to date</strong><StatusChip tone="success">Checked</StatusChip></div>
+      <p>Platfolio {version} is the latest release available to this workspace.</p>
+      <div class="workspace-actions"><a class="button secondary" href={refresh}>Check for updates</a></div>
+    </> : availability?.status === 'repository_ci' ? <>
+      <strong>Managed by your repository</strong>
+      <p>Deploy Platfolio updates through your repository workflow.</p>
+    </> : availability?.status === 'binding_required' ?
+      <div class="workspace-notice attention" role="status">
+        <strong>Hub update connection required</strong>
+        <p>Ask the Hub team owner to update this workspace from its original Hub workspace page.</p>
+      </div>
+    : availability?.status === 'hub_unavailable' ? <>
+      <div class="workspace-notice attention" role="status">
+        <strong>Hub unavailable</strong>
+        <p>Platfolio couldn’t check for updates. Try again when the Hub is reachable.</p>
+      </div>
+      <div class="workspace-actions"><a class="button secondary" href={refresh}>Retry check</a></div>
+    </> : availability ?
+      <div class="workspace-notice attention" role="status">
+        <strong>Deployment control unverified</strong>
+        <p>Check the original deployment to find out how to update this workspace.</p>
+      </div>
+    : <p class="workspace-error" role="alert">
+      Platfolio couldn’t read workspace update status. <a href={refresh}>Try again</a>
+    </p>}
+  </section>
+  {availability && <section class="panel" aria-labelledby="workspace-update-installation">
+    <h2 id="workspace-update-installation">Installation details</h2>
+    <dl>
+      <div><dt>Installed version</dt><dd>{version ?? 'Unavailable'}</dd></div>
+      <div><dt>Deployment control</dt><dd>{source}</dd></div>
+      {availability.lastCheckedAt && <div><dt>Last successful check</dt><dd><ObservationTime value={availability.lastCheckedAt} /></dd></div>}
+    </dl>
+  </section>}
+</div>
+
+<style>
+  .workspace-updates { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+  .panel { min-width: 0; padding: 1rem; }
+  .attention { color: var(--attention); background: var(--attention-bg); }
+  h2 { font-size: 1.125rem; margin: 0 0 .65rem; }
+  p { margin: .25rem 0 0; }
+  dl, dd { margin: 0; }
+  dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; padding: .45rem 0; }
+  dd { font-weight: 650; overflow-wrap: anywhere; }
+  .release-heading { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .release-option + .release-option { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+  .workspace-actions { margin-top: .75rem; }
+  @container (width < 37rem) { .workspace-updates { grid-template-columns: minmax(0, 1fr); } }
+</style>

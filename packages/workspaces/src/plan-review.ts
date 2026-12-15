@@ -6,12 +6,13 @@ import type { InstallationRecipePin, InstallationTarget } from '../../contracts/
 type SpokePackage = components['schemas']['SpokePackage'];
 type SpokeLaunch = components['schemas']['SpokeLaunch'];
 type SpokeUpdate = components['schemas']['SpokeUpdate'];
+type UpdateDetails = components['schemas']['WorkspaceUpdateReviewDetails'];
 type Plan = components['schemas']['Plan'];
 type WorkspaceReviewInput = {
   id: string; installationId: string; teamId: string; actorId: string;
   release: SpokePackage; recipe?: InstallationRecipePin; workspaceName: string; createdAt: string;
 } & ({ intent: SpokeLaunch; ownerAddressFingerprint: string; teamSlug?: string }
-  | { intent: SpokeUpdate; target: InstallationTarget; expected: SpokePackage['pin']; hostingConnectionId: string });
+  | { intent: SpokeUpdate; target: InstallationTarget; expected: SpokePackage['pin']; hostingConnectionId: string; managedUpdate?: { details: UpdateDetails } });
 export type WorkspaceReview = WorkspaceReviewInput & { digest: string; expiresAt: string };
 
 export function reviewedWorkspaceAdditions(review: Extract<WorkspaceReview, { target: object }>) {
@@ -43,7 +44,7 @@ export function createWorkspaceReview(input: WorkspaceReviewInput): WorkspaceRev
     if (spokeId !== targetId || expectedReleaseId !== input.expected.releaseId || packageReleaseId === expectedReleaseId ||
       requested.length !== 1 || requested[0] !== 'production') throw new Error('Review the original production workspace and its installed pin');
     normalized = { ...input, intent: { action, spokeId, expectedReleaseId, packageReleaseId, ...(packageEvidenceDigest ? { packageEvidenceDigest } : {}) } };
-    placement = [targetId, projectId, workspaceId, name, requested, input.hostingConnectionId, input.expected];
+    placement = [targetId, projectId, workspaceId, name, requested, input.hostingConnectionId, input.expected, input.managedUpdate];
   } else {
     const { action, name, packageReleaseId, hostingConnectionId, providerWorkspace, packageEvidenceDigest } = input.intent;
     normalized = { ...input, intent: { action, name, packageReleaseId, hostingConnectionId, providerWorkspace, ...(packageEvidenceDigest ? { packageEvidenceDigest } : {}) } };
@@ -62,13 +63,14 @@ export function presentWorkspaceReview(review: WorkspaceReview, siteOrigin: stri
   return {
     id: review.id, digest: review.digest,
     scope: { installationId: review.installationId, teamId: review.teamId, environment: 'production', ...(update ? { spokeId: review.target.id } : {}) },
-    action: update ? 'update_private_workspace' : 'launch_private_workspace', approval: 'human', expiresAt: review.expiresAt, blockers: [],
+    action: update ? 'update_private_workspace' : 'launch_private_workspace', approval: update && review.managedUpdate ? 'human_step_up' : 'human', expiresAt: review.expiresAt, blockers: [],
     changes: update ? [`Update ${review.target.name} in ${review.workspaceName}.`, 'Keep the existing production project, storage, and app deployments.',
       ...additions.map((service) => `Add ${service} as a private service.`)]
       : [`Create ${review.intent.name} in ${review.workspaceName}.`, 'Deploy one production environment.',
         ...Object.values(hosts || {}).map((host) => `Reserve ${host}.`)],
     ...(review.release.buildEvidence ? { spokePackage: review.release.buildEvidence } : {}),
     proposed: review.release.pin, ...(update ? { expected: review.expected } : {}),
+    ...(update && review.managedUpdate ? { workspaceUpdate: review.managedUpdate.details } : {}),
     targetConnection: update ? review.hostingConnectionId : review.intent.hostingConnectionId,
     services: (review.release.pin.images ?? []).map(({ service, digest }) => ({ service, kind: serviceKinds[service] ?? 'worker',
       change: !update || additions.includes(service) ? 'create' : serviceKinds[service] === 'storage' ? 'reuse' : 'update',

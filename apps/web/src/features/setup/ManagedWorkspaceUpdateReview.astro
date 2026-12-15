@@ -1,0 +1,90 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+
+type Plan = components['schemas']['Plan'];
+interface Props { plan: Plan; hub: boolean; error?: string | undefined }
+const { plan, hub, error } = Astro.props;
+const details = plan.workspaceUpdate!;
+const target = details.target;
+const blocked = plan.blockers[0];
+const reconnect = details.reconnectRailway;
+const stale = blocked?.code === 'precondition_failed' || Date.parse(plan.expiresAt) <= Date.now();
+const returnLink = plan.evidence?.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
+const back = hub ? returnLink : '/dashboard/administration#workspace-updates';
+---
+<WorkspaceHeading title="Review workspace update" description={target.projectName + ' · Production'} />
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{blocked && <p class="workspace-notice attention" role="status">
+  <strong>{reconnect ? 'Reconnect the original Railway workspace' : stale ? 'The installed release changed' : 'Review needs attention'}</strong><br />
+  {reconnect ? 'A Hub team owner can renew access to ' + target.workspaceName + ' and return to this review.' : blocked.message}
+</p>}
+<div class="update-grid">
+  <div>
+    <section class="panel" aria-labelledby="workspace-release">
+      <h2 id="workspace-release">Platfolio release</h2>
+      <div class="releases">
+        <div><span>Installed</span><strong>{details.installed.version}</strong></div>
+        <div><span>Proposed</span><strong>{details.proposed.version}</strong></div>
+      </div>
+      {details.proposed.summary && <p>{details.proposed.summary}</p>}
+      <dl>
+        <dt>Package digest</dt><dd><code>{details.proposed.packageDigest}</code></dd>
+        <dt>Recipe digest</dt><dd><code>{details.proposed.recipeDigest}</code></dd>
+        {details.proposed.buildEvidenceDigest && <><dt>Build evidence digest</dt><dd><code>{details.proposed.buildEvidenceDigest}</code></dd></>}
+      </dl>
+    </section>
+    <section class="panel" aria-labelledby="workspace-changes">
+      <h2 id="workspace-changes">What changes</h2>
+      <ul>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+      <details open>
+        <summary>Service image digests</summary>
+        <dl>{plan.proposed?.images?.map(({ service, digest }) => <><dt>{service}</dt><dd><code>{digest}</code></dd></>)}</dl>
+      </details>
+    </section>
+  </div>
+  <div>
+    <section class="panel" aria-labelledby="workspace-update-target">
+      <h2 id="workspace-update-target">Original Railway target</h2>
+      <dl class="facts">
+        <div><dt>Workspace</dt><dd>{target.workspaceName}</dd></div>
+        <div><dt>Project</dt><dd>{target.projectName}</dd></div>
+        <div><dt>Environment</dt><dd>Production</dd></div>
+      </dl>
+    </section>
+    <section class="panel" aria-labelledby="workspace-update-readiness">
+      <h2 id="workspace-update-readiness">Readiness</h2>
+      <dl class="facts">
+        <div><dt>Package verification</dt><dd>{stale ? 'Review changed' : 'Verified'}</dd></div>
+        <div><dt>Railway access</dt><dd>{reconnect ? 'Reconnect required' : blocked ? 'Unconfirmed' : 'Verified'}</dd></div>
+      </dl>
+    </section>
+  </div>
+</div>
+<div class="workspace-actions">
+  {!stale && (hub && reconnect || !hub && !blocked) && <form method="post">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <input type="hidden" name="digest" value={plan.digest} />
+    <button class="button primary" type="submit">{hub ? 'Reconnect Railway' : 'Approve and update'}</button>
+  </form>}
+  {!hub && reconnect && !stale && <a class="button primary" href={reconnect.href}>Reconnect Railway ↗</a>}
+  {back && <a href={back}>{hub ? 'Return to private workspace' : stale ? 'Check for updates' : blocked ? 'Back to updates' : 'Cancel'}</a>}
+</div>
+
+<style>
+  .update-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
+  .panel { padding: 1rem; min-width: 0; margin-bottom: 1rem; }
+  .attention { color: var(--attention); background: var(--attention-bg); }
+  h2 { font-size: 1.125rem; margin: 0 0 .65rem; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  dt { font-weight: 650; margin-top: .4rem; }
+  code { overflow-wrap: anywhere; font-size: .84rem; }
+  .releases, .facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem; }
+  .releases > div { display: grid; background: var(--subtle); border-radius: var(--radius); padding: .5rem; }
+  .releases > :last-child { background: var(--selected); }
+  .releases span { font-size: .83rem; color: var(--muted); }
+  .facts > div { align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+  summary { color: var(--link); font-weight: 650; }
+  @container (width < 37rem) { .update-grid { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+</style>

@@ -5,6 +5,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import { workspaceConnections } from '@platfolio/workspaces/connections';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { integrationCallback } from './integration-callback.ts';
+import { isManagedWorkspaceUpdate } from './managed-workspace-updates.ts';
 import { beginWorkspaceMarketplaceConnection } from './workspace-marketplace-connection.ts';
 
 type ConnectionCreate = components['schemas']['ConnectionCreate'];
@@ -31,6 +32,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     let destination: string;
     let resource = input.resource;
     let resumeDomains = false;
+    let resumeManagedUpdate = false;
     if (input.continuation === 'new-spoke') {
       const team = await context.store.getTeam(owner.teamId);
       if (!team.ok) return { status: 404 };
@@ -44,6 +46,17 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       }
       resource = review.target.workspaceId;
       destination = '/dashboard/changes/' + encodeURIComponent(id);
+    } else if (input.continuation.startsWith('managed-update-')) {
+      const match = /^managed-update-(changes|operations)-([a-f0-9-]{36})$/.exec(input.continuation);
+      const saved = match && await context.store.readWorkspaceReview(match[2]!, owner.personId);
+      if (!match || !saved || saved.teamId !== owner.teamId || !isManagedWorkspaceUpdate(saved.document) ||
+          (match[1] === 'operations' && !saved.managedUpdateSubmission)) return { status: 404 };
+      const row = await context.store.managedUpdateJournal(saved.document.target.id);
+      if (!row || row.teamId !== owner.teamId || row.personId !== owner.personId ||
+          row.workspaceId !== saved.document.target.workspaceId || row.projectId !== saved.document.target.projectId) return { status: 404 };
+      resource = row.workspaceId;
+      destination = '/dashboard/' + match[1] + '/' + saved.id;
+      resumeManagedUpdate = true;
     } else if (input.continuation.startsWith('resume-')) {
       const id = input.continuation.slice('resume-'.length);
       const saved = await context.store.readWorkspaceReview(id, owner.personId);
@@ -62,7 +75,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       resumeDomains = domains;
     } else return { status: 422, reason: 'Start Railway authorization from a saved launch action' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: input.label,
-      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}) });
+      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}), ...(resumeManagedUpdate ? { resumeManagedUpdate } : {}) });
   });
 
   const reauthorize = bindProtectedOperation(contract, context, 'reauthorizeConnection', async ({ operator, path, body, headers }) => {

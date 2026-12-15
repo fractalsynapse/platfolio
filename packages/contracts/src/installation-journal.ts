@@ -26,6 +26,7 @@ export const InstallationJournalSchema = z.object({
   provider: z.string().min(1).max(64),
   revision: z.string().regex(/^[a-f0-9]{40}$/),
   packageReleaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
+  managedUpdateKey: z.string().min(40).max(128).regex(/^[A-Za-z0-9_-]+$/).optional(),
   updateOperationId: z.uuid().optional(),
   domains: z.array(domain).max(30).optional(),
   requested: z.array(installationEnvironment).min(1).max(2),

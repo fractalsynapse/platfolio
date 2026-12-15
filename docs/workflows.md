@@ -112,6 +112,8 @@ When an owner changes the repository selection for an installed GitHub App, open
 
 Start from the original launch journal. Review the installed release and the new spoke package for that private workspace. Reauthorize the original hosting target if needed. After applying, check the new site and API build, installation role, and local identity and secret-storage readiness. Keep data and configuration in place for the supported in-place update path. Database and OpenBao image changes follow the documented maintenance procedures for those services. **Done when** the workspace reports the intended release and existing apps and local access still work. [Spoke update and removal](design/18-hub-and-private-installations.md#update-or-remove-a-private-installation)
 
+**Proposed spoke entry.** A local owner opens **Administration → Workspace updates**, checks the managing Hub, reviews the eligible release and approves from the spoke. Follow the same saved operation through Railway reauthorization and local verification. A CI-deployed workspace identifies **Repository CI** as its deployment control. [Draft owner flow and authority](design/18-hub-and-private-installations.md#proposed-spoke-initiated-updates) · [Exact contract and route mockups](design-index.md#26-update-the-spoke-itself)
+
 ## 3. Choose a platform and get an app running
 
 ### Start a new source project from a starter template

@@ -575,6 +575,9 @@ export interface Store {
   /** Product workspace reads share a team scope. Undefined hides an absent membership. */
   readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string): Promise<InstallationJournal[] | undefined>;
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
+  managedUpdateJournal(id: string): Promise<InstallationJournal | undefined>;
+  claimManagedUpdateRetry(id: string, requestDigest: string): Promise<boolean>;
+  claimManagedUpdateRead(id: string, nonce: string, expiresAt: string): Promise<boolean>;
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
   reserveAppDeployment: AppDeployments['reserveAppDeployment'];
@@ -598,6 +601,10 @@ export interface Store {
   readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
   approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
   completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
+  submitManagedWorkspaceUpdate: WorkspaceReviews['submitManagedWorkspaceUpdate'];
+  finishManagedWorkspaceUpdate: WorkspaceReviews['finishManagedWorkspaceUpdate'];
+  rejectLocalWorkspaceUpdate: WorkspaceReviews['rejectLocalWorkspaceUpdate'];
+  latestLocalWorkspaceUpdate: WorkspaceReviews['latestLocalWorkspaceUpdate'];
   recordAppDomainExecution: WorkspaceReviews['recordAppDomainExecution'];
   recordAppHealthExecution: WorkspaceReviews['recordAppHealthExecution'];
   recordAppAccessExecution: WorkspaceReviews['recordAppAccessExecution'];

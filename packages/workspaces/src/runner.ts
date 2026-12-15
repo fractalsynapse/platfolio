@@ -4,7 +4,7 @@ import type { InstallationJournal } from '../../contracts/src/installation-journ
 import type { InstallationCheckpointObserver } from '../../contracts/src/installation-provider.ts';
 
 type JournalOperation = (observer: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
-  checkpoint: (change: (row: InstallationJournal) => Partial<InstallationJournal>) => Promise<void>) => Promise<Pick<InstallationJournal, 'domains'> | void>;
+  checkpoint: (change: (row: InstallationJournal) => Partial<InstallationJournal>) => Promise<void>) => Promise<Pick<InstallationJournal, 'domains' | 'managedUpdateKey'> | void>;
 const leaseMs = 120_000;
 export const leaseDeadline = () => new Date(Date.now() + leaseMs).toISOString();
 export const journalState = (row: InstallationJournal) => {
@@ -70,7 +70,7 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
       await queue;
       if (initial.maintenance?.action === 'wipe') {
         await checkpoint(() => ({ state: 'ready', removedAt: new Date().toISOString(), maintenance: undefined, environments: [],
-          domains: [], managedFirstSignIn: [], bootstrapDisclosure: undefined }));
+          domains: [], managedFirstSignIn: [], bootstrapDisclosure: undefined, managedUpdateKey: undefined }));
       } else {
         const update = initial.maintenance;
         if (!journal.projectId || !journal.requested.every((name) => journal.environments.some((item) => item.name === name)) ||

@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.10
+version: 0.1.11
 governance:
   state: locked
   approval:
@@ -346,10 +346,12 @@ routes:
     parent: workspace
     role: both
     access: local_owner
-    operations: [ getMail, verifyMail, getVault, getFederation, setFederation ]
+    operations: [ getMail, verifyMail, getVault, getFederation, setFederation, getWorkspaceUpdates, planWorkspaceUpdate ]
     roleOperations:
-      spoke: [ getVault, getFederation, setFederation ]
-    roleNotes: Each installation owns its own relay. Spoke-specific controls are hidden on a hub.
+      spoke: [ getVault, getFederation, setFederation, getWorkspaceUpdates, planWorkspaceUpdate ]
+    roleNotes: Each installation owns its own relay. Show Workspace updates in spoke Administration.
+      Hub-managed owners can check releases and open an exact review. Repository CI owners can see deployment
+      control and the installed version. An unverified installation has no update controls.
     roleOverride: { hub: installation_admin }
   installation-recovery:
     label: Private workspace recovery
@@ -474,7 +476,9 @@ routes:
     operations: [ getPlan, approvePlan, applyPlan ]
     navigation: false
     scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
-      and effective principal.
+      and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
+      Hub review. Resolve a Railway handoff to the original provider connection in the managing Hub.
+      The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
     description: For a release, show the listing, tag, generated recipe, exact images, who can find the
       release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:
@@ -483,14 +487,15 @@ routes:
     parent: workspace
     role: both
     access: record_policy
-    operations: [ getOperation, retryOperation, cancelOperation, getAppHandover, recordAppHandoverVerification ]
+    operations: [ getOperation, retryOperation, cancelOperation, getAppHandover, recordAppHandoverVerification, verifyWorkspaceUpdate ]
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
     description: Preparation, deployment and publication use the same progress page. Update milestones
       automatically, name the first blocker and resume the saved task. On success return to the originating
       configuration or verified result. Keep direct links to operation evidence. Show a custom Platfolio
-      build's release and locked profile from the saved attempt.
+      build's release and locked profile from the saved attempt. Reopen the same spoke update operation
+      after a restart. Show Railway recovery, provider readback and local owner verification as separate states.
   new-spoke:
     label: Launch private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/new

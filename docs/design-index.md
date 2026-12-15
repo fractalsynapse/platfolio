@@ -146,6 +146,10 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Accept when** The same workspace runs the intended pinned update. Local access, data, and existing app pins remain usable.
 
+**Draft owner entry from the spoke** [Exact contract and authority](design/18-hub-and-private-installations.md#contract-and-acceptance) · [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
+
+**Draft mockups** [Administration and Repository CI](#draft-workspace-update-availability) · [Exact release review](#draft-exact-workspace-update-review) · [Progress and verification](#draft-workspace-update-progress-and-verification) · [Inventory](design/mockups/README.md#draft-spoke-initiated-workspace-updates)
+
 ### 3. Choose a platform and get an app running
 
 #### 3.1 Start a new source project from a starter template
@@ -1658,6 +1662,20 @@ This page edits preferences. The draft also lists rule-level operations from the
 | Private OpenBao readiness | `/dashboard/administration/vault` | [Light](design/mockups/dashboard/administration/vault/light.webp) · [Dark](design/mockups/dashboard/administration/vault/dark.webp) | [Light](design/mockups/dashboard/administration/vault/compact-light.webp) · [Dark](design/mockups/dashboard/administration/vault/compact-dark.webp) |
 | Local sign-in, vault, and existing app pins | `/dashboard/administration/verify-workspace-update` | [Light](design/mockups/dashboard/administration/verify-workspace-update/light.webp) · [Dark](design/mockups/dashboard/administration/verify-workspace-update/dark.webp) | [Light](design/mockups/dashboard/administration/verify-workspace-update/compact-light.webp) · [Dark](design/mockups/dashboard/administration/verify-workspace-update/compact-dark.webp) |
 
+##### Draft · Workspace update availability
+
+Proposed states for `/dashboard/administration`. [Workspace update workflow](#26-update-the-spoke-itself)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Update available | [Light](design/mockups/dashboard/administration/workspace-updates/available/light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/available/dark.webp) | [Light](design/mockups/dashboard/administration/workspace-updates/available/compact-light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/available/compact-dark.webp) |
+| Up to date | [Light](design/mockups/dashboard/administration/workspace-updates/up-to-date/light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/up-to-date/dark.webp) | [Light](design/mockups/dashboard/administration/workspace-updates/up-to-date/compact-light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/up-to-date/compact-dark.webp) |
+| Hub unavailable | [Light](design/mockups/dashboard/administration/workspace-updates/hub-unavailable/light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/hub-unavailable/dark.webp) | [Light](design/mockups/dashboard/administration/workspace-updates/hub-unavailable/compact-light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/hub-unavailable/compact-dark.webp) |
+| Hub update connection required | [Light](design/mockups/dashboard/administration/workspace-updates/binding-required/light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/binding-required/dark.webp) | [Light](design/mockups/dashboard/administration/workspace-updates/binding-required/compact-light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/binding-required/compact-dark.webp) |
+| Deployment control unverified | [Light](design/mockups/dashboard/administration/workspace-updates/unverified/light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/unverified/dark.webp) | [Light](design/mockups/dashboard/administration/workspace-updates/unverified/compact-light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/unverified/compact-dark.webp) |
+| Repository CI in control | [Light](design/mockups/dashboard/administration/workspace-updates/repository-ci/light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/repository-ci/dark.webp) | [Light](design/mockups/dashboard/administration/workspace-updates/repository-ci/compact-light.webp) · [Dark](design/mockups/dashboard/administration/workspace-updates/repository-ci/compact-dark.webp) |
+
+
 #### installation-recovery
 
 **Private workspace recovery** · `/dashboard/administration/recovery` · [Sitemap route](sitemap.yaml#L348)
@@ -2031,6 +2049,17 @@ Use the immutable preview bound to the actor, target, and inputs. Approval is a 
 | Update blocked by a changed installation | `/dashboard/changes/update-studio-sandbox/stale` | [Light](design/mockups/dashboard/changes/update-studio-sandbox/stale/light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/stale/dark.webp) | [Light](design/mockups/dashboard/changes/update-studio-sandbox/stale/compact-light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/stale/compact-dark.webp) |
 | Review withdrawing public recognition | `/dashboard/changes/withdraw-contributor-profile` | [Light](design/mockups/dashboard/changes/withdraw-contributor-profile/light.webp) · [Dark](design/mockups/dashboard/changes/withdraw-contributor-profile/dark.webp) | [Light](design/mockups/dashboard/changes/withdraw-contributor-profile/compact-light.webp) · [Dark](design/mockups/dashboard/changes/withdraw-contributor-profile/compact-dark.webp) |
 
+##### Draft · Exact workspace update review
+
+Proposed states for `/dashboard/changes/{planId}`. [Workspace update workflow](#26-update-the-spoke-itself)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Exact release ready for owner approval | [Light](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/dark.webp) | [Light](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/compact-light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/compact-dark.webp) |
+| Railway needs reauthorization before submission | [Light](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/dark.webp) | [Light](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/compact-light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/reauthorize/compact-dark.webp) |
+| Installed release changed | [Light](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/stale/light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/stale/dark.webp) | [Light](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/stale/compact-light.webp) · [Dark](design/mockups/dashboard/changes/update-studio-sandbox/from-spoke/stale/compact-dark.webp) |
+
+
 #### operation
 
 [Compose-to-release candidate and mockups](#proposed-compose-to-release-contract)
@@ -2171,6 +2200,18 @@ Reconcile before retry. Distinguish requested, applied, verified, blocked, and u
 | Verify the recipe and container images | `/dashboard/operations/verify-workbench-040` | [Light](design/mockups/dashboard/operations/verify-workbench-040/light.webp) · [Dark](design/mockups/dashboard/operations/verify-workbench-040/dark.webp) | [Light](design/mockups/dashboard/operations/verify-workbench-040/compact-light.webp) · [Dark](design/mockups/dashboard/operations/verify-workbench-040/compact-dark.webp) |
 | Verify the successor and its app role | `/dashboard/operations/verify-workbench-identity-next` | [Light](design/mockups/dashboard/operations/verify-workbench-identity-next/light.webp) · [Dark](design/mockups/dashboard/operations/verify-workbench-identity-next/dark.webp) | [Light](design/mockups/dashboard/operations/verify-workbench-identity-next/compact-light.webp) · [Dark](design/mockups/dashboard/operations/verify-workbench-identity-next/compact-dark.webp) |
 | Wrong role blocks cutover | `/dashboard/operations/verify-workbench-identity-next/role-mismatch` | [Light](design/mockups/dashboard/operations/verify-workbench-identity-next/role-mismatch/light.webp) · [Dark](design/mockups/dashboard/operations/verify-workbench-identity-next/role-mismatch/dark.webp) | [Light](design/mockups/dashboard/operations/verify-workbench-identity-next/role-mismatch/compact-light.webp) · [Dark](design/mockups/dashboard/operations/verify-workbench-identity-next/role-mismatch/compact-dark.webp) |
+
+##### Draft · Workspace update progress and verification
+
+Proposed states for `/dashboard/operations/{operationId}`. [Workspace update workflow](#26-update-the-spoke-itself)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Applying the approved release | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/dark.webp) | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/compact-light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/compact-dark.webp) |
+| Saved operation waiting for Railway | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/dark.webp) | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/compact-light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/compact-dark.webp) |
+| Provider verified, local owner check due | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/verify-local/light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/verify-local/dark.webp) | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/verify-local/compact-light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/verify-local/compact-dark.webp) |
+| Workspace update verified | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/complete/light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/complete/dark.webp) | [Light](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/complete/compact-light.webp) · [Dark](design/mockups/dashboard/operations/update-studio-sandbox/from-spoke/complete/compact-dark.webp) |
+
 
 ### Hub workspaces and commerce
 

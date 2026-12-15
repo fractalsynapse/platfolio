@@ -8,6 +8,7 @@ import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contrac
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
 import { managedSignInRegistration } from '../../control-plane/src/hub-sign-in-registration.ts';
 import { createProductClient } from '@platfolio/ui/sdk';
+import { readManagedUpdateCredential } from '@platfolio/workspaces/managed-update-proof';
 import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
@@ -70,10 +71,12 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
           return { expires: Date.now() + 60_000, workspaces: [{ id: 'approved-workspace', name: 'Approved workspace' }],
             async launch() { assert.fail('launches must advance the durable journal'); },
             async recover(input, observer, recovery) {
+              assert.equal(recovery.deploymentControl, 'hub_managed');
               assert.deepEqual(input.environments, ['production']);
               assert.equal(input.workspaceId, 'approved-workspace');
               assert.equal(input.ownerEmail, 'workspace-owner@example.test');
               assert.ok(recovery.firstSignIn);
+              assert.equal(readManagedUpdateCredential(recovery.managedUpdateCredential)?.binding, recovery.id);
               const firstSignIn = await recovery.firstSignIn('production');
               administratorVerifier = (await recovery.identityAdministrator?.('production'))?.verifier;
               assert.ok(administratorVerifier && administratorVerifier !== firstSignIn.verifier);
@@ -89,8 +92,12 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               await observer.step('Verified production', 'READY');
             },
             async maintain(target, action, observer, beforeWrite) {
-              const { hubSignInRegistration, identityAdministrator, ...placement } = target;
-              if (action.action === 'update') assert.ok(identityAdministrator?.verifier && identityAdministrator.salt);
+              const { hubSignInRegistration, identityAdministrator, deploymentControl, managedUpdateCredential, ...placement } = target;
+              assert.equal(deploymentControl, action.action === 'update' ? 'hub_managed' : undefined);
+              if (action.action === 'update') {
+                assert.ok(identityAdministrator?.verifier && identityAdministrator.salt);
+                assert.equal(readManagedUpdateCredential(managedUpdateCredential)?.binding, target.id);
+              }
               assert.deepEqual(placement, { id: priorId, projectId: priorProject, workspaceId: 'approved-workspace',
                 name: 'existing-spoke', requested: ['production'] });
               if (action.action === 'wipe') {
