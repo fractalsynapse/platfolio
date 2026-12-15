@@ -1000,6 +1000,17 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.11.0]
+
+### Changed — Verify the production hub through the shared release pipeline (#288)
+
+The release workflow deploys the tested image digests to the production
+environment of the same Railway project used by staging. The hub and private
+workspaces share the installation planner, provider plugins, and readiness
+checks. Team-scoped signed installers support launch, resume, upgrade, and
+removal on the original project. The first production verification covers
+the hub with Stripe off and checkout paused.
+
 ## [0.10.0]
 
 ### Added — Private platform hosting pilot (#288)
