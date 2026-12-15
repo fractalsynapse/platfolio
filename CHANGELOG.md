@@ -1005,7 +1005,7 @@ contracts are available as drafts for the signed-in design and contract review.
 ### Fixed — Require the registry on hosted hub deployments
 
 Hub CI checks its private R2 bucket before applying the deployment and verifies both
-the OCI gateway and backend. Marketplace publishing still requires an approved team.
+the OCI gateway and backend. The registry setup grants no first-party publishing rights.
 
 ## [0.11.1]
 

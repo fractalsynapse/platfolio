@@ -524,7 +524,7 @@ variables:
     secret: false
     environments: all
     deployedTo: railway:variable
-    note: "Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset."
+    note: "Hub team ID approved for first-party template publication and Platfolio offers."
   - name: PLATFOLIO_SUPPORT_PROJECT
     kind: value
     secret: false
@@ -844,7 +844,7 @@ variables:
     secret: false
     environments: [staging, production]
     deployedTo: github:environment-variable
-    note: "Optional hub OCI gateway hostname. CI publishes its Railway DNS requirements. Production requires its own R2 bucket and approved publisher team."
+    note: "Required OCI gateway hostname for hosted hub CI. CI publishes the Railway DNS requirements. Each hub uses its own private R2 bucket."
   - name: PLATFOLIO_ARTIFACT_R2_ORIGIN
     kind: value
     secret: false

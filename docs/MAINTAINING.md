@@ -585,7 +585,7 @@ Routine hub deployments require explicit project and environment IDs.
 | Initial owner and Keycloak | Variable `PLATFOLIO_INSTALL_OWNER_EMAIL`. Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, `KC_BOOTSTRAP_ADMIN_PASSWORD` |
 | Workspace launch | `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`. Register the client against the hub API's `/api/v1/hosting/installation-authorization/callback` |
 | Hub registry | Required on hosted hubs. Set `PLATFOLIO_HUB_ARTIFACT_HOST`, `PLATFOLIO_ARTIFACT_R2_ORIGIN`, `PLATFOLIO_ARTIFACT_R2_BUCKET`, and the two `PLATFOLIO_ARTIFACT_R2_*` access secrets. Use a separate private bucket and a bucket-scoped object credential for each environment |
-| Marketplace publishing | Set `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` only when an exact team is approved to publish |
+| First-party marketplace publication | Set `PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM` only for the exact team approved for first-party template publication and Platfolio offers |
 | Commerce | Keep `PLATFOLIO_STRIPE_MODE=off` and `PLATFOLIO_STRIPE_CHECKOUT=paused` for the hosting pilot |
 | Optional capabilities | Mail, recovery and shared-service settings are listed in the [environment registry](../environment.yaml) |
 
