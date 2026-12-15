@@ -1591,8 +1591,10 @@ The `0.11.1` Release omitted the artifact gateway and backend because production
 
 - [x] Create the separate `platfolio-marketplace-production` R2 bucket and verify public access is disabled. [R2 bucket](https://dash.cloudflare.com/bf5e29987a8968cae9f2a2cbd87ff966/r2/default/buckets/platfolio-marketplace-production)
 - [x] Verify locally that hub CI rejects missing registry configuration and that adding both registry services to an existing production environment preserves the five installed workloads, existing volumes, and staging inventory.
-- [ ] Save the production-only bucket credential in CI. Deploy through a reviewed stable release and verify both registry services, DNS, TLS, and Stripe off with checkout paused.
-- [ ] Pull and verify an exact Platfolio image digest through the production gateway with a short-lived pull grant. Record the digest and anonymous denial.
+- [x] Save the production-only R2 credential in the protected GitHub environment and deploy the approved `0.11.2` release. The first attempt timed out before the registry certificate was issued. The same-tag retry verified DNS, TLS, the gateway, the private backend, and the R2 storage round trip. [Approved production release](https://github.com/fractalsynapse/platfolio/pull/547) · [Passing deployment](https://github.com/fractalsynapse/platfolio/actions/runs/49614107127/job/152818081737)
+- [x] Use a short-lived pull grant to fetch the production Site image at `registry.platfolio.dev/releases/platfolio/0.11.2/site@sha256:70429f2c81e2d016f2b0531fa22c7214043777e499affe2522ca772e4588dee6`. The manifest graph and blob bytes matched their pinned digests. The same manifest returned HTTP 401 anonymously, and a request outside the grant returned HTTP 404.
+
+An independent read-back at 2:05 PM ET on December 15 verified `0.11.2` at `4dbd354`, including the Site, API, Keycloak and the installed image pins. Railway retained the five existing production service IDs and two volume IDs in the original `platfolio-hub` project. Both new registry services are healthy, and the staging deployments and volumes match their pre-release inventory. The deployed production API reports Stripe `off` and checkout `paused`. [Production project](https://railway.com/project/dcd5261a-f281-4510-a7af-b0381192c07a)
 
 ## P7 · Marketplace publishing and delivery
 
