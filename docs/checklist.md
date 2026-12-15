@@ -1512,7 +1512,8 @@ after saving DNS. CI recorded the final pass 2m 39s later.
 
 - [x] Set the scoped SMTP variables and encrypted SMTP password in the `production-hub` GitHub environment. Verify that Stripe is off and checkout is paused.
 - [x] Verify the corrected production plan with fresh Keycloak and an authenticated TLS Mailpit relay in a disposable Compose project. The `0.11.0` identity image sent its bootstrap test email to the fixture owner, exposed account recovery and registration, and accepted owner sign-in. The test project was removed. [Image smoke test](../scripts/smoke-hub-mail.ts)
-- [ ] Pass the fresh-realm smoke in the staging image build, then verify bootstrap on the production hub through a new approved tagged release.
+- [x] Pass the fresh-realm SMTP smoke on the exact staging `0.11.1` candidate `4a15671f`. The maintainer also confirmed that staging email arrived and account setup worked. [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/49468082526)
+- [x] Bootstrap the previously unset production relay through the approved `0.11.1` Release. The site, API and Keycloak passed HTTPS checks against the pinned `faf949e5` build at 1:28:53 a.m. ET on December 15. Keycloak offered registration and email recovery after bootstrap, and CI passed at 1:29:04 a.m. ET. Both Railway environments retained their service and volume IDs. Staging kept its existing deployments. Stripe remained off and checkout remained paused. [Approved promotion](https://github.com/fractalsynapse/platfolio/pull/543) · [Passing Release](https://github.com/fractalsynapse/platfolio/actions/runs/49475577237)
 - [ ] Confirm the production owner received the verification message and activated their email. Review the Fractal Synapse production spoke launch after the hub is ready.
 
 #### Earlier cutover preflight
