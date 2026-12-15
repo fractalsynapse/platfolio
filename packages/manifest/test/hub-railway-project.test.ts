@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { checkRecoveredPublication, hubMail } from '../../../scripts/deploy-hub.ts';
+import { checkRecoveredPublication, hostedHubRegistry, hubMail } from '../../../scripts/deploy-hub.ts';
 import { hubPlan } from '../../deployments/src/hosting/railway-hub-plan.ts';
 import { bindHubDeployment, bootstrapHubProject, hubProjectName, resolveRailwayHubTarget } from '../../workspaces/src/railway-hub-target.ts';
 import { listRailwayProjects } from '../../contracts/src/railway-project.ts';
@@ -74,6 +74,25 @@ test('routine hub deployment fails closed without the two exact environment bind
   assert.equal(mock.environments.size, 1);
 });
 
+const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-production-registry' };
+
+test('hosted hub CI requires the registry address, private bucket and both object credentials', () => {
+  const env = {
+    PLATFOLIO_HUB_ARTIFACT_HOST: 'registry.example.com',
+    PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin,
+    PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket,
+    PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: 'fixture-access',
+    PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: 'fixture-secret',
+  };
+  assert.throws(() => hostedHubRegistry({}), /required hub registry/);
+  for (const key of Object.keys(env)) {
+    assert.throws(() => hostedHubRegistry({ ...env, [key]: '' }), /registry hostname|R2 S3 endpoint|bucket credentials/);
+  }
+  assert.deepEqual(hostedHubRegistry(env), {
+    host: env.PLATFOLIO_HUB_ARTIFACT_HOST, r2, accessKey: 'fixture-access', secretKey: 'fixture-secret',
+  });
+});
+
 function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<typeof hubMail>>['settings'], artifacts?: string) {
   const host = (service: string) => `${service}-${target}.example.com`;
   const pin = (image: string) => {
@@ -82,7 +101,7 @@ function plan(target: Name, revision: string, mail?: NonNullable<ReturnType<type
   };
   return hubPlan(target, pin, { site: host('site'), api: host('api'), identity: host('auth'), ...(artifacts ? { artifacts } : {}) },
     'owner@example.com', undefined, undefined, target === 'production' ? '1.2.3' : undefined,
-    undefined, undefined, undefined, undefined, { mail });
+    target === 'production' && artifacts ? r2 : undefined, undefined, undefined, undefined, { mail });
 }
 
 test('hub bootstrap mail references its password only on Keycloak in either environment', () => {
@@ -186,6 +205,19 @@ test('hub template placement, lost reply recovery, and in-place updates share on
     stage.map(({ id }) => id));
   assert.deepEqual(snapshot(productionId), other);
   assert.equal(calls('templateDeployV2'), 3);
+  const stagingWithRegistry = snapshot(stagingId);
+  const productionPlan = plan('production', 'c', undefined, 'registry-production.example.com');
+  const productionRegistry = await deploy('production', productionId, productionPlan);
+  assert.deepEqual(productionRegistry.filter(({ name }) => name.startsWith('artifact-')).map(({ name }) => name).sort(),
+    ['artifact-backend-production', 'artifact-gateway-production']);
+  assert.deepEqual(productionRegistry.filter(({ name }) => !name.startsWith('artifact-')).map(({ id }) => id),
+    production.map(({ id }) => id));
+  assert.deepEqual(snapshot(productionId).volumes, other.volumes);
+  assert.ok(snapshot(productionId).variables.some(([key, value]) => key.endsWith(':REGISTRY_STORAGE_S3_BUCKET') && value === r2.bucket));
+  assert.deepEqual(snapshot(stagingId), stagingWithRegistry);
+  assert.equal(calls('templateDeployV2'), 4);
+  assert.deepEqual(await deploy('production', productionId, productionPlan), productionRegistry);
+  assert.equal(calls('templateDeployV2'), 4);
   assert.equal(mock.projects.size, 1);
   assert.equal(mock.environments.size, names.length);
 });

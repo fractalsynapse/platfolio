@@ -1000,6 +1000,13 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.11.2]
+
+### Fixed — Require the registry on hosted hub deployments
+
+Hub CI checks its private R2 bucket before applying the deployment and verifies both
+the OCI gateway and backend. The registry setup grants no first-party publishing rights.
+
 ## [0.11.1]
 
 ### Fixed — Bootstrap production hub mail through CI (#288)

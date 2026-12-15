@@ -51,8 +51,8 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   const artifacts = hosts.artifacts && hubHostname(hosts.artifacts);
   if (r2 && !artifacts) throw new Error('Configure the hub artifact hostname before selecting R2 storage.');
   if (artifacts && target === 'preview') throw new Error('Preview does not expose an OCI gateway.');
-  if (artifacts && target === 'production' && (!r2 || !publisherTeam)) {
-    throw new Error('The production OCI gateway requires its own R2 storage and an approved publisher team.');
+  if (artifacts && target === 'production' && !r2) {
+    throw new Error('The production OCI gateway requires its own R2 storage.');
   }
   if (recoverySpoke && (target !== 'staging' || !r2 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(recoverySpoke))) {
     throw new Error('Recover this publication only on the staging hub with its private registry.');
@@ -127,7 +127,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
           PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
           PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
           PLATFOLIO_STRIPE_RELEASE_PILOT: stripe?.checkout?.pilot ? JSON.stringify(stripe.checkout.pilot) : '',
-          ...(publisherTeam ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam } : {}),
+          ...(target !== 'preview' ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam ?? '' } : {}),
           ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '',
             PLATFOLIO_STAGING_SHARED_IDENTITY: stageSharedIdentity ? 'on' : 'off' } : {}),
           ...(crossSpokeServices ? { PLATFOLIO_CROSS_SPOKE_SERVICES: crossSpokeServices } : {}),

@@ -1512,8 +1512,10 @@ after saving DNS. CI recorded the final pass 2m 39s later.
 
 - [x] Set the scoped SMTP variables and encrypted SMTP password in the `production-hub` GitHub environment. Verify that Stripe is off and checkout is paused.
 - [x] Verify the corrected production plan with fresh Keycloak and an authenticated TLS Mailpit relay in a disposable Compose project. The `0.11.0` identity image sent its bootstrap test email to the fixture owner, exposed account recovery and registration, and accepted owner sign-in. The test project was removed. [Image smoke test](../scripts/smoke-hub-mail.ts)
-- [ ] Pass the fresh-realm smoke in the staging image build, then verify bootstrap on the production hub through a new approved tagged release.
-- [ ] Confirm the production owner received the verification message and activated their email. Review the Fractal Synapse production spoke launch after the hub is ready.
+- [x] Pass the fresh-realm SMTP smoke on the exact staging `0.11.1` candidate `4a15671f`. The maintainer also confirmed that staging email arrived and account setup worked. [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/49468082526)
+- [x] Bootstrap the previously unset production relay through the approved `0.11.1` Release. The site, API and Keycloak passed HTTPS checks against the pinned `faf949e5` build at 1:28:53 a.m. ET on December 15. Keycloak offered registration and email recovery after bootstrap, and CI passed at 1:29:04 a.m. ET. Both Railway environments retained their service and volume IDs. Staging kept its existing deployments. Stripe remained off and checkout remained paused. [Approved promotion](https://github.com/fractalsynapse/platfolio/pull/543) · [Passing Release](https://github.com/fractalsynapse/platfolio/actions/runs/49475577237)
+- [x] Confirm production owner email delivery and account setup. The maintainer received the verification message, confirmed the address shows Verified, and changed their Platfolio password.
+- [ ] Review the Fractal Synapse production spoke launch with its owner.
 
 #### Earlier cutover preflight
 
@@ -1582,6 +1584,15 @@ With the approved settings, the original company Compose has three remaining pla
 - [ ] Verify a subsequent app-only update and a subsequent Platfolio hub and spoke update independently. Record the previous and applied pins and verify that app access and data survive.
 
 The earlier `0.10.0` rollout verified the production hub before Railway was reset. It did not launch the private production workspace or company platform. On December 12, the current `platfolio-hub` project's `production` environment reported zero services, and the public production Site, API, and Identity checks failed TLS verification. GitHub's production environment still showed Stripe `off` and checkout `paused`. The new pilot requires a reviewed candidate for the current topology and a verified hosted recovery path. The maintainer directed completion of the remaining Phase 7 delivery check, then Phase 6 hosted acceptance and this pilot, before Phase 8.
+
+### Production hub registry
+
+The `0.11.1` Release omitted the artifact gateway and backend because production registry settings were absent. Its public check used the configured host list, so it passed after the Site, API, and Identity checks without requiring a registry. [Production Release](https://github.com/fractalsynapse/platfolio/actions/runs/49475577237)
+
+- [x] Create the separate `platfolio-marketplace-production` R2 bucket and verify public access is disabled. [R2 bucket](https://dash.cloudflare.com/bf5e29987a8968cae9f2a2cbd87ff966/r2/default/buckets/platfolio-marketplace-production)
+- [x] Verify locally that hub CI rejects missing registry configuration and that adding both registry services to an existing production environment preserves the five installed workloads, existing volumes, and staging inventory.
+- [ ] Save the production-only bucket credential in CI. Deploy through a reviewed stable release and verify both registry services, DNS, TLS, and Stripe off with checkout paused.
+- [ ] Pull and verify an exact Platfolio image digest through the production gateway with a short-lived pull grant. Record the digest and anonymous denial.
 
 ## P7 · Marketplace publishing and delivery
 
