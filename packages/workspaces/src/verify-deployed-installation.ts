@@ -111,7 +111,7 @@ export async function verifyDeployedInstallation(target: Target,
     if (requireRegistration) {
       const html = await login.text();
       if (!login.ok || !/id="kc-register"\s+href="[^"]*\/login-actions\/registration\b/.test(html)) {
-        throw new Error('Staging mail is not ready. Keycloak did not offer public registration after SMTP setup.');
+        throw new Error('Hub mail is not ready. Keycloak did not offer public registration after SMTP setup.');
       }
     } else {
       await login.body?.cancel();

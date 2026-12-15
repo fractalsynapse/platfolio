@@ -1508,6 +1508,13 @@ Elapsed between staging verification and merging the protected promotion was
 Production candidate took 35m 05s. The first full HTTPS check passed 2m 21s
 after saving DNS. CI recorded the final pass 2m 39s later.
 
+#### Production hub mail and first sign-in
+
+- [x] Set the scoped SMTP variables and encrypted SMTP password in the `production-hub` GitHub environment. Verify that Stripe is off and checkout is paused.
+- [x] Verify the corrected production plan with fresh Keycloak and an authenticated TLS Mailpit relay in a disposable Compose project. The `0.11.0` identity image sent its bootstrap test email to the fixture owner, exposed account recovery and registration, and accepted owner sign-in. The test project was removed. [Image smoke test](../scripts/smoke-hub-mail.ts)
+- [ ] Pass the fresh-realm smoke in the staging image build, then verify bootstrap on the production hub through a new approved tagged release.
+- [ ] Confirm the production owner received the verification message and activated their email. Review the Fractal Synapse production spoke launch after the hub is ready.
+
 #### Earlier cutover preflight
 
 The December 12 preflight found the previous Railway production environment empty and the public hostnames failing TLS validation. See [Production hub CI/CD verification](#production-hub-cicd-verification) for the current Railway target and tagged hub deployment. The checks below track the broader hosting cutover, including the production spoke, the company platform, and recovery.
