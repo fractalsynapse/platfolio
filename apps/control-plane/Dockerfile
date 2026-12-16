@@ -8,13 +8,31 @@
 #
 # No secret is read at build time and none is baked in: a platfolio container that could hold a tenant
 # credential would defeat the custody model.
+# Verify npm release provenance using the pinned GitHub CLI. Only its binary reaches the runtime image.
+FROM node:22-bookworm-slim AS integration-attestation-cli
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) checksum=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270 ;; \
+      arm64) checksum=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f ;; \
+      *) exit 1 ;; \
+    esac; \
+    asset="gh_2.107.0_linux_$TARGETARCH"; \
+    curl --fail --silent --show-error --location --retry 3 "https://github.com/cli/cli/releases/download/v2.107.0/$asset.tar.gz" --output /tmp/gh.tar.gz; \
+    printf '%s  %s\n' "$checksum" /tmp/gh.tar.gz | sha256sum -c -; \
+    tar -xzf /tmp/gh.tar.gz -C /tmp "$asset/bin/gh"; \
+    install "/tmp/$asset/bin/gh" /usr/local/bin/gh
+
 FROM node:22-bookworm-slim AS control-plane-runtime
 
 # git is a RUNTIME dependency of the source-control seam, not a build nicety: the `git` driver (D50) shells out
 # to the binary. Without it the driver fails with ENOENT inside a container, which is exactly what happened on
 # the first live run -- and the discovery came from calling the endpoint, not from reading the Dockerfile. A
 # capability the configuration advertises has to be something the artifact can perform.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates openssh-client && rm -rf /var/lib/apt/lists/*
+
+COPY --from=integration-attestation-cli /usr/local/bin/gh /usr/local/bin/gh
 
 WORKDIR /app
 ENV PNPM_HOME=/app/.pnpm-home NODE_ENV=production PORT=8080 HOST=0.0.0.0
@@ -25,6 +43,7 @@ RUN echo 'node-linker=hoisted' > /app/.npmrc
 COPY package.json pnpm-workspace.yaml tsconfig.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/kernel/package.json packages/kernel/
+COPY packages/integration-marketplace/package.json packages/integration-marketplace/
 COPY packages/manifest/package.json packages/manifest/
 COPY packages/api-contract/package.json packages/api-contract/
 COPY packages/catalog/package.json packages/catalog/
@@ -49,6 +68,7 @@ COPY db ./db
 COPY scripts/spoke-package-admission.ts ./scripts/spoke-package-admission.ts
 COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
+COPY packages/integration-marketplace ./packages/integration-marketplace
 COPY packages/plugin-sdk ./packages/plugin-sdk
 COPY .platfolio/plugins ./.platfolio/plugins
 COPY packages/api-contract ./packages/api-contract

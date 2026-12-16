@@ -18,7 +18,7 @@ type Operation = components['schemas']['Operation'];
 export type AppDraftScope = { teamId: string; personId: string };
 type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' |
   'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition' | 'workspaceReviewCompleted' | 'reviseAppDraft' | 'findAppDefinition'>;
-export type ReadCompose = (scope: AppDraftScope, source: GithubComposeRead) => Promise<GithubComposeFile | undefined>;
+export type ReadCompose = (scope: AppDraftScope & { appId?: string }, source: GithubComposeRead) => Promise<GithubComposeFile | undefined>;
 
 export type VerifyAcquisition = (scope: AppDraftScope, target: { id: string; name: string }, receipt: SpokeAcquiredRelease['acquisition']) => Promise<boolean>;
 export type AppDraftInputs = { readCompose?: ReadCompose | undefined; verifyAcquisition?: VerifyAcquisition | undefined };

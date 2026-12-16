@@ -20,12 +20,13 @@ type BuildStore = Pick<Store, 'reserveAppBuild' | 'readAppBuild' | 'pendingAppBu
 type ReportAssignment = { buildId: string; attempt: number };
 export type SourceBuildWorker = {
   readCompose?: ReadCompose | undefined;
+  beginWorkflow?(appId: string, start: (pin: NonNullable<AppBuild['githubBinding']>) => Promise<void>): Promise<boolean>;
   dispatch(input: GithubBuildRequest): Promise<GithubBuildResult | undefined>;
   observe(input: GithubBuildObservation): Promise<GithubBuildResult | undefined>;
   verify(input: SpokeBuildImages): Promise<SpokeVerifiedBuild | undefined>;
-  releaseImage?(input: { source: NonNullable<Parameters<ReadCompose>[1]>; service: string; singleBuild: boolean }): Promise<string | undefined>;
-  resolveImage?(image: string): Promise<string | undefined>;
-  collectImage?(input: { app: string; service: string; image: string }): Promise<{
+  releaseImage?(input: { source: NonNullable<Parameters<ReadCompose>[1]>; service: string; singleBuild: boolean }, appId?: string): Promise<string | undefined>;
+  resolveImage?(image: string, appId?: string): Promise<string | undefined>;
+  collectImage?(input: { app: string; service: string; image: string }, appId?: string): Promise<{
     artifact: SpokeVerifiedBuild['artifacts'][number]; verifiedAt: string; upstream: string;
   } | undefined>;
 };
@@ -126,8 +127,8 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       const reference = item.resolved ?? item.reference ?? (app.definition.tag ? await worker.releaseImage?.({
         source: app.definition, service: item.service,
         singleBuild: inspectComposeSource(composeRuntimeSource(app.compose)).services.filter(({ source }) => source === 'build').length === 1,
-      }) : undefined);
-      const pinned = item.resolved ?? (reference && await worker.resolveImage?.(reference));
+      }, record.appId) : undefined);
+      const pinned = item.resolved ?? (reference && await worker.resolveImage?.(reference, record.appId));
       if (!pinned || !/@sha256:[a-f0-9]{64}$/.test(pinned)) {
         await write(current, { state: 'failed', reason: 'registry' });
         return;
@@ -138,7 +139,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
         if (!next) return;
         current = next;
       }
-      const result = await worker.collectImage?.({ app: app.slug, service: item.service, image: pinned });
+      const result = await worker.collectImage?.({ app: app.slug, service: item.service, image: pinned }, record.appId);
       if (!result || result.artifact.service !== item.service || result.artifact.digest !== pinned.split('@')[1] ||
         !result.artifact.repository.endsWith('/' + registryBuildNamespace(teamId, app.slug) + '/' + item.service) || result.upstream !== pinned) {
         await write(current, { state: 'failed', reason: 'registry' });
@@ -163,7 +164,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       return;
     }
     if (current.state === 'queued' && current.preparation?.entries.every(({ source }) => source !== 'build')) {
-      const file = await worker.readCompose?.({ teamId, personId: current.actorId }, { ...app.definition, tag: current.source.tag });
+      const file = await worker.readCompose?.({ teamId, personId: current.actorId, appId: current.appId }, { ...app.definition, tag: current.source.tag });
       if (file?.commit !== current.source.commit || file.text !== app.compose.text) await write(current, { state: 'failed', reason: 'source' });
       else await write(current, { state: 'awaiting_artifacts' });
       return;
@@ -188,14 +189,26 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
     const first = current.state === 'queued';
     if (first && current.source.commit !== current.definitionCommit) {
       const source = { ...app.definition, commit: current.source.commit, tag: current.source.tag };
-      const file = await worker.readCompose?.({ teamId, personId: current.actorId }, source);
+      const file = await worker.readCompose?.({ teamId, personId: current.actorId, appId: current.appId }, source);
       if (file?.text !== app.compose.text) {
         await write(current, { state: 'failed', reason: 'source' });
         return;
       }
     }
+    if (first && worker.beginWorkflow) {
+      const started = await worker.beginWorkflow(current.appId, async githubBinding => {
+        const row = await write(current, { state: 'dispatching', githubBinding });
+        if (row) await dispatch(row, true);
+      });
+      if (!started) await write(current, { state: 'failed', reason: 'connection' });
+      return;
+    }
     const row = first ? await write(current, { state: 'dispatching' }) : current;
     if (!row) return;
+    await dispatch(row, first);
+  }
+
+  async function dispatch(row: AppBuild, first: boolean) {
     const input = { ...row.source, buildId: row.id, attempt: row.attempt };
     const result = first ? await worker.dispatch(input) : await worker.observe({ ...input, ...(row.runId ? { runId: row.runId } : {}) });
     if (!result || result.state === 'unconfirmed') {
@@ -333,7 +346,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       if (record.state !== 'failed' && record.state !== 'uncertain') return { status: 409, reason: 'This build has no failure to retry.' } as const;
       const next = record.state === 'uncertain' ? { state: record.runId ? 'running' as const : 'dispatching' as const }
         : record.reason === 'registry' ? { state: 'awaiting_artifacts' as const }
-        : { state: 'queued' as const, attempt: record.attempt + 1, runId: undefined, artifactReport: undefined };
+        : { state: 'queued' as const, attempt: record.attempt + 1, runId: undefined, artifactReport: undefined, githubBinding: undefined };
       const saved = await write(record, { ...next, reason: undefined, retryKeys: [...retryKeys, retryKey] });
       if (!saved) {
         const updated = await store.readAppBuild(id);

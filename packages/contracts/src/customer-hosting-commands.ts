@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { appIntegrationEvidence, serverOperation } from './app-provider-integrations.ts';
 import { ManagedRegistryKeyInputSchema, RegistryUpstreamAttachSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
 import { GithubComposeFilesRequestSchema, GithubComposeReadSchema, GithubPublicSourceReleaseSchema, GithubTagRequestSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
@@ -33,6 +34,8 @@ export const HostingTargetSchema = z.object({
   provider: HostingProviderIdSchema,
   workspaceId: z.string().min(1).max(128).optional(),
   workerReport: WorkerReportDeliverySchema.optional(),
+  appIntegrations: appIntegrationEvidence.optional(),
+  serverOperation: serverOperation.optional(),
   artifact: artifact.optional(),
   build: z.strictObject({ id: z.uuid(), environment: z.enum(['staging', 'production']),
     images: SpokeVerifiedBuildSchema.shape.artifacts }).optional(),
@@ -105,6 +108,7 @@ const reviewedConfiguration = z.strictObject({ projectId: z.string().min(1).max(
 export type ReviewedConfigurationWrite = z.infer<typeof reviewedConfiguration>;
 export const ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
+  plan: InfraPlanSchema.optional(),
   checkOnly: z.literal(true).optional(),
   configuration: reviewedConfiguration.optional(),
 }).refine(({ configuration, service }) => !configuration || Boolean(service));
@@ -202,8 +206,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-product-browse', z.strictObject({
-    path: z.string().regex(/^\/(?:system|platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?)$/),
-    query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit']),
+    path: z.string().regex(/^\/(?:system|(?:platforms|integrations)(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?)$/),
+    query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit', 'category']),
       z.union([z.string().max(2048), z.number().int()])),
   })),
   command('marketplace-shared-services', z.strictObject({
@@ -315,6 +319,13 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     target: HostingTargetSchema,
     environment: z.enum(['production', 'staging']),
     mounts: volumeMount.array().min(1).max(100),
+  })),
+  command('hosting-server-connection', empty),
+  command('server-connection-info', empty),
+  command('hosting-app-provider', z.strictObject({
+    adapter: z.enum(['server', 'cloudflare', 'railway']),
+    mode: z.enum(['preview', 'apply', 'observe', 'redeploy', 'rollback-check', 'rollback']),
+    target: HostingTargetSchema, plan: InfraPlanSchema,
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
   command('hosting-app-domains', appDomainTarget),

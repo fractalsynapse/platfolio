@@ -13,6 +13,7 @@ type Write = (record: Record, result: Result) => Promise<Record | undefined>;
 
 export function reviewedRedeployInput(review: DeploymentReview, target: HostingTarget, prior: Record): ReviewedRedeploy {
   return { target, environment: prior.environment, previous: prior.observed!,
+    ...(review.appIntegrations?.r2 && review.providerPlan ? { plan: review.providerPlan } : {}),
     ...(review.redeployService ? { service: review.redeployService } : {}),
     ...(review.configurationWrite ? { configuration: review.configurationWrite } : {}) };
 }

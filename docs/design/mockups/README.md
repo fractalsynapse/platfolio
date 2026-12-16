@@ -1,5 +1,53 @@
 # Platfolio page mockups
 
+## Marketplace integrations candidate
+
+Draft states place integration discovery under **Marketplace → Integrations** and follow package activation, provider connection, scoped use, and disable. Publishing shows submission of an exact npm release and the hub reviewer’s decision. The [interactive preview](marketplace/integrations/preview.html) uses example data and includes a header switcher for the hub teams, public catalog, private workspace, and reviewer. [Workflow, route mapping, and contract review](../../design-index.md#marketplace-integrations-draft)
+
+### Discover marketplace integrations
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Hub Marketplace · Integrations catalog | [Light](marketplace/integrations/catalog/light.webp) · [Dark](marketplace/integrations/catalog/dark.webp) | [Light](marketplace/integrations/catalog/compact-light.webp) · [Dark](marketplace/integrations/catalog/compact-dark.webp) |
+| Official GitHub release and capabilities | [Light](marketplace/integrations/github/official/light.webp) · [Dark](marketplace/integrations/github/official/dark.webp) | [Light](marketplace/integrations/github/official/compact-light.webp) · [Dark](marketplace/integrations/github/official/compact-dark.webp) |
+| Review GitHub enable for a hub team | [Light](marketplace/integrations/github/enable/light.webp) · [Dark](marketplace/integrations/github/enable/dark.webp) | [Light](marketplace/integrations/github/enable/compact-light.webp) · [Dark](marketplace/integrations/github/enable/compact-dark.webp) |
+| First blocker · Community release cannot run on the hub | [Light](marketplace/integrations/northline-dns/hub-blocked/light.webp) · [Dark](marketplace/integrations/northline-dns/hub-blocked/dark.webp) | [Light](marketplace/integrations/northline-dns/hub-blocked/compact-light.webp) · [Dark](marketplace/integrations/northline-dns/hub-blocked/compact-dark.webp) |
+
+### Enable an integration in a private workspace
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Spoke Marketplace · Browse or add from npm | [Light](dashboard/teams/product-engineering/marketplace/integrations/catalog/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/catalog/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/catalog/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/catalog/compact-dark.webp) |
+| First blocker · Incompatible npm release | [Light](dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/compact-dark.webp) |
+| Validated unlisted npm package ready to review | [Light](dashboard/teams/product-engineering/marketplace/integrations/npm-validated/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/npm-validated/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/npm-validated/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/npm-validated/compact-dark.webp) |
+| Review Cloudflare enable for Starter Web | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/compact-dark.webp) |
+| Cloudflare enabled with a scoped next action | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/compact-dark.webp) |
+| Installed releases with independent platform scopes | [Light](dashboard/teams/product-engineering/marketplace/integrations/installed/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/installed/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/installed/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/installed/compact-dark.webp) |
+
+### Use an integration in an app
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| First blocker · App needs a DNS zone connection | [Light](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/light.webp) · [Dark](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/dark.webp) | [Light](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-dark.webp) |
+| Review DNS zone permissions · Wrong zone selected | [Light](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/light.webp) · [Dark](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/dark.webp) | [Light](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-dark.webp) |
+| Verified DNS and HTTPS on Starter Web production | [Light](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/light.webp) · [Dark](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/dark.webp) | [Light](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-light.webp) · [Dark](dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-dark.webp) |
+
+### Disable an integration
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Review Cloudflare disable and affected DNS work | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/compact-dark.webp) |
+| Disabled · Connection and release evidence retained | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/dark.webp) | [Light](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/compact-light.webp) · [Dark](dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/compact-dark.webp) |
+
+### Publish an integration for review
+
+| Draft state | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Validate the exact npm release and publisher proof | [Light](dashboard/teams/fractalsynapse/publishing/integrations/submit/light.webp) · [Dark](dashboard/teams/fractalsynapse/publishing/integrations/submit/dark.webp) | [Light](dashboard/teams/fractalsynapse/publishing/integrations/submit/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/publishing/integrations/submit/compact-dark.webp) |
+| Publisher status · Submitted for hub review | [Light](dashboard/teams/fractalsynapse/publishing/integrations/submitted/light.webp) · [Dark](dashboard/teams/fractalsynapse/publishing/integrations/submitted/dark.webp) | [Light](dashboard/teams/fractalsynapse/publishing/integrations/submitted/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/publishing/integrations/submitted/compact-dark.webp) |
+| Hub reviewer · Scope, validation and publication eligibility | [Light](dashboard/administration/integration-reviews/northline-dns/light.webp) · [Dark](dashboard/administration/integration-reviews/northline-dns/dark.webp) | [Light](dashboard/administration/integration-reviews/northline-dns/compact-light.webp) · [Dark](dashboard/administration/integration-reviews/northline-dns/compact-dark.webp) |
+| Publisher status · Approved and published for spokes | [Light](dashboard/teams/fractalsynapse/publishing/integrations/published/light.webp) · [Dark](dashboard/teams/fractalsynapse/publishing/integrations/published/dark.webp) | [Light](dashboard/teams/fractalsynapse/publishing/integrations/published/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/publishing/integrations/published/compact-dark.webp) |
+
 ## Independent spoke marketplace pairing
 
 The hub team owner reviews marketplace-only access for an independently deployed workspace. [Contract and workflow](../../design-index.md#independently-deployed-spoke-marketplace-pairing)

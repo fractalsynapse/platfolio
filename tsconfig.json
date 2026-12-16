@@ -25,6 +25,8 @@
     "scripts/**/*.ts",
     "packages/*/src/**/*.ts",
     "packages/*/test/**/*.ts",
+    "integrations/*/src/**/*.ts",
+    "integrations/*/test/**/*.ts",
     "apps/*/src/**/*.ts",
     "apps/*/test/**/*.ts"
   ],

@@ -29,6 +29,7 @@ import ServiceSuccessorReview from '../../../features/deployment/ServiceSuccesso
 import ServiceRetirementDetails from '../../../features/deployment/ServiceRetirementDetails.astro';
 import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
+import IntegrationActivationReview from '../../../features/integrations/IntegrationActivationReview.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
@@ -110,6 +111,13 @@ const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
+const runtimeIntegration = plan.action.endsWith('_integration');
+const integrationReviewTitle = plan.action === 'disable_integration' ? 'Review disabling integration'
+  : plan.action === 'rollback_integration' ? 'Review integration rollback'
+  : plan.action === 'update_integration' ? 'Review integration update' : 'Review integration activation';
+const integrationBack = plan.evidence?.find(item => item.link?.rel === 'integration_marketplace')?.link?.href;
+const integrationPath = integrationBack ? new URL(integrationBack).pathname + new URL(integrationBack).search
+  : teamPath + '/marketplace?view=installed';
 const title = appEnrollment ? publicEnrollment ? 'Review public app registration' : 'Review app enrollment' : appAccessRevocation ? 'Review removal of app access' : retiring ? 'Review service retirement' : cutover ? 'Review identity switch' : successor ? 'Review identity replacement' : binding ? revokingBinding ? 'Review identity revocation' : 'Review service connection' : publication ? 'Review service publication' : handover ? 'Review app handover' : removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
   : removingSpoke ? 'Review workspace removal'
   : configuring ? headerLabel ? 'Review header label change' : 'Review configuration change'
@@ -220,6 +228,8 @@ if (Astro.request.method === 'POST') {
     </>}
     <a href={sellerBack ?? teamPath + '/publishing'}>Cancel</a>
   </form>
+</Workspace> : runtimeIntegration ? <Workspace title={integrationReviewTitle} {team} teams={teams ?? [team]} navigationPath={integrationPath}>
+  <IntegrationActivationReview {plan} title={integrationReviewTitle} back={integrationPath} {error} {expired} />
 </Workspace> : <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || staging || configuring ? teamPath + '/deployments' : back}>
   {(publication || dependencyChange || appAccessChange) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={routes.apps}>Apps</a> / <a href={routes.app}>{app?.data?.displayName}</a> /

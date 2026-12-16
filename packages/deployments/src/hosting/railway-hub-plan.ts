@@ -15,6 +15,8 @@ interface HubOptions {
   recoverySpoke?: string | undefined;
   stageSharedIdentity?: boolean;
   crossSpokeServices?: 'on' | 'off' | undefined;
+  runtimeIntegrations?: 'on' | 'off' | undefined;
+  integrationReviewer?: string | undefined;
   mail?: HubMailSettings | undefined;
 }
 type HubMailSettings = Record<'PLATFOLIO_SMTP_HOST' | 'PLATFOLIO_SMTP_PORT' | 'PLATFOLIO_SMTP_USER' | 'PLATFOLIO_EMAIL_FROM', string>;
@@ -38,7 +40,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: HubStripeSettings, publisherTeam?: string,
-spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail }: HubOptions = {}) {
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer }: HubOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision private workspaces.');
   if (mail && target === 'preview') throw new Error('Preview does not configure the hub SMTP relay.');
@@ -60,6 +62,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
   if (crossSpokeServices && target !== 'staging') throw new Error('Enable shared services only on the staging pilot.');
   if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
+  const integrationSettings = runtimeIntegrations ? { PLATFOLIO_INTEGRATION_MARKETPLACE: runtimeIntegrations } : {};
   const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
   if (new Set(publicHosts).size !== publicHosts.length) throw new Error('Use distinct hostnames for the public hub services.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error('Set an initial Keycloak owner email.');
@@ -122,7 +125,8 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         { name: 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET', source: 'preserve' },
       );
       const settings = {
-        api: { host: api, env: { ...runtime.api, ...productStore, PLATFOLIO_INSTALLATION_ID: installation,
+        api: { host: api, env: { ...runtime.api, ...productStore, ...integrationSettings, PLATFOLIO_INSTALLATION_ID: installation,
+          ...(integrationReviewer ? { PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT: integrationReviewer } : {}),
           PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
           PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
           PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
@@ -135,7 +139,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
             teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
           }) : '',
           ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
-        site: { host: site, env: { ...runtime.site,
+        site: { host: site, env: { ...runtime.site, ...integrationSettings,
           ...(spokeTags ? { PLATFOLIO_SPOKE_RELEASE_TAGS: JSON.stringify(spokeTags) } : {}) } },
         identity: { host: identity, env: { ...runtime.identity, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
           ...mail,

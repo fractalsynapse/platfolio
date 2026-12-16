@@ -1,0 +1,34 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { integrationSubmissions } from '../../server/integration-submissions.ts';
+import SubmissionEvidence from './SubmissionEvidence.astro';
+import SubmissionList from './SubmissionList.astro';
+interface Props { data: Awaited<ReturnType<typeof integrationSubmissions>>; base: string; owner: boolean }
+const { data, base, owner } = Astro.props;
+const home = base + '?view=integrations';
+const submit = owner && (Astro.url.searchParams.has('submit') || data.error);
+---
+{data.error && <p class="workspace-error" role="alert">{data.error}</p>}
+{submit && <section class="workspace-block panel panel-body">
+  <h2>Submit an integration</h2>
+  <form method="post" class="workspace-form" action={home + '&submit=1'}>
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <label>Package <input name="package" placeholder="@scope/package" required maxlength="214" /></label>
+    <label>Exact version <input name="version" placeholder="1.0.0" required maxlength="80" /></label>
+    <label>Source repository <input name="source" type="url" required maxlength="2048" /></label>
+    <label>Notes for reviewers <textarea name="notes" required maxlength="4000"></textarea></label>
+    <label>Publisher evidence <select name="proof" required>
+      <option value="provenance">Release provenance</option><option value="package_control_challenge">npm package-control challenge</option>
+    </select></label>
+    <div class="workspace-actions"><button type="submit" class="button primary">Submit for review</button><a href={home}>Cancel</a></div>
+  </form>
+</section>}
+{data.selected?.data ? <>
+  <a href={home}>All submissions</a>
+  <SubmissionEvidence submission={data.selected.data} />
+</> : data.list?.data ? <section class="workspace-block">
+  <h2>Integration submissions</h2>
+  {owner && !submit && <a class="button primary" href={home + '&submit=1'}>Submit integration</a>}
+  <SubmissionList items={data.list.data.items} base={home} />
+  {data.list.data.nextCursor && <a href={home + '&cursor=' + encodeURIComponent(data.list.data.nextCursor)}>Next page</a>}
+</section> : <p class="workspace-error" role="status">Integration submissions are unavailable.</p>}

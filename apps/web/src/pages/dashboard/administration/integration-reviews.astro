@@ -1,0 +1,63 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import SubmissionList from '../../../features/integrations/SubmissionList.astro';
+import SubmissionEvidence from '../../../features/integrations/SubmissionEvidence.astro';
+import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const client = productClient(Astro.request, identity.access);
+const base = '/dashboard/administration/integration-reviews';
+const submissionId = Astro.url.searchParams.get('submission');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const result = submissionId ? undefined : await client.GET('/administration/integration-reviews', {
+  params: { query: { limit: 30, ...(cursor ? { cursor } : {}) } },
+}).catch(() => undefined);
+const entry = submissionId ? await client.GET('/administration/integration-reviews/{submissionId}', {
+  params: { path: { submissionId } },
+}).catch(() => undefined) : undefined;
+if ([403, 404].includes(result?.response.status ?? entry?.response.status ?? 0)) return Astro.rewrite('/404');
+const submission = entry?.data;
+const status = submission?.status;
+let error: string | undefined;
+if (submissionId && submission && (status === 'in_review' || status === 'published') && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const action = String(form?.get('action') ?? '') as components['schemas']['IntegrationDecision']['action'];
+  const expectedStatus = String(form?.get('expectedStatus') ?? '') as components['schemas']['IntegrationDecision']['expectedStatus'];
+  const decision = await client.POST('/administration/integration-reviews/{submissionId}/decisions', {
+    params: { path: { submissionId }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+    body: { action, expectedStatus, expectedDigest: String(form?.get('expectedDigest') ?? ''), reason: String(form?.get('reason') ?? '').trim() },
+  }).catch(() => undefined);
+  if (decision?.data) return redirect(base + '?submission=' + encodeURIComponent(decision.data.id));
+  error = decision?.error?.detail ?? 'Platfolio couldn’t record the review decision.';
+}
+---
+<InstallationAdministration title="Integration reviews">
+  <WorkspaceHeading title="Integration reviews" description="Review exact npm releases for the marketplace." />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {submission ? <>
+    <a href={base}>Back to review queue</a>
+    <SubmissionEvidence {submission}>
+      {(status === 'in_review' || status === 'published') && <form class="workspace-form" method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="expectedStatus" value={status} />
+        <input type="hidden" name="expectedDigest" value={submission.bundleDigest} />
+        <label>Reason <textarea name="reason" maxlength="4000" required></textarea></label>
+        <div class="workspace-actions">
+          {status === 'published' ? <button class="button secondary" name="action" value="withdraw">Withdraw</button> : <>
+            <button class="button secondary" name="action" value="request_changes">Request changes</button>
+            <button class="button primary" name="action" value="approve_and_publish">Approve and publish</button>
+          </>}
+        </div>
+      </form>}
+    </SubmissionEvidence>
+  </> : result?.data ? <>
+    <SubmissionList items={result.data.items} {base} review />
+    {result.data.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(result.data.nextCursor)}>Next page</a>}
+  </> : <p class="workspace-error" role="status">The integration review queue is unavailable.</p>}
+</InstallationAdministration>

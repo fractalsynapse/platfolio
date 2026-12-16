@@ -1,3 +1,5 @@
+import { privateIntegrationNpm } from './integration-npm.ts';
+import { installationIntegrationWorker } from './runtime-integrations.ts';
 import { runWorker, type KernelOptions } from '@platfolio/kernel';
 import { loadPlugins } from '../../../packages/kernel/src/plugin-loader.ts';
 import { installationCommands } from './commands.ts';
@@ -16,6 +18,7 @@ async function configureInstallationWorker(env: NodeJS.ProcessEnv): Promise<Kern
   const runtime = installationRuntime(env);
   const { provider } = runtime;
   const commands = installationCommands();
+  const integrations = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? installationIntegrationWorker(runtime) : undefined;
   return {
     provider: provider.hosting.describe().provider,
     infrastructure: [{ ...provider.hosting, capabilities: new Map([spokeHosting.bind(provider)]) }, ...plugins.hosting],
@@ -29,12 +32,14 @@ async function configureInstallationWorker(env: NodeJS.ProcessEnv): Promise<Kern
       commands.group('spoke-identity', (register, { infra }) =>
         registerIdentity(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
       commands.group('spoke-setup', (register, { infra }) =>
-        registerSetup(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
+        registerSetup(register, { ...runtime, ...spokeHosting.require(infra) }, Boolean(integrations)), ['infra']),
       commands.group('spoke-workspace', (register, { infra }) =>
         registerWorkspace(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
-      commands.group('spoke-hosting', (register, context) => registerHosting(register, { ...runtime, ...spokeHosting.require(context.infra) }, context), ['infra']),
+      commands.group('spoke-hosting', (register, { infra }) => registerHosting(register, { ...runtime, ...spokeHosting.require(infra) },
+        target => infra.forInstance(target)), ['infra']),
       ...installationRegistry(runtime),
-      installationTransport(runtime, commands, plugins.digest),
+      ...(integrations ? [integrations, privateIntegrationNpm(runtime)] : []),
+      installationTransport(runtime, commands, plugins.digest, integrations),
     ],
   };
 }

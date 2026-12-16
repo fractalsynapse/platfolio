@@ -662,7 +662,8 @@ the saved event ID and verify payment and fulfillment separately.
   does not add up to that permission. Ask, and wait for an unambiguous yes.
 - Agents do not publish: creating a GitHub Release, uploading installer or package artifacts, and any
   announcement are separate authorized actions reserved to the maintainer. The Release workflow
-  prepares and proves a release identity and deliberately stops short of publishing one.
+  prepares and proves a release identity. The first-party npm publish job additionally requires the
+  maintainer-controlled opt-in and protected environment described below.
 - **Release tags are bare `<major>.<minor>.<patch>`** — `0.1.0`, `1.2.3-rc.1` (D19). The `v` prefix is
   retired: `release.yml` classifies every tag push and **fails** a `v1.2.3`-style attempt rather
   than quietly skipping it, so a mistyped release cannot look like a successful release.
@@ -672,6 +673,24 @@ the saved event ID and verify payment and fulfillment separately.
 - After an authorized merge, delete only the task-owned branch after verifying its merge commit,
   unchanged branch head, absence of other open PRs or retained work, and worktree use. Preserve
   `staging`, `main` and unrelated branches. Record any retention reason instead of discarding work.
+
+### First-party integration packages
+
+[Release](../.github/workflows/release.yml) records the selection and comparison base for
+all five packages. It installs and tests each selected tarball in an empty directory before
+creating its stable-tag attestation. A prerelease builds the five test tarballs. A staging
+maintainer can rehearse locally with
+`pnpm exec tsx scripts/integration-release.ts rehearse 0.0.0-staging-rehearsal.integration /tmp/platfolio-integration-packages`.
+
+Before enabling automated npm publication, protect the GitHub environment
+`npm-integration-publish` with required reviewers and disable bypass. Configure each public
+package's npm Trusted Publisher for this repository, `release.yml`, and that environment.
+Then set the repository variable `PLATFOLIO_NPM_INTEGRATION_PUBLISH=enabled`. A maintainer
+authorizes each publish job through the protected environment. For a new npm name, use the
+attested stable tarball for the initial publication, then configure Trusted Publishing.
+The publish job records unpublished names that need this first publication. Each retry
+checks any existing version against the attested bytes before treating it as published.
+Hub marketplace admission has a separate review.
 
 ## Branching and gating
 
@@ -777,3 +796,60 @@ and retry the original candidate before migrating to a new one. The deployment
 summary links the verified workspace. Sign in and finish its Vault setup there.
 
 [GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [GitHub Deployments API](https://docs.github.com/en/rest/deployments/deployments) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)
+
+## Runtime integration runner
+
+The spoke operator runs the integration runner on a dedicated Linux host. Install
+[gVisor](https://gvisor.dev/docs/user_guide/quick_start/docker/) and register the
+`runsc` runtime with Docker. Build the reviewed
+[guest image](../apps/integration-runner/Dockerfile) on the operator's build system
+and give the runner the locally installed image's repository digest as
+`PLATFOLIO_SANDBOX_GUEST_IMAGE`. Run
+`pnpm exec tsx scripts/integration-sandbox.ts` from this repository with the
+installation's `PLATFOLIO_SANDBOX_RUNNER_TOKEN`. Place its loopback listener
+behind the operator's TLS gateway. On the spoke set
+`PLATFOLIO_INTEGRATION_RUNNER_ORIGIN` to that HTTPS origin and use the same
+runner token. A runner keeps one bounded container per prepared binding and
+grants no guest network, host mounts, or credential store access.
+
+Enable `PLATFOLIO_INTEGRATION_MARKETPLACE=on` for both API and site after verifying
+the configured runner and provider bindings. A hub reviewer is configured by the
+local issuer's `PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT`. The hub API uses
+`gh attestation` to verify the exact tarball, signer, and stable tag. Official releases
+use the public Platfolio repository's attestations when no GitHub read grant is configured.
+Set `PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN` to verify GitHub provenance for community
+submissions. Community package control can also be verified
+through the one-time npm dist-tag issued on the submission.
+
+Before enabling this feature on an installation with existing provider connections,
+review the Railway, GitHub, and Codex releases it will use. A hub team needs its own
+Railway pin for new workspace authorization. A spoke can pin Railway and GitHub
+for the workspace and override them per platform. Installation-level connection
+actions and private support issue access use the workspace pin. Spokes without a
+support worker can still enable GitHub for source and build tasks. Existing spoke
+Vault grants can be reused. Hub
+Railway grants acquired through an earlier bundle require renewed consent after
+changing its exact release. Existing operations keep their pinned credentials and
+resources. A separate connection revocation can use the last enabled exact
+workspace release to retire a grant after disable. Manage installation bootstrap and registry storage
+through the locked installation configuration.
+
+The managed Cloudflare workflow uses a distinct worker-owned Vault grant for
+each app and environment under
+`customer-launch/integrations/cloudflare/<app-id>/<environment>`. The record
+contains `zoneId`, `zoneName`, and the zone-limited API token. The Vault operator
+maintains the grant. If the worker policy predates integrations, apply the
+reviewed launcher policy through the existing operator policy recovery procedure
+before accepting the worker. The Cloudflare plan binds the authorized zone and
+observed routing record to the active integration revision. Domains continues to display
+DNS propagation, HTTPS issuance, and application endpoint checks independently.
+
+For a private npm scope, the Vault operator can grant read access to an exact
+package through `customer-launch/integrations/npm/<sha256-of-package-name>`.
+The record contains `name` and a registry read token. The worker uses the grant
+for npm intake and returns the artifact bytes to the owning spoke API.
+
+On an approved runner, use
+`pnpm exec tsx scripts/integration-sandbox-smoke.ts` with the installation's
+runner origin and token. The probe exercises a disposable guest and checks
+network isolation, credential withholding, and the provider broker.

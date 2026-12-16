@@ -154,6 +154,7 @@ export interface RailwayProviderOptions {
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
   initialSecret?: (input: { environment: string; service: string; name: string }) => string | undefined;
   /** The private worker can restore a declared runtime value from its own Vault. */
+  refreshAppSecret?: (input: { environment: string; service: string; name: string }) => boolean;
   appSecret?: (input: { environment: string; service: string; name: string }) => Promise<string | undefined>;
   /** First-party references to preserved variables in the same project and environment. */
   secretReferences?: readonly RailwaySecretReference[];
@@ -234,6 +235,7 @@ export class RailwayInfraProvider implements InfraProvider {
   private readonly credentials: RailwayCredentialSource;
   private readonly initialSecret: RailwayProviderOptions['initialSecret'];
   private readonly appSecret: RailwayProviderOptions['appSecret'];
+  private readonly refreshAppSecret: RailwayProviderOptions['refreshAppSecret'];
   private readonly secretReferences: readonly RailwaySecretReference[];
   private readonly workerReportVariables: RailwayProviderOptions['workerReportVariables'];
   private readonly deployAfterResources: boolean;
@@ -258,6 +260,7 @@ export class RailwayInfraProvider implements InfraProvider {
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
     this.appSecret = options.appSecret;
+    this.refreshAppSecret = options.refreshAppSecret;
     this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -1805,7 +1808,8 @@ export class RailwayInfraProvider implements InfraProvider {
    * a write.
    */
   async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string, expectedDeploymentId?: string,
-    configuration?: import('./customer-hosting-commands.ts').ReviewedConfigurationWrite): Promise<RedeployResult & { configurationDeploymentId?: string }> {
+    configuration?: import('./customer-hosting-commands.ts').ReviewedConfigurationWrite,
+    attachedInputs?: readonly { name: string; value: string }[]): Promise<RedeployResult & { configurationDeploymentId?: string }> {
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!project) {
       return {
@@ -1813,6 +1817,9 @@ export class RailwayInfraProvider implements InfraProvider {
         refused: input.service ? [{ service: input.service, code: 'no-project', reason: `no provider project "${this.projectName({ instanceId: input.instanceId })}" -- the instance has never been applied` }] : [],
         budgetSkipped: [], verified: false,
       };
+    }
+    if (attachedInputs?.length && (!this.project || !input.service || !expectedImage || !expectedDeploymentId)) {
+      throw new Error('The attachment target changed after review');
     }
     if (configuration && (!this.project || project.id !== configuration.projectId || !input.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error('The configuration target changed after review');
@@ -1884,20 +1891,21 @@ export class RailwayInfraProvider implements InfraProvider {
             .catch(() => { throw new Error('Railway refused the renewed private registry grant. Check private registry access on this workspace.'); });
         }
       }
-      if (configuration) {
+      if (configuration || attachedInputs?.length) {
+        const inputs = configuration ? [configuration, ...(attachedInputs ?? [])] : attachedInputs!;
         const serviceStillApplied = async () => {
           const current = await this.instanceStatus(project.id, env.id, serviceId, token);
           return current?.status === 'live' && current.image === expectedImage && current.observedDeployment?.id === expectedDeploymentId;
         };
         if (!await serviceStillApplied()) throw new Error('The deployed service changed after review');
         try {
-          await this.upsertVariable(project.id, env.id, serviceId, configuration.name, configuration.value, token, true);
+          for (const { name, value } of inputs) await this.upsertVariable(project.id, env.id, serviceId, name, value, token, true);
         } catch {
           // A provider refusal can quote the submitted literal.
           throw new Error('Railway refused the reviewed public setting');
         }
         const names = await this.configVariableNames(project.id, env.id, serviceId, true, true);
-        if (!names.includes(configuration.name) || !await serviceStillApplied()) {
+        if (inputs.some(({ name }) => !names.includes(name)) || !await serviceStillApplied()) {
           throw new Error('Railway did not confirm the setting on the reviewed deployment');
         }
       }
@@ -2465,8 +2473,8 @@ export class RailwayInfraProvider implements InfraProvider {
       if ((secret as { source: string }).source === 'platfolio-held') {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }
-      if (!present.has(secret.name)) {
-        const address = { environment: envName, service: service.name, name: secret.name };
+      const address = { environment: envName, service: service.name, name: secret.name };
+      if (!present.has(secret.name) || this.refreshAppSecret?.(address)) {
         let saved: string | undefined;
         if (secret.source === 'preserve' || secret.source === 'customer-held') {
           try { saved = await this.appSecret?.(address); }

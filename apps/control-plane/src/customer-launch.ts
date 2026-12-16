@@ -4,6 +4,8 @@ import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_
 import type { HostingPlugin } from '@platfolio/kernel';
 import { managedDatabaseIssues, type InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
+import { objectStorageBindingHeader, providerBindingHeader, registryBindingHeader, scopedProviderCommand,
+  type ProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 
 export const privateOperationTimeoutMs = 720_000;
 
@@ -13,6 +15,17 @@ export interface CustomerLaunchConfig {
   workerKey: string;
   siteOrigin: string;
   ownerSubject?: string;
+}
+
+type WorkerResult = { ok: true; body: unknown; status?: never; detail?: never } |
+  { ok: false; status: number | undefined; detail?: unknown; body?: never };
+type ProviderRoute = (command: ProviderCommand, send: (handle: string, registry?: string, objectStorage?: string) => Promise<WorkerResult>,
+  platformId?: string) => Promise<WorkerResult>;
+const providerRoutes = new WeakMap<CustomerLaunchConfig, ProviderRoute>();
+
+export function bindCustomerProviderRoute(config: CustomerLaunchConfig, route: ProviderRoute) {
+  providerRoutes.set(config, route);
+  return () => { if (providerRoutes.get(config) === route) providerRoutes.delete(config); };
 }
 
 export function customerLaunchConfig(env: NodeJS.ProcessEnv, origins: readonly string[]): CustomerLaunchConfig | undefined {
@@ -45,47 +58,61 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       const command = IdentityClientRequestSchema.parse(input);
       if (command.target.teamId !== config.teamId) return { status: 404 };
       try {
-        const response = await request(config.workerUrl + '/identity', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(command.action === 'status' ? 120_000 : privateOperationTimeoutMs),
-          headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
-          body: JSON.stringify(command),
-        });
-        return response.ok
-          ? { status: response.status, placement: IdentityClientPlacementSchema.parse(await response.json()) }
-          : { status: response.status };
+        const send = async (handle?: string): Promise<WorkerResult> => {
+          const response = await request(config.workerUrl + '/identity', {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(command.action === 'status' ? 120_000 : privateOperationTimeoutMs),
+            headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json',
+              ...(handle ? { [providerBindingHeader]: handle } : {}) },
+            body: JSON.stringify(command),
+          });
+          return response.ok ? { ok: true, body: await response.json() } : { ok: false, status: response.status };
+        };
+        const route = providerRoutes.get(config);
+        const response = route ? await route({ action: 'hosting-identity', body: command }, send) : await send();
+        return response.ok ? { status: 200, placement: IdentityClientPlacementSchema.parse(response.body) }
+          : { status: response.status ?? 503 };
       } catch { return { status: 503 }; }
     },
-    async call(action: CustomerHostingCommand['action'], body?: object) {
+    async call(action: CustomerHostingCommand['action'], body?: object, platformId?: string): Promise<WorkerResult> {
       const command = CustomerHostingCommandSchema.safeParse({ action, ...(body === undefined ? {} : { body }) });
       if (!command.success) return { ok: false as const, status: 400 };
-      try {
-        const recovery = command.data.action === 'hosting-recovery-inventory';
-        const verifyRecoveryImages = command.data.action === 'hosting-recovery-inventory' && command.data.body.verifyImages;
-        const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
-        const response = await request(config.workerUrl + '/launch', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
-            : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' || action === 'marketplace-submit-release' ? privateOperationTimeoutMs
-            : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
-            : action === 'hosting-app-backups' ? 120_000
-            : action === 'hosting-secret-presence' ? 3500
-            : action === 'registry-verify-build' || action === 'registry-upstream-attach' || action === 'registry-collect-source-image' ? 150_000
-            : action === 'registry-check-public-image' ? 40_000
-            : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
-            : action.startsWith('github-') ? 35_000
-            : action === 'railway-workspace-token' ? 25_000
-            : recovery || ['initialize', 'unlock', 'vault-recovery', 'callback', 'hosting-remove', 'marketplace-verify-install', 'marketplace-verify-receipt'].includes(action) ? 120_000 : 15000),
-          headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
-          body: JSON.stringify(command.data),
-        });
-        if (!response.ok) {
-          const releaseRequest = action === 'hosting-rollback-images' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
-          const detail: unknown = (releaseRequest || recovery || retainedLifecycle || action === 'hosting-app-backups' || action === 'marketplace-verify-install') && response.status === 409
-            ? await response.json().catch(() => undefined) : undefined;
-          return { ok: false as const, status: response.status, detail };
-        }
-        const body = response.status === 204 ? undefined : await response.json() as unknown;
-        return { ok: true as const, body };
-      } catch { return { ok: false as const, status: undefined }; }
+      const data = command.data;
+      const providerRoute = providerRoutes.get(config);
+      if (providerRoute && scopedProviderCommand(data)) return providerRoute(data, send, platformId);
+      return send();
+
+      async function send(binding?: string, registry?: string, objectStorage?: string): Promise<WorkerResult> {
+        try {
+          const recovery = data.action === 'hosting-recovery-inventory';
+          const verifyRecoveryImages = data.action === 'hosting-recovery-inventory' && data.body.verifyImages;
+          const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
+          const response = await request(config.workerUrl + '/launch', {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-app-provider' || action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
+              : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' || action === 'marketplace-submit-release' ? privateOperationTimeoutMs
+              : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
+              : action === 'hosting-app-backups' ? 120_000
+              : action === 'hosting-secret-presence' ? 3500
+              : action === 'registry-verify-build' || action === 'registry-upstream-attach' || action === 'registry-collect-source-image' ? 150_000
+              : action === 'registry-check-public-image' ? 40_000
+              : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
+              : action.startsWith('github-') ? 35_000
+              : action === 'railway-workspace-token' ? 25_000
+              : recovery || ['initialize', 'unlock', 'vault-recovery', 'callback', 'hosting-remove', 'marketplace-verify-install', 'marketplace-verify-receipt'].includes(action) ? 120_000 : 15000),
+            headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json',
+              ...(binding ? { [providerBindingHeader]: binding } : {}), ...(registry ? { [registryBindingHeader]: registry } : {}),
+              ...(objectStorage ? { [objectStorageBindingHeader]: objectStorage } : {}) },
+            body: JSON.stringify(data),
+          });
+          if (!response.ok) {
+            const releaseRequest = action === 'hosting-rollback-images' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
+            const detail: unknown = action === 'hosting-app-provider' ? await response.json().catch(() => undefined) : (releaseRequest || recovery || retainedLifecycle || action === 'hosting-app-backups' || action === 'marketplace-verify-install') && response.status === 409
+              ? await response.json().catch(() => undefined) : undefined;
+            return { ok: false as const, status: response.status, detail };
+          }
+          const body = response.status === 204 ? undefined : await response.json() as unknown;
+          return { ok: true as const, body };
+        } catch { return { ok: false as const, status: undefined }; }
+      }
     },
   };
 }

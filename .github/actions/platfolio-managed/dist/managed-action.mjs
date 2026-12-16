@@ -19921,7 +19921,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "54.2.0";
+var CONTRACT_VERSION = "54.10.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -21802,6 +21802,7 @@ var RailwayInfraProvider = class {
   credentials;
   initialSecret;
   appSecret;
+  refreshAppSecret;
   secretReferences;
   workerReportVariables;
   deployAfterResources;
@@ -21824,6 +21825,7 @@ var RailwayInfraProvider = class {
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
     this.appSecret = options.appSecret;
+    this.refreshAppSecret = options.refreshAppSecret;
     this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -23203,7 +23205,7 @@ var RailwayInfraProvider = class {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input2, expectedImage, expectedDeploymentId, configuration) {
+  async redeploy(input2, expectedImage, expectedDeploymentId, configuration, attachedInputs) {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!project) {
       return {
@@ -23214,6 +23216,9 @@ var RailwayInfraProvider = class {
         budgetSkipped: [],
         verified: false
       };
+    }
+    if (attachedInputs?.length && (!this.project || !input2.service || !expectedImage || !expectedDeploymentId)) {
+      throw new Error("The attachment target changed after review");
     }
     if (configuration && (!this.project || project.id !== configuration.projectId || !input2.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error("The configuration target changed after review");
@@ -23275,19 +23280,20 @@ var RailwayInfraProvider = class {
           });
         }
       }
-      if (configuration) {
+      if (configuration || attachedInputs?.length) {
+        const inputs = configuration ? [configuration, ...attachedInputs ?? []] : attachedInputs;
         const serviceStillApplied = async () => {
           const current = await this.instanceStatus(project.id, env.id, serviceId, token);
           return current?.status === "live" && current.image === expectedImage && current.observedDeployment?.id === expectedDeploymentId;
         };
         if (!await serviceStillApplied()) throw new Error("The deployed service changed after review");
         try {
-          await this.upsertVariable(project.id, env.id, serviceId, configuration.name, configuration.value, token, true);
+          for (const { name, value } of inputs) await this.upsertVariable(project.id, env.id, serviceId, name, value, token, true);
         } catch {
           throw new Error("Railway refused the reviewed public setting");
         }
         const names = await this.configVariableNames(project.id, env.id, serviceId, true, true);
-        if (!names.includes(configuration.name) || !await serviceStillApplied()) {
+        if (inputs.some(({ name }) => !names.includes(name)) || !await serviceStillApplied()) {
           throw new Error("Railway did not confirm the setting on the reviewed deployment");
         }
       }
@@ -23755,8 +23761,8 @@ var RailwayInfraProvider = class {
       if (secret.source === "platfolio-held") {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }
-      if (!present.has(secret.name)) {
-        const address = { environment: envName, service: service.name, name: secret.name };
+      const address = { environment: envName, service: service.name, name: secret.name };
+      if (!present.has(secret.name) || this.refreshAppSecret?.(address)) {
         let saved;
         if (secret.source === "preserve" || secret.source === "customer-held") {
           try {

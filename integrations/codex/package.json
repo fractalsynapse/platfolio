@@ -1,0 +1,49 @@
+{
+  "name": "@platfolio/codex",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Codex App Server adapter for authorized support worker tasks",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/platfolio.git",
+    "directory": "integrations/codex"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "platfolioIntegration": {
+    "format": 1,
+    "sdk": "^1.0.0",
+    "entry": "./dist/index.mjs",
+    "capabilities": [
+      {
+        "name": "agent-runtime",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "support-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "run-agent",
+            "resource": "codex-account",
+            "access": "execute"
+          }
+        ]
+      }
+    ]
+  }
+}

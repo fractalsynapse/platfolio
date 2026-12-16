@@ -1,0 +1,22 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+interface Props { submission: components['schemas']['IntegrationSubmission'] }
+const { submission } = Astro.props;
+---
+<section class="workspace-block panel panel-body" aria-labelledby="integration-submission">
+  <h2 id="integration-submission">{submission.package}@{submission.version}</h2>
+  <StatusChip tone={submission.status === 'published' ? 'success' : 'neutral'}>{submission.status.replaceAll('_', ' ')}</StatusChip>
+  <dl>
+    <dt>Bundle digest</dt><dd><code>{submission.bundleDigest}</code></dd>
+    <dt>Publisher evidence</dt><dd>{submission.proofStatus === 'verified' ? 'Verified' : 'Verification pending'}</dd>
+  </dl>
+  {submission.ownerInstruction && <p role="status">{submission.ownerInstruction}</p>}
+  {submission.reviewNote && <><h3>Reviewer note</h3><p>{submission.reviewNote}</p></>}
+  <slot />
+</section>
+<style>
+  section { overflow-wrap: anywhere; }
+  dt { font-weight: 600; }
+  dd { margin-inline-start: 0; margin-block-end: .6rem; }
+</style>

@@ -1,3 +1,4 @@
+import { postgresIntegrationState } from './postgres-integration-state.ts';
 import { postgresSpokePackages } from './postgres-spoke-packages.ts';
 import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
 import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
@@ -133,6 +134,7 @@ function admit<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?
 interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
+  readonly runtimeIntegrations: Store['runtimeIntegrations'];
   readonly spokePackages: Store['spokePackages'];
   readonly appCheckpoints: Store['appCheckpoints'];
   readonly registryHandovers: Store['registryHandovers'];
@@ -171,6 +173,10 @@ export class PostgresStore implements Store {
     const recordActivity: WriteTeamActivity = async (client, event) => {
       if (event && !(await this.appendAuditRecord(client, event)).ok) throw new Error('Cannot record team activity');
     };
+    this.runtimeIntegrations = postgresIntegrationState(this.pool, {
+      artifacts: this.q('integration_artifacts'), publications: this.q('integration_publications'), revisions: this.q('integration_revisions'),
+      validations: this.q('integration_validations'), submissions: this.q('integration_submissions'), decisions: this.q('integration_decisions'),
+    });
     this.spokePackages = postgresSpokePackages(this.pool, this.q('spoke_package_grants'), recordActivity);
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') }, recordActivity);
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));

@@ -1,3 +1,4 @@
+import type { bindIntegrationMarketplace, IntegrationReview } from './integration-marketplace.ts';
 import type { ListingDecisionReview } from '../../../packages/deployments/src/marketplace-listing-decisions.ts';
 import type { ReleasePublicationReview } from '@platfolio/deployments/release-publications';
 import { workspaceRailwayHostnames } from '../../../packages/contracts/src/railway-installation-addresses.ts';
@@ -38,13 +39,13 @@ export type ManagedUpdateServices = {
 
 export type StoredReviewDocument = LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
-  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview;
+  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
@@ -127,6 +128,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       return { status: 200, body };
     }
     if ('kind' in review) {
+      if (review.kind === 'integration-activation') return await integrations?.readPlan(review, operator) ?? { status: 404 };
       if (review.kind === 'managed-update-local') return await managedUpdates?.local?.authenticatedPlan(review, stored, operator) ?? { status: 404 };
       if (review.kind === 'registry-handover') {
         const selection = HandoverSelectionSchema.safeParse(review);
@@ -169,6 +171,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       const blocker = await managedUpdates.local.canApprove(review, stored, operator);
       if (blocker) return blocker;
     }
+    if ('kind' in review && review.kind === 'integration-activation') {
+      if (!integrations) return { status: 404 };
+      const blocker = await integrations.approve(review, operator);
+      if (blocker) return blocker;
+    }
     if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||
       operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };
@@ -193,7 +200,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the binding blockers before approving.' };
     }
     if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };
-    if ('kind' in review && review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
+    if ('kind' in review && review.kind === 'app-domain') {
+      if (review.command.action === 'list') return { status: 404 };
+      if (review.plan.blockers.length) return { status: 422, reason: review.plan.blockers[0]!.message };
+    }
     if ('kind' in review && review.kind === 'deployment') {
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the deployment blockers before requesting approval' };
       if (!deploymentAvailable) return { status: 503, reason: 'Deployment execution is unavailable' };

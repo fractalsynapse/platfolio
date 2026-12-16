@@ -15,7 +15,8 @@ type Action =
 type SourceCommand = Extract<CustomerHostingCommand, { action: Action }>;
 
 export function customerSourceCommands(github: ReturnType<typeof customerGithubConnection>, team: string,
-  upstream: Parameters<typeof resolveSourceImage>[1], backend: Registry | undefined, gateway: URL | undefined) {
+  upstream: Parameters<typeof resolveSourceImage>[1], backend: Registry | undefined, gateway: URL | undefined,
+  anonymousPull?: Parameters<typeof resolveSourceImage>[2]) {
   return async (command: SourceCommand, reply: (status: number, body: unknown) => void) => {
     switch (command.action) {
       case 'github-repository-tags': {
@@ -47,19 +48,19 @@ export function customerSourceCommands(github: ReturnType<typeof customerGithubC
         return;
       }
       case 'registry-check-public-image': {
-        const eligible = await checkPublicSourceImage(command.body.image).catch(() => false);
+        const eligible = await checkPublicSourceImage(command.body.image, anonymousPull).catch(() => false);
         reply(eligible ? 200 : 422, eligible);
         return;
       }
       case 'registry-resolve-source-image': {
-        const image = await resolveSourceImage(command.body.image, upstream).catch(() => undefined);
+        const image = await resolveSourceImage(command.body.image, upstream, anonymousPull).catch(() => undefined);
         reply(image ? 200 : 422, image ? { image } : null);
         return;
       }
       case 'registry-collect-source-image': {
         const { app, service, image } = command.body;
         const retained = backend && gateway && await retainSourceImage(team, app, service, image,
-          backend, gateway, upstream).catch(() => undefined);
+          backend, gateway, upstream, anonymousPull).catch(() => undefined);
         reply(retained ? 200 : 422, retained ?? null);
         return;
       }

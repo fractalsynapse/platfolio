@@ -1,0 +1,139 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { teamIntegrations } from '../../server/integrations.ts';
+import StatusChip from '../account/StatusChip.astro';
+import IntegrationMark from '../public/IntegrationMark.astro';
+import { integrationCategories } from '../public/integrations.ts';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import MarketplaceTabs from './MarketplaceTabs.astro';
+
+interface Props {
+  data: Awaited<ReturnType<typeof teamIntegrations>>;
+  base: string;
+  owner: boolean;
+  role: 'hub' | 'spoke';
+}
+const { data, base, owner, role } = Astro.props;
+const { view, add, search, imported, error, installed, catalog, releases, integration, platforms } = data;
+const home = base + '?view=' + view;
+const platformName = (platformId: string | undefined) => platforms.find(item => item.id === platformId)?.displayName;
+const nextCursor = installed && view === 'installed' ? installed.nextCursor : releases?.nextCursor ?? catalog?.nextCursor;
+const nextQuery = nextCursor && new URLSearchParams({ view, cursor: nextCursor,
+  ...(search ? { q: search } : {}), ...(integration ? { integration: integration.id } : {}) });
+const canAdd = role === 'spoke' && owner && installed;
+const packageId = (name: string) => name.split('/').at(-1) ?? name;
+---
+<WorkspaceHeading title="Marketplace" description={view === 'installed' ? 'Manage the integration releases in this scope.' : 'Find integrations for your team and hosted platforms.'}>
+  {canAdd && !add && <a class="button primary" href={base + '?view=integrations&add=1'}>Add from npm</a>}
+</WorkspaceHeading>
+<MarketplaceTabs {base} {view} />
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{add ? <section class="workspace-block panel panel-body">
+  <h2>Add from npm</h2>
+  {!imported ? <form class="workspace-form" method="post">
+    <input type="hidden" name="action" value="validate" />
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <label>Package <input name="package" required maxlength="214" placeholder="@scope/package" /></label>
+    <label>Exact version <input name="version" required maxlength="80" placeholder="1.0.0" /></label>
+    <div class="workspace-actions"><button class="button primary" type="submit">Validate package</button><a href={home}>Cancel</a></div>
+  </form> : <>
+    <StatusChip tone="success">Package verified</StatusChip>
+    <p><code>{imported.package}@{imported.version}</code></p>
+    <p>{imported.capabilities.join(', ')}</p>
+    <dl class="integration-evidence"><div><dt>Bundle digest</dt><dd><code>{imported.bundleDigest}</code></dd></div>
+      <div><dt>Compatible SDK</dt><dd>{imported.sdk}</dd></div></dl>
+    {platforms.length ? <form class="workspace-form" method="post">
+      <input type="hidden" name="action" value="enable" />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="package" value={imported.package} />
+      <input type="hidden" name="validationId" value={imported.id} />
+      <label>Hosted platform <select name="platformId" required><option value="">Select a platform</option>
+        {platforms.map(platform => <option value={platform.id}>{platform.displayName}</option>)}</select></label>
+      <div class="workspace-actions"><button class="button primary" type="submit">Review activation</button><a href={home}>Cancel</a></div>
+    </form> : <p role="status">Add a hosted platform before enabling this package.</p>}
+  </>}
+</section> : view === 'installed' ? <section class="workspace-block" aria-labelledby="installed-heading">
+  <h2 id="installed-heading">Installed integrations</h2>
+  {!installed ? <p class="panel panel-body" role="status">This installation’s integration state is unavailable.</p>
+  : installed.items.length ? <ul class="panel workspace-list">
+    {installed.items.map(item => {
+      const scope = platformName(item.platformId) ?? (item.scope === 'workspace' ? 'Entire workspace' : 'Team');
+      const inherited = item.scope === 'workspace' && Boolean(item.platformId);
+      return <li>
+        <div class="integration-row">
+          <IntegrationMark id={packageId(item.package)} name={item.package} />
+          <div><strong>{item.package}</strong><span>{item.version} · {scope}{inherited ? ' · Workspace default' : ''}</span>
+            {item.blocker && <span>{item.blocker}</span>}</div>
+        </div>
+        <StatusChip tone={item.state === 'enabled' ? 'success' : item.state === 'disabled' ? 'neutral' : 'attention'}>{item.state[0]?.toUpperCase() + item.state.slice(1)}</StatusChip>
+        {owner && <details>
+          <summary>Manage</summary>
+          <div class="integration-actions">
+            <form method="post">
+              <input type="hidden" name="requestKey" value={randomUUID()} />
+              <input type="hidden" name="package" value={item.package} />
+              <input type="hidden" name="platformId" value={item.platformId} />
+              <input type="hidden" name="revision" value={inherited ? 0 : item.revision} />
+              {item.state !== 'disabled' ? <button class="button secondary" name="action" value="disable">Review disable</button>
+                : <><input type="hidden" name="releaseId" value={item.releaseId} /><button class="button secondary" name="action" value="enable">Review re-enable</button></>}
+            </form>
+            {item.rollbackReleaseId && !inherited && <form method="post">
+              <input type="hidden" name="requestKey" value={randomUUID()} />
+              <input type="hidden" name="package" value={item.package} />
+              <input type="hidden" name="platformId" value={item.platformId} />
+              <input type="hidden" name="revision" value={item.revision} />
+              <input type="hidden" name="releaseId" value={item.rollbackReleaseId} />
+              <button class="button secondary" name="action" value="rollback">Review rollback</button>
+            </form>}
+          </div>
+        </details>}
+      </li>;
+    })}
+  </ul> : <p class="panel panel-body">No integrations are installed. <a href={base + '?view=integrations'}>Browse integrations</a></p>}
+</section> : integration ? <section class="workspace-block">
+  <a href={home}>All integrations</a>
+  <h2>{integration.name}</h2>
+  <p>{integration.capabilities[0]}</p>
+  <h3>Published releases</h3>
+  {!releases ? <p class="workspace-error" role="status">The integration releases are unavailable.</p>
+    : releases.items.length ? <ul class="panel workspace-list">
+      {releases.items.map(release => <li><div><strong>{release.package}@{release.version}</strong>
+        <span>{release.placement === 'spokes_only' ? 'Spokes only' : 'Hub and spokes'}</span>
+        <span>{release.capabilities.join(', ')}</span></div>
+        {role === 'hub' && release.placement === 'spokes_only' ? <p role="status">The hub enables approved @platfolio releases.</p>
+          : owner && (role === 'hub' || platforms.length > 0) ? <form class="workspace-form" method="post">
+            <input type="hidden" name="action" value="enable" />
+            <input type="hidden" name="requestKey" value={randomUUID()} />
+            <input type="hidden" name="package" value={release.package} />
+            <input type="hidden" name="releaseId" value={release.id} />
+            {role === 'spoke' && <label>Hosted platform <select name="platformId" required><option value="">Select a platform</option>
+              {platforms.map(platform => <option value={platform.id}>{platform.displayName}</option>)}</select></label>}
+            <button class="button primary" type="submit">Review activation</button>
+          </form> : owner && <p role="status">Add a hosted platform before enabling this release.</p>}
+      </li>)}
+    </ul> : <p>No reviewed package releases are available.</p>}
+</section> : <>
+  <form class="workspace-form" method="get">
+    <input type="hidden" name="view" value="integrations" />
+    <label>Search integrations <input name="q" value={search} maxlength="160" type="search" /></label>
+    <button class="button secondary" type="submit">Search</button>
+  </form>
+  {!catalog ? <p class="workspace-error" role="status">The integration catalog is unavailable.</p>
+    : catalog.items.length ? <ul class="panel workspace-list">
+      {catalog.items.map(item => <li><div class="integration-row">
+        <IntegrationMark id={item.id} name={item.name} />
+        <div><a href={home + '&integration=' + encodeURIComponent(item.id)}>{item.name}</a>
+          <span>{integrationCategories[item.category]}</span><span>{item.capabilities[0]}</span></div>
+      </div></li>)}
+    </ul> : <p>No integrations match this search.</p>}
+</>}
+{nextQuery && <a class="button secondary" href={base + '?' + nextQuery}>Next page</a>}
+<style>
+  .integration-row { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
+  .integration-row div { min-inline-size: 0; overflow-wrap: anywhere; }
+  .integration-actions { display: grid; align-items: start; gap: .5rem; padding-block: .5rem; }
+  .integration-evidence { overflow-wrap: anywhere; }
+  .integration-evidence dd { margin-inline-start: 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  @media (max-width: 34rem) { .workspace-list > li { flex-wrap: wrap; } }
+</style>

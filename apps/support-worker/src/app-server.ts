@@ -4,6 +4,12 @@ import { EventEmitter, once } from 'node:events';
 import { z } from 'zod';
 import { SupportWorkerLoginSchema, type AgentTool } from '@platfolio/contracts';
 
+export type CodexRunProgress =
+  { phase: 'started'; turnId: string } |
+  { phase: 'tool_requested' | 'tool_completed'; tool: string } |
+  { phase: 'completed'; turnId: string } |
+  { phase: 'failed' };
+
 type Message = { id?: number | string; method?: string; result?: unknown; error?: unknown; params?: unknown };
 const account = z.object({ account: z.unknown().nullable() });
 const login = SupportWorkerLoginSchema.extend({ loginId: z.string(), type: z.literal('chatgptDeviceCode') });
@@ -15,7 +21,11 @@ const toolCall = z.object({
   namespace: z.null().optional(), arguments: z.json(),
 });
 const toolOutput = (success: boolean, text: string) => ({ success, contentItems: [{ type: 'inputText', text }] });
-type ActiveTools = { threadId: string; turnId?: string; tools: ReadonlyMap<string, AgentTool>; calls: Set<string> };
+type ActiveTools = { threadId: string; turnId?: string; tools: ReadonlyMap<string, AgentTool>; calls: Set<string>;
+  progress?: (event: CodexRunProgress) => void };
+function progress(active: ActiveTools, event: CodexRunProgress) {
+  try { active.progress?.(event); } catch { /* Observers cannot change the worker turn. */ }
+}
 
 /** The worker owns scheduling. This client drives the App Server protocol directly. */
 export class CodexAppServer {
@@ -83,9 +93,11 @@ export class CodexAppServer {
       const tool = active.tools.get(call.data.tool);
       if (tool) {
         active.calls.add(call.data.callId);
+        progress(active, { phase: 'tool_requested', tool: call.data.tool });
         try {
           const result = await tool.call(call.data.arguments);
           this.#send({ id, result: toolOutput(true, JSON.stringify(result ?? null)) });
+          progress(active, { phase: 'tool_completed', tool: call.data.tool });
           return;
         } catch {
           // Tool errors may contain report text or credentials. Return a generic refusal.
@@ -135,9 +147,10 @@ export class CodexAppServer {
     })).thread;
   }
 
-  async turn(instructions: string, prompt: string, tools: readonly AgentTool[]) {
+  async turn(instructions: string, prompt: string, tools: readonly AgentTool[], observe?: (event: CodexRunProgress) => void) {
     const thread = await this.startThread(instructions, tools);
-    const active: ActiveTools = { threadId: thread.id, tools: new Map(tools.map(tool => [tool.name, tool])), calls: new Set() };
+    const active: ActiveTools = { threadId: thread.id, tools: new Map(tools.map(tool => [tool.name, tool])), calls: new Set(),
+      ...(observe ? { progress: observe } : {}) };
     this.#activeTools = active;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 180_000);
@@ -160,9 +173,12 @@ export class CodexAppServer {
       }));
       turnId = turn.id;
       active.turnId = turn.id;
+      progress(active, { phase: 'started', turnId: turn.id });
       const result = await completed;
       if (result.id !== turn.id || result.status !== 'completed') throw new Error('Codex turn did not complete');
+      progress(active, { phase: 'completed', turnId: turn.id });
     } catch (error) {
+      progress(active, { phase: 'failed' });
       if (turnId) await this.request('turn/interrupt', { threadId: thread.id, turnId }, 1000).catch(() => undefined);
       await this.close();
       throw error;

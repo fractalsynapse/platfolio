@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/types/packages/plugin-sdk/src/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./runtime-integration": {
+      "types": "./dist/types/packages/plugin-sdk/src/runtime-integration.d.ts",
+      "import": "./dist/runtime-integration.js"
     }
   },
   "dependencies": { "zod": "^4.6.7", "@types/node": "^22.0.0" },

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.33
+  version: 0.1.34
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2679,6 +2679,595 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /integrations/{integrationId}/releases:
+    get:
+      operationId: listIntegrationPackageReleases
+      summary: List published integration package releases
+      tags:
+        - Integrations
+      x-installation: both
+      security: []
+      x-policy:
+        actor: public
+        scope: public
+        capability: integration:read
+        effect: read
+      parameters:
+        - name: integrationId
+          in: path
+          required: true
+          schema: &a1
+            $ref: "#/components/schemas/Id"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationPackageReleasePage"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /integrations/{integrationId}/releases/{releaseId}:
+    get:
+      operationId: getIntegrationPackageRelease
+      summary: Read a published integration package release
+      tags:
+        - Integrations
+      x-installation: both
+      security: []
+      x-policy:
+        actor: public
+        scope: public
+        capability: integration:read
+        effect: read
+      parameters:
+        - name: integrationId
+          in: path
+          required: true
+          schema: *a1
+        - name: releaseId
+          in: path
+          required: true
+          schema: *a1
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationPackageRelease"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /teams/{teamId}/integrations/installed:
+    get:
+      operationId: listIntegrationActivations
+      summary: List installed integrations and effective scopes
+      tags:
+        - Integrations
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy:
+        actor: member
+        scope: team
+        capability: integration:read
+        effect: read
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: *a1
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationActivationPage"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /teams/{teamId}/integrations/validations:
+    post:
+      operationId: validateIntegrationPackage
+      summary: Validate an exact npm release in the owning spoke
+      description: Verify package bytes and compatibility. Private npm access uses the locally authorized package
+        grant. The release is not executed.
+      tags:
+        - Integrations
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy:
+        actor: interactive_team_owner
+        scope: team
+        capability: integration:validate
+        effect: record
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: *a1
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntegrationPackageSelection"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationPackageValidation"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /teams/{teamId}/integrations/plans:
+    post:
+      operationId: planIntegrationActivation
+      summary: Preview a team or hosted platform integration change
+      description: Hub plans target the team. Spoke plans require a platform owned by the team. The digest, revision,
+        source, capabilities, dependencies and eligibility are bound to interactive approval.
+      tags:
+        - Integrations
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy:
+        actor: owner
+        scope: team
+        capability: integration:plan
+        effect: preview
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: *a1
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntegrationActivationPreview"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /workspace/integrations/installed:
+    get:
+      operationId: listWorkspaceIntegrationDefaults
+      summary: Read spoke-wide integration defaults
+      tags:
+        - Integrations
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy:
+        actor: installation_admin
+        scope: installation
+        capability: integration:read
+        effect: read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationActivationPage"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /workspace/integrations/plans:
+    post:
+      operationId: planWorkspaceIntegrationDefault
+      summary: Preview a workspace integration default
+      description: Workspace scope is inferred from the installation. The plan rejects platformId and requires an
+        interactive installation administrator to approve and apply.
+      tags:
+        - Integrations
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy:
+        actor: installation_admin
+        scope: installation
+        capability: integration:plan
+        effect: preview
+      parameters:
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntegrationActivationPreview"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /teams/{teamId}/publishing/integration-submissions:
+    get:
+      operationId: listIntegrationSubmissions
+      summary: List a team’s integration submissions
+      tags:
+        - Integrations
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy:
+        actor: member
+        scope: team
+        capability: integration:read
+        effect: read
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: *a1
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationSubmissionPage"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    post:
+      operationId: submitIntegrationPackage
+      summary: Submit an exact npm artifact for hub review
+      description: Pin npm integrity and bundle digest. Provenance must match the source and artifact. A challenge
+        verifies control of a community package when provenance is unavailable. Changed bytes require a new
+        version.
+      tags:
+        - Integrations
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy:
+        actor: interactive_team_owner
+        scope: team
+        capability: integration:submit
+        effect: record
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: *a1
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntegrationSubmissionInput"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationSubmission"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /teams/{teamId}/publishing/integration-submissions/{submissionId}:
+    get:
+      operationId: getIntegrationSubmission
+      summary: Follow a team’s integration submission
+      tags:
+        - Integrations
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy:
+        actor: member
+        scope: team
+        capability: integration:read
+        effect: read
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: *a1
+        - name: submissionId
+          in: path
+          required: true
+          schema: *a1
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationSubmission"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /administration/integration-reviews:
+    get:
+      operationId: listIntegrationReviews
+      summary: List pending and completed hub integration reviews
+      tags:
+        - Integrations
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy:
+        actor: installation_admin
+        scope: installation
+        capability: integration:review
+        effect: read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationSubmissionPage"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /administration/integration-reviews/{submissionId}:
+    get:
+      operationId: getIntegrationReview
+      summary: Read immutable integration review evidence
+      tags:
+        - Integrations
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy:
+        actor: installation_admin
+        scope: installation
+        capability: integration:review
+        effect: read
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema: *a1
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationSubmission"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /administration/integration-reviews/{submissionId}/decisions:
+    post:
+      operationId: decideIntegrationReview
+      summary: Record a human hub integration review decision
+      description: Require an interactive hub administrator. Match reviewed status and digest. Official admission
+        requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes.
+        Withdrawal blocks new hub use.
+      tags:
+        - Integrations
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy:
+        actor: installation_admin
+        scope: installation
+        capability: integration:review
+        effect: record
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema: *a1
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntegrationDecision"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationSubmission"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Hidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Semantic"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /teams/{teamId}/connections/github/tags:
     get:
       operationId: listGithubRepositoryTags
@@ -5346,6 +5935,8 @@ paths:
         requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes
         require interactive team-owner execution. A delegated executor cannot apply those plans.
         Marketplace publication also requires interactive team-owner execution on the spoke.
+        Integration activation and disable require interactive approval and execution by the owner of the
+        scoped team or platform, or by the installation administrator for workspace defaults.
         A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local
         review mediates the signed Hub application and retains the same journaled operation on replay.
       x-installation: both
@@ -10153,6 +10744,286 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    IntegrationPackageSelection:
+      type: object
+      additionalProperties: false
+      properties:
+        package: &a1
+          type: string
+          maxLength: 214
+          pattern: ^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$
+        version: &a2
+          type: string
+          maxLength: 80
+          pattern: ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$
+      required:
+        - package
+        - version
+    IntegrationPackageRelease:
+      type: object
+      additionalProperties: false
+      properties:
+        id: &a3
+          $ref: "#/components/schemas/Id"
+        package: *a1
+        version: *a2
+        bundleDigest: &a4
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+        sdk:
+          type: string
+          minLength: 1
+          maxLength: 32
+        capabilities:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+        placement:
+          type: string
+          enum:
+            - hub_and_spokes
+            - spokes_only
+        publishedAt: &a5
+          type: string
+          format: date-time
+        publisher:
+          type: string
+          minLength: 1
+          maxLength: 160
+      required:
+        - id
+        - package
+        - version
+        - bundleDigest
+        - sdk
+        - capabilities
+        - placement
+        - publishedAt
+        - publisher
+    IntegrationPackageReleasePage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntegrationPackageRelease"
+        nextCursor:
+          $ref: "#/components/schemas/Cursor"
+      required:
+        - items
+    IntegrationActivation:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *a3
+        package: *a1
+        version: *a2
+        releaseId: *a3
+        bundleDigest: *a4
+        platformId: *a3
+        scope:
+          type: string
+          enum:
+            - team
+            - workspace
+            - platform
+        revision:
+          type: integer
+          minimum: 0
+        state:
+          type: string
+          enum:
+            - preparing
+            - enabled
+            - disabled
+            - blocked
+            - failed
+        blocker:
+          type: string
+          minLength: 1
+          maxLength: 300
+        rollbackReleaseId: *a3
+        observedAt: *a5
+      required:
+        - id
+        - package
+        - version
+        - releaseId
+        - bundleDigest
+        - scope
+        - revision
+        - state
+    IntegrationActivationPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntegrationActivation"
+        nextCursor:
+          $ref: "#/components/schemas/Cursor"
+      required:
+        - items
+    IntegrationPackageValidation:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *a3
+        package: *a1
+        version: *a2
+        tarballIntegrity:
+          type: string
+          minLength: 1
+          maxLength: 120
+        bundleDigest: *a4
+        sdk:
+          type: string
+          minLength: 1
+          maxLength: 32
+        capabilities:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+        expiresAt: *a5
+      required:
+        - id
+        - package
+        - version
+        - tarballIntegrity
+        - bundleDigest
+        - sdk
+        - capabilities
+        - expiresAt
+    IntegrationActivationPreview:
+      type: object
+      additionalProperties: false
+      properties:
+        package: *a1
+        action:
+          type: string
+          enum:
+            - enable
+            - update
+            - disable
+            - rollback
+        platformId: *a3
+        releaseId: *a3
+        validationId: *a3
+        expectedRevision:
+          type: integer
+          minimum: 0
+      required:
+        - package
+        - action
+        - expectedRevision
+    IntegrationSubmissionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        package: *a1
+        version: *a2
+        source:
+          type: string
+          format: uri
+          pattern: ^https://
+          maxLength: 2048
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        proof:
+          type: string
+          enum:
+            - provenance
+            - package_control_challenge
+      required:
+        - package
+        - version
+        - source
+        - notes
+        - proof
+    IntegrationSubmission:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *a3
+        package: *a1
+        version: *a2
+        bundleDigest: *a4
+        status:
+          type: string
+          enum:
+            - verification_pending
+            - in_review
+            - changes_requested
+            - published
+            - withdrawn
+        proofStatus:
+          type: string
+          enum:
+            - pending
+            - verified
+        ownerInstruction:
+          type: string
+          minLength: 1
+          maxLength: 300
+        reviewNote:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        submittedAt: *a5
+        releaseId: *a3
+      required:
+        - id
+        - package
+        - version
+        - bundleDigest
+        - status
+        - proofStatus
+        - submittedAt
+    IntegrationSubmissionPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntegrationSubmission"
+        nextCursor:
+          $ref: "#/components/schemas/Cursor"
+      required:
+        - items
+    IntegrationDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum:
+            - request_changes
+            - approve_and_publish
+            - withdraw
+        expectedDigest: *a4
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        expectedStatus:
+          type: string
+          enum:
+            - in_review
+            - published
+      required:
+        - action
+        - expectedDigest
+        - reason
+        - expectedStatus
     Id: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$" }
     Slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
     Timestamp: { type: string, format: date-time }

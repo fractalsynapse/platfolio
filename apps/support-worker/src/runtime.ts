@@ -1,7 +1,7 @@
 import type { AgentRuntime } from '@platfolio/contracts';
-import { CodexAppServer } from './app-server.ts';
+import { CodexAppServer, type CodexRunProgress } from './app-server.ts';
 
-export function codexAgentRuntime(options: { executable: string; home: string; cwd: string }) {
+export function codexAgentRuntime(options: { executable: string; home: string; cwd: string; progress?: (event: CodexRunProgress) => void }) {
   async function launch() {
     const app = new CodexAppServer(options);
     const close = () => app.close();
@@ -37,7 +37,7 @@ export function codexAgentRuntime(options: { executable: string; home: string; c
       signal.addEventListener('abort', stop, { once: true });
       try {
         if (signal.aborted) throw signal.reason;
-        await session.app.turn(instructions, 'Work on the inputs assigned to this run. Record decisions through the available tools.', tools);
+        await session.app.turn(instructions, 'Work on the inputs assigned to this run. Record decisions through the available tools.', tools, options.progress);
       } finally {
         signal.removeEventListener('abort', stop);
         await stop();

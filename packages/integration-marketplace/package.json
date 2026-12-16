@@ -1,0 +1,13 @@
+{
+  "name": "@platfolio/integration-marketplace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "es-module-lexer": "2.3.2",
+    "tar": "8.1.5",
+    "zod": "^4.6.7"
+  }
+}

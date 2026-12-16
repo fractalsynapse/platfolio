@@ -29,7 +29,7 @@ export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'ho
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
 export type OpenAppAddress = (target: Address, service: string) => Promise<string | null | undefined>;
-type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
+type CheckConnection = (scope: AppAddress, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const nextRevision = () => '"' + randomUUID() + '"';
@@ -151,9 +151,10 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const fresh = availability?.deploymentId === current.id && age >= -5000 && age <= 180_000 ? availability : undefined;
     // A successful resume already has fresh provider and health evidence before the next availability poll.
     const resumeAge = now - Date.parse(current.updatedAt);
-    const verifiedResume = current.action === 'resume' && resumeAge >= -5000 && resumeAge <= 180_000;
+    const recentReadback = (current.action === 'resume' || review.providerPlan?.provider === 'server') &&
+      resumeAge >= -5000 && resumeAge <= 180_000;
     const providerState = current.action === 'stop_keep_data' ? 'stopped'
-      : !fresh ? verifiedResume ? 'healthy' : 'unknown'
+      : !fresh ? recentReadback ? 'healthy' : 'unknown'
         : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
     const endpointAge = endpoint ? now - Date.parse(endpoint.observedAt) : Infinity;
     const endpointFresh = endpointAge >= -5000 && endpointAge <= 180_000;
@@ -161,7 +162,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const endpointUnconfirmed = endpoint && (!endpointFresh || endpoint.result !== 'verified');
     const state = failure ? 'degraded' : providerState === 'healthy' && endpointUnconfirmed ? 'unknown' : providerState;
     const evidence: Environment['evidence'] = [
-      { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
+      { source: 'provider', freshness: recentReadback ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
     ];
     if (fresh && workloadAt) evidence.push({ source: 'provider', freshness: 'current', observedAt: workloadAt,
       result: providerState === 'healthy' ? 'verified' : providerState === 'degraded' ? 'failed' : 'pending' });
@@ -178,7 +179,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const processing = workers.size
       ? (await workerProcessingEvidence(store, current, now)).filter(({ service }) => workers.has(service)) : undefined;
     if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
-      const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;
+      const proof = { source: 'provider', freshness: recentReadback ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;
       evidence.push({ ...proof, link: { rel: 'retained-lifecycle', href: plan.review.href },
         reference: state === 'stopped' ? 'Workloads stopped and storage retained' : 'Same storage and release verified after resume' });
       for (const volume of retainedPlacement.volumes) {
@@ -187,14 +188,15 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
         evidence.push({ ...proof, link: { rel: 'retained-volume', href: plan.review.href }, reference: mount.slice(0, 256) });
       }
     }
+    const hostname = review.providerPlan?.provider === 'server' ? current.serverHostname : current.providerHostname;
     return { ...result, state, applied,
       ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}),
-      ...(state !== 'stopped' && current.providerHostname ? { webUrl: 'https://' + current.providerHostname } : {}),
+      ...(state !== 'stopped' && hostname ? { webUrl: 'https://' + hostname } : {}),
       ...(processing ? { workerProcessing: processing } : {}),
       evidence: evidence.slice(0, 100) };
   }
 
-  async function connectionIssue(scope: AppDraftScope, id: string | undefined) {
+  async function connectionIssue(scope: AppAddress, id: string | undefined) {
     if (id && !await hostingConnected(scope, id)) return 'Select a verified hosting connection for this team.';
   }
 

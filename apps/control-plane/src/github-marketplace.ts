@@ -7,6 +7,14 @@ import { artifactNamespace, issueArtifactGrant, type ArtifactConfig } from '@pla
 import { publishArtifactBundle } from './platform-catalog.ts';
 import { badRequest, bearerToken, notFound, send } from './respond.ts';
 import { githubActionsIdentity, matchesGithubWorkflow } from './github-actions-identity.ts';
+import type { IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
+import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+
+const githubRuntimes = new WeakMap<IntegrationState, ReturnType<typeof runtimeIntegrations>>();
+export function bindGithubMarketplaceRuntime(state: IntegrationState, runtime: ReturnType<typeof runtimeIntegrations>) {
+  githubRuntimes.set(state, runtime);
+  return () => { if (githubRuntimes.get(state) === runtime) githubRuntimes.delete(state); };
+}
 
 const workflow = 'marketplace-release.yml';
 const githubIdentity = githubActionsIdentity();
@@ -24,6 +32,7 @@ const releaseInput = MarketplaceArtifactVersionSchema.extend({
 type Intent = {
   personId: string; teamId: string; platformId: string; repositoryId: string; repo: string; ref: string;
   commit: string; version: string; offer: 'free' | 'maintenance'; spokeDigest: string; expires: number;
+  githubBinding?: { scope: { kind: 'team'; teamId: string }; revision: number; bundleDigest: string };
 };
 
 export function matchesPublishingWorkflow(claims: Record<string, unknown>, intent: Pick<Intent, 'repositoryId' | 'repo' | 'ref' | 'commit'>) {
@@ -52,8 +61,23 @@ export function githubMarketplace(scopedRoute: typeof scoped, artifacts: Artifac
         const intent = intents.get(intentId);
         const token = bearerToken(request.headers.authorization);
         if (!intent || intent.expires < Date.now() || !token || token.length > 12_000) return absent();
-        const claims = await githubIdentity.verify(token, 'platfolio-marketplace:' + intentId);
-        if (!claims || !matchesPublishingWorkflow(claims, intent)) return absent();
+        const audience = 'platfolio-marketplace:' + intentId;
+        const runtime = githubRuntimes.get(store.runtimeIntegrations);
+        if (runtime) {
+          const scope = { kind: 'team' as const, teamId: intent.teamId };
+          const verified = await runtime.use(scope, '@platfolio/github', 'api', 'workload-identity', async (binding, pin) => {
+            const adapter = binding as { verifier?: typeof githubActionsIdentity; matchesWorkflow?: typeof matchesGithubWorkflow };
+            if (!adapter.verifier || !adapter.matchesWorkflow) return false;
+            const claims = await adapter.verifier().verify(token, audience);
+            if (!claims || !adapter.matchesWorkflow(claims, { ...intent, workflow })) return false;
+            intent.githubBinding ??= { scope, revision: pin.revision, bundleDigest: pin.bundleDigest };
+            return true;
+          }, intent.githubBinding).catch(() => false);
+          if (!verified) return absent();
+        } else {
+          const claims = await githubIdentity.verify(token, audience);
+          if (!claims || !matchesPublishingWorkflow(claims, intent)) return absent();
+        }
 
         const member = await store.getTeamMember(intent.teamId, intent.personId);
         const platform = await store.getMarketplacePublisherPlatform(intent.teamId, intent.platformId);
@@ -83,6 +107,12 @@ export function githubMarketplace(scopedRoute: typeof scoped, artifacts: Artifac
       scopedRoute('POST', '/api/v1/teams/{teamId}/marketplace/ci/releases', 'prepareSpokeMarketplaceRelease',
         'marketplace.manage', async ({ teamId, personId, context: { store } }, request) => {
           if (!artifacts) return absent();
+          const runtime = githubRuntimes.get(store.runtimeIntegrations);
+          if (runtime && !await runtime.use({ kind: 'team', teamId }, '@platfolio/github', 'api', 'workload-identity',
+            async binding => 'verifier' in binding && 'matchesWorkflow' in binding).catch(() => false)) {
+            return send('prepareSpokeMarketplaceRelease', 503, { error: 'github-publishing-unavailable',
+              message: 'Enable GitHub for this team before requesting release approval.' });
+          }
           const input = releaseInput.safeParse(request.body);
           if (request.bodyError || !input.success) return badRequest('Supply the repository ID, branch, commit and exact spoke image digest.');
           const { platform: listing, repositoryId, repository: repo, branch, commit, version, offer, spokeDigest } = input.data;

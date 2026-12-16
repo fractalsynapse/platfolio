@@ -103,8 +103,8 @@ routes:
     parent: home
     role: hub
     access: public
-    operations: [ listPlatforms ]
-    query: [ q, kind, publisher, topic, technology, price, sort ]
+    operations: [ listPlatforms, listIntegrations, listIntegrationPackageReleases ]
+    query: [ q, kind, publisher, topic, technology, price, sort, view ]
   marketplace-listing:
     label: Platform
     path: /marketplace/{listingId}
@@ -152,7 +152,7 @@ routes:
     parent: integrations
     role: both
     access: public
-    operations: [ getIntegration ]
+    operations: [ getIntegration, listIntegrationPackageReleases, getIntegrationPackageRelease ]
     contextualAction: Reuse a compatible connection or guide authorization from the original task.
   help: { label: Help and documentation, path: /docs, parent: home, role: both, access: public }
   help-article:
@@ -353,6 +353,25 @@ routes:
       Hub-managed owners can check releases and open an exact review. Repository CI owners can see deployment
       control and the installed version. An unverified installation has no update controls.
     roleOverride: { hub: installation_admin }
+  integration-reviews:
+    label: Integration reviews
+    path: /dashboard/administration/integration-reviews
+    parent: installation-admin
+    role: hub
+    access: installation_admin
+    operations:
+      - listIntegrationReviews
+      - getIntegrationReview
+      - decideIntegrationReview
+  workspace-integrations:
+    label: Workspace integration defaults
+    path: /dashboard/administration/integrations
+    parent: installation-admin
+    role: spoke
+    access: installation_admin
+    operations:
+      - listWorkspaceIntegrationDefaults
+      - planWorkspaceIntegrationDefault
   installation-recovery:
     label: Private workspace recovery
     path: /dashboard/administration/recovery
@@ -536,7 +555,7 @@ routes:
     parent: team
     role: hub
     access: team_member
-    operations: [ listHubPublishing ]
+    operations: [ listHubPublishing, listIntegrationSubmissions, submitIntegrationPackage, getIntegrationSubmission ]
     description: The hub shows what the team has published. Repository authorizations, drafts, and workflows
       live on the publisher spoke.
   orders:
@@ -750,11 +769,12 @@ routes:
     label: Marketplace
     path: /dashboard/teams/{teamSlug}/marketplace
     parent: team
-    role: spoke
+    role: both
     access: team_member
     operations:
       [ listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease, getMarketplaceConnection,
-        listPlatformFollows, followPlatform, unfollowPlatform ]
+        listPlatformFollows, followPlatform, unfollowPlatform, listIntegrations, listIntegrationPackageReleases, getIntegrationPackageRelease,
+        listIntegrationActivations, validateIntegrationPackage, planIntegrationActivation ]
     description: Retain the exact selection when moving into the authorized acquisition or deployment.
       Distinguish public browsing from connected team access.
   receipts:
