@@ -5,37 +5,6 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-### Changed — Execute provider tasks through scoped integrations
-
-With runtime integrations enabled, Railway hosting and workspace operations,
-GitHub repository, Actions, GHCR and support-issue operations, and private Codex runs require
-an active package at the applicable scope. GitHub builds record the integration
-revision they started with so run observation and artifact verification can finish
-after disable. Cloudflare-managed Domains reports a blocker when its pin is disabled.
-
-### Added — Provider runtime bindings
-
-Cloudflare can reconcile reviewed Railway DNS routing and ownership records through the owning spoke's
-Vault grant. The Codex support worker can select an approved runtime release.
-The GitHub package includes a separate human OAuth adapter, the Railway package
-exposes the retained restore workflow, and the Server package includes pinned
-OpenSSH transport and a Compose agent. A spoke checks the declared worker bindings
-of each approved release before making that revision active.
-
-### Added — Scoped runtime integration marketplace
-
-The integration marketplace records exact versions, scoped activation revisions,
-and publisher review decisions. The existing review and operation pages show the
-blocker and result for each activation change. Installations can enable the feature
-after verifying their runner and provider bindings.
-
-### Added — Integration package build and release preparation
-
-The Railway, GitHub, Cloudflare, Codex, and Server adapters have independent
-npm packages. Stable repository releases select packages by changes in their
-individual directories and retain the install-tested tarballs and attestations.
-Each tarball includes its package changelog.
-
 ### Fixed — Remove workspaces installed from signed packages
 
 Workspace removal uses the installed package attestation, even after the team
@@ -1030,6 +999,46 @@ and MCP API keys as a fallback to OAuth.
 The route-based mockups cover the public site in light and dark, including anonymous sign-in,
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
+
+## [0.13.0]
+
+### Added — Attach R2 storage and deploy to an operator-managed server
+
+A spoke can map an existing Cloudflare R2 bucket to a specific app environment and service.
+The deployment review verifies the bucket with scoped S3 credentials from the spoke Vault.
+The Server integration deploys pinned images to a Docker Compose host over verified SSH.
+It accepts a Vault-backed key or password and supports deployment readback and rollback.
+
+### Changed — Execute provider tasks through scoped integrations
+
+With runtime integrations enabled, Railway hosting and workspace operations,
+GitHub repository, Actions, GHCR and support-issue operations, and private Codex runs require
+an active package at the applicable scope. GitHub builds record the integration
+revision they started with so run observation and artifact verification can finish
+after disable. Cloudflare-managed Domains reports a blocker when its pin is disabled.
+
+### Added — Provider runtime bindings
+
+Cloudflare can reconcile reviewed Railway DNS routing and ownership records through the owning spoke's
+Vault grant. The Codex support worker can select an approved runtime release.
+The GitHub package includes a separate human OAuth adapter, the Railway package
+exposes the retained restore workflow, and the Server package includes pinned
+OpenSSH transport and a Compose agent. A spoke checks the declared worker bindings
+of each approved release before making that revision active.
+
+### Added — Scoped runtime integration marketplace
+
+The integration marketplace records exact versions, scoped activation revisions,
+and publisher review decisions. The existing review and operation pages show the
+blocker and result for each activation change. Installations can enable the feature
+after verifying their runner and provider bindings.
+
+### Added — Integration package build and release preparation
+
+The Railway, GitHub, Cloudflare, Codex, and Server adapters have independent
+npm packages. Stable repository releases select packages by changes in their
+individual directories and retain the install-tested tarballs and attestations.
+Each tarball includes its package changelog.
 
 ## [0.12.0]
 
