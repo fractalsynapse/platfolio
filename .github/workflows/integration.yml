@@ -85,62 +85,6 @@ jobs:
           stripe-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET }}
           stripe-connect-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET }}
 
-  rehearse-repository-spoke:
-    name: Verify Repository CI spoke placement
-    needs: [candidate, deploy]
-    if: github.repository == 'fractalsynapse/platfolio' && github.ref == 'refs/heads/staging' && startsWith(github.event.head_commit.message, 'Rehearse Repository CI control on staging (#288)')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
-    concurrency:
-      group: platfolio-installation
-      cancel-in-progress: false
-      queue: max
-    permissions:
-      contents: read
-      actions: read
-      deployments: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Prepare the isolated rehearsal configuration
-        id: rehearsal
-        shell: bash
-        env:
-          WORKSPACE: ${{ vars.RAILWAY_WORKSPACE_ID }}
-          TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
-          OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
-          CI_ENVIRONMENT: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
-        run: |
-          set -euo pipefail
-          config=$(jq -cn --arg workspace "$WORKSPACE" --arg template "$TEMPLATE" \
-            --arg owner "$OWNER_EMAIL" --arg environment "$CI_ENVIRONMENT" '{
-              PLATFOLIO_DEPLOY_ENABLED: "true",
-              PLATFOLIO_DEPLOY_PROFILE: "spoke",
-              PLATFOLIO_STAGING_GITHUB_ENVIRONMENT: $environment,
-              RAILWAY_WORKSPACE_ID: $workspace,
-              PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: $template,
-              PLATFOLIO_INSTALL_OWNER_EMAIL: $owner,
-              PLATFOLIO_SPOKE_NAME: "platfolio-ci-rehearsal",
-              PLATFOLIO_SPOKE_TEAM: "fractalsynapse",
-              PLATFOLIO_SPOKE_HUB_SITE: "https://preview.platfolio.dev",
-              PLATFOLIO_SPOKE_HUB_API: "https://staging-api.platfolio.dev",
-              PLATFOLIO_SPOKE_HUB_REGISTRY: "https://staging-registry.platfolio.dev"
-            }')
-          printf 'configuration=%s\n' "$config" >> "$GITHUB_OUTPUT"
-          administrator=$(openssl rand -hex 32)
-          printf '::add-mask::%s\n' "$administrator"
-          printf 'administrator=%s\n' "$administrator" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/platfolio-installation
-        with:
-          configuration: ${{ steps.rehearsal.outputs.configuration }}
-          environment: staging
-          artifact-id: ${{ needs.candidate.outputs.artifact-id }}
-          railway-token: ${{ secrets.RAILWAY_TOKEN }}
-          owner-password: ${{ secrets.PLATFOLIO_REHEARSAL_CI_OWNER_PASSWORD }}
-          keycloak-admin-password: ${{ steps.rehearsal.outputs.administrator }}
-
   sign-rehearsal:
     name: Sign staging spoke rehearsal package
     needs: checks
