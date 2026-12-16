@@ -826,7 +826,7 @@ contains `zoneId`, `zoneName`, and the zone-limited API token. The Vault operato
 maintains the grant. If the worker policy predates integrations, apply the
 reviewed launcher policy through the existing operator policy recovery procedure
 before accepting the worker. The Cloudflare plan binds the authorized zone and
-observed CNAME to the active integration revision. Domains continues to display
+observed routing record to the active integration revision. Domains continues to display
 DNS propagation, HTTPS issuance, and application endpoint checks independently.
 
 For a private npm scope, the Vault operator can grant read access to an exact

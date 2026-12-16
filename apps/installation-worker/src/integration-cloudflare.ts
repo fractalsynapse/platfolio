@@ -14,6 +14,7 @@ type DnsRecord = { id: string; content: string; proxied: boolean };
 type Request = (path: string, write?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
 type DnsBinding = { connect(input: { zoneId: string; zoneName: string; request: Request }): {
   list(hostname: string): Promise<DnsRecord[]>;
+  reconcileOwnership(input: { domain: string; value: string }): Promise<void>;
   reconcile(input: { name: string; target: string; recordId?: string; recordTarget?: string }): Promise<DnsRecord>;
 } };
 interface WorkerOptions {
@@ -28,12 +29,18 @@ function scopedCloudflareRequest(grant: CloudflareGrant, hostname: string, reque
   const collection = '/zones/' + grant.zoneId + '/dns_records';
   const zone = '/zones/' + grant.zoneId;
   const expectedRecords = collection + '?' + String(new URLSearchParams({ type: 'CNAME', 'name.exact': hostname, per_page: '2' }));
+  const ownershipName = '_railway-verify.' + hostname;
   return async (path, write) => {
-    if (!write ? (path !== zone && path !== expectedRecords) :
-        (write.method === 'POST' ? path !== collection : !path.startsWith(collection + '/') || !/^[a-f0-9]{32}$/.test(path.slice(collection.length + 1))) ||
-        write.body.name !== hostname || write.body.type !== 'CNAME' || write.body.proxied !== false) {
-      throw new Error('The Cloudflare request exceeds the authorized hostname and record type');
-    }
+    const parameters = path.startsWith(collection + '?') ? new URLSearchParams(path.slice(collection.length + 1)) : undefined;
+    const ownershipQuery = parameters?.get('type') === 'TXT' && parameters.get('name.exact') === ownershipName &&
+      parameters.get('per_page') === '100' && [...parameters.keys()].length === 3;
+    const exactRecordWrite = write?.method === 'POST' ? path === collection :
+      path.startsWith(collection + '/') && /^[a-f0-9]{32}$/.test(path.slice(collection.length + 1));
+    const cnameWrite = exactRecordWrite && write?.body.name === hostname && write.body.type === 'CNAME' && write.body.proxied === false;
+    const ownershipWrite = path === collection && write?.method === 'POST' && write.body.name === ownershipName &&
+      write.body.type === 'TXT' && typeof write.body.content === 'string' && /^[a-zA-Z0-9._=:/+-]{1,255}$/.test(write.body.content);
+    const allowed = write ? cnameWrite || ownershipWrite : path === zone || path === expectedRecords || ownershipQuery;
+    if (!allowed) throw new Error('The Cloudflare request exceeds the authorized hostname and record type');
     const response = await request(new URL('/client/v4' + path, 'https://api.cloudflare.com'), {
       method: write?.method ?? 'GET', redirect: 'error', signal: AbortSignal.timeout(7000),
       headers: { Authorization: 'Bearer ' + grant.token, ...(write ? { 'Content-Type': 'application/json' } : {}) },
@@ -62,6 +69,7 @@ async function dnsConnection(worker: WorkerOptions, mounted: Mounted, scope: Clo
 export function cloudflareIntegrationWorker(worker: WorkerOptions, request: typeof fetch = fetch): ExtensionDescriptor {
   const running = new Map<string, { mount: Mounted; expires: ReturnType<typeof setTimeout> }>();
   const driver = cordisIntegrationDriver();
+  let preparing = 0;
   async function verifyAdmission(command: Extract<import('../../../packages/contracts/src/cloudflare-domain-integration.ts').CloudflareWorkerCommand,
     { action: 'prepare' }>) {
     const directory = join(worker.directory, 'verified-integration-releases');
@@ -111,18 +119,23 @@ export function cloudflareIntegrationWorker(worker: WorkerOptions, request: type
       if (command.action === 'prepare') {
         const handle = randomUUID();
         const bundle = Buffer.from(command.bundle, 'base64');
-        if ('sha256:' + createHash('sha256').update(bundle).digest('hex') !== command.digest || running.size >= 64) return reply(422);
-        const capabilities = command.manifest.platfolioIntegration.capabilities
-          .filter(({ targets }) => targets.some(target => target.role === 'spoke' && target.process === 'installation-worker')).map(item => item.name);
-        if (!await verifyAdmission(command)) return reply(403);
-        if (capabilities.length !== 2 || !capabilities.includes('dns') || !capabilities.includes('object-storage')) return reply(422);
-        const mount = await driver.start({ revision: { scope: { kind: 'workspace' }, package: command.manifest.name,
-          releaseId: handle, changeId: handle, revision: 1, installationRole: 'spoke' },
-          artifact: { bundle, tarball: new Uint8Array(), evidence: {
-            manifest: command.manifest, bundleDigest: command.digest, tarballDigest: command.digest, integrity: '',
-          } }, capabilities, target: { role: 'spoke', process: 'installation-worker' } });
-        touch(handle, mount);
-        return reply(201, { handle });
+        if ('sha256:' + createHash('sha256').update(bundle).digest('hex') !== command.digest || running.size + preparing >= 64) return reply(422);
+        preparing++;
+        try {
+          const capabilities = command.manifest.platfolioIntegration.capabilities
+            .filter(({ targets }) => targets.some(target => target.role === 'spoke' && target.process === 'installation-worker')).map(item => item.name);
+          if (!await verifyAdmission(command)) return reply(403);
+          if (capabilities.length !== 2 || !capabilities.includes('dns') || !capabilities.includes('object-storage')) return reply(422);
+          const mount = await driver.start({ revision: { scope: { kind: 'workspace' }, package: command.manifest.name,
+            releaseId: handle, changeId: handle, revision: 1, installationRole: 'spoke' },
+            artifact: { bundle, tarball: new Uint8Array(), evidence: {
+              manifest: command.manifest, bundleDigest: command.digest, tarballDigest: command.digest, integrity: '',
+            } }, capabilities, target: { role: 'spoke', process: 'installation-worker' } });
+          touch(handle, mount);
+          return reply(201, { handle });
+        } finally {
+          preparing--;
+        }
       }
       if (command.action === 'close') { await close(command.handle); return reply(200); }
       const active = running.get(command.handle);
@@ -143,7 +156,9 @@ export function cloudflareIntegrationWorker(worker: WorkerOptions, request: type
       if (extra || previous?.id !== review.recordId || previous?.content !== review.recordTarget || previous?.proxied) return reply(409);
       const record = await dns.reconcile({ name: command.scope.hostname, target: canonicalTarget,
         ...(review.recordId ? { recordId: review.recordId } : {}), ...(review.recordTarget ? { recordTarget: review.recordTarget } : {}) });
-      return reply(200, { verified: record.content.replace(/\.$/, '') === canonicalTarget && !record.proxied });
+      if (record.content.replace(/\.$/, '') !== canonicalTarget || record.proxied) return reply(409);
+      for (const value of new Set(command.ownership ?? [])) await dns.reconcileOwnership({ domain: command.scope.hostname, value });
+      return reply(200, { verified: true });
     })().catch(() => { if (!response.headersSent) reply(503); else response.destroy(); });
   };
   return {

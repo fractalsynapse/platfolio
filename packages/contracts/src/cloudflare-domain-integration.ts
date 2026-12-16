@@ -31,7 +31,8 @@ export const cloudflareWorkerCommand = z.discriminatedUnion('action', [
   prepare,
   z.strictObject({ action: z.literal('close'), handle: uuid, teamId: id }),
   z.strictObject({ action: z.literal('preview'), handle: uuid, scope: cloudflareTarget }),
-  z.strictObject({ action: z.literal('apply'), handle: uuid, scope: cloudflareTarget, review: cloudflareReview, canonicalTarget: hostname }),
+  z.strictObject({ action: z.literal('apply'), handle: uuid, scope: cloudflareTarget, review: cloudflareReview, canonicalTarget: hostname,
+    ownership: z.array(z.string().regex(/^[a-zA-Z0-9._=:/+-]{1,255}$/)).max(5).optional() }),
 ]);
 export type CloudflareWorkerCommand = z.infer<typeof cloudflareWorkerCommand>;
 export const cloudflareZoneProjection = z.object({ success: z.literal(true), result: z.object({ id: z.string(), name: z.string() }) });

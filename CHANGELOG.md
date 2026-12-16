@@ -7,7 +7,7 @@ change; entries describe merged intent, not aspirations.
 
 ### Added — Provider runtime bindings
 
-Cloudflare can reconcile a reviewed Railway CNAME through the owning spoke's
+Cloudflare can reconcile reviewed Railway DNS routing and ownership records through the owning spoke's
 Vault grant. The Codex support worker can select an approved runtime release.
 The GitHub package includes a separate human OAuth adapter, the Railway package
 exposes the retained restore workflow, and the Server package includes pinned

@@ -27,6 +27,8 @@ test('verifies the exact Cloudflare bundle, uses the scoped Vault grant, and rec
   const record = { id: 'b'.repeat(32), name: scope.hostname, type: 'CNAME', content: trafficTarget, proxied: false };
   let online = true;
   let writes = 0;
+  let ownershipWrites = 0;
+  const txt = { id: 'c'.repeat(32), name: '_railway-verify.' + scope.hostname, type: 'TXT', content: 'fixture-owner-token' };
   const worker = cloudflareIntegrationWorker({
     workerKey, team: teamId, directory,
     marketplace: { async browseProduct(path) {
@@ -44,9 +46,20 @@ test('verifies the exact Cloudflare bundle, uses the scoped Vault grant, and rec
     if (parsed.pathname === '/client/v4/zones/' + zoneId) return Response.json({ success: true, result: { id: zoneId, name: zoneName } });
     assert.equal(parsed.pathname, '/client/v4/zones/' + zoneId + '/dns_records');
     if (request?.method === 'POST') {
-      assert.deepEqual(JSON.parse(String(request.body)), { type: 'CNAME', name: scope.hostname, content: trafficTarget, proxied: false, ttl: 1 });
+      const posted = JSON.parse(String(request.body));
+      if (posted.type === 'TXT') {
+        assert.deepEqual(posted, { type: 'TXT', name: txt.name, content: txt.content, ttl: 1 });
+        ownershipWrites++;
+        return Response.json({ success: true, result: txt });
+      }
+      assert.deepEqual(posted, { type: 'CNAME', name: scope.hostname, content: trafficTarget, proxied: false, ttl: 1 });
       writes++;
       return Response.json({ success: true, result: record });
+    }
+    if (parsed.searchParams.get('type') === 'TXT') {
+      assert.equal(parsed.searchParams.get('name.exact'), txt.name);
+      assert.equal(parsed.searchParams.get('per_page'), '100');
+      return Response.json({ success: true, result: ownershipWrites ? [{ ...txt, content: '"' + txt.content + '"' }] : [] });
     }
     assert.equal(parsed.searchParams.get('name.exact'), scope.hostname);
     return Response.json({ success: true, result: writes ? [record] : [] });
@@ -85,9 +98,10 @@ test('verifies the exact Cloudflare bundle, uses the scoped Vault grant, and rec
   assert.equal(review.vaultRevision, 2);
   assert.ok(!JSON.stringify(review).includes(token));
   assert.equal((await call({ action: 'apply', handle, scope, canonicalTarget: trafficTarget, review: { ...review, vaultRevision: 1 } })).status, 409);
-  const result = await call({ action: 'apply', handle, scope, canonicalTarget: trafficTarget, review });
+  const result = await call({ action: 'apply', handle, scope, canonicalTarget: trafficTarget, review, ownership: [txt.content] });
   assert.deepEqual(await result.json(), { verified: true });
   assert.equal(writes, 1);
+  assert.equal(ownershipWrites, 1);
   online = false;
   assert.equal((await call(prepare)).status, 201);
 });

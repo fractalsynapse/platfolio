@@ -132,7 +132,7 @@ export function appDomains(store: DomainStore, team: string, installationId: str
     const changes = command.action === 'list' ? [] : [
       `${command.action === 'attach' ? 'Attach' : 'Remove'} ${command.hostname} for ${target.service.service} in ${environment}.`,
       'Keep the Railway service address and the verified deployment.',
-      ...(scopedDns ? ['Set the required CNAME in ' + scopedDns.zone.zoneName + ' using the enabled Cloudflare integration.'] : []),
+      ...(scopedDns ? ['Set the required routing and ownership records in ' + scopedDns.zone.zoneName + ' using the enabled Cloudflare integration.'] : []),
     ];
     const plan: Plan = { id, digest, expiresAt, scope: { installationId, teamId, appId, environment },
       action: (command.action === 'list' ? 'probe' : command.action) + '_app_domain', approval: 'human',
@@ -169,8 +169,8 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       evidence: [{ source: 'provider', freshness: 'current', observedAt, result: outcome === 'observed' ? 'verified' : 'unknown',
         reference: review.command.action === 'list' ? 'Domain evidence checked' : review.command.hostname },
       ...(saved.managedDns ? [{ source: 'provider' as const, freshness: 'current' as const, observedAt,
-        result: saved.managedDns === 'verified' ? 'verified' as const : 'unknown' as const, reference: 'Cloudflare CNAME readback' }] : [])],
-      blockers: saved.managedDns === 'pending' ? [{ code: 'provider_state_uncertain', message: 'Cloudflare did not verify the CNAME. Check DNS and HTTPS independently in Domains.' }]
+        result: saved.managedDns === 'verified' ? 'verified' as const : 'unknown' as const, reference: 'Cloudflare DNS readback' }] : [])],
+      blockers: saved.managedDns === 'pending' ? [{ code: 'provider_state_uncertain', message: 'Cloudflare did not verify the required DNS records. Check DNS and HTTPS independently in Domains.' }]
         : outcome === 'observed' ? [] : [{ code: 'precondition_failed', message }],
     };
     return { status: 202, body, location: href } as const;

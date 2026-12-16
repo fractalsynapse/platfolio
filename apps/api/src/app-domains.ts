@@ -74,7 +74,10 @@ function managedCloudflare(context: KernelContext, runtime: ReturnType<typeof ru
           record.fqdn.toLowerCase().replace(/\.$/, '') === hostname);
         if (records?.length !== 1) return { result, managedDns: 'pending' as const };
         const canonicalTarget = records[0]!.value.toLowerCase().replace(/\.$/, '');
-        const verified = await dns.apply(selected, current, canonicalTarget).catch(() => false);
+        const verificationName = '_railway-verify.' + hostname;
+        const ownership = actual?.records.filter(record => record.type === 'TXT' &&
+          record.fqdn.toLowerCase().replace(/\.$/, '') === verificationName && record.purpose === 'ownership').map(record => record.value) ?? [];
+        const verified = await dns.apply(selected, current, canonicalTarget, ownership).catch(() => false);
         return { result, managedDns: verified ? 'verified' as const : 'pending' as const };
       }).catch(() => undefined);
     },

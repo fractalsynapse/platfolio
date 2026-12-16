@@ -6,7 +6,7 @@ import type { IntegrationDriver } from '../../../packages/kernel/src/runtime-int
 
 export interface CloudflareDnsBinding {
   preview(scope: CloudflareTarget): Promise<CloudflareReview | { blocker: string }>;
-  apply(scope: CloudflareTarget, review: CloudflareReview, canonicalTarget: string): Promise<boolean>;
+  apply(scope: CloudflareTarget, review: CloudflareReview, canonicalTarget: string, ownership: string[]): Promise<boolean>;
 }
 
 export function cloudflareRuntimeDriver(worker: CustomerLaunchConfig, request: typeof fetch): IntegrationDriver {
@@ -37,8 +37,8 @@ export function cloudflareRuntimeDriver(worker: CustomerLaunchConfig, request: t
           return cloudflareWorkerBlocked.safeParse(result.value).data ??
             { blocker: 'The installation worker could not verify the scoped Cloudflare zone.' };
         },
-        async apply(scope, review, canonicalTarget) {
-          const result = await call({ action: 'apply', handle, scope, review, canonicalTarget });
+        async apply(scope, review, canonicalTarget, ownership) {
+          const result = await call({ action: 'apply', handle, scope, review, canonicalTarget, ownership });
           return result.status === 200 && cloudflareWorkerVerified.safeParse(result.value).success;
         },
       };

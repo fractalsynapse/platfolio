@@ -5,7 +5,11 @@ type ScopedRequest = (path: string, options?: { method: 'POST' | 'PATCH'; body: 
 const dnsRecord = z.object({
   id: z.string().regex(/^[a-f0-9]{32}$/), name: z.string(), type: z.literal('CNAME'), content: z.string(), proxied: z.boolean(),
 });
+const ownershipRecord = z.object({
+  id: z.string().regex(/^[a-f0-9]{32}$/), name: z.string(), type: z.literal('TXT'), content: z.string(),
+});
 const bucket = z.object({ name: z.string() });
+const ownershipToken = z.string().regex(/^[a-zA-Z0-9._=:/+-]{1,255}$/);
 
 function host(value: string) {
   const name = value.toLowerCase().replace(/\.$/, '');
@@ -37,6 +41,27 @@ function dnsConnection({ zoneId, zoneName, request }: { zoneId: string; zoneName
   }
   return {
     list,
+    async reconcileOwnership(input: { domain: string; value: string }) {
+      const domain = withinZone(input.domain);
+      const name = '_railway-verify.' + domain;
+      const value = ownershipToken.parse(input.value);
+      const filter = new URLSearchParams({ type: 'TXT', 'name.exact': name, per_page: '100' });
+      async function existing() {
+        const response = z.object({ success: z.literal(true), result: z.array(ownershipRecord) })
+          .parse(await request(path + '?' + String(filter)));
+        if (response.result.length >= 100 || response.result.some(record => record.name.toLowerCase().replace(/\.$/, '') !== name)) {
+          throw new Error('Cloudflare did not provide a bounded set of records at the reviewed ownership name');
+        }
+        return response.result.filter(record => record.content.replace(/^"(.+)"$/, '$1') === value);
+      }
+      if ((await existing()).length) return;
+      const created = z.object({ success: z.literal(true), result: ownershipRecord }).parse(await request(path, {
+        method: 'POST', body: { type: 'TXT', name, content: value, ttl: 1 },
+      }));
+      if (!(await existing()).some(record => record.id === created.result.id)) {
+        throw new Error('Cloudflare did not report the requested ownership record');
+      }
+    },
     async reconcile(input: { name: string; target: string; recordId?: string; recordTarget?: string }) {
       const name = withinZone(input.name);
       const content = host(input.target);
