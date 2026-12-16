@@ -60,10 +60,12 @@ export function githubIntegrationProvenance(state: IntegrationState, token?: str
         await writeFile(bundlePath, bundles, { flag: 'wx', mode: 0o600 });
       }
       const { stdout } = await gh('gh', [
-        'attestation', 'verify', tarball, '--repo', repo, '--signer-repo', repo,
+        'attestation', 'verify', tarball, '--repo', repo,
         '--deny-self-hosted-runners', '--format', 'json',
         ...(!token ? ['--bundle', bundlePath] : []),
-        ...(official ? ['--signer-workflow', repo + '/.github/workflows/release.yml', '--source-ref', 'refs/tags/' + version] : []),
+        ...(official
+          ? ['--signer-workflow', repo + '/.github/workflows/release.yml', '--source-ref', 'refs/tags/' + version]
+          : ['--signer-repo', repo]),
       ], { cwd: directory, env: { PATH: process.env.PATH, GH_CONFIG_DIR: directory, GH_TOKEN: token }, timeout: 15_000, maxBuffer: 1024 * 1024 });
       const attestations: unknown = JSON.parse(stdout);
       if (Array.isArray(attestations) && attestations.length) {
