@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.21
+version: 0.1.22
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -426,6 +426,231 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: integration
+  platfolio_list_integration_releases:
+    description: List published integration package releases
+    audience: product
+    operationId: listIntegrationPackageReleases
+    installation: both
+    policy:
+      actor: public
+      scope: public
+      capability: integration:read
+      effect: read
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        integrationId:
+          $ref: openapi.yaml#/components/schemas/Id
+        cursor:
+          $ref: openapi.yaml#/components/schemas/Cursor
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      required:
+        - integrationId
+    argumentBindings:
+      integrationId: path:integrationId
+      cursor: query:cursor
+      limit: query:limit
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: true
+            result:
+              $ref: openapi.yaml#/components/schemas/IntegrationPackageReleasePage
+          required:
+            - ok
+            - result
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: false
+            problem:
+              $ref: openapi.yaml#/components/schemas/Problem
+          required:
+            - ok
+            - problem
+    uiRoute: integration
+  platfolio_get_integration_release:
+    description: Read a published integration package release
+    audience: product
+    operationId: getIntegrationPackageRelease
+    installation: both
+    policy:
+      actor: public
+      scope: public
+      capability: integration:read
+      effect: read
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        integrationId:
+          $ref: openapi.yaml#/components/schemas/Id
+        releaseId:
+          $ref: openapi.yaml#/components/schemas/Id
+      required:
+        - integrationId
+        - releaseId
+    argumentBindings:
+      integrationId: path:integrationId
+      releaseId: path:releaseId
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: true
+            result:
+              $ref: openapi.yaml#/components/schemas/IntegrationPackageRelease
+          required:
+            - ok
+            - result
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: false
+            problem:
+              $ref: openapi.yaml#/components/schemas/Problem
+          required:
+            - ok
+            - problem
+    uiRoute: integration
+  platfolio_list_integration_activations:
+    description: List installed integrations and effective scopes
+    audience: product
+    operationId: listIntegrationActivations
+    installation: both
+    policy:
+      actor: member
+      scope: team
+      capability: integration:read
+      effect: read
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        teamId:
+          $ref: openapi.yaml#/components/schemas/Id
+        cursor:
+          $ref: openapi.yaml#/components/schemas/Cursor
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      required:
+        - teamId
+    argumentBindings:
+      teamId: path:teamId
+      cursor: query:cursor
+      limit: query:limit
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: true
+            result:
+              $ref: openapi.yaml#/components/schemas/IntegrationActivationPage
+          required:
+            - ok
+            - result
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: false
+            problem:
+              $ref: openapi.yaml#/components/schemas/Problem
+          required:
+            - ok
+            - problem
+    uiRoute: team-marketplace
+  platfolio_plan_integration_activation:
+    description: Preview a team or hosted platform integration change
+    audience: product
+    operationId: planIntegrationActivation
+    installation: both
+    policy:
+      actor: owner
+      scope: team
+      capability: integration:plan
+      effect: preview
+      confirmation: Preview only. Open the review link for interactive approval.
+    annotations:
+      readOnlyHint: false
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        teamId:
+          $ref: openapi.yaml#/components/schemas/Id
+        input:
+          $ref: openapi.yaml#/components/schemas/IntegrationActivationPreview
+        requestKey:
+          type: string
+          minLength: 16
+          maxLength: 160
+      required:
+        - teamId
+        - input
+        - requestKey
+    argumentBindings:
+      teamId: path:teamId
+      input: body
+      requestKey: header:Idempotency-Key
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: true
+            result:
+              $ref: openapi.yaml#/components/schemas/Plan
+          required:
+            - ok
+            - result
+        - type: object
+          additionalProperties: false
+          properties:
+            ok:
+              const: false
+            problem:
+              $ref: openapi.yaml#/components/schemas/Problem
+          required:
+            - ok
+            - problem
+    uiRoute: team-marketplace
   platfolio_list_connections:
     description: List existing reusable integrations and their authorized scopes
     audience: product
