@@ -1,5 +1,5 @@
 ---
-import { r2Input } from '../../../../../packages/contracts/src/app-provider-integrations.ts';
+import { bucketInputs } from '../../../../../packages/contracts/src/app-bucket-inputs.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { developmentSettings, inputOutputs, inputValue } from './hosting-form.ts';
 import ManagedDatabaseFacts from './ManagedDatabaseFacts.astro';
@@ -120,7 +120,7 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
       <button class="button secondary" type="button" data-add-input>Add input</button>
       <small>Enter the name here. Save its value through Configuration or Vault.</small>
       {allowR2 && <>
-        <button class="button secondary" type="button" data-attach-r2={Object.keys(r2Input).join(' ')}>Map R2 bucket inputs</button>
+        <button class="button secondary" type="button" data-attach-r2={Object.keys(bucketInputs).join(' ')}>Map R2 bucket inputs</button>
         <small>Choose this on the container that uses the bucket. The deployment review verifies its Cloudflare grant in Vault.</small>
       </>}
     </div>}
