@@ -11,7 +11,8 @@ Cloudflare can reconcile reviewed Railway DNS routing and ownership records thro
 Vault grant. The Codex support worker can select an approved runtime release.
 The GitHub package includes a separate human OAuth adapter, the Railway package
 exposes the retained restore workflow, and the Server package includes pinned
-OpenSSH transport and a Compose agent.
+OpenSSH transport and a Compose agent. A spoke checks the declared worker bindings
+of each approved release before making that revision active.
 
 ### Added — Scoped runtime integration marketplace
 
