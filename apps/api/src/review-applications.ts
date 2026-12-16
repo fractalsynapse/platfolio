@@ -12,7 +12,8 @@ import type { sourceBuilds } from '@platfolio/deployments/builds';
 import type { appCheckpoints } from '@platfolio/deployments/checkpoints';
 import { HandoverSelectionSchema } from '../../../packages/contracts/src/handover-evidence.ts';
 import type { bindAppHandover } from './app-handover.ts';
-import type { StoredReviewDocument } from './workspace-reviews.ts';
+import { isManagedWorkspaceUpdate } from './managed-workspace-updates.ts';
+import type { ManagedUpdateServices, StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindAppDomains } from './app-domains.ts';
 import type { bindServiceDrafts } from './service-drafts.ts';
@@ -24,7 +25,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
   domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
-  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>) {
+  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>, managedUpdates?: ManagedUpdateServices) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -45,6 +46,9 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
+      if ('kind' in review && review.kind === 'managed-update-local') {
+        return await managedUpdates?.local?.apply(review, saved, operator) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'marketplace-listing-decision') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await listing?.apply(review, saved, input.approvalId) ?? { status: 404 };
@@ -108,6 +112,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, operator.person.id);
       const review = saved?.document as StoredReviewDocument | undefined;
       if (!saved || !review || !('kind' in review)) return { status: 404 };
+      if (review.kind === 'managed-update-local') return await managedUpdates?.local?.apply(review, saved, operator, key) ?? { status: 404 };
       if (review.kind === 'release-publication' && saved.approvalId) {
         return await releases?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
       }
@@ -131,6 +136,18 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'managed-update-local') {
+        const operation = await managedUpdates?.local?.readOperation(review, saved, personId, interactive);
+        return operation ? { status: 202 as const, body: operation, location: operation.link.href } : undefined;
+      }
+      if (isManagedWorkspaceUpdate(review)) {
+        if (!interactive || !managedUpdates?.hub || !saved.managedUpdateSubmission) return;
+        const row = await store.managedUpdateJournal(review.target.id);
+        const bound = row && await managedUpdates.hub.readBoundReview(row, saved.id);
+        if (!row || !bound) return;
+        const operation = managedUpdates.hub.operationView(bound.review, bound.saved, row);
+        return { status: 202 as const, body: operation, location: operation.link.href };
+      }
       if ('kind' in review && review.kind === 'marketplace-listing-decision') return listing?.observe(review, saved);
       if ('kind' in review && review.kind === 'release-publication') return releases?.readSubmission(review, saved);
       if ('kind' in review && isAppAccessReview(review)) return interactive ? appAccess?.operation(review, saved) : undefined;

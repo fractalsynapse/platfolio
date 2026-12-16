@@ -1000,6 +1000,22 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.12.0]
+
+### Added — Update a Hub-managed workspace from its own Administration page
+
+Private workspace owners can check the managing Hub for eligible releases, review
+exact images and the original hosting target, and approve from their private
+session. A saved update survives a restart and can resume after renewing the
+original Railway authorization. Repository CI controls updates to CI-deployed
+spokes, including after marketplace pairing.
+
+### Added — Automate disposable spoke setup for hosted rehearsals
+
+The hosted setup runner signs in to an approved staging fixture, configures the
+mail relay, initializes Vault and checks the ready workspace. It records operation
+links for resolving interrupted setup.
+
 ## [0.11.2]
 
 ### Fixed — Require the registry on hosted hub deployments

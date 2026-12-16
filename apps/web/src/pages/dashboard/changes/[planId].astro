@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import ReleasePublicationDetails from '../../../features/deployment/ReleasePublicationDetails.astro';
+import ManagedWorkspaceUpdateReview from '../../../features/setup/ManagedWorkspaceUpdateReview.astro';
+import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import StagingReleaseReview from '../../../features/deployment/StagingReleaseReview.astro';
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
@@ -16,7 +18,7 @@ import RetainedLifecycleReview from '../../../features/deployment/RetainedLifecy
 import ObservationTime from '../../../features/deployment/ObservationTime.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
-import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import SpokeInstallerEvidence from '../../../features/setup/SpokeInstallerEvidence.astro';
 import { installerLabel as labelForInstaller, spokePackageLabel } from '../../../server/installation.ts';
@@ -42,6 +44,16 @@ const plan = result.data;
 const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const managed = plan.workspaceUpdate;
+const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
+const managedBack = managedHub && plan.evidence?.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
+if (managed && Astro.request.method === 'GET') {
+  if (managedHub && !managed.reconnectRailway && managedBack) return redirect(managedBack);
+  if (!managedHub) {
+    const progress = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
+    if (progress?.data?.workspaceUpdate) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
+  }
+}
 const releasePublication = plan.action === 'publish_release' && plan.publication;
 const sellerDecision = plan.action === 'marketplace_listing_visibility' || plan.action === 'marketplace_buyer_coverage';
 const sellerRetirement = plan.action === 'marketplace_listing_visibility' && plan.changes[1]?.endsWith(' → retired');
@@ -125,7 +137,7 @@ const back = releasePublication ? teamPath + '/publishing' : bindingLocation ? b
 const backToEvidence = stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : rollbackBack || previousDeploymentId ? back : undefined;
 const backLink = backToEvidence ? withDeploymentReturn(backToEvidence, returnTo?.href) : back;
 const expired = Date.parse(plan.expiresAt) <= Date.now();
-const installer = (launch || update) && plan.proposed?.releaseId ? (await client.GET('/spoke-packages/{releaseId}', {
+const installer = !managed && (launch || update) && plan.proposed?.releaseId ? (await client.GET('/spoke-packages/{releaseId}', {
   params: { path: { releaseId: plan.proposed.releaseId }, query: { teamId: team.id } },
 }).catch(() => null))?.data : undefined;
 const installerLabel = installer ? labelForInstaller(installer) : spokePackageLabel(plan.spokePackage?.releaseTag, plan.proposed?.sourceCommit);
@@ -142,7 +154,13 @@ if (Astro.request.method === 'POST') {
   const digest = String(form?.get('digest') ?? '');
   const key = String(form?.get('requestKey') ?? '');
   const params = { path, header: { 'Idempotency-Key': key } };
-  if (removingSpoke && form?.get('action') === 'reconnect') {
+  if (managedHub) {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header: params.header },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'managed-update-changes-' + plan.id } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.detail ?? 'Platfolio couldn’t reconnect the original Railway workspace.';
+  } else if (removingSpoke && form?.get('action') === 'reconnect') {
     const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header: params.header },
       body: { integrationId: 'railway', label: 'Railway', continuation: 'removal-review-' + plan.id } }).catch(() => null);
     const handoff = openProviderFlow(consent?.data?.href);
@@ -163,11 +181,15 @@ if (Astro.request.method === 'POST') {
         return redirect(domain ? operationPath + '?from=verification' : withDeploymentReturn(operationPath, returnTo?.href));
       }
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
+    } else if (managed && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
+      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
     } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
   }
 }
 ---
-{releasePublication ? <Workspace title="Review publication" team={team} teams={teams ?? [team]} navigationPath={back}>
+{managed ? <InstallationAdministration title="Review workspace update">
+  <ManagedWorkspaceUpdateReview {plan} hub={managedHub} {error} />
+</InstallationAdministration> : releasePublication ? <Workspace title="Review publication" team={team} teams={teams ?? [team]} navigationPath={back}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Publishing</a> / <span aria-current="page">Review release</span></nav>
   <ReleasePublicationDetails publication={releasePublication} digest={plan.digest} environment={plan.scope.environment} />
   {error && <p class="workspace-error" role="alert">{error}</p>}

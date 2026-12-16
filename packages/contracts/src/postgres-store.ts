@@ -751,6 +751,41 @@ export class PostgresStore implements Store {
   saveSetupPreference(...args: Parameters<SetupOperations['saveSetupPreference']>) { return this.setupOperations.saveSetupPreference(...args); }
   readSetupPreference(...args: Parameters<SetupOperations['readSetupPreference']>) { return this.setupOperations.readSetupPreference(...args); }
 
+  submitManagedWorkspaceUpdate(...args: Parameters<WorkspaceReviews['submitManagedWorkspaceUpdate']>) {
+    return this.workspaceReviews.submitManagedWorkspaceUpdate(...args);
+  }
+  finishManagedWorkspaceUpdate(...args: Parameters<WorkspaceReviews['finishManagedWorkspaceUpdate']>) {
+    return this.workspaceReviews.finishManagedWorkspaceUpdate(...args);
+  }
+  rejectLocalWorkspaceUpdate(...args: Parameters<WorkspaceReviews['rejectLocalWorkspaceUpdate']>) {
+    return this.workspaceReviews.rejectLocalWorkspaceUpdate(...args);
+  }
+  latestLocalWorkspaceUpdate(...args: Parameters<WorkspaceReviews['latestLocalWorkspaceUpdate']>) {
+    return this.workspaceReviews.latestLocalWorkspaceUpdate(...args);
+  }
+
+  async managedUpdateJournal(id: string) {
+    if (!z.uuid().safeParse(id).success) return;
+    const { rows } = await this.pool.query(`SELECT document FROM ${this.q('installation_journals')} WHERE id = $1
+      AND document->>'managedUpdateKey' IS NOT NULL AND document->>'projectId' IS NOT NULL
+      AND document->>'removedAt' IS NULL AND document->'environments' @> '[{"name":"production"}]'`, [id]);
+    return rows[0] && InstallationJournalSchema.parse(rows[0].document);
+  }
+
+  async claimManagedUpdateRetry(id: string, requestDigest: string) {
+    const result = await this.pool.query(`INSERT INTO ${this.q('managed_update_retries')} (review_id, request_digest)
+      VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, requestDigest]);
+    return result.rowCount === 1;
+  }
+
+  async claimManagedUpdateRead(id: string, nonce: string, expiresAt: string) {
+    const table = this.q('managed_update_read_proofs');
+    const result = await this.pool.query(`WITH pruned AS (DELETE FROM ${table} WHERE expires_at <= now())
+      INSERT INTO ${table} (installation_id, nonce, expires_at) VALUES ($1, $2, $3)
+      ON CONFLICT DO NOTHING`, [id, nonce, expiresAt]);
+    return result.rowCount === 1;
+  }
+
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     if (!z.uuid().safeParse(id).success) return;
     const result = await this.pool.query(

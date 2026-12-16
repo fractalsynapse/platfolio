@@ -5,7 +5,7 @@ import type { InstallationAuthorization, InstallationAuthorizationRequest, Insta
 type Connection = components['schemas']['Connection'];
 type Flow = components['schemas']['BrowserFlow'];
 type Owner = { teamId: string; personId: string };
-type Origin = { key: string; label: string; path: string; resource?: string; resumeDomains?: boolean };
+type Origin = { key: string; label: string; path: string; resource?: string; resumeDomains?: boolean; resumeManagedUpdate?: boolean };
 type Callback = Parameters<InstallationAuthorizationRequest['complete']>[0];
 type Pending = {
   owner: Owner; origin: Origin; request: InstallationAuthorizationRequest; flow: Flow; expiry: number; sequence: number; claimed: boolean;
@@ -19,6 +19,7 @@ type Authorized = {
 const attemptLifetime = 10 * 60_000;
 const metadataLifetime = 24 * 60 * 60_000;
 const sameOwner = (left: Owner, right: Owner) => left.teamId === right.teamId && left.personId === right.personId;
+export const railwayWorkspaceConnectionId = (owner: Owner, workspace: string) => 'railway-' + digest([owner.teamId, owner.personId, workspace]);
 const digest = (parts: unknown) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 
 /** Provider grants are held only in the installation process. A lost grant requires fresh authorization. */
@@ -57,7 +58,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
     const previous = requests.get(key);
     if (previous) {
       const matches = previous.origin.label === origin.label && previous.origin.path === origin.path &&
-        previous.origin.resource === origin.resource && previous.origin.resumeDomains === origin.resumeDomains;
+        previous.origin.resource === origin.resource && previous.origin.resumeDomains === origin.resumeDomains && previous.origin.resumeManagedUpdate === origin.resumeManagedUpdate;
       return matches && !previous.claimed ? { status: 200, body: previous.flow } as const : { status: 409 } as const;
     }
     const request = provider.authorize();
@@ -90,7 +91,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
       let connected = false;
       for (const workspace of grant.workspaces) {
         if (record.origin.resource && workspace.id !== record.origin.resource) continue;
-        const id = 'railway-' + digest([record.owner.teamId, record.owner.personId, workspace.id]);
+        const id = railwayWorkspaceConnectionId(record.owner, workspace.id);
         if ((authorized.get(id)?.sequence ?? 0) > record.sequence) continue;
         const connection: Connection = {
           id, integrationId: provider.id, teamId: record.owner.teamId, label: workspace.name,
@@ -101,6 +102,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
           revision: randomUUID(), sequence: record.sequence });
         connected = true;
       }
+      if (connected && record.origin.resumeManagedUpdate) return record.origin.path + '?resume=managed-update';
       if (connected && record.origin.resumeDomains) return record.origin.path + '?resume=domain-checks';
     } catch {
       // A rejected callback returns to the same form so the owner can request a new grant.

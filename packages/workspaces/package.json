@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./spoke-packages": "./src/spoke-packages.ts",
     "./spoke-pin": "./src/spoke-pin.ts",
+    "./managed-update-proof": "./src/managed-update-proof.ts",
     "./installation-plan": "./src/installation-plan.ts",
     "./runner": "./src/runner.ts",
     "./connections": "./src/connections.ts",

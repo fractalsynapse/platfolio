@@ -342,6 +342,8 @@ export class MemoryStore implements Store {
   private readonly appDrafts = new Map<string, AppDraft>();
   private readonly appEnvironments = new Map<string, AppEnvironmentDraft>();
   private readonly appEnvironmentEdits = new Map<string, AppEnvironmentCreate>();
+  private readonly managedUpdateRetries = new Set<string>();
+  private readonly managedUpdateReads = new Map<string, number>();
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
   private readonly workspaceReviewCreation = new Map<string, string>();
@@ -836,9 +838,44 @@ export class MemoryStore implements Store {
         this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
     if (!row.approvalId) {
       row.approvalId = approvalId;
+      row.approvedAt = now;
       this.recordTeamWork(reviewTeamActivity(row, 'plan_approved', now));
     }
     return copy(row);
+  }
+
+  async submitManagedWorkspaceUpdate(...[id, actorId, approvalId, submission]: Parameters<WorkspaceReviews['submitManagedWorkspaceUpdate']>) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId ||
+        this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    if (row.managedUpdateSubmission) return row.managedUpdateSubmission.intentDigest === submission.intentDigest ? copy(row) : undefined;
+    if (Date.parse(submission.submittedAt) >= Date.parse(row.expiresAt)) return;
+    row.managedUpdateSubmission = copy(submission);
+    return copy(row);
+  }
+
+  async finishManagedWorkspaceUpdate(...[id, actorId, approvalId, now]: Parameters<WorkspaceReviews['finishManagedWorkspaceUpdate']>) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || !row.managedUpdateSubmission ||
+        row.operation && row.operation.state !== 'ready' || this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.completedAt ??= now;
+    return copy(row);
+  }
+
+  async rejectLocalWorkspaceUpdate(id: string, actorId: string, now: string) {
+    const row = this.workspaceReviews.get(id);
+    if (row?.actorId === actorId && (row.document as { kind?: string }).kind === 'managed-update-local' &&
+        row.managedUpdateSubmission && !row.completedAt && this.members.get(`${row.teamId}\u0000${actorId}`)?.role === 'owner') {
+      row.managedUpdateSubmission.rejectedAt ??= now;
+    }
+  }
+
+  async latestLocalWorkspaceUpdate(teamId: string, actorId: string) {
+    if (this.members.get(`${teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const row = [...this.workspaceReviews.values()].filter((entry) => entry.teamId === teamId && entry.actorId === actorId &&
+      (entry.document as { kind?: string }).kind === 'managed-update-local' && entry.managedUpdateSubmission && !entry.managedUpdateSubmission.rejectedAt && !entry.completedAt)
+      .sort((a, b) => b.managedUpdateSubmission!.submittedAt.localeCompare(a.managedUpdateSubmission!.submittedAt))[0];
+    return row && copy(row);
   }
 
   async completeWorkspaceReview(id: string, actorId: string, approvalId: string, now: string) {
@@ -889,6 +926,28 @@ export class MemoryStore implements Store {
         doc.environment === environment && doc.deploymentId === deploymentId ? [row.appHealthExecution] : [];
     });
     return copy(matches.sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]);
+  }
+
+  async managedUpdateJournal(id: string) {
+    const row = this.installationJournals.get(id);
+    return row?.managedUpdateKey && !row.removedAt && row.projectId && row.environments.some(({ name }) => name === 'production')
+      ? copy(row) : undefined;
+  }
+
+  async claimManagedUpdateRetry(id: string, requestDigest: string) {
+    const key = id + '/' + requestDigest;
+    if (this.managedUpdateRetries.has(key)) return false;
+    this.managedUpdateRetries.add(key);
+    return true;
+  }
+
+  async claimManagedUpdateRead(id: string, nonce: string, expiresAt: string) {
+    const now = Date.now();
+    for (const [used, expiry] of this.managedUpdateReads) if (expiry <= now) this.managedUpdateReads.delete(used);
+    const key = id + '/' + nonce;
+    if (this.managedUpdateReads.has(key)) return false;
+    this.managedUpdateReads.set(key, Date.parse(expiresAt));
+    return true;
   }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {

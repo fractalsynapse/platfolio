@@ -157,6 +157,10 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     return this.inner.workspaceReviewCompleted(...args);
   }
   readWorkspaceReview(...args: Parameters<Store['readWorkspaceReview']>) { return this.inner.readWorkspaceReview(...args); }
+  submitManagedWorkspaceUpdate(...args: Parameters<Store['submitManagedWorkspaceUpdate']>) { return this.inner.submitManagedWorkspaceUpdate(...args); }
+  finishManagedWorkspaceUpdate(...args: Parameters<Store['finishManagedWorkspaceUpdate']>) { return this.inner.finishManagedWorkspaceUpdate(...args); }
+  rejectLocalWorkspaceUpdate(...args: Parameters<Store['rejectLocalWorkspaceUpdate']>) { return this.inner.rejectLocalWorkspaceUpdate(...args); }
+  latestLocalWorkspaceUpdate(...args: Parameters<Store['latestLocalWorkspaceUpdate']>) { return this.inner.latestLocalWorkspaceUpdate(...args); }
   approveWorkspaceReview(...args: Parameters<Store['approveWorkspaceReview']>) { return this.inner.approveWorkspaceReview(...args); }
   completeWorkspaceReview(...args: Parameters<Store['completeWorkspaceReview']>) { return this.inner.completeWorkspaceReview(...args); }
   recordAppDomainExecution(...args: Parameters<Store['recordAppDomainExecution']>) { return this.inner.recordAppDomainExecution(...args); }
@@ -169,6 +173,9 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   finishSetupOperation(...args: Parameters<Store['finishSetupOperation']>) { return this.inner.finishSetupOperation(...args); }
   saveSetupPreference(...args: Parameters<Store['saveSetupPreference']>) { return this.inner.saveSetupPreference(...args); }
   readSetupPreference(...args: Parameters<Store['readSetupPreference']>) { return this.inner.readSetupPreference(...args); }
+  managedUpdateJournal(...args: Parameters<Store['managedUpdateJournal']>) { return this.inner.managedUpdateJournal(...args); }
+  claimManagedUpdateRetry(...args: Parameters<Store['claimManagedUpdateRetry']>) { return this.inner.claimManagedUpdateRetry(...args); }
+  claimManagedUpdateRead(...args: Parameters<Store['claimManagedUpdateRead']>) { return this.inner.claimManagedUpdateRead(...args); }
   getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
   saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }
   forgetInstallationJournal(...args: Parameters<Store['forgetInstallationJournal']>) { return this.inner.forgetInstallationJournal(...args); }

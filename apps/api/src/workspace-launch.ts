@@ -8,6 +8,7 @@ import { addressFingerprint, reviewedWorkspaceAdditions, type WorkspaceReview } 
 import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
+import { createManagedUpdateBinding, hubUpdateKey } from '@platfolio/workspaces/managed-update-proof';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import { replayRailwayInstaller } from '@platfolio/contracts/railway-installation';
@@ -28,6 +29,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
+  const updateKey = secret && hubUpdateKey(secret);
+  const makeUpdateBinding = (id: string) => updateKey ? createManagedUpdateBinding(id, apiOrigin, siteOrigin, updateKey) : undefined;
   const registration = configuredHubSignInRegistration(config);
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
   const release = packages.standard;
@@ -62,6 +65,12 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const target = review.target;
     if (!row) return { status: 404 } as const;
     if (row.updateOperationId === review.id && (!retry || ['ready', 'running'].includes(journalState(row)))) return reply(review, row);
+    if (row.state === 'ready' && row.updateOperationId && row.updateOperationId !== review.id) {
+      const previous = await store.readWorkspaceReview(row.updateOperationId, owner.personId);
+      if (previous?.managedUpdateSubmission && previous.operation?.state === 'ready' && !previous.completedAt) {
+        return { status: 409, reason: 'Finish the local owner check on the previous workspace update.' } as const;
+      }
+    }
     if (retry && row.updateOperationId !== review.id) return { status: 409, reason: 'A newer operation changed this workspace' } as const;
     const ready = row.state === 'ready' || (row.updateOperationId === review.id && presentSpoke(row).state !== 'applying');
     if (target.projectId !== row.projectId || target.workspaceId !== row.workspaceId || target.name !== row.name || !ready ||
@@ -82,14 +91,20 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const run = grant.maintain.bind(grant);
-    const placement = { ...target,
+    const binding = !row.managedUpdateKey && makeUpdateBinding(row.id);
+    const placement = { ...target, deploymentControl: 'hub_managed' as const,
+      ...(binding ? { managedUpdateCredential: binding.material } : {}),
       ...(registration ? { hubSignInRegistration: registration.enrollment(row, maintenance.environment) } : {}),
       ...(bootstrap ? { identityAdministrator: await bootstrap.verifier(row, maintenance.environment, 'identity-admin') } : {}),
     };
     const reviewed = { ...maintenance, addServices: reviewedWorkspaceAdditions(review) };
-    runInstallation(store, next, active, (observer, beforeWrite, checkpoint) => run(placement, {
-      ...reviewed, ...(review.recipe ? { recipe: review.recipe } : {}), checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
-    }, observer, beforeWrite));
+    runInstallation(store, next, active, async (observer, beforeWrite, checkpoint) => {
+      await run(placement, {
+        ...reviewed, ...(review.recipe ? { recipe: review.recipe } : {}),
+        checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
+      }, observer, beforeWrite);
+      if (binding) return { managedUpdateKey: binding.publicKey };
+    });
     return reply(review, next);
   }
 
@@ -134,8 +149,9 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const { hostingConnectionId, providerWorkspace, name } = review.intent;
     const grant = connections?.grant(owner, hostingConnectionId, providerWorkspace);
     if (!grant?.recover) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
+    const binding = !existing?.submitted.includes('production') && makeUpdateBinding(review.id);
     const row: InstallationJournal = {
-      ...existing, id: review.id, ...owner, name, workspaceId: providerWorkspace, provider: 'railway',
+      ...existing, ...(binding ? { managedUpdateKey: binding.publicKey } : {}), id: review.id, ...owner, name, workspaceId: providerWorkspace, provider: 'railway',
       revision: review.release.pin.sourceCommit!, packageReleaseId: review.release.id,
       requested: ['production'], submitted: existing?.submitted ?? [], environments: existing?.environments ?? [],
       events: existing?.events ?? [], state: 'running', managedFirstSignIn: ['production'],
@@ -152,7 +168,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const run = grant.recover.bind(grant);
     const apiOrigins = new Map<'production', string>();
     runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
-      id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
+      id: row.id, deploymentControl: 'hub_managed', ...(binding ? { managedUpdateCredential: binding.material } : {}), ...(row.projectId ? { projectId: row.projectId } : {}),
       ...(row.projectCreateSubmitted ? { projectCreateSubmitted: true } : {}),
       ...(review.teamSlug ? { teamSlug: review.teamSlug } : {}),
       ...(recipe ? { recipe } : {}),
@@ -176,6 +192,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
       return removal.execute(review, saved, false);
     }
+    if (!('kind' in review) && 'target' in review && review.managedUpdate) return { status: 403, reason: 'Approve this update from the private workspace.' } as const;
     if (saved.operation) return reply(review, saved.operation);
     if (Date.parse(saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the workspace change again' } as const;
     return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: undefined }, operator);
@@ -189,13 +206,22 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       return operator.claims.clientId === 'platfolio-web' ? removal.execute(review, saved, true) : { status: 403 };
     }
     if ('kind' in review && review.kind !== 'domain') return { status: 404 };
+    if (!('kind' in review) && 'target' in review && review.managedUpdate) return { status: 403, reason: 'Resume this update from the private workspace.' };
     const current = reply(review, saved.operation);
     if (!current.body.retryable) return current;
     return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: saved.operation }, operator);
   });
 
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
-  return { routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply, removal,
+  async function executeManaged(review: Extract<WorkspaceReview, { target: object }>, saved: StoredWorkspaceReview, retry: boolean) {
+    if (!review.managedUpdate || !saved.managedUpdateSubmission || !saved.approvalId) return { status: 403 } as const;
+    const owner = { teamId: saved.teamId, personId: saved.actorId };
+    if ((await packages.get(owner, review.release.id, retry && Boolean(saved.operation)))?.release.pin.digest !== review.release.pin.digest) {
+      return { status: 412, reason: 'The offered release changed or was withdrawn. Request a new review.' } as const;
+    }
+    return update(review, owner, retry && Boolean(saved.operation));
+  }
+  return { executeManaged, routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply, removal,
     domainPreview: domainBindings.routePreview,
     close() { for (const stop of active) stop(); } };
 }

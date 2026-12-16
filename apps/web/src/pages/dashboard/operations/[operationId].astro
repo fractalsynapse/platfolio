@@ -18,6 +18,8 @@ import WorkspaceLaunchProgress from '../../../features/setup/WorkspaceLaunchProg
 import FederationProgress from '../../../features/setup/FederationProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
+import ManagedWorkspaceUpdateProgress from '../../../features/setup/ManagedWorkspaceUpdateProgress.astro';
+import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
@@ -42,6 +44,12 @@ const [result, teams] = await Promise.all([client.GET('/operations/{operationId}
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const operation = result.data;
+const managed = operation.workspaceUpdate;
+const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
+const managedBack = managedHub && operation.evidence.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
+if (managedHub && managedBack && managed?.phase !== 'awaiting_railway' && Astro.url.searchParams.get('resume') === 'managed-update') {
+  return redirect(managedBack);
+}
 const federation = operation.action === 'enable_hub_sign_in' || operation.action === 'disable_hub_sign_in';
 const team = teams?.find(({ id }) => id === operation.scope.teamId);
 const mail = operation.action === 'verify_mail';
@@ -118,7 +126,7 @@ const restoringBinding = cutover && operation.evidence.some(({ reference }) => r
 // Stable evidence changes refresh the view while an operation is still active.
 const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
 const revision = createHash('sha256').update(JSON.stringify([operation.state, checks, imagePreparation, operation.blockers,
-  operation.retryable, operation.cancellable])).digest('hex');
+  operation.retryable, operation.cancellable, managed])).digest('hex');
 const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const appDomain = operation.action.endsWith('_app_domain');
@@ -250,7 +258,24 @@ const replacementServiceId = cutoverContext && cutoverContext.searchParams.get('
 const nextOperator = handoverData && await client.GET('/teams/{teamId}/members/{memberId}', {
   params: { path: { teamId: handoverAddress!.teamId, memberId: handoverData.details.recipientId } },
 }).catch(() => null);
-if (handoverAddress && handoverData && Astro.request.method === 'POST') {
+if (managed && team && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('requestKey') ?? '');
+  const action = form?.get('action');
+  if (managedHub && action === 'reconnect' && managed.phase === 'awaiting_railway') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'managed-update-operations-' + operation.id } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.detail ?? 'Platfolio couldn’t reconnect the original Railway workspace.';
+  } else if (!managedHub && (action === 'verify' || action === 'resume')) {
+    const params = { path, header: { 'Idempotency-Key': key } };
+    const saved = await (action === 'verify' ? client.POST('/workspace-updates/operations/{operationId}/verifications', { params })
+      : client.POST('/operations/{operationId}/retries', { params })).catch(() => null);
+    if (saved?.data) return redirect(Astro.url.pathname);
+    error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t confirm the workspace update.';
+  }
+} else if (handoverAddress && handoverData && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const identity = form?.get('identity');
   const dependencies = form?.get('dependencies');
@@ -301,14 +326,14 @@ const [reviewed, workspaceRecord] = await Promise.all([
   (disconnect || stage || restore || removingSpoke || update || launch || publication || releasePublication || sellerDecision || retirement || binding || appAccessChange) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
-  (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
+  !managed && (removingSpoke || update || launch) && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
     params: { path: { teamId: team.id, spokeId } },
   }).catch(() => null),
 ]);
 const removalPlan = removingSpoke && reviewed ? reviewed.data : undefined;
 const workspace = workspaceRecord ? workspaceRecord.data : undefined;
-if ((launch || update) && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
-const workspacePin = launch || update ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
+if (!managed && (launch || update) && !workspace) return workspaceRecord && workspaceRecord.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
+const workspacePin = !managed && (launch || update) ? operation.observed ?? (reviewed ? reviewed.data?.proposed : undefined) : undefined;
 const releaseId = workspacePin?.releaseId ?? (launch ? workspace?.packageReleaseId : undefined);
 const launchConnectionId = launch && reviewed && reviewed.data?.targetConnection;
 const [workspaceRelease, launchConnection] = await Promise.all([
@@ -350,8 +375,11 @@ const publicationDetails = publication && reviewed && reviewed.data ? reviewed.d
 const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
+const managedReview = managed && reviewed ? reviewed.data : undefined;
 ---
-{federation ? <FederationProgress {operation} {working} {revision} />
+{managed ? <InstallationAdministration title="Private workspace update">
+  <ManagedWorkspaceUpdateProgress {operation} plan={managedReview} hub={managedHub} {revision} {error} />
+</InstallationAdministration> : federation ? <FederationProgress {operation} {working} {revision} />
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
   <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
 </Workspace>
