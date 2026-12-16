@@ -40,7 +40,7 @@ function parseDocument(text: string, into: Map<string, Set<string>>): void {
     if (/^importers:\s*$/.test(raw)) { inImporters = true; current = null; inDeps = false; continue; }
     if (inImporters && /^[A-Za-z]/.test(raw)) { inImporters = false; current = null; inDeps = false; continue; }
     if (!inImporters) continue;
-    const importer = raw.match(/^  (?:'([^']+)'|(\S+)):\s*$/);
+    const importer = raw.match(/^  (?:'([^']+)'|([^\s:]+)):\s*(?:\{\})?\s*$/);
     if (importer) {
       current = (importer[1] ?? importer[2] ?? '.').trim();
       if (!into.has(current)) into.set(current, new Set<string>());

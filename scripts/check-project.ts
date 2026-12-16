@@ -779,7 +779,7 @@ async function projectConfigs(): Promise<string[]> {
  * Browser projects declare JSX where needed and the backend root stays free
  * of DOM types. Imported dependencies do not count as additional owners.
  */
-const TYPECHECK_UNIVERSE = /^(?:scripts\/|packages\/[^/]+\/(?:src|test)\/|apps\/[^/]+\/(?:src|test)\/).*\.(?:ts|tsx)$/;
+const TYPECHECK_UNIVERSE = /^(?:scripts\/|packages\/[^/]+\/(?:src|test)\/|(?:apps|integrations)\/[^/]+\/(?:src|test)\/).*\.(?:ts|tsx)$/;
 const DISCOVERED_CONFIG = /^(?:packages|apps)\/[^/]+\/tsconfig(?:\..*)?\.json$/;
 
 interface Project {

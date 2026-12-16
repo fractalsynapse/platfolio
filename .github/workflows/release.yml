@@ -181,6 +181,100 @@ jobs:
           echo "Creating a GitHub Release, uploading installers or announcing availability are separate"
           echo "actions requiring the maintainer's authority (docs/MAINTAINING.md)."
 
+  integration_packages:
+    name: Pack integration releases
+    needs: [classify_tag, release_gate]
+    if: needs.classify_tag.outputs.kind == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      publishable: ${{ steps.prepare.outputs.publishable }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Build and test the selected tarballs
+        id: prepare
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          packages="$RUNNER_TEMP/integration-packages"
+          if [[ "$GITHUB_REF_NAME" == *-* || "$GITHUB_REF_NAME" == *+* ]]; then
+            pnpm exec tsx scripts/integration-release.ts rehearse "$GITHUB_REF_NAME" "$packages"
+            echo 'publishable=false' >> "$GITHUB_OUTPUT"
+          else
+            pnpm exec tsx scripts/integration-release.ts prepare "$GITHUB_REF_NAME" "$packages"
+            echo "publishable=$(jq '[.releases[] | select(.packed)] | length > 0' "$packages/candidate.json")" >> "$GITHUB_OUTPUT"
+          fi
+          jq -r '.releases[] | [.name, (.previousTag // ""), .action, .reason] | @tsv' "$packages/candidate.json"
+      - uses: actions/attest@v4
+        if: steps.prepare.outputs.publishable == 'true'
+        with:
+          subject-path: ${{ runner.temp }}/integration-packages/*.tgz
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: integration-packages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/integration-packages/
+          if-no-files-found: error
+
+  publish_integrations:
+    name: Publish verified integration tarballs to npm
+    needs: [release_gate, integration_packages]
+    if: vars.PLATFOLIO_NPM_INTEGRATION_PUBLISH == 'enabled' && needs.integration_packages.outputs.publishable == 'true'
+    runs-on: ubuntu-latest
+    environment: npm-integration-publish
+    concurrency:
+      group: npm-integration-publish
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.integration_packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/integration-packages
+      - name: Verify source and publish exact bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          packages="$RUNNER_TEMP/integration-packages"
+          for file in "$packages"/*.tgz; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+          corepack enable
+          pnpm install --frozen-lockfile
+          npm install --global --ignore-scripts --registry https://registry.npmjs.org npm@11.21.3
+          pnpm exec tsx scripts/integration-release.ts publish "$GITHUB_REF_NAME" "$packages"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integration-npm-receipts-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/integration-packages/receipts.json
+          if-no-files-found: ignore
+
   deploy:
     name: Deploy production
     needs: [classify_tag, release_gate, release_notes]

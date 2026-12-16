@@ -1330,6 +1330,13 @@ variables:
     default: "production"
     deployedTo: ci:env
     note: "Optional repository variable selecting the GitHub environment used by Release."
+  - name: PLATFOLIO_NPM_INTEGRATION_PUBLISH
+    kind: value
+    secret: false
+    environments: [production]
+    enum: ["enabled"]
+    deployedTo: ci:env
+    note: "Repository opt-in for the npm publish job after required reviewers are configured on npm-integration-publish."
   - name: PLATFOLIO_SPOKE_HUB_API
     kind: value
     secret: false

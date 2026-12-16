@@ -1,0 +1,55 @@
+import { z } from 'zod';
+import { pluginProcess, pluginRole } from './plugin-profile.ts';
+
+const identifier = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+const numeric = '(?:0|[1-9][0-9]*)';
+const core = [numeric, numeric, numeric].join('\\.');
+const prerelease = '(?:' + numeric + '|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
+export const integrationVersion = z.string().max(80).regex(new RegExp(
+  '^' + core + '(?:-' + prerelease + '(?:\\.' + prerelease + ')*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$',
+));
+export const integrationPackageName = z.string().max(214)
+  .regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/);
+export const integrationCapability = z.enum([
+  'hosting', 'installation', 'volume-backup', 'source-control', 'workflow', 'workload-identity',
+  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime',
+]);
+
+const target = z.strictObject({ role: pluginRole, process: pluginProcess });
+const permission = z.strictObject({
+  operation: identifier,
+  resource: identifier,
+  access: z.enum(['read', 'write', 'execute']),
+});
+const capability = z.strictObject({
+  name: integrationCapability,
+  targets: z.array(target).min(1).max(12),
+  permissions: z.array(permission).min(1).max(32),
+}).superRefine((declaration, context) => {
+  for (const [key, values] of [
+    ['targets', declaration.targets.map(({ role, process }) => role + '/' + process)],
+    ['permissions', declaration.permissions.map(({ operation }) => operation)],
+  ] as const) {
+    if (new Set(values).size !== values.length) context.addIssue({ code: 'custom', path: [key], message: 'Duplicate declaration' });
+  }
+});
+
+export const runtimeIntegrationManifest = z.object({
+  name: integrationPackageName,
+  version: integrationVersion,
+  platfolioIntegration: z.strictObject({
+    format: z.literal(1),
+    sdk: z.string().max(32).regex(new RegExp('^\\^?' + core + '$')),
+    entry: z.string().max(160).regex(/^\.\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.mjs$/),
+    capabilities: z.array(capability).min(1).max(16),
+    settings: z.record(identifier, z.enum(['string', 'boolean', 'number', 'credentialRef'])).default({}),
+  }),
+}).superRefine(({ platfolioIntegration }, context) => {
+  const names = platfolioIntegration.capabilities.map(({ name }) => name);
+  if (new Set(names).size !== names.length) context.addIssue({
+    code: 'custom', path: ['platfolioIntegration', 'capabilities'], message: 'Duplicate capability',
+  });
+});
+
+export type RuntimeIntegrationManifest = z.infer<typeof runtimeIntegrationManifest>;
+export type RuntimeIntegrationCapability = z.infer<typeof integrationCapability>;

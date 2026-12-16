@@ -1,0 +1,51 @@
+{
+  "name": "@platfolio/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Scoped Compose deployment adapter for an operator-owned server runner",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/platfolio.git",
+    "directory": "integrations/server"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "platfolioIntegration": {
+    "format": 1,
+    "sdk": "^1.0.0",
+    "entry": "./dist/index.mjs",
+    "capabilities": [
+      {
+        "name": "hosting",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-deployment",
+            "resource": "ssh-host",
+            "access": "write"
+          }
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
