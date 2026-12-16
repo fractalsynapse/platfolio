@@ -15,27 +15,29 @@ export const setupUnavailable = {
 
 export function installationCommands() {
   const handlers = new Map<Action, Handler>();
+  function register(mount: (on: RegisterCommand) => void) {
+    const registered = new Set<Action>();
+    const remove = () => registered.forEach(action => handlers.delete(action));
+    try {
+      mount((actions, handle) => {
+        for (const action of typeof actions === 'string' ? [actions] : actions) {
+          if (handlers.has(action)) throw new Error('Duplicate installation command ' + action);
+          // Dispatch uses the command's validated discriminator as the lookup key.
+          handlers.set(action, handle as Handler);
+          registered.add(action);
+        }
+      });
+    } catch (error) {
+      remove();
+      throw error;
+    }
+    return remove;
+  }
   return {
+    register,
     group(id: string, mount: (register: RegisterCommand, ctx: KernelContext) => void,
       requires: readonly string[] = []): ExtensionDescriptor {
-      return { id, requires, onBoot(ctx) {
-        const registered = new Set<Action>();
-        const remove = () => registered.forEach(action => handlers.delete(action));
-        try {
-          mount((actions, handle) => {
-            for (const action of typeof actions === 'string' ? [actions] : actions) {
-              if (handlers.has(action)) throw new Error('Duplicate installation command ' + action);
-              // Dispatch uses the command's validated discriminator as the lookup key.
-              handlers.set(action, handle as Handler);
-              registered.add(action);
-            }
-          }, ctx);
-        } catch (error) {
-          remove();
-          throw error;
-        }
-        return remove;
-      } };
+      return { id, requires, onBoot: ctx => register(on => mount(on, ctx)) };
     },
     async dispatch(command: CustomerHostingCommand, reply: Reply) {
       const handle = handlers.get(command.action);

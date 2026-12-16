@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Execute provider tasks through scoped integrations
+
+With runtime integrations enabled, Railway hosting and workspace operations,
+GitHub repository, Actions, GHCR and support-issue operations, and private Codex runs require
+an active package at the applicable scope. GitHub builds record the integration
+revision they started with so run observation and artifact verification can finish
+after disable. Cloudflare-managed Domains reports a blocker when its pin is disabled.
+
 ### Added — Provider runtime bindings
 
 Cloudflare can reconcile reviewed Railway DNS routing and ownership records through the owning spoke's

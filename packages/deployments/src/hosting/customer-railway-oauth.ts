@@ -5,11 +5,18 @@ import { customerRailway, type CustomerRailwayGrant } from './customer-railway.t
 import { customerRailwayWorkspaceTokens } from './customer-railway-workspace-token.ts';
 import type { customerOpenBao, RailwayGrant, RailwayOAuthClient } from './customer-openbao.ts';
 
-interface Options { clientId?: string; callback: string; workspaceId: string; projectId?: string }
+export interface RailwayAuthorizationSession {
+  pending?: { state: string; verifier: string; version: number; until: number; release?: string };
+}
+interface Options {
+  clientId?: string; callback: string; workspaceId: string; projectId?: string;
+  session?: RailwayAuthorizationSession; release?: string;
+}
 type Vault = Pick<ReturnType<typeof customerOpenBao>, 'readGrant' | 'writeGrant' | 'readRailwayClient' | 'writeRailwayClient'> &
   Partial<Pick<ReturnType<typeof customerOpenBao>, 'decryptHandoff'>>;
 
-export function customerRailwayOAuth({ clientId, callback, workspaceId, projectId }: Options, bao: Vault, request: typeof fetch = fetch) {
+export function customerRailwayOAuth({ clientId, callback, workspaceId, projectId, session = {}, release }: Options,
+  bao: Vault, request: typeof fetch = fetch) {
   const workspaceTokens = bao.decryptHandoff && !projectId
     ? customerRailwayWorkspaceTokens(workspaceId, { ...bao, decryptHandoff: bao.decryptHandoff }, request) : undefined;
   const providerScope = projectId ? 'project:admin' : 'workspace:admin';
@@ -20,7 +27,6 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
   if ((redirect.protocol !== 'https:' && !localConfiguredClient) || redirect.hostname.includes('*') ||
       redirect.username || redirect.password || redirect.search || redirect.hash ||
       redirect.pathname !== RAILWAY_AUTHORIZATION_CALLBACK) throw new Error('Use the installation’s exact HTTPS Railway callback');
-  let pending: { state: string; verifier: string; version: number; until: number } | undefined;
   let refreshing: Promise<CustomerRailwayGrant> | undefined;
   let registering: Promise<string> | undefined;
   let unpersisted: RailwayOAuthClient | undefined;
@@ -103,14 +109,15 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     if (grant && 'kind' in grant) throw new Error('Replace the workspace token in Connections.');
     const id = await resolveClientId();
     const { state, verifier, url } = railwayAuthorization(id, callback, scope);
-    pending = { state, verifier, version, until: Date.now() + 5 * 60_000 };
+    session.pending = { state, verifier, version, until: Date.now() + 5 * 60_000, ...(release ? { release } : {}) };
     return url;
   }
 
   async function complete(input: { code: string; state: string; issuer: string; error: string }) {
-    if (!pending || pending.state !== input.state || pending.until < Date.now()) return false;
+    const pending = session.pending;
+    if (!pending || pending.release !== release || pending.state !== input.state || pending.until < Date.now()) return false;
     const { verifier, version } = pending;
-    pending = undefined;
+    delete session.pending;
     try {
       if ((await bao.readGrant()).version !== version) return false;
       const exchanged = await exchangeRailwayCode(request, await resolveClientId(), callback, verifier, input, providerScope);

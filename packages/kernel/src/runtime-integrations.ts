@@ -42,16 +42,19 @@ function digest(bundle: Uint8Array) {
   return 'sha256:' + createHash('sha256').update(bundle).digest('hex');
 }
 
-function mountsFor(artifact: IntegrationPackageArtifact, role: 'hub' | 'spoke') {
+function mountsFor(artifact: IntegrationPackageArtifact, role: 'hub' | 'spoke', includeOptional = false) {
   const processes = new Map<PluginProcess, RuntimeIntegrationCapability[]>();
+  const required = new Set<PluginProcess>();
   for (const capability of artifact.evidence.manifest.platfolioIntegration.capabilities) {
     for (const target of capability.targets) {
       if (target.role !== role) continue;
+      if (!target.optional) required.add(target.process);
       const selected = processes.get(target.process) ?? [];
       selected.push(capability.name);
       processes.set(target.process, selected);
     }
   }
+  if (!includeOptional) for (const process of processes.keys()) if (!required.has(process)) processes.delete(process);
   return processes;
 }
 
@@ -169,7 +172,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
         const [artifact, trusted] = await Promise.all([readArtifact(pin.releaseId), trustedRelease(pin.releaseId)]);
         if (!recorded && pin.installationRole === 'hub' && !trusted ||
             recorded && recorded.bundleDigest !== artifact.evidence.bundleDigest) return;
-        const capabilities = mountsFor(artifact, pin.installationRole).get(process);
+        const capabilities = mountsFor(artifact, pin.installationRole, true).get(process);
         if (!capabilities?.includes(capability)) return;
         const { key, entry } = acquire(pin, artifact, process, capabilities, trusted || pin.installationRole === 'hub');
         try {

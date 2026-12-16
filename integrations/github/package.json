@@ -68,6 +68,10 @@
         "name": "workload-identity",
         "targets": [
           {
+            "role": "hub",
+            "process": "api"
+          },
+          {
             "role": "spoke",
             "process": "api"
           }
@@ -93,6 +97,23 @@
             "operation": "pull-image",
             "resource": "github-repository",
             "access": "read"
+          }
+        ]
+      },
+      {
+        "name": "support-issues",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "support-worker",
+            "optional": true
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-issues",
+            "resource": "github-repository",
+            "access": "write"
           }
         ]
       },

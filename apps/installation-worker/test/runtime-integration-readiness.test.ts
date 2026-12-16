@@ -12,16 +12,30 @@ import { inspectIntegrationTarball } from '../../../packages/integration-marketp
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { packIntegration } from '../../../scripts/integration-release.ts';
 import { installationIntegrationDriver } from '../../api/src/installation-integration-driver.ts';
+import { scopedCustomerProviderRoute } from '../../api/src/scoped-provider-route.ts';
+import { customerLaunch } from '../../control-plane/src/customer-launch.ts';
+import { authorizeInstallation, bindScopedRailwayAuthorization } from '../../control-plane/src/scoped-installation-authorization.ts';
+import { providerBindingHeader } from '../../../packages/contracts/src/scoped-provider-command.ts';
+import { installationCommands } from '../src/commands.ts';
 import { installationIntegrationWorker } from '../src/runtime-integrations.ts';
+import type { InstallationRuntime } from '../src/runtime.ts';
+import { installationTransport } from '../src/transport.ts';
 
 test('enables worker adapters only once their exact approved bundles load on the real worker route', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-integration-worker-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const state = new MemoryStore().runtimeIntegrations;
+  const store = new MemoryStore();
+  const state = store.runtimeIntegrations;
   const version = '0.0.0-rehearsal';
   const teamId = 'fixture-team';
   const workerKey = 'fixture-worker-key-that-stays-in-the-test';
   const server = createServer();
+  const routes = new Map<string, RequestListener>();
+  server.on('request', (request, reply) => {
+    const handler = routes.get(request.url ?? '');
+    if (handler) handler(request, reply);
+    else reply.writeHead(404).end();
+  });
   let admitted = false;
   const worker = installationIntegrationWorker({
     workerKey, team: teamId, directory,
@@ -35,21 +49,50 @@ test('enables worker adapters only once their exact approved bundles load on the
     } },
     bao: { async readCloudflareGrant() { assert.fail('Preparing an adapter must not use a Vault grant'); } },
   });
-  const cleanup = await worker.onBoot!({ server: { mountGateway(path: string, handler: RequestListener) {
-    if (path !== '/runtime-integrations/installation') return () => {};
-    server.on('request', handler);
-    return () => server.off('request', handler);
-  } } } as unknown as KernelContext);
+  let builtInCalls = 0;
+  let githubReads = 0;
+  let railwayReads = 0;
+  const bao = {
+    async readGithubGrant() { githubReads++; return { version: 0 }; },
+    async status() { railwayReads++; return 'sealed'; },
+  };
+  const connection = { callback: 'https://spoke.example.test/api/v1/railway/callback', workspaceId: 'fixture-workspace' };
+  const installed = {
+    workerKey, team: teamId, bao, provider: { launch: {}, privateRun() {} },
+    providerOptions: { connection, bao, directory, team: teamId, workerKey, marketplace: {}, sources: {} },
+    sourceCommands: () => () => assert.fail('The test only uses GitHub connection status'),
+    runWithWorkspaceProvider: (_provider: unknown, invoke: () => Promise<void>) => invoke(),
+  } as unknown as InstallationRuntime;
+  const handlers = installationCommands();
+  handlers.register(on => on(['github-connection-status', 'hosting-observe'], (_command, reply) => {
+    builtInCalls++;
+    reply(200, { provider: 'built-in' });
+  }));
+  const context = { infra: { providerCapability: () => installed.provider },
+    server: { mountGateway(path: string, handler: RequestListener) {
+      routes.set(path, handler);
+      return () => routes.delete(path);
+    } },
+  } as unknown as KernelContext;
+  const cleanup = await worker.onBoot!(context);
+  const unmount = await installationTransport(installed, handlers, 'fixture', worker).onBoot!(context);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   const workerUrl = 'http://127.0.0.1:' + address.port;
-  const driver = installationIntegrationDriver({ workerUrl, workerKey, teamId, siteOrigin: workerUrl }, fetch);
+  const config = { workerUrl, workerKey, teamId, siteOrigin: workerUrl };
+  const driver = installationIntegrationDriver(config, fetch);
   const runtime = runtimeIntegrations(state, {
     trusted: { api: cordisIntegrationDriver(), 'installation-worker': driver }, sandbox: {},
-  }, assert.fail);
+  }, () => {});
+  const support = runtimeIntegrations(state, { trusted: { 'support-worker': cordisIntegrationDriver() }, sandbox: {} }, () => {});
+  const unroute = scopedCustomerProviderRoute(config, store, runtime);
+  const client = customerLaunch(config, fetch);
   t.after(async () => {
     runtime.close();
+    support.close();
+    unroute();
+    if (typeof unmount === 'function') await unmount();
     if (typeof cleanup === 'function') await cleanup();
     await new Promise<void>(resolve => server.close(() => resolve()));
   });
@@ -75,7 +118,70 @@ test('enables worker adapters only once their exact approved bundles load on the
     assert.equal((await runtime.change(change)).kind, 'changed');
     assert.equal(await runtime.use(scope, change.package, 'installation-worker', capability,
       async (_binding, pin) => pin.bundleDigest), artifact.evidence.bundleDigest);
+    if (name === 'github') {
+      assert.deepEqual(await client.call('github-connection-status', undefined, scope.platformId),
+        { ok: true, body: { status: 'pending' } });
+      const direct = await fetch(workerUrl + '/launch', { method: 'POST',
+        headers: { Authorization: 'Bearer ' + workerKey }, body: JSON.stringify({ action: 'github-connection-status' }) });
+      assert.equal(direct.status, 503);
+    }
+    if (name === 'railway') {
+      const target = { id: scope.platformId, teamId, provider: 'railway', name: 'starter-web' };
+      const handle = await runtime.use(scope, change.package, 'installation-worker', 'hosting',
+        async binding => (binding as { handle: string }).handle);
+      const forged = await fetch(workerUrl + '/launch', { method: 'POST',
+        headers: { Authorization: 'Bearer ' + workerKey, [providerBindingHeader]: handle! },
+        body: JSON.stringify({ action: 'hosting-observe', body: { ...target, id: 'different-platform' } }) });
+      assert.equal(forged.status, 503);
+      assert.equal(railwayReads, 0);
+      const selected = await client.call('hosting-observe', target);
+      assert.equal(selected.status, 503);
+      assert.equal(railwayReads, 1, 'the packaged adapter fails at the sealed Vault');
+      const legacy = { id: 'railway', revision: 'fixture', authorize() { return assert.fail('the legacy installer was called'); } };
+      const hub = { kind: 'team', teamId } as const;
+      const authorize = bindScopedRailwayAuthorization(legacy, {
+        clientId: 'fixture-client', callback: 'https://hub.example.test/integrations/railway/callback',
+        templateCode: 'fixture', templateDigest: 'fixture', revision: 'fixture',
+      }, runtime, async () => assert.fail('the disabled connection contacted Railway'));
+      assert.equal(await authorizeInstallation(legacy, teamId), undefined);
+      assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub, changeId: randomUUID() })).kind, 'changed');
+      const pending = await authorizeInstallation(legacy, teamId);
+      assert.equal(new URL(pending!.url).searchParams.get('client_id'), 'fixture-client');
+      assert.equal(await authorizeInstallation(legacy, 'other-team'), undefined);
+      assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub,
+        changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
+      await assert.rejects(pending!.complete({ code: '', issuer: '', state: pending!.state, error: '' }), /Enable this Railway release/);
+      authorize();
+    }
     assert.equal((await runtime.change({ ...change, action: 'disable', expectedRevision: 1, changeId: randomUUID() })).kind, 'changed');
     assert.equal(await runtime.use(scope, change.package, 'installation-worker', capability, async () => true), undefined);
+    if (name === 'github') {
+      const inherited = { kind: 'workspace' } as const;
+      assert.equal((await runtime.change({ ...change, scope: inherited, changeId: randomUUID() })).kind, 'changed');
+      assert.equal((await client.call('github-connection-status', undefined, scope.platformId)).status, 503);
+      assert.equal(githubReads, 1);
+      assert.deepEqual(await client.call('github-connection-status', undefined, 'different-platform'),
+        { ok: true, body: { status: 'pending' } });
+      assert.equal(await support.use(inherited, change.package, 'support-worker', 'support-issues',
+        async binding => typeof (binding as { connect?: unknown }).connect), 'function');
+      assert.equal((await runtime.change({ ...change, scope: inherited, changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
+      assert.equal(await support.use(inherited, change.package, 'support-worker', 'support-issues', async () => true), undefined);
+      assert.equal((await client.call('github-disconnect-target')).status, 409);
+      assert.equal(githubReads, 3, 'explicit connection revocation can inspect the grant through the retained adapter');
+    }
+    if (name === 'railway') {
+      assert.equal((await client.call('hosting-observe', { id: scope.platformId, teamId, provider: 'railway', name: 'starter-web' })).status, 503);
+      assert.equal(railwayReads, 1);
+    }
   }
+  const legacyTransport = await installationTransport(installed, handlers, 'fixture').onBoot!(context);
+  try {
+    const stale = await fetch(workerUrl + '/launch', { method: 'POST',
+      headers: { Authorization: 'Bearer ' + workerKey, [providerBindingHeader]: randomUUID() },
+      body: JSON.stringify({ action: 'github-connection-status' }) });
+    assert.equal(stale.status, 503, 'a worker without the feature refuses a scoped request');
+  } finally {
+    if (typeof legacyTransport === 'function') await legacyTransport();
+  }
+  assert.equal(builtInCalls, 0);
 });

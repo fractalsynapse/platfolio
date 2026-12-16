@@ -13,6 +13,7 @@ import { codexAgentRuntime } from './runtime.ts';
 import { gatewayRole } from '../../../packages/kernel/src/gateway-profile.ts';
 import { loadPlugins, pluginProfileHeader } from '../../../packages/kernel/src/plugin-loader.ts';
 import { supportWorkflow } from './workflow.ts';
+import { supportGithubIntegration } from './github-integration.ts';
 
 async function configurationInput(request: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -64,23 +65,28 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
         await mkdir(cwd, { recursive: true, mode: 0o700 });
         const codexOptions = { executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex', home, cwd };
         const codex = codexAgentRuntime(codexOptions);
-        const integrations = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && role === 'private'
-          ? codexIntegration(persistence.runtimeIntegrations, codexOptions, codex.runtime, () => logger.warn('Could not dispose Codex integration.'))
+        const marketplace = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && role === 'private';
+        const integrations = marketplace
+          ? codexIntegration(persistence.runtimeIntegrations, codexOptions, () => logger.warn('Could not dispose Codex integration.'))
           : undefined;
+        const source = marketplace
+          ? supportGithubIntegration(persistence.runtimeIntegrations, github, () => logger.warn('Could not dispose the GitHub integration.'))
+          : undefined;
+        const account = integrations ?? codex;
         let agent: Awaited<ReturnType<typeof createAgentWorker>> | undefined;
         const unmount: Array<() => void> = [];
         const shutdown = async () => {
           ready = false;
           for (const remove of unmount.reverse()) remove();
           try { await agent?.dispose(); }
-          finally { integrations?.close(); await codex.close(); }
+          finally { integrations?.close(); source?.close(); await codex.close(); }
         };
         try {
           if (!await store.ping()) throw new Error('Apply the Platfolio schema before running the support worker');
           const answers = z.record(z.string().regex(/^[a-z0-9-]{1,64}$/), z.string().trim().min(1).max(2000))
             .parse(JSON.parse(env.PLATFOLIO_SUPPORT_APPROVED_ANSWERS || '{}'));
           const workflow = supportWorkflow({
-            projectId: support.id, store, issues: githubSupportIssues(github), answers,
+            projectId: support.id, store, issues: source?.issues ?? githubSupportIssues(github), answers,
             async publish(record) {
               const response = await fetch(new URL('/api/v1/support/proposals/' + record.id, support.hubApiOrigin), {
                 method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -124,12 +130,12 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
                 }
               }
               if (request.method === 'GET' && request.url === '/status') {
-                const connected = await codex.connected();
+                const connected = await account.connected();
                 const active = (await store.listAgentRuns(support.id)).some(run => run.status === 'running' && Date.now() - Date.parse(run.startedAt) < 300_000);
                 return json(200, { state: !connected ? 'disconnected' : active ? 'working' : state === 'degraded' ? state : 'idle',
                   ...(lastRunAt ? { lastRunAt } : {}) });
               }
-              if (request.method === 'POST' && request.url === '/connect') return json(200, await codex.connect());
+              if (request.method === 'POST' && request.url === '/connect') return json(200, await account.connect());
               if (request.method === 'GET' && request.url === '/configuration') return json(200, await configuration.view());
               if (request.method === 'PUT' && request.url === '/configuration') {
                 const input = await configurationInput(request);
@@ -152,7 +158,7 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
           worker.start({
             async read() {
               await workflow.reconcile();
-              return await codex.connected().catch(() => false) ? (await configuration.read()).config : undefined;
+              return await account.connected().catch(() => false) ? (await configuration.read()).config : undefined;
             },
             onPoll(outcome) {
               state = outcome;

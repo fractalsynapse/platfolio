@@ -8,10 +8,11 @@ import {
   cloudflareZoneProjection, type CloudflareGrant, type CloudflareReview, type CloudflareTarget,
 } from '../../../packages/contracts/src/cloudflare-domain-integration.ts';
 import { installationIntegrationCommand, type InstallationIntegrationCommand } from '../../../packages/contracts/src/installation-integration.ts';
+import type { scopedProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 
 type Driver = ReturnType<typeof cordisIntegrationDriver>;
 type Mounted = Awaited<ReturnType<Driver['start']>>;
-type Registration = { name: string; mount: Mounted };
+type Registration = { name: string; releaseId: string; mount: Mounted; platformId?: string; users: number; expires?: ReturnType<typeof setTimeout> };
 type DnsRecord = { id: string; content: string; proxied: boolean };
 type Request = (path: string, write?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
 type DnsBinding = { connect(input: { zoneId: string; zoneName: string; request: Request }): {
@@ -68,8 +69,8 @@ async function dnsConnection(worker: WorkerOptions, mounted: Mounted, scope: Clo
   }) };
 }
 
-export function installationIntegrationWorker(worker: WorkerOptions, request: typeof fetch = fetch): ExtensionDescriptor {
-  const running = new Map<string, Registration & { expires: ReturnType<typeof setTimeout> }>();
+export function installationIntegrationWorker(worker: WorkerOptions, request: typeof fetch = fetch) {
+  const running = new Map<string, Registration>();
   const driver = cordisIntegrationDriver();
   let preparing = 0;
   async function verifyAdmission(command: Extract<InstallationIntegrationCommand, { action: 'prepare' }>) {
@@ -102,12 +103,12 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
     if (!binding) return;
     running.delete(handle);
     clearTimeout(binding.expires);
-    await binding.mount.dispose();
+    if (!binding.users) await binding.mount.dispose();
   }
   function touch(handle: string, registration: Registration) {
-    const earlier = running.get(handle);
-    if (earlier) clearTimeout(earlier.expires);
-    running.set(handle, { ...registration, expires: setTimeout(() => void close(handle).catch(() => undefined), 120_000).unref() });
+    clearTimeout(registration.expires);
+    registration.expires = setTimeout(() => void close(handle).catch(() => undefined), 120_000).unref();
+    running.set(handle, registration);
   }
   const handler: RequestListener = (incoming, response) => {
     function reply(status: number, body: unknown = null) {
@@ -143,7 +144,19 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
             artifact: { bundle, tarball: new Uint8Array(), evidence: {
               manifest: command.manifest, bundleDigest: command.digest, tarballDigest: command.digest, integrity: '',
             } }, capabilities, target: { role: 'spoke', process: 'installation-worker' } });
-          touch(handle, { name: command.manifest.name, mount });
+          const name = command.manifest.name;
+          const factory = name === '@platfolio/railway' ? 'createSpoke' : name === '@platfolio/github' ? 'createConnection' : undefined;
+          if (factory && !capabilities.every(capability =>
+            typeof (mount.bindings[capability] as Record<string, unknown> | undefined)?.[factory] === 'function')) {
+            await mount.dispose();
+            return reply(422);
+          }
+          if (name === '@platfolio/github' && capabilities.includes('registry') &&
+              typeof (mount.bindings.registry as { pull?: unknown }).pull !== 'function') {
+            await mount.dispose();
+            return reply(422);
+          }
+          touch(handle, { name, releaseId: command.releaseId, mount, ...(command.platformId ? { platformId: command.platformId } : {}), users: 0 });
           return reply(201, { handle, capabilities });
         } finally {
           preparing--;
@@ -173,7 +186,7 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
       return reply(200, { verified: true });
     })().catch(() => { if (!response.headersSent) reply(503); else response.destroy(); });
   };
-  return {
+  const extension: ExtensionDescriptor = {
     id: 'runtime-installation-integrations',
     requires: ['server'],
     onBoot({ server }) {
@@ -184,6 +197,27 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
         removeCloudflare();
         await Promise.allSettled([...running.keys()].map(close));
       };
+    },
+  };
+  return {
+    ...extension,
+    async withBinding(handle: unknown, selection: NonNullable<ReturnType<typeof scopedProviderCommand>>,
+      run: (bindings: Mounted['bindings'], releaseId: string) => Promise<void>) {
+      if (typeof handle !== 'string' || selection.target && selection.target.teamId !== worker.team) return false;
+      const active = running.get(handle);
+      if (!active || active.name !== selection.package || !active.mount.bindings[selection.capability] ||
+          active.platformId && selection.target && active.platformId !== selection.target.id) return false;
+      clearTimeout(active.expires);
+      active.users++;
+      try {
+        await run(active.mount.bindings, active.releaseId);
+        return true;
+      } finally {
+        if (--active.users === 0) {
+          if (running.get(handle) === active) touch(handle, active);
+          else await active.mount.dispose();
+        }
+      }
     },
   };
 }

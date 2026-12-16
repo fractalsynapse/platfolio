@@ -41,7 +41,7 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
 
   const readCompose: ReadCompose = async (scope, source) => {
     if (scope.teamId !== teamId) return;
-    const result = await worker.call('github-compose-source', source);
+    const result = await worker.call('github-compose-source', source, scope.appId);
     const file = GithubComposeFileSchema.safeParse(result.ok ? result.body : undefined);
     if (file.success && (!('commit' in source) || file.data.commit === source.commit) && file.data.tag === source.tag && file.data.composePath === source.composePath &&
         file.data.repository.toLowerCase() === source.repository.toLowerCase()) return file.data;

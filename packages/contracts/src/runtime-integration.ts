@@ -12,10 +12,12 @@ export const integrationPackageName = z.string().max(214)
   .regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/);
 export const integrationCapability = z.enum([
   'hosting', 'installation', 'volume-backup', 'source-control', 'workflow', 'workload-identity',
-  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime',
+  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime', 'support-issues',
 ]);
 
-const target = z.strictObject({ role: pluginRole, process: pluginProcess });
+const target = z.strictObject({ role: pluginRole, process: pluginProcess, optional: z.literal(true).optional() })
+  .refine(({ role, process, optional }) => !optional || role === 'spoke' && process === 'support-worker',
+    'Only the spoke support worker can be an optional target');
 const permission = z.strictObject({
   operation: identifier,
   resource: identifier,
