@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Integration package build and release preparation
+
+The Railway, GitHub, Cloudflare, Codex, and Server adapters have independent
+npm packages. Stable repository releases select packages by changes in their
+individual directories and retain the install-tested tarballs and attestations.
+
 ### Fixed — Remove workspaces installed from signed packages
 
 Workspace removal uses the installed package attestation, even after the team

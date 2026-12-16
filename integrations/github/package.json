@@ -1,0 +1,100 @@
+{
+  "name": "@platfolio/github",
+  "version": "0.0.0",
+  "private": true,
+  "description": "GitHub App source, Actions workflow verification and GHCR access adapters",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/platfolio.git",
+    "directory": "integrations/github"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "platfolioIntegration": {
+    "format": 1,
+    "sdk": "^1.0.0",
+    "entry": "./dist/index.mjs",
+    "capabilities": [
+      {
+        "name": "source-control",
+        "targets": [
+          {
+            "role": "hub",
+            "process": "api"
+          },
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "read-source",
+            "resource": "github-repository",
+            "access": "read"
+          }
+        ]
+      },
+      {
+        "name": "workflow",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "dispatch-workflow",
+            "resource": "github-workflow",
+            "access": "execute"
+          }
+        ]
+      },
+      {
+        "name": "workload-identity",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "api"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "verify-workload",
+            "resource": "github-workflow",
+            "access": "read"
+          }
+        ]
+      },
+      {
+        "name": "registry",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "pull-image",
+            "resource": "github-repository",
+            "access": "read"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -662,7 +662,8 @@ the saved event ID and verify payment and fulfillment separately.
   does not add up to that permission. Ask, and wait for an unambiguous yes.
 - Agents do not publish: creating a GitHub Release, uploading installer or package artifacts, and any
   announcement are separate authorized actions reserved to the maintainer. The Release workflow
-  prepares and proves a release identity and deliberately stops short of publishing one.
+  prepares and proves a release identity. The first-party npm publish job additionally requires the
+  maintainer-controlled opt-in and protected environment described below.
 - **Release tags are bare `<major>.<minor>.<patch>`** — `0.1.0`, `1.2.3-rc.1` (D19). The `v` prefix is
   retired: `release.yml` classifies every tag push and **fails** a `v1.2.3`-style attempt rather
   than quietly skipping it, so a mistyped release cannot look like a successful release.
@@ -672,6 +673,24 @@ the saved event ID and verify payment and fulfillment separately.
 - After an authorized merge, delete only the task-owned branch after verifying its merge commit,
   unchanged branch head, absence of other open PRs or retained work, and worktree use. Preserve
   `staging`, `main` and unrelated branches. Record any retention reason instead of discarding work.
+
+### First-party integration packages
+
+[Release](../.github/workflows/release.yml) records the selection and comparison base for
+all five packages. It installs and tests each selected tarball in an empty directory before
+creating its stable-tag attestation. A prerelease builds the five test tarballs. A staging
+maintainer can rehearse locally with
+`pnpm exec tsx scripts/integration-release.ts rehearse 0.0.0-staging-rehearsal.integration /tmp/platfolio-integration-packages`.
+
+Before enabling automated npm publication, protect the GitHub environment
+`npm-integration-publish` with required reviewers and disable bypass. Configure each public
+package's npm Trusted Publisher for this repository, `release.yml`, and that environment.
+Then set the repository variable `PLATFOLIO_NPM_INTEGRATION_PUBLISH=enabled`. A maintainer
+authorizes each publish job through the protected environment. For a new npm name, use the
+attested stable tarball for the initial publication, then configure Trusted Publishing.
+The publish job records unpublished names that need this first publication. Each retry
+checks any existing version against the attested bytes before treating it as published.
+Hub marketplace admission has a separate review.
 
 ## Branching and gating
 

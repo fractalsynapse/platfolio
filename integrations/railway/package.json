@@ -1,0 +1,84 @@
+{
+  "name": "@platfolio/railway",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Railway hosting, private workspace installation and volume backup adapters",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/platfolio.git",
+    "directory": "integrations/railway"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "platfolioIntegration": {
+    "format": 1,
+    "sdk": "^1.0.0",
+    "entry": "./dist/index.mjs",
+    "capabilities": [
+      {
+        "name": "hosting",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-deployment",
+            "resource": "railway-workspace",
+            "access": "write"
+          }
+        ]
+      },
+      {
+        "name": "installation",
+        "targets": [
+          {
+            "role": "hub",
+            "process": "api"
+          },
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "install-workspace",
+            "resource": "railway-workspace",
+            "access": "write"
+          }
+        ]
+      },
+      {
+        "name": "volume-backup",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-backup",
+            "resource": "railway-volume",
+            "access": "write"
+          }
+        ]
+      }
+    ]
+  }
+}

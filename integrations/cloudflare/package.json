@@ -1,0 +1,67 @@
+{
+  "name": "@platfolio/cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare DNS and R2 bucket binding adapters",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/platfolio.git",
+    "directory": "integrations/cloudflare"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "platfolioIntegration": {
+    "format": 1,
+    "sdk": "^1.0.0",
+    "entry": "./dist/index.mjs",
+    "capabilities": [
+      {
+        "name": "dns",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-dns",
+            "resource": "dns-zone",
+            "access": "write"
+          }
+        ]
+      },
+      {
+        "name": "object-storage",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "installation-worker"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "bind-bucket",
+            "resource": "r2-bucket",
+            "access": "read"
+          }
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

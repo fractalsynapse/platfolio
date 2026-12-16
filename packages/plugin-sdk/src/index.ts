@@ -42,3 +42,16 @@ export type PluginFactory = (context: PluginContext) => PluginContribution | Pro
 export function definePlugin(factory: PluginFactory): PluginFactory {
   return factory;
 }
+
+export { runtimeIntegrationManifest } from '../../contracts/src/runtime-integration.ts';
+export type { RuntimeIntegrationManifest, RuntimeIntegrationCapability } from '../../contracts/src/runtime-integration.ts';
+
+/** Separate from the startup profile SDK so existing startup locks keep their version. */
+export const runtimeIntegrationSdkVersion = '1.0.0';
+
+/** Declare a factory independently of the framework that will run it. */
+export function defineRuntimeIntegration<T extends Partial<Record<import('../../contracts/src/runtime-integration.ts').RuntimeIntegrationCapability, object>>>(
+  factory: () => T,
+): () => T {
+  return factory;
+}
