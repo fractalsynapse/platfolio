@@ -714,6 +714,13 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Installation-local generated initial operator password for the opt-in private Keycloak realm import."
+  - name: PLATFOLIO_REHEARSAL_CI_OWNER_PASSWORD
+    kind: secret
+    secret: true
+    environments: [staging]
+    required: false
+    deployedTo: github:environment-secret
+    note: "Disposable initial owner password for the scoped Repository CI spoke rehearsal."
   - name: PLATFOLIO_IDENTITY_ADMIN_VERIFIER
     kind: secret
     secret: true
