@@ -4,6 +4,10 @@ import type { IdentityClientRequest } from './shared-identity-execution.ts';
 
 export const providerBindingHeader = 'x-platfolio-provider-binding';
 export const registryBindingHeader = 'x-platfolio-registry-binding';
+export function isProviderRevocation(action: ProviderCommand['action']) {
+  return action === 'github-disconnect' || action === 'github-disconnect-target' ||
+    action === 'railway-disconnect' || action === 'railway-disconnect-target';
+}
 
 export type ProviderCommand = CustomerHostingCommand | { action: 'hosting-identity'; body: IdentityClientRequest };
 export function scopedProviderCommand(command: ProviderCommand): {
@@ -30,14 +34,15 @@ export function scopedProviderCommand(command: ProviderCommand): {
         /^(?:https:\/\/)?ghcr\.io\//i.test(command.body.image)) {
     return { package: '@platfolio/github', capability: 'registry' };
   }
-  if (action.startsWith('github-') && action !== 'github-disconnect' && action !== 'github-disconnect-target') {
+  if (action.startsWith('github-')) {
     return { package: '@platfolio/github', capability: 'source-control' };
   }
   if (action === 'service-binding-consumer' || action === 'service-binding-successor' ||
       action === 'read-app-access-authority' || action === 'app-access-grants') {
     return { package: '@platfolio/railway', capability: 'hosting', target: command.body.target };
   }
-  if (['authorize', 'callback', 'railway-workspace-token', 'start', 'remove', 'redeploy', 'template-start', 'template-restore', 'template-remove', 'template-redeploy',
+  if (['authorize', 'callback', 'railway-workspace-token', 'railway-disconnect', 'railway-disconnect-target',
+    'start', 'remove', 'redeploy', 'template-start', 'template-restore', 'template-remove', 'template-redeploy',
     'domains-list', 'domain-attach', 'domain-detach', 'brand-apply'].includes(action)) {
     return { package: '@platfolio/railway', capability: 'installation' };
   }

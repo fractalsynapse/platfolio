@@ -160,6 +160,9 @@ test('enables worker adapters only once their exact approved bundles load on the
       assert.equal(githubReads, 1);
       assert.deepEqual(await client.call('github-connection-status', undefined, 'different-platform'),
         { ok: true, body: { status: 'pending' } });
+      assert.equal((await runtime.change({ ...change, scope: inherited, changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
+      assert.equal((await client.call('github-disconnect-target')).status, 409);
+      assert.equal(githubReads, 3, 'explicit connection revocation can inspect the grant through the retained adapter');
     }
     if (name === 'railway') {
       assert.equal((await client.call('hosting-observe', { id: scope.platformId, teamId, provider: 'railway', name: 'starter-web' })).status, 503);

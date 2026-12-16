@@ -826,7 +826,8 @@ for the workspace and override them per platform. Installation-level connection
 actions use the workspace pin. Existing spoke Vault grants can be reused. Hub
 Railway grants acquired through an earlier bundle require renewed consent after
 changing its exact release. Existing operations keep their pinned credentials and
-resources. Continue to manage the installation's bootstrap and registry storage
+resources. A separate connection revocation can use the last enabled exact
+workspace release to retire a grant after disable. Manage installation bootstrap and registry storage
 through the locked installation configuration.
 
 The managed Cloudflare workflow uses a distinct worker-owned Vault grant for
