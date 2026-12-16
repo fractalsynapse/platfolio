@@ -65,8 +65,9 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
         const codexOptions = { executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex', home, cwd };
         const codex = codexAgentRuntime(codexOptions);
         const integrations = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && role === 'private'
-          ? codexIntegration(persistence.runtimeIntegrations, codexOptions, codex.runtime, () => logger.warn('Could not dispose Codex integration.'))
+          ? codexIntegration(persistence.runtimeIntegrations, codexOptions, () => logger.warn('Could not dispose Codex integration.'))
           : undefined;
+        const account = integrations ?? codex;
         let agent: Awaited<ReturnType<typeof createAgentWorker>> | undefined;
         const unmount: Array<() => void> = [];
         const shutdown = async () => {
@@ -124,12 +125,12 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
                 }
               }
               if (request.method === 'GET' && request.url === '/status') {
-                const connected = await codex.connected();
+                const connected = await account.connected();
                 const active = (await store.listAgentRuns(support.id)).some(run => run.status === 'running' && Date.now() - Date.parse(run.startedAt) < 300_000);
                 return json(200, { state: !connected ? 'disconnected' : active ? 'working' : state === 'degraded' ? state : 'idle',
                   ...(lastRunAt ? { lastRunAt } : {}) });
               }
-              if (request.method === 'POST' && request.url === '/connect') return json(200, await codex.connect());
+              if (request.method === 'POST' && request.url === '/connect') return json(200, await account.connect());
               if (request.method === 'GET' && request.url === '/configuration') return json(200, await configuration.view());
               if (request.method === 'PUT' && request.url === '/configuration') {
                 const input = await configurationInput(request);
@@ -152,7 +153,7 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
           worker.start({
             async read() {
               await workflow.reconcile();
-              return await codex.connected().catch(() => false) ? (await configuration.read()).config : undefined;
+              return await account.connected().catch(() => false) ? (await configuration.read()).config : undefined;
             },
             onPoll(outcome) {
               state = outcome;

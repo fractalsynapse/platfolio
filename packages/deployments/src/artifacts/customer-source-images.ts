@@ -90,10 +90,10 @@ async function resolveImage(image: Image, read: typeof fetch) {
 }
 
 export async function retainSourceImage(team: string, app: string, service: string, reference: string,
-  backend: Registry, gateway: URL, scopedPull?: (image: Image) => Promise<Pull | undefined>) {
+  backend: Registry, gateway: URL, scopedPull?: (image: Image) => Promise<Pull | undefined>, anonymousPull = imageRegistryPull) {
   const image = parseSourceImage(reference);
   if (!image?.digest) return;
-  const pull = await scopedPull?.(image) ?? await imageRegistryPull(image);
+  const pull = await scopedPull?.(image) ?? await anonymousPull(image);
   if (!pull) return;
   const { digest } = image;
   const repository = registryBuildNamespace(team, app) + '/' + service;
@@ -106,20 +106,21 @@ export async function retainSourceImage(team: string, app: string, service: stri
     upstream: image.repository + '@' + digest };
 }
 
-export async function resolveSourceImage(reference: string, scopedPull?: (image: Image) => Promise<Pull | undefined>) {
+export async function resolveSourceImage(reference: string, scopedPull?: (image: Image) => Promise<Pull | undefined>,
+  anonymousPull = imageRegistryPull) {
   const image = parseSourceImage(reference);
   if (!image) return;
-  const pull = await scopedPull?.(image) ?? await imageRegistryPull(image);
+  const pull = await scopedPull?.(image) ?? await anonymousPull(image);
   if (!pull) return;
   const digest = await resolveImage(image, pull.request);
   if (digest) return image.repository + '@' + digest;
 }
 
 /** Verify anonymously accessible content without copying it into either registry. */
-export async function checkPublicSourceImage(reference: string) {
+export async function checkPublicSourceImage(reference: string, anonymousPull = imageRegistryPull) {
   const image = parseSourceImage(reference);
   if (!image?.digest || reference !== image.repository + '@' + image.digest) return false;
-  const pull = await imageRegistryPull(image);
+  const pull = await anonymousPull(image);
   if (!pull) return false;
   await loadArtifactGraph(pull.source.origin, { repo: image.repo, tag: image.tag, digest: image.digest }, pull.request);
   return true;

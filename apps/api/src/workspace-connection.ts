@@ -7,6 +7,7 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import { integrationCallback } from './integration-callback.ts';
 import { isManagedWorkspaceUpdate } from './managed-workspace-updates.ts';
 import { beginWorkspaceMarketplaceConnection } from './workspace-marketplace-connection.ts';
+import { authorizeInstallation } from '../../control-plane/src/scoped-installation-authorization.ts';
 
 type ConnectionCreate = components['schemas']['ConnectionCreate'];
 
@@ -74,8 +75,10 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}${domains ? '/domains' : ''}`;
       resumeDomains = domains;
     } else return { status: 422, reason: 'Start Railway authorization from a saved launch action' };
+    const authorization = installer && await authorizeInstallation(installer, owner.teamId);
+    if (!authorization) return { status: 503, reason: 'Enable Railway for this team before connecting a workspace.' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: input.label,
-      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}), ...(resumeManagedUpdate ? { resumeManagedUpdate } : {}) });
+      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}), ...(resumeManagedUpdate ? { resumeManagedUpdate } : {}) }, authorization);
   });
 
   const reauthorize = bindProtectedOperation(contract, context, 'reauthorizeConnection', async ({ operator, path, body, headers }) => {
@@ -91,8 +94,10 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     const team = await context.store.getTeam(owner.teamId);
     if (!team.ok) return { status: 404 };
     const destination = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/connections/' + encodeURIComponent(connection.id);
+    const authorization = installer && await authorizeInstallation(installer, owner.teamId);
+    if (!authorization) return { status: 503, reason: 'Enable Railway for this team before connecting a workspace.' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: connection.label ?? 'Railway',
-      resource: workspace, path: destination });
+      resource: workspace, path: destination }, authorization);
   });
 
   const callback = integrationCallback(contract, siteOrigin, 'railway', async (input) =>

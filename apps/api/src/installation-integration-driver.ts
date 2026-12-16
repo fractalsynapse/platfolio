@@ -30,6 +30,7 @@ export function installationIntegrationDriver(worker: CustomerLaunchConfig, requ
       const { status, value } = await call({ action: 'prepare', teamId: worker.teamId,
         releaseId: revision.releaseId, manifest: artifact.evidence.manifest,
         bundle: Buffer.from(artifact.bundle).toString('base64'), digest: artifact.evidence.bundleDigest,
+        ...(revision.scope.kind === 'platform' ? { platformId: revision.scope.platformId } : {}),
       });
       if (status !== 201) throw new Error('The installation worker did not verify the integration release');
       const { handle, capabilities: mounted } = installationIntegrationHandle.parse(value);

@@ -5,19 +5,24 @@ import type { InstallationRuntime, SpokeHosting } from '../runtime.ts';
 type Dependencies = Pick<InstallationRuntime & SpokeHosting,
   'bao' | 'oauth' | 'project' | 'workspace' | 'team'>;
 
-export function registerSetup(on: RegisterCommand, dependencies: Dependencies) {
+export function registerSetup(on: RegisterCommand, dependencies: Dependencies, passiveConnection = false) {
   const { bao, oauth, project, workspace, team } = dependencies;
   on('setup', async (command, reply) => {
     const openBao = await bao.status();
     const openBaoAutoUnseal = await bao.autoUnseal().catch(() => undefined);
-    const access = !command.body?.vaultOnly && openBao === 'ready' ? await oauth.connectionDetails().catch(() => undefined) : undefined;
-    const railway = command.body?.vaultOnly ? undefined : openBao === 'ready' ? await oauth.connection() : 'connect';
+    const grant = passiveConnection && !command.body?.vaultOnly && openBao === 'ready'
+      ? (await bao.readGrant().catch(() => undefined))?.grant : undefined;
+    const access = !passiveConnection && !command.body?.vaultOnly && openBao === 'ready'
+      ? await oauth.connectionDetails().catch(() => undefined) : undefined;
+    const railway = command.body?.vaultOnly ? undefined : openBao !== 'ready' ? 'connect'
+      : passiveConnection ? !grant ? 'connect' : 'disconnectedBy' in grant ? 'revoked' : 'connected' : await oauth.connection();
     const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
       await bao.identityPolicyNeedsRecovery().catch(() => false);
     reply(200, { openBao, railway: railway === 'revoked' ? 'connect' : railway, workerKey: bao.publicKey, canWipeData: !project,
       ...(railway === 'revoked' ? { railwayDisconnected: true } : {}),
       ...(railway ? { railwayTarget: project ?? workspace } : {}),
-      ...(access ? { railwayAccess: access.details } : {}),
+      ...(access ? { railwayAccess: access.details } : grant && !('disconnectedBy' in grant)
+        ? { railwayAccess: { method: 'kind' in grant ? 'workspace_token' : 'oauth' } } : {}),
       ...(access && 'access' in access ? { railwayTokenAccess: access.access } : {}),
       ...(openBaoAutoUnseal ? { openBaoAutoUnseal } : {}),
       ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}) });

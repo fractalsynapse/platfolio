@@ -7,6 +7,8 @@ import { publicHttpsRequest } from '../hosting/public-https.ts';
 
 type RegistryGrant = RegistryUpstream & { username: string; password: string };
 type Stored = { images: RegistryGrant[] };
+export type GithubRegistryPull = (repository: string, request?: typeof fetch, credential?: { username: string; password: string }) =>
+  ReturnType<typeof imageRegistryPull>;
 const describe = ({ origin, repository, digest, verifiedAt, providerVerifiedAt }: RegistryGrant): RegistryUpstream =>
   ({ origin, repository, digest, verifiedAt, ...(providerVerifiedAt ? { providerVerifiedAt } : {}) });
 
@@ -21,7 +23,12 @@ export function upstreamRegistryRequest(): typeof fetch {
   return publicHttpsRequest(['GET', 'HEAD'], undefined, 'Unexpected read-only HTTPS registry request');
 }
 
-async function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: typeof fetch): Promise<typeof fetch> {
+async function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: typeof fetch, github?: GithubRegistryPull): Promise<typeof fetch> {
+  if (target.origin === 'https://ghcr.io' && github) {
+    const pull = await github(target.repository, request, target);
+    if (!pull) throw new Error('GitHub did not issue a scoped pull token');
+    return pull.request;
+  }
   if (target.origin === dockerHubRegistryOrigin) {
     const pull = await imageRegistryPull({ origin: target.origin, repo: target.repository }, request, target);
     if (!pull) throw new Error('Docker Hub did not issue a scoped pull token');
@@ -66,17 +73,18 @@ async function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: 
   };
 }
 
-export function customerRegistryUpstream(vault: ReturnType<typeof customerOpenBao>['registry'], request = upstreamRegistryRequest) {
+export function customerRegistryUpstream(vault: ReturnType<typeof customerOpenBao>['registry'], request = upstreamRegistryRequest,
+  github?: GithubRegistryPull) {
   async function verify(target: Omit<RegistryGrant, 'verifiedAt'>) {
     const { origin, repository, digest } = target;
-    await verifyCustomerCopy({ origin }, { repo: repository, digest, tag: '' }, AbortSignal.timeout(120_000), await registryPull(target, request()));
+    await verifyCustomerCopy({ origin }, { repo: repository, digest, tag: '' }, AbortSignal.timeout(120_000), await registryPull(target, request(), github));
   }
   return {
     async pullImage({ origin, repo, digest }: { origin: string; repo: string; digest?: string | undefined }) {
       if (!digest) return;
       const { grant } = await vault.read<Stored>();
       const selected = grant?.images.find((entry) => entry.origin === origin && entry.repository === repo && entry.digest === digest);
-      if (selected) return { source: { origin }, request: await registryPull(selected, request()) };
+      if (selected) return { source: { origin }, request: await registryPull(selected, request(), github) };
     },
     async status() {
       const { grant } = await vault.read<Stored>();

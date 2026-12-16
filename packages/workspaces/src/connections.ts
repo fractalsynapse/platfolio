@@ -49,7 +49,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
     }
   }
 
-  function begin(owner: Owner, origin: Origin) {
+  function begin(owner: Owner, origin: Origin, authorized?: InstallationAuthorizationRequest) {
     prune();
     if (!/^\/dashboard\/(?:teams\/[a-z0-9][a-z0-9-]*\/(?:spokes\/(?:new|[a-f0-9-]{36}(?:\/domains)?)|connections\/railway-[a-f0-9]{64})|(?:operations|changes)\/[a-f0-9-]{36})$/.test(origin.path)) {
       return { status: 422 } as const;
@@ -61,7 +61,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
         previous.origin.resource === origin.resource && previous.origin.resumeDomains === origin.resumeDomains && previous.origin.resumeManagedUpdate === origin.resumeManagedUpdate;
       return matches && !previous.claimed ? { status: 200, body: previous.flow } as const : { status: 409 } as const;
     }
-    const request = provider.authorize();
+    const request = authorized ?? provider.authorize();
     const expiry = now() + attemptLifetime;
     const flow = { id: randomUUID(), href: request.url, expiresAt: new Date(expiry).toISOString() };
     const record = { owner, origin, request, flow, expiry, sequence: ++sequence, claimed: false };

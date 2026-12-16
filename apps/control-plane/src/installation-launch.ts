@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { authorizeInstallation } from './scoped-installation-authorization.ts';
 import { validateRequestBody } from '@platfolio/api-contract';
 import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
@@ -126,7 +127,8 @@ export function installationLaunch(scopedRoute: typeof scoped, configuration?: {
           returnPath = hubRailwayReturnPath(team.value.name, id, resume, config!.provider.revision);
         }
         if (sessions.size >= 500 || (target && sessions.get(target)?.starting)) return conflict('Wait for the active launch before trying again.');
-        const pending = config!.provider.authorize();
+        const pending = await authorizeInstallation(config!.provider, teamId);
+        if (!pending) return conflict('Enable Railway for this team before connecting a workspace.');
         sessions.set(id, { owner: personId, team: teamId, until: Date.now() + 10 * 60_000, pending, ...(returnPath ? { returnPath } : {}) });
         return { ...send('authorizeHubInstallation', 201, { id, authorizationUrl: pending.url }), headers: noCache };
       }),

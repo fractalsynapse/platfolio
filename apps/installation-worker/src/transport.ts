@@ -7,8 +7,15 @@ import { SharedIdentityWorkerError } from '@platfolio/deployments/hosting/custom
 import { createRegistryGateway } from '@platfolio/deployments/artifacts/artifact-gateway';
 import { setupUnavailable, type installationCommands } from './commands.ts';
 import { spokeHosting, type InstallationRuntime } from './runtime.ts';
+import { providerBindingHeader, registryBindingHeader, scopedProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
+import type { GithubRegistryPull } from '@platfolio/deployments/artifacts/customer-registry-upstream';
+import { IdentityClientRequestSchema } from '../../../packages/contracts/src/shared-identity-execution.ts';
+import type { installationIntegrationWorker } from './runtime-integrations.ts';
+import { scopedProviderDispatch } from './scoped-provider-dispatch.ts';
 
-export function installationTransport(runtime: InstallationRuntime, commands: ReturnType<typeof installationCommands>, profileDigest: string): ExtensionDescriptor {
+export function installationTransport(runtime: InstallationRuntime, commands: ReturnType<typeof installationCommands>, profileDigest: string,
+  integrations?: ReturnType<typeof installationIntegrationWorker>): ExtensionDescriptor {
+  const scopedDispatch = scopedProviderDispatch(runtime);
   const accept = (identityCommands: InstallationRuntime['provider']['identityCommands']): RequestListener => (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -27,9 +34,40 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
         if (text.length > 512 * 1024) { reply(400, null); return; }
       }
       const input: unknown = JSON.parse(text);
-      if (identity) { await identityCommands.direct(input, reply); return; }
+      if (identity) {
+        if (!integrations) { await identityCommands.direct(input, reply); return; }
+        const parsed = IdentityClientRequestSchema.safeParse(input);
+        if (!parsed.success || parsed.data.target.teamId !== runtime.team) { reply(404, null); return; }
+        const command = { action: 'hosting-identity' as const, body: parsed.data };
+        const selected = scopedProviderCommand(command)!;
+        const called = await integrations.withBinding(request.headers[providerBindingHeader], selected,
+          (bindings, release) => scopedDispatch(bindings, release, selected.capability, command, reply));
+        if (!called) reply(503, { message: 'Enable Railway for this platform to continue.' });
+        return;
+      }
       const parsed = CustomerHostingCommandSchema.safeParse(input);
       if (!parsed.success) { reply(400, null); return; }
+      const selection = integrations && scopedProviderCommand(parsed.data);
+      if (selection) {
+        const invoke = () => integrations!.withBinding(request.headers[providerBindingHeader], selection,
+          (bindings, release) => scopedDispatch(bindings, release, selection.capability, parsed.data, reply));
+        const registry = request.headers[registryBindingHeader];
+        if (registry && selection.package === '@platfolio/railway' && selection.target) {
+          const called = await integrations!.withBinding(registry, {
+            package: '@platfolio/github', capability: 'registry', target: selection.target,
+          }, async bindings => {
+            const { pull } = bindings.registry as { pull: GithubRegistryPull };
+            if (!await runtime.runWithGithubRegistry(pull, invoke)) {
+              reply(503, { message: 'Enable Railway for this platform to continue.' });
+            }
+          });
+          if (!called) reply(503, { message: 'Enable GitHub for this platform before requesting a registry operation.' });
+          return;
+        }
+        const called = await invoke();
+        if (!called) reply(503, { message: 'Enable the required integration for this workspace or platform to continue.' });
+        return;
+      }
       await commands.dispatch(parsed.data, reply);
     })().catch((error: unknown) => reply(503, identity
       ? { message: error instanceof SharedIdentityWorkerError ? error.message : 'The identity operation could not read or write OpenBao or Keycloak.' }

@@ -1,6 +1,9 @@
 import { codexRuntimeDriver } from './codex-runtime-driver.ts';
 import { privateIntegrationNpmIntake } from './private-integration-npm.ts';
 import { installationIntegrationDriver } from './installation-integration-driver.ts';
+import { beginScopedGithubWorkflow, scopedCustomerProviderRoute } from './scoped-provider-route.ts';
+import { bindScopedRailwayAuthorization } from '../../control-plane/src/scoped-installation-authorization.ts';
+import { bindGithubMarketplaceRuntime } from '../../control-plane/src/github-marketplace.ts';
 import { sandboxIntegrationDriver } from '../../../packages/kernel/src/integration-sandbox.ts';
 import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -184,6 +187,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.')) : undefined;
+      const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
+      const railwayInstaller = config.installation && context.infra.installation('railway')?.workspace;
+      const stopRailway = integrationRuntime && config.installation && railwayInstaller &&
+        bindScopedRailwayAuthorization(railwayInstaller, config.installation.configuration, integrationRuntime, fetchKeys);
+      const stopGithubMarketplace = integrationRuntime && installation.role === 'hub' &&
+        bindGithubMarketplaceRuntime(context.store.runtimeIntegrations, integrationRuntime);
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting, integrationRuntime) : undefined;
       const health = worker ? bindAppHealth(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
@@ -197,7 +206,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (response.ok) return HostingVolumeChoicesSchema.safeParse(response.body).data?.map(({ displayName, ...choice }) =>
           ({ ...choice, ...(displayName ? { displayName } : {}) }));
       };
-      const sourceWorker = worker && spokeImagePreparationWorker(worker, spokeGithub?.readCompose);
+      const sourceWorker = worker && spokeImagePreparationWorker(worker, spokeGithub?.readCompose,
+        integrationRuntime && customer ? beginScopedGithubWorkflow(customer.teamId, integrationRuntime) : undefined);
       const builds = customer && sourceWorker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, sourceWorker);
       const requestBuild = (personId: string, path: Record<string, unknown>, input: BuildDispatchInput, key: string) =>
         builds ? builds.request({ personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
@@ -234,7 +244,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publications = releaseService && bindReleasePublications(contract, context, releaseService);
       const listingDecisions = listingClient && publications ? bindMarketplaceListingDecisions(contract, context, id,
         siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
-      const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
+      const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys,
+        integrationRuntime && customer ? { teamId: customer.teamId, store: context.store, runtime: integrationRuntime } : undefined);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes,
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
@@ -524,6 +535,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       pruneConnections?.unref();
       return async () => {
         clearInterval(pruneConnections);
+        stopProviderRoute?.();
+        stopRailway?.();
+        if (stopGithubMarketplace) stopGithubMarketplace();
         integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();

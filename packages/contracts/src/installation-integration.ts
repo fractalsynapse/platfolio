@@ -11,6 +11,7 @@ export const installationIntegrationCommand = z.discriminatedUnion('action', [
     action: z.literal('prepare'), teamId, releaseId: z.string().regex(/^integration-[a-f0-9]{64}$/),
     manifest: runtimeIntegrationManifest.refine(manifest => manifest.name.startsWith('@platfolio/')),
     digest: z.string().regex(/^sha256:[a-f0-9]{64}$/), bundle: z.base64().min(1).max(11_184_812),
+    platformId: teamId.optional(),
   }),
   z.strictObject({ action: z.literal('close'), handle, teamId }),
   z.strictObject({ action: z.literal('preview'), handle, scope: cloudflareTarget }),

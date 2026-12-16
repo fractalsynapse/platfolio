@@ -68,6 +68,10 @@
         "name": "workload-identity",
         "targets": [
           {
+            "role": "hub",
+            "process": "api"
+          },
+          {
             "role": "spoke",
             "process": "api"
           }

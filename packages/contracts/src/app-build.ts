@@ -3,6 +3,14 @@ import { GithubBuildRepositorySchema, GithubBuildRequestSchema } from './github-
 import { SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
 
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const githubBinding = z.strictObject({
+  scope: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('workspace') }),
+    z.strictObject({ kind: z.literal('platform'), teamId: z.string(), platformId: z.uuid() }),
+  ]),
+  revision: z.number().int().positive(),
+  bundleDigest: digest,
+});
 const report = z.strictObject({
   requestKey: z.string().regex(/^[0-9a-f]{64}$/),
   observedAt: z.iso.datetime({ offset: true }),
@@ -32,7 +40,7 @@ export const AppBuildSchema = z.strictObject({
   runId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   repositoryId: GithubBuildRepositorySchema.shape.id.optional(),
   retryKeys: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(1000).optional(),
-  artifactReport: report.optional(),
+  artifactReport: report.optional(), githubBinding: githubBinding.optional(),
   preparation: preparation.optional(),
   upstream: z.record(z.string(), z.string().min(1).max(512)).optional(),
   verifiedArtifacts: SpokeVerifiedBuildSchema.optional(),

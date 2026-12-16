@@ -29,7 +29,7 @@ export async function verifyMarketplaceInstall(
     const { manifest, inventory } = marketplaceBundleManifest(bundle, images, variant, release.version, portable);
     if (retain) await retain(receipt, pull);
     else if (installer === publicPublicationInstaller) {
-      const checked = await Promise.all(images.map(checkPublicSourceImage));
+      const checked = await Promise.all(images.map(image => checkPublicSourceImage(image)));
       if (!checked.every(Boolean)) throw new Error('The acquired upstream image is unavailable.');
     } else {
       if (portable) throw new Error('A verified private registry is required for retained delivery.');

@@ -819,6 +819,16 @@ verification requires the `gh attestation` CLI on the hub API and a read grant i
 `PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN`. Community package control can be verified
 through the one-time npm dist-tag issued on the submission.
 
+Before enabling this feature on an installation with existing provider connections,
+review the Railway, GitHub, and Codex releases it will use. A hub team needs its own
+Railway pin for new workspace authorization. A spoke can pin Railway and GitHub
+for the workspace and override them per platform. Installation-level connection
+actions use the workspace pin. Existing spoke Vault grants can be reused. Hub
+Railway grants acquired through an earlier bundle require renewed consent after
+changing its exact release. Existing operations keep their pinned credentials and
+resources. Continue to manage the installation's bootstrap and registry storage
+through the locked installation configuration.
+
 The managed Cloudflare workflow uses a distinct worker-owned Vault grant for
 each app and environment under
 `customer-launch/integrations/cloudflare/<app-id>/<environment>`. The record

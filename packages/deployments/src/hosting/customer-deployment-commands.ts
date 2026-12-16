@@ -65,7 +65,7 @@ export function customerDeploymentCommands(team: string,
         if (command.action === 'hosting-observe') {
           try { return { status: 200, body: await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id)) }; }
           catch (error) {
-            if (!(error instanceof HostingProjectNotFound)) throw error;
+            if (!(error instanceof Error && error.name === HostingProjectNotFound.name)) throw error;
             return { status: 204 };
           }
         }

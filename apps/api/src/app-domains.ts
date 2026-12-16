@@ -51,7 +51,8 @@ function managedCloudflare(context: KernelContext, runtime: ReturnType<typeof ru
     async preview(target, hostname) {
       const selected = address(target, hostname);
       const active = await effectiveIntegration(context.store.runtimeIntegrations, scope(selected), name);
-      if (active?.state !== 'enabled') return;
+      if (active?.state === 'disabled') return { blocker: 'Enable Cloudflare for this platform to manage its DNS records.' };
+      if (!active) return;
       const result = await runtime.use(scope(selected), name, 'installation-worker', 'dns', async (binding, pin) => {
         const zone = await (binding as CloudflareDnsBinding).preview(selected);
         return 'blocker' in zone ? zone : { changeId: pin.changeId, bundleDigest: pin.bundleDigest, zone };

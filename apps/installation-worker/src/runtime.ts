@@ -1,7 +1,9 @@
 import { hostingCapability } from '@platfolio/kernel';
 import { railwaySpokeWorker } from '@platfolio/deployments/hosting/railway-spoke-worker';
+import type { RailwayAuthorizationSession } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
 import { spokeRegistryPort } from '@platfolio/contracts/installation-runtime';
 import { mkdirSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { customerOpenBao } from '@platfolio/deployments/hosting/customer-openbao';
 import { spokeMarketplacePairing } from '@platfolio/deployments/hosting/spoke-marketplace-pairing';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from '@platfolio/deployments/hosting/customer-marketplace-connection';
@@ -13,7 +15,8 @@ import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCop
 import { customerBuildDeployments } from '@platfolio/deployments/hosting/customer-build-images';
 import { customerSourceCommands } from '@platfolio/deployments/hosting/customer-source-commands';
 import { customerRegistryCommands } from '@platfolio/deployments/artifacts/customer-registry-commands';
-import { customerRegistryUpstream } from '@platfolio/deployments/artifacts/customer-registry-upstream';
+import { customerRegistryUpstream, type GithubRegistryPull } from '@platfolio/deployments/artifacts/customer-registry-upstream';
+import { imageRegistryPull } from '@platfolio/deployments/artifacts/customer-source-images';
 import { customerRegistryKeys } from '@platfolio/deployments/artifacts/customer-registry-keys';
 import { customerGithubConnection } from '@platfolio/deployments/hosting/customer-github-connection';
 import type { MarketplaceReleaseSelection } from '../../../packages/contracts/src/marketplace-release.ts';
@@ -39,7 +42,13 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   }
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const bao = customerOpenBao(baoOrigin, baoSecret, directory);
-  const upstreamRegistry = customerRegistryUpstream(bao.registry);
+  const githubRegistry = new AsyncLocalStorage<GithubRegistryPull>();
+  const upstreamRegistry = customerRegistryUpstream(bao.registry, undefined,
+    env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? (repository, request, credential) => {
+      const pull = githubRegistry.getStore();
+      if (!pull) throw new Error('Enable GitHub for this platform before using an upstream GHCR grant');
+      return pull(repository, request, credential);
+    } : undefined);
   const github = customerGithubConnection(bao);
   const registryOrigin = privateMarketplaceOrigin(env.PLATFOLIO_REGISTRY_ORIGIN);
   const enrollmentPlacement = env.PLATFOLIO_MARKETPLACE_ENROLLMENT;
@@ -74,7 +83,12 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
       !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(env.PORT ?? 8080))) {
     throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
   }
-  const imagePreparation = customerSourceCommands(github, team, upstreamRegistry.pullImage, registryBackend || undefined, gatewayOrigin);
+  const sourceCommands = (connection: typeof github, registryPull?: GithubRegistryPull) =>
+    customerSourceCommands(connection, team, registryPull ? customerRegistryUpstream(bao.registry, undefined, registryPull).pullImage : upstreamRegistry.pullImage,
+      registryBackend || undefined, gatewayOrigin, registryPull
+        ? image => image.origin === 'https://ghcr.io' ? registryPull(image.repo) : imageRegistryPull(image)
+        : undefined);
+  const imagePreparation = sourceCommands(github);
   const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
   const registryCommands = customerRegistryCommands(registryKeys, gatewayOrigin);
 
@@ -87,8 +101,10 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
     return status ?? { state: 'unconfigured' };
   }
   const marketplaceOperations = customerMarketplaceOperations(team, marketplace, registryRetention?.retain);
-  const provider = railwaySpokeWorker({
-    connection: { callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) },
+  const railwaySession: RailwayAuthorizationSession = {};
+  const providerOptions: Parameters<typeof railwaySpokeWorker>[0] = {
+    connection: { callback, workspaceId: workspace, session: railwaySession,
+      ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) },
     directory, team, workerKey, bao, marketplace,
     sources: {
       ...customerBuildDeployments(team, registryBackend || undefined, gatewayOrigin, registryKeys || undefined),
@@ -115,6 +131,20 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
         return { username: ticket.username, password: ticket.password };
       },
     },
+  };
+  const workspaceProvider = new AsyncLocalStorage<ReturnType<typeof railwaySpokeWorker>>();
+  const provider = railwaySpokeWorker({ ...providerOptions,
+    ...(env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? {
+      selectSource(template, retained) {
+        const selected = () => {
+          const binding = workspaceProvider.getStore();
+          if (!binding) throw new Error('An active Railway integration is required for this operation');
+          return binding.sourceFor(template);
+        };
+        return { ...retained, deploy: (...args) => selected().deploy(...args),
+          remove: (...args) => selected().remove(...args) };
+      },
+    } : {}),
   });
   async function selectedRelease(runner: ReturnType<typeof railwaySpokeWorker>['launch'], selection: MarketplaceReleaseSelection | undefined) {
     if (!runner.needsRelease()) return;
@@ -127,7 +157,9 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
     directory, workerKey, team, workspace, project, listenHost, localGatewayHost, gatewayPort,
     port: Number(env.PORT ?? 8080), bao, github, imagePreparation, marketplace, marketplaceCopy,
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
-    registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider,
+    registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands,
+    runWithWorkspaceProvider: workspaceProvider.run.bind(workspaceProvider),
+    runWithGithubRegistry: githubRegistry.run.bind(githubRegistry),
   };
 }
 

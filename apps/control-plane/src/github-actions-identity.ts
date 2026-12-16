@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
+import { createRemoteJWKSet, customFetch, decodeJwt, jwtVerify } from 'jose';
 
 const issuer = 'https://token.actions.githubusercontent.com';
 
@@ -35,6 +35,17 @@ export function githubBuildAssignment(endpoint: string, audience: string) {
   if (!audience.startsWith(prefix)) return;
   const match = /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})-([1-9][0-9]{0,3})$/.exec(audience.slice(prefix.length));
   if (match && Number(match[2]) <= 1000) return { buildId: match[1]!, attempt: Number(match[2]) };
+}
+
+export function githubBuildTokenAssignment(endpoint: string, token: string) {
+  if (token.length > 12_000) return;
+  try {
+    const { aud } = decodeJwt(token);
+    const assignment = typeof aud === 'string' && githubBuildAssignment(endpoint, aud);
+    if (assignment && typeof aud === 'string') return { ...assignment, audience: aud };
+  } catch {
+    return;
+  }
 }
 
 export function matchesGithubBuildRun(claims: Record<string, unknown>, intent: WorkflowIdentity & { runId: number }) {
