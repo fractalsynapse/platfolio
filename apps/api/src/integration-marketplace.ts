@@ -69,6 +69,7 @@ const capabilityCategory: Record<string, Schemas['Integration']['category']> = {
   hosting: 'hosting', installation: 'hosting', 'volume-backup': 'backup_storage', 'source-control': 'source_control_ci',
   workflow: 'source_control_ci', 'workload-identity': 'identity', 'app-identity': 'identity',
   registry: 'registry', dns: 'dns_domains', 'object-storage': 'backup_storage', 'agent-runtime': 'support_ai',
+  'support-issues': 'support_ai',
 };
 
 function catalogEntry(release: PublishedIntegrationRelease): Schemas['Integration'] {

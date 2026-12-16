@@ -8,7 +8,7 @@ change; entries describe merged intent, not aspirations.
 ### Changed — Execute provider tasks through scoped integrations
 
 With runtime integrations enabled, Railway hosting and workspace operations,
-GitHub repository, Actions, and GHCR operations, and private Codex runs require
+GitHub repository, Actions, GHCR and support-issue operations, and private Codex runs require
 an active package at the applicable scope. GitHub builds record the integration
 revision they started with so run observation and artifact verification can finish
 after disable. Cloudflare-managed Domains reports a blocker when its pin is disabled.

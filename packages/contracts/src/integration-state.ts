@@ -142,7 +142,7 @@ export function admissibleIntegration(role: IntegrationRevision['installationRol
   return (role === 'hub'
     ? scope.kind === 'team' && name.startsWith('@platfolio/') && publication?.placement === 'hub_and_spokes'
     : scope.kind !== 'team') &&
-    platfolioIntegration.capabilities.some(({ targets }) => targets.some(target => target.role === role));
+    platfolioIntegration.capabilities.some(({ targets }) => targets.some(target => target.role === role && !target.optional));
 }
 
 export function nextIntegrationRevision(change: IntegrationSwitch, current: IntegrationRevision | undefined, release: IntegrationRelease,

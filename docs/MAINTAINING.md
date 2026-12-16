@@ -823,7 +823,9 @@ Before enabling this feature on an installation with existing provider connectio
 review the Railway, GitHub, and Codex releases it will use. A hub team needs its own
 Railway pin for new workspace authorization. A spoke can pin Railway and GitHub
 for the workspace and override them per platform. Installation-level connection
-actions use the workspace pin. Existing spoke Vault grants can be reused. Hub
+actions and private support issue access use the workspace pin. Spokes without a
+support worker can still enable GitHub for source and build tasks. Existing spoke
+Vault grants can be reused. Hub
 Railway grants acquired through an earlier bundle require renewed consent after
 changing its exact release. Existing operations keep their pinned credentials and
 resources. A separate connection revocation can use the last enabled exact

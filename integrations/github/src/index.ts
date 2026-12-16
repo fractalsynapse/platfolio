@@ -3,6 +3,7 @@ import { GithubAppProvider, createInstallationAccessToken, dispatchWorkflowRun, 
 import { githubActionsIdentity, matchesGithubBuildRun, matchesGithubWorkflow } from '../../../apps/control-plane/src/github-actions-identity.ts';
 import { imageRegistryPull } from '../../../packages/deployments/src/artifacts/customer-source-images.ts';
 import { customerGithubConnection } from '../../../packages/deployments/src/hosting/customer-github-connection.ts';
+import { githubSupportIssues } from '../../../packages/contracts/src/support-issues.ts';
 import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 export default defineRuntimeIntegration(() => ({
@@ -15,6 +16,7 @@ export default defineRuntimeIntegration(() => ({
   workflow: { createConnection: customerGithubConnection, dispatch: dispatchWorkflowRun, matchesRun: matchesGithubBuildRun },
   'workload-identity': { verifier: githubActionsIdentity, matchesWorkflow: matchesGithubWorkflow, matchesRun: matchesGithubBuildRun },
   'app-identity': { githubOAuth: githubHumanIdentity },
+  'support-issues': { connect: githubSupportIssues },
   registry: {
     createConnection: customerGithubConnection,
     pull(repository: string, request?: Parameters<typeof imageRegistryPull>[1], credential?: Parameters<typeof imageRegistryPull>[2]) {

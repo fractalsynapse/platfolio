@@ -85,10 +85,12 @@ test('enables worker adapters only once their exact approved bundles load on the
   const runtime = runtimeIntegrations(state, {
     trusted: { api: cordisIntegrationDriver(), 'installation-worker': driver }, sandbox: {},
   }, () => {});
+  const support = runtimeIntegrations(state, { trusted: { 'support-worker': cordisIntegrationDriver() }, sandbox: {} }, () => {});
   const unroute = scopedCustomerProviderRoute(config, store, runtime);
   const client = customerLaunch(config, fetch);
   t.after(async () => {
     runtime.close();
+    support.close();
     unroute();
     if (typeof unmount === 'function') await unmount();
     if (typeof cleanup === 'function') await cleanup();
@@ -160,7 +162,10 @@ test('enables worker adapters only once their exact approved bundles load on the
       assert.equal(githubReads, 1);
       assert.deepEqual(await client.call('github-connection-status', undefined, 'different-platform'),
         { ok: true, body: { status: 'pending' } });
+      assert.equal(await support.use(inherited, change.package, 'support-worker', 'support-issues',
+        async binding => typeof (binding as { connect?: unknown }).connect), 'function');
       assert.equal((await runtime.change({ ...change, scope: inherited, changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
+      assert.equal(await support.use(inherited, change.package, 'support-worker', 'support-issues', async () => true), undefined);
       assert.equal((await client.call('github-disconnect-target')).status, 409);
       assert.equal(githubReads, 3, 'explicit connection revocation can inspect the grant through the retained adapter');
     }

@@ -101,6 +101,23 @@
         ]
       },
       {
+        "name": "support-issues",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "support-worker",
+            "optional": true
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-issues",
+            "resource": "github-repository",
+            "access": "write"
+          }
+        ]
+      },
+      {
         "name": "app-identity",
         "targets": [
           {
