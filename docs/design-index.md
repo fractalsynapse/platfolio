@@ -2,12 +2,30 @@
 
 Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for the approved versions. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup inventory](design/mockups/README.md) · [Contract review](#contract-review)
 
-[Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)
+[Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [Marketplace integrations draft](#marketplace-integrations-draft) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)
 
 - Start with a workflow and its acceptance evidence. Open a page entry for the complete list of operations declared on that route and its mockup states.
 - Each contract link points to the defining line. Operation IDs, tool names, route IDs, and example paths are searchable in this file.
 - Route operations come from the sitemap or shared surface. Related API operations include installation, worker, and provider handoffs. MCP associations come from explicit tool bindings and UI route references. Each invocation uses the authorization policy in the MCP contract.
 - Mockup paths show the concrete example and state. Suffixes in those paths may represent dialog states, fixture IDs, or a provider flow. Use the sitemap pattern for routing. Use the approved images for the corresponding state, theme, and viewport when implementing or testing the route. A dash indicates an unlisted binding or an unavailable mockup variant.
+
+## Marketplace integrations draft
+
+This design places integration packages in **Marketplace → Integrations** alongside platforms. **Installed** shows exact releases and activation scopes. **Connections** owns provider authorization and reuse. The same marketplace detail leads to a scoped enable review from discovery, or back to the task that needs the capability. The [interactive preview](design/mockups/marketplace/integrations/preview.html) starts on the hub team catalog. Its header context switcher opens the public view, a second hub team, the private workspace, or the hub review queue.
+
+| Workflow | Browser surface and authority | Draft visual states |
+| --- | --- | --- |
+| Discover and decide where to enable | Public [Marketplace](#marketplace) and [Integration detail](#integration). Team owners can review a pin from their signed-in Marketplace. Show search, category, publisher, capabilities, exact release, review status, and eligible installations. | [Discovery, official release, and hub policy blocker](design/mockups/README.md#discover-marketplace-integrations) |
+| Enable and manage in a workspace | [Team Marketplace](#team-marketplace) and [Review change](#review-plan). Hub owners enable an approved exact version per team. Spoke owners can validate a direct npm release and activate it for a hosted platform or the whole workspace. | [Spoke discovery, npm validation, activation, and installed outcome](design/mockups/README.md#enable-an-integration-in-a-private-workspace) |
+| Connect and use | [Connections](#connections) and [App Domains](#app-domains), illustrated with Starter Web production. A team owner authorizes a provider resource, then returns to the exact app and environment. The shared change review resolves the requested record and observes DNS and HTTPS separately. | [Missing connection and verified app outcome](design/mockups/README.md#use-an-integration-in-an-app) |
+| Disable | [Integration detail](#integration), [Installed in Team Marketplace](#team-marketplace), and [Review change](#review-plan). Show active consumers and impact before confirmation. New operations lose access at that scope. In-flight work can drain. The pinned release, connection records, and provider resources remain available for recovery or separate revocation. | [Dependency impact and verified disabled outcome](design/mockups/README.md#disable-an-integration) |
+| Submit, review, and publish | Hub and spoke [Publishing](#hub-publishing) and hub [Administration](#installation-admin). An authenticated publisher submits the exact npm version, source, notes and ownership evidence. A hub reviewer approves the pinned artifact or returns a reason. Publisher status links to the matching reviewed release. | [Submission, queue review, and published listing outcome](design/mockups/README.md#publish-an-integration-for-review) |
+
+**Placement and authority.** Official packages use `@platfolio/{name}`, such as `@platfolio/cloudflare` and `@platfolio/github`. Hub activation requires an approved `@platfolio` release. A community package can be reviewed and listed for spokes. A spoke owner can also import any exact npm release that passes manifest, SDK compatibility, and integrity validation, with local scope review before activation. Community code runs in the installation's isolated integration runner. The hub catalog distributes package metadata and exact release evidence. Provider grants and credential references stay within the installation that owns the connection. [Extension trust boundary](design/01-product-and-decisions.md#decision-register) · [Current locked package profiles](design/29-locked-plugin-profiles.md)
+
+**Review evidence.** Submission validation records the tarball and runnable bundle integrity, declared SDK and capabilities, and the publisher evidence for an exact version. Verified npm provenance ties the source to the submitted artifact. A reviewer can verify package control manually when provenance is unavailable. Approval binds the examined artifact and allowed placement. A new npm release gets its own review and does not change an enabled pin.
+
+**Contract review.** These screens propose an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. Package versions and eligibility, validation, enable and disable plans, publishing submissions, and reviewer decisions need a matched sitemap, OpenAPI, and MCP proposal before implementation. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Locked contract rule](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
 
 ## Workflows
 
@@ -112,6 +130,8 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 #### 2.4 Discover an integration and reuse its connection
 
+[Marketplace package discovery, activation and app use draft](#marketplace-integrations-draft)
+
 **Workflow** [Discover an integration and reuse its connection](workflows.md#discover-an-integration-and-reuse-its-connection)
 
 **Pages and handoffs** [Integrations](#integrations) · [Integration](#integration) · [Connections](#connections) · [Connection](#connection) · [Container registry](#registry) · [Launch private Platfolio](#new-spoke) · [Add app](#app-new) · [Configuration](#configuration) · [Environment dependencies](#dependencies) · [Backups and restore points](#team-backups) · [Review change](#review-plan) · [Operation](#operation)
@@ -123,6 +143,8 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 **Accept when** The original scoped action resumes with a usable connection. A second eligible app can reuse it.
 
 #### 2.5 Inspect, repair, or disconnect an integration
+
+[Disable an integration draft and affected resources](design/mockups/README.md#disable-an-integration)
 
 **Workflow** [Inspect, repair, or disconnect an integration](workflows.md#inspect-repair-or-disconnect-an-integration)
 
@@ -561,6 +583,8 @@ The maintainer approved exact revision `312bcb359536c8d113542e8c46247e3a68bc5ce0
 
 #### 8.2 Create a listing and publish a release
 
+[Integration package submission and hub review draft](design/mockups/README.md#publish-an-integration-for-review)
+
 **Workflow** [Create a listing and publish a release](workflows.md#create-a-listing-and-publish-a-release)
 
 **Pages and handoffs** [Spoke publishing](#publishing) · [Listing and releases](#listing-editor) · [Hub publishing](#hub-publishing) · [Platform](#marketplace-listing) · [Releases](#marketplace-releases) · [Release](#marketplace-release) · [App overview](#app) · [Deployment evidence](#deployment) · [Container registry](#registry) · [Review change](#review-plan) · [Operation](#operation)
@@ -895,6 +919,8 @@ Anonymous product home. An authenticated visit resolves to the dashboard before 
 
 #### marketplace
 
+[Marketplace Integrations tab draft](design/mockups/README.md#discover-marketplace-integrations)
+
 **Explore platforms** · `/marketplace` · [Sitemap route](sitemap.yaml#L100)
 
 **Placement and access** `hub` · `public`
@@ -1002,6 +1028,8 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### integrations
 
+[Proposed placement in Marketplace](#marketplace-integrations-draft)
+
 **Integrations** · `/integrations` · [Sitemap route](sitemap.yaml#L141)
 
 **Placement and access** `both` · `public`
@@ -1021,6 +1049,8 @@ The platform page shows the approved README and topics. Art is optional and the 
 | Integration catalog `/integrations` | `/integrations` | [Light](design/mockups/integrations/light.webp) · [Dark](design/mockups/integrations/dark.webp) | [Light](design/mockups/integrations/compact-light.webp) · [Dark](design/mockups/integrations/compact-dark.webp) |
 
 #### integration
+
+[Reviewed package and hub eligibility draft](design/mockups/README.md#discover-marketplace-integrations)
 
 **Integration** · `/integrations/{integrationId}` · [Sitemap route](sitemap.yaml#L149)
 
@@ -1625,6 +1655,8 @@ This page edits preferences. The draft also lists rule-level operations from the
 
 #### installation-admin
 
+[Integration release review draft](design/mockups/README.md#publish-an-integration-for-review)
+
 **Administration** · `/dashboard/administration` · [Sitemap route](sitemap.yaml#L337)
 
 **Placement and access** `both` · `local_owner`
@@ -1850,6 +1882,8 @@ The team section rail and compact section picker share the team destinations. Th
 | Configure a grant | `/dashboard/teams/product-engineering/settings/agent-access/new-grant` | [Light](design/mockups/dashboard/teams/product-engineering/settings/agent-access/new-grant/light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/settings/agent-access/new-grant/dark.webp) | [Light](design/mockups/dashboard/teams/product-engineering/settings/agent-access/new-grant/compact-light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/settings/agent-access/new-grant/compact-dark.webp) |
 
 #### connections
+
+[Use an enabled package through a scoped connection draft](design/mockups/README.md#use-an-integration-in-an-app)
 
 **Connections** · `/dashboard/teams/{teamSlug}/connections` · [Sitemap route](sitemap.yaml#L407)
 
@@ -2291,6 +2325,8 @@ The workspace page groups the four active addresses in one **Current service URL
 
 #### hub-publishing
 
+[Integration package submission draft](design/mockups/README.md#publish-an-integration-for-review)
+
 **Publishing** · `/dashboard/teams/{teamSlug}/publishing` · [Sitemap route](sitemap.yaml#L494)
 
 **Placement and access** `hub` · `team_member`
@@ -2713,6 +2749,8 @@ The deployment review remains the place to confirm the planned resources.
 
 #### app-domains
 
+[DNS integration activation, connection, and verification draft](design/mockups/README.md#use-an-integration-in-an-app)
+
 **Domains** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/domains` · [Sitemap route](sitemap.yaml#L644)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner` · feature `custom_domains`
@@ -2819,6 +2857,8 @@ The deployment review remains the place to confirm the planned resources.
 
 #### team-marketplace
 
+[Spoke integration discovery and activation draft](design/mockups/README.md#enable-an-integration-in-a-private-workspace)
+
 **Marketplace** · `/dashboard/teams/{teamSlug}/marketplace` · [Sitemap route](sitemap.yaml#L690)
 
 **Placement and access** `spoke` · `team_member`
@@ -2889,6 +2929,8 @@ The deployment review remains the place to confirm the planned resources.
 | See the verified receipt and configure deployment | `/dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040` | [Light](design/mockups/dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040/light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040/dark.webp) | [Light](design/mockups/dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040/compact-light.webp) · [Dark](design/mockups/dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040/compact-dark.webp) |
 
 #### publishing
+
+[Integration publishing and review status draft](design/mockups/README.md#publish-an-integration-for-review)
 
 **Publishing** · `/dashboard/teams/{teamSlug}/publishing` · [Sitemap route](sitemap.yaml#L716)
 
