@@ -20,8 +20,8 @@ const bundle = Buffer.from(`
     catch { undeclaredBrokerRequest = 'blocked'; }
     return { hasNetwork: Object.values(networkInterfaces()).flat().some(item => !item.internal),
       hasHostSocket: existsSync('/var/run/docker.sock'),
-      hasWorkerCredentials: ['PLATFOLIO_SANDBOX_RUNNER_TOKEN', 'VAULT_TOKEN', 'PLATFOLIO_OPENBAO_WORKER_SECRET']
-        .some(name => Boolean(process.env[name])),
+      hasWorkerCredentials: Object.keys(process.env)
+        .some(name => /^(?:VAULT.*TOKEN|PLATFOLIO_SANDBOX_RUNNER_TOKEN|PLATFOLIO_OPENBAO_WORKER_SECRET)$/.test(name)),
       undeclaredBrokerRequest };
   } } });
 `);
