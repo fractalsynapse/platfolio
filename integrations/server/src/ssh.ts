@@ -33,7 +33,7 @@ export function openSshServerRunner(options: SshOptions): ServerRunner {
   }
   return {
     async hostKey(target) { await observe(target); return target.hostKeyFingerprint; },
-    async invoke(target, command, deployment) {
+    async invoke(target, command, deployment, payload) {
       const host = await observe(target);
       const key = await options.key(target);
       if (!/^-----BEGIN (?:OPENSSH|RSA|EC) PRIVATE KEY-----\r?\n/.test(key) || key.length > 32_768) {
@@ -67,7 +67,7 @@ export function openSshServerRunner(options: SshOptions): ServerRunner {
             else { child.kill('SIGTERM'); fail(); }
           });
           child.once('close', code => code === 0 ? resolve(Buffer.concat(chunks)) : fail());
-          child.stdin.end(JSON.stringify({ command, deployment }) + '\n');
+          child.stdin.end(JSON.stringify({ command, deployment, ...(payload ? { payload } : {}) }) + '\n');
         });
         return JSON.parse(result.toString('utf8')) as unknown;
       } finally {

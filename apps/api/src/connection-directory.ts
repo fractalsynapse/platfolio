@@ -12,7 +12,7 @@ type Connection = components['schemas']['Connection'];
 
 export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, installationId: string,
   workspace: { connections: ReturnType<typeof workspaceConnections> | undefined } | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
-  railway: ReturnType<typeof bindSpokeRailwayConnection>, github: ReturnType<typeof bindSpokeGithubConnection>) {
+  railway: ReturnType<typeof bindSpokeRailwayConnection>, github: ReturnType<typeof bindSpokeGithubConnection>, server?: (teamId: string) => Promise<Connection | undefined>) {
   const { store } = context;
 
   async function visible(teamId: string, personId: string, id?: string): Promise<Connection[] | undefined> {
@@ -25,14 +25,19 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
         .filter(({ workspaceId, removedAt }) => !removedAt && item.allowedResources?.includes(workspaceId))
         .slice(0, 100).map((launch) => ({ installationId, teamId, spokeId: launch.id, environment: 'production' })) }));
     }
-    if (railway?.teamId !== teamId) return [];
-    const [marketplace, hosting, source] = await Promise.all([
+    if (railway?.teamId !== teamId) {
+      const item = (!id || id === 'server') && await server?.(teamId);
+      return item ? [item] : [];
+    }
+    const [marketplace, hosting, source, serverHosting] = await Promise.all([
       !id || id === 'marketplace' ? spoke?.readMarketplace() : undefined,
-      !id || id === 'railway' ? railway.status() : undefined,
+      !id || id === 'railway' ? railway?.status() : undefined,
       !id || id === 'github' ? github?.status() : undefined,
+      !id || id === 'server' ? server?.(teamId) : undefined,
     ]);
     const rows: Connection[] = [];
     if (hosting) rows.push(hosting);
+    if (serverHosting) rows.push(serverHosting);
     if (source) rows.push(source);
     if (marketplace?.hubTeamId) rows.push({
       id: 'marketplace', integrationId: 'marketplace', teamId, label: marketplace.evidence?.reference ?? 'Platfolio marketplace',

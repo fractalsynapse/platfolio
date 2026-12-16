@@ -43,7 +43,9 @@ const [read, definitionResult, original, connections, loadedEnvironment, configu
   client.GET(mappingsPath, { params: { path } }),
   client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
   owner ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
-  owner ? client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'railway' } } }) : undefined,
+  owner ? Promise.all(['railway', 'server'].map(integrationId => client.GET('/teams/{teamId}/connections', {
+    params: { path: { teamId: team.id }, query: { integrationId } },
+  }).catch(() => null))) : undefined,
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
   client.GET(configurationPath, { params: { path } }).catch(() => null),
   accessClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access', { params: { path } }).catch(() => null),
@@ -65,7 +67,8 @@ const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironm
 const activePin = loadedEnvironment?.data?.applied;
 let buildTag = definition.compose?.tag ?? '';
 let workflowRef = 'build.yaml';
-const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
+const hostingOptions = connections?.flatMap(result => result?.data?.items ?? [])
+  .filter(connection => connection.status === 'verified' || connection.integrationId === 'server' && connection.status === 'pending') ?? [];
 const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
 const changeSourceHref = routes.apps + '/new?' + new URLSearchParams({
   source: 'github', change: app.id, environment,
@@ -308,16 +311,18 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       {previousSource && <input type="hidden" name="expectedAppliedDigest" value={previousSource.digest} />}
       <label>Hosting connection <select name="connectionId">
         <option value="">Choose later</option>
-        {proposed.connectionId && !verifiedHosting.some(({ id }) => id === proposed.connectionId) &&
-          <option value={proposed.connectionId} selected>Reconnect Railway to use this connection</option>}
-        {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
+        {proposed.connectionId && !hostingOptions.some(({ id }) => id === proposed.connectionId) &&
+          <option value={proposed.connectionId} selected>Verify this hosting connection to use it</option>}
+        {hostingOptions.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
       </select></label>
-      {!verifiedHosting.length && <p><a href={railwayConnection}>Connect Railway</a> to choose it as the deployment target.</p>}
+      {!hostingOptions.length && <p><a href={railwayConnection}>Connect Railway</a> to choose it as the deployment target.</p>}
+      {hostingOptions.some(({ integrationId }) => integrationId === 'server') &&
+        <p>Server uses an operator-authorized Compose project for this app environment.</p>}
       {definition.sourceKind !== 'acquisition' &&
         <p>Configure each service below. Container runs an image. Choose Managed PostgreSQL for a database service you want Railway to provision.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
         releaseImages={app.source?.kind === 'release' ? app.source.images : undefined}
-        recipeAvailable={Boolean(recipe?.data)} databases={databases} allowSourceSettings={!acquired} issues={definition.issues} origins={read.data.settingOrigins} />
+        recipeAvailable={Boolean(recipe?.data)} allowR2={Astro.locals.gateway.runtimeIntegrations} databases={databases} allowSourceSettings={!acquired} issues={definition.issues} origins={read.data.settingOrigins} />
       {separateDatabases.map((database) => <section class="panel panel-body" aria-label={database.name + ' planned database'}>
         <ManagedDatabaseFacts database={database} />
       </section>)}

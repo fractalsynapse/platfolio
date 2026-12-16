@@ -1,3 +1,4 @@
+import { appProviderScope, r2Grant, serverGrant, serverPlacement, type AppProviderScope } from '../../../contracts/src/app-provider-integrations.ts';
 import { privateIntegrationNpmGrant } from '../../../contracts/src/private-integration-npm.ts';
 import { cloudflareGrant, type CloudflareGrant, type CloudflareTarget } from '../../../contracts/src/cloudflare-domain-integration.ts';
 import type { PendingMarketplacePairing } from './spoke-marketplace-pairing.ts';
@@ -34,6 +35,8 @@ const appSecretPath = 'customer-launch/data/app-secrets/';
 const identityPath = 'customer-launch/data/identity/';
 const integrationNpmPath = 'customer-launch/data/integrations/npm/';
 const cloudflareGrantPath = 'customer-launch/data/integrations/cloudflare/';
+const serverPath = 'customer-launch/data/integrations/server/';
+const r2Path = 'customer-launch/data/integrations/r2/';
 const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath, githubPath, registryPath, appSecretPath + '*'].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
@@ -44,6 +47,8 @@ const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath,
   'path "customer-launch/metadata/identity/clients/*" { capabilities = ["delete"] }',
   `path "${cloudflareGrantPath}*" { capabilities = ["read"] }`,
   `path "${integrationNpmPath}*" { capabilities = ["read"] }`,
+  `path "${serverPath}*" { capabilities = ["read"] }`,
+  `path "${r2Path}*" { capabilities = ["read"] }`,
 ]).join('\n');
 const settings = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 
@@ -294,6 +299,27 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
         const { grant } = await read<VaultAppSecret>(appSecretKey(address));
         return grant?.services.includes(service) ? grant.value : undefined;
       },
+    },
+    async readServerGrant(teamId: string) {
+      const record = await read<unknown>(serverPath + 'connection');
+      const grant = serverGrant.safeParse(record.grant).data;
+      if (grant?.teamId === teamId) return { grant, version: record.version };
+    },
+    async readServerPlacement(input: AppProviderScope) {
+      const scope = appProviderScope.parse(input);
+      const record = await read<unknown>(serverPath + 'placements/' + scope.appId + '/' + scope.environment);
+      const grant = serverPlacement.safeParse(record.grant).data;
+      if (grant?.teamId === scope.teamId && grant.appId === scope.appId && grant.environment === scope.environment) {
+        return { grant, version: record.version };
+      }
+    },
+    async readR2Grant(input: AppProviderScope) {
+      const scope = appProviderScope.parse(input);
+      const record = await read<unknown>(r2Path + scope.appId + '/' + scope.environment);
+      const grant = r2Grant.safeParse(record.grant).data;
+      if (grant?.teamId === scope.teamId && grant.appId === scope.appId && grant.environment === scope.environment) {
+        return { grant, version: record.version };
+      }
     },
     async readPrivateIntegrationNpmGrant(name: string) {
       const address = integrationNpmPath + createHash('sha256').update(name).digest('hex');

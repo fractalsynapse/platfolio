@@ -7,7 +7,8 @@ import { SharedIdentityWorkerError } from '@platfolio/deployments/hosting/custom
 import { createRegistryGateway } from '@platfolio/deployments/artifacts/artifact-gateway';
 import { setupUnavailable, type installationCommands } from './commands.ts';
 import { spokeHosting, type InstallationRuntime } from './runtime.ts';
-import { providerBindingHeader, registryBindingHeader, scopedProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
+import { checkedR2 } from './app-integration-hosting.ts';
+import { objectStorageBindingHeader, providerBindingHeader, registryBindingHeader, scopedBucketCommand, scopedProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 import type { GithubRegistryPull } from '@platfolio/deployments/artifacts/customer-registry-upstream';
 import { IdentityClientRequestSchema } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import type { installationIntegrationWorker } from './runtime-integrations.ts';
@@ -27,7 +28,7 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
       reply(404, null);
       return;
     }
-    if (!integrations && (request.headers[providerBindingHeader] || request.headers[registryBindingHeader])) {
+    if (!integrations && (request.headers[providerBindingHeader] || request.headers[registryBindingHeader] || request.headers[objectStorageBindingHeader])) {
       reply(503, { message: 'The worker cannot accept this scoped integration binding.' });
       return;
     }
@@ -45,16 +46,41 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
         const command = { action: 'hosting-identity' as const, body: parsed.data };
         const selected = scopedProviderCommand(command)!;
         const called = await integrations.withBinding(request.headers[providerBindingHeader], selected,
-          (bindings, release) => scopedDispatch(bindings, release, selected.capability, command, reply));
+          (bindings, release, digest) => scopedDispatch(bindings, release, selected.capability, digest, command, reply));
         if (!called) reply(503, { message: 'Enable Railway for this platform to continue.' });
         return;
       }
       const parsed = CustomerHostingCommandSchema.safeParse(input);
       if (!parsed.success) { reply(400, null); return; }
+      if (integrations && parsed.data.action === 'server-connection-info') {
+        const configured = await runtime.bao.readServerGrant(runtime.team);
+        if (!configured) return reply(404, null);
+        const { grant } = configured;
+        return reply(200, { id: 'server', integrationId: 'server', label: grant.label, teamId: runtime.team,
+          status: 'pending', allowedResources: [grant.targetId] });
+      }
       const selection = integrations && scopedProviderCommand(parsed.data);
       if (selection) {
-        const invoke = () => integrations!.withBinding(request.headers[providerBindingHeader], selection,
-          (bindings, release) => scopedDispatch(bindings, release, selection.capability, parsed.data, reply));
+        const command = parsed.data;
+        const dispatch = () => integrations!.withBinding(request.headers[providerBindingHeader], selection,
+          (bindings, release, digest) => scopedDispatch(bindings, release, selection.capability, digest, command, reply));
+        const invoke = async () => {
+          const scope = scopedBucketCommand(command);
+          if (!scope || !selection.target) return dispatch();
+          const called = await integrations!.withBinding(request.headers[objectStorageBindingHeader],
+            { package: '@platfolio/cloudflare', capability: 'object-storage', target: selection.target },
+            async (bindings, _release, digest) => {
+              const attachment = scope.target.appIntegrations?.r2 &&
+                await checkedR2(runtime, bindings['object-storage']!, digest, scope.target, scope.plan).catch(() => undefined);
+              if (!attachment) {
+                reply(409, { message: 'Verify the reviewed R2 bucket grant and request a fresh review.' });
+                return;
+              }
+              if (!await runtime.runWithBucket(attachment, dispatch)) reply(503, { message: 'Enable the selected hosting integration.' });
+            });
+          if (!called) reply(503, { message: 'Enable Cloudflare for this platform before attaching the reviewed R2 bucket.' });
+          return true;
+        };
         const registry = request.headers[registryBindingHeader];
         if (registry && selection.package === '@platfolio/railway' && selection.target) {
           const called = await integrations!.withBinding(registry, {

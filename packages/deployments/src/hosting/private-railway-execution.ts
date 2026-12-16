@@ -1,3 +1,4 @@
+import { r2Input } from '../../../contracts/src/app-provider-integrations.ts';
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
   ReleaseSwitchBlocked, existingVolumeSelections, physicalServiceName,
   planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
@@ -22,6 +23,7 @@ type Artifact = NonNullable<HostingTarget['artifact']>;
 export type RegistryCredential = { username: string; password: string };
 export type RetainedSource = { images: ReadonlyMap<string, string>; credential(): Promise<RegistryCredential> };
 export type ReleaseSources = {
+  refreshAppSecret?(appId: string, input: { environment: string; service: string; name: string }): boolean;
   appSecret?(appId: string, input: Parameters<NonNullable<RailwayProviderOptions['appSecret']>>[0]): Promise<string | undefined>;
   built?(target: HostingTarget): Promise<RegistryCredential>;
   verifyBuild?(target: HostingTarget): Promise<void>;
@@ -98,6 +100,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project: { instanceId: target.id, name: target.name },
       deployAfterResources: Boolean(target.artifact || target.build),
+      ...(sources.refreshAppSecret ? { refreshAppSecret: (input) => sources.refreshAppSecret!(target.id, input) } : {}),
       ...(sources.appSecret ? { appSecret: (input) => sources.appSecret!(target.id, input) } : {}),
       ...(credentials ? { registryCredentials: (image: string) => credentials.get(image) } : {}),
       ...(delivery && reports ? { workerReportVariables: (environment: string, service: string) =>
@@ -311,8 +314,19 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         const access = await authorizeReviewedImages(sources, target, pins, credentials, checkOnly);
         if (access !== 'ready') return access;
         if (checkOnly) return 'ready';
+        const r2 = target.appIntegrations?.r2;
+        const attachedInputs: { name: string; value: string }[] = [];
+        if (r2) {
+          if (!pins.some(pin => pin.service === r2.service)) return 'stale';
+          for (const name of Object.keys(r2Input)) {
+            const value = await sources.appSecret?.(target.id, { environment, service: r2.service, name });
+            if (!value) return 'stale';
+            attachedInputs.push({ name, value });
+          }
+        }
         for (const pin of pins) {
-          const result = await driver.redeploy({ instanceId: target.id, environment, service: pin.service }, pin.image, pin.deploymentId, configuration);
+          const result = await driver.redeploy({ instanceId: target.id, environment, service: pin.service }, pin.image, pin.deploymentId,
+            configuration, pin.service === r2?.service ? attachedInputs : undefined);
           if (!result.verified) return 'uncertain';
           if (configuration) return result.configurationDeploymentId
             ? { configurationDeploymentId: result.configurationDeploymentId } : 'uncertain';

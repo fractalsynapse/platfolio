@@ -44,6 +44,8 @@ type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' 
 export type DeploymentWorker = RedeployWorker & {
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
+  serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
+    plan: InfraPlan): Promise<StateSnapshot | true | undefined>;
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
   restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
@@ -113,11 +115,20 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (action === 'apply_configuration' && (!review.configurationWrite || !review.redeployService ||
       review.configurationWrite.projectId !== prior?.projectId ||
       review.configurationWrite.value !== review.plan.configurationChange?.value)) return 'pin_changed';
-    const connection = await readConnection({ teamId, personId: actorId });
+    const connection = await readConnection({ teamId, personId: actorId, appId: app.id }, targetConnection);
     const workspace = review.providerTarget;
     if (!workspace || connection?.integrationId !== plan.provider || connection.id !== targetConnection || connection.status !== 'verified' ||
       !connection.allowedResources?.includes(workspace)) return 'connection_changed';
     const target: HostingTarget = { id: app.id, name: app.slug, teamId, provider: plan.provider, workspaceId: workspace };
+    if (review.appIntegrations) target.appIntegrations = review.appIntegrations;
+    if (target.provider === 'server' && (!target.appIntegrations?.server || !worker.serverApp ||
+        !['deploy', 'redeploy', 'rollback_images'].includes(action))) return 'settings_changed';
+    if (target.provider === 'server') {
+      const previous = prior && await store.readAppDeploymentEvidence({ ...prior, personId: actorId });
+      const previousPin = (previous?.review as DeploymentReview | undefined)?.appIntegrations?.server?.planDigest;
+      if (prior && !previousPin) return 'pin_changed';
+      target.serverOperation = { id: review.plan.id, ...(previousPin ? { previous: previousPin } : {}) };
+    }
     if (review.buildId) {
       const build = await store.readAppBuild(review.buildId);
       const origin = scope.environment === 'production' && review.stagingDeploymentId ? 'staging' : scope.environment;
@@ -325,6 +336,22 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         : { state: 'uncertain', attempts: applying.attempts, reason: typeof result === 'string' ? result : 'unconfirmed' });
       return;
     }
+    if (target.provider === 'server' && worker.serverApp) {
+      const mode = current.action === 'rollback_images' ? 'rollback' : current.action === 'redeploy' ? 'redeploy' : 'apply';
+      const alreadyRunning = current.attempts && mode !== 'redeploy' ? await worker.serverApp('observe', target, plan) : undefined;
+      const resumed = typeof alreadyRunning === 'object' && deploymentObservation(plan, alreadyRunning, target.workspaceId);
+      if (resumed) {
+        await write(current, { state: 'succeeded', attempts: current.attempts, ...resumed });
+        return;
+      }
+      const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
+      if (!applying) return;
+      const result = await worker.serverApp(mode, target, plan);
+      const observation = typeof result === 'object' && deploymentObservation(plan, result, target.workspaceId);
+      await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
+        : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
+      return;
+    }
     if (current.action === 'rollback_images' && (change?.origin !== 'rollback' || !change.witness)) {
       await write(current, { state: 'failed', attempts: current.attempts, reason: 'pin_changed' });
       return;
@@ -391,6 +418,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return issue(resolved);
       if (!resolved.change || resolved.change.origin === 'acquired-stage' || !review.providerPlan) return issue('staging_changed');
+      if (resolved.target.provider === 'server') return;
       const checked = await checkImageChange(resolved.target, review.providerPlan, resolved.change, 'check');
       return typeof checked === 'string' ? issue(checked) : checked ? undefined : issue('unconfirmed');
     },
@@ -398,6 +426,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { blocker: issue(resolved) };
       if (resolved.change?.origin !== 'rollback' || !review.providerPlan) return { blocker: issue('pin_changed') };
+      if (resolved.target.provider === 'server') {
+        const compatible = !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan);
+        return compatible ? { witness: { volumes: [] } } : { blocker: issue('pin_changed') };
+      }
       const checked = await requestRollback(resolved.target, review.providerPlan, resolved.change, 'check');
       if (typeof checked === 'string') return { blocker: issue(checked) };
       return checked ? { witness: checked.witness } : { blocker: issue('unconfirmed') };
@@ -406,6 +438,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { code: 'precondition_failed', message: deploymentProblems[resolved].message };
       if (!resolved.prior?.observed) return issue('pin_changed');
+      if (resolved.target.provider === 'server') {
+        const current = review.providerPlan && await worker.serverApp?.('observe', resolved.target, review.providerPlan);
+        return typeof current === 'object' && deploymentObservation(review.providerPlan!, current, resolved.target.workspaceId) ? undefined : issue('pin_changed');
+      }
       const status = await worker.redeploy({ ...reviewedRedeployInput(review, resolved.target, resolved.prior), checkOnly: true });
       if (status === 'ready') return;
       return status === 'registry' ? issue('registry')

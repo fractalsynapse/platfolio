@@ -66,7 +66,7 @@ export async function deploymentReceiptEvidence(store: Pick<Store, 'getTeam' | '
 function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observed'] {
   if (result.instanceId !== plan.instanceId) return;
   const observed = plan.environments.flatMap(({ name, services }) => services.map(({ name: service, digest }) => {
-    const expected = physicalServiceName(service, name);
+    const expected = plan.provider === 'server' ? service : physicalServiceName(service, name);
     const actual = result.services.find((entry) => entry.name === expected && entry.environment === name);
     if (actual?.status === 'live' && actual.numReplicas > 0 && actual.deployedDigest === digest && actual.deploymentId) {
       return { service, digest, deploymentId: actual.deploymentId };
@@ -94,15 +94,16 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
   const placement = plan.environments.length === 1 ? plan.environments[0] : undefined;
   const publicServices = new Set(placement?.domains.map(({ service }) => service));
   const service = publicServices.size === 1 ? [...publicServices][0] : undefined;
-  const name = placement && service && physicalServiceName(service, placement.name);
-  const domains = plan.provider === 'railway' && name
+  const name = placement && service && (plan.provider === 'server' ? service : physicalServiceName(service, placement.name));
+  const domains = name
     ? snapshot.domains.filter((row) => row.targetService === name && row.environment === placement?.name && row.dnsStatus === 'verified' &&
-      row.certificateStatus === 'issued' && row.host.length <= 253 && railwayIngress(row.host)) : [];
+      row.certificateStatus === 'issued' && row.host.length <= 253 && (plan.provider === 'server' || railwayIngress(row.host))) : [];
   const hostname = domains.length === 1 ? domains[0]?.host : undefined;
   const providerHostname = hostname && !snapshot.domains.some((row) => row.host === hostname &&
     (row.targetService !== name || row.environment !== placement?.name))
     ? hostname : undefined;
-  const verifiedPlacement = plan.provider === 'railway' && placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
+  if (plan.provider === 'server' && publicServices.size && !providerHostname) return;
+  const verifiedPlacement = placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
     ? snapshot.placement : undefined;
   const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
   return { observed, projectId: snapshot.projectExternalId, ...(providerHostname ? { providerHostname } : {}),

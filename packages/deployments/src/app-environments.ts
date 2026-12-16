@@ -29,7 +29,7 @@ export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'ho
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
 export type OpenAppAddress = (target: Address, service: string) => Promise<string | null | undefined>;
-type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
+type CheckConnection = (scope: AppAddress, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const nextRevision = () => '"' + randomUUID() + '"';
@@ -194,7 +194,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       evidence: evidence.slice(0, 100) };
   }
 
-  async function connectionIssue(scope: AppDraftScope, id: string | undefined) {
+  async function connectionIssue(scope: AppAddress, id: string | undefined) {
     if (id && !await hostingConnected(scope, id)) return 'Select a verified hosting connection for this team.';
   }
 
