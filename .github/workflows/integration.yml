@@ -168,3 +168,28 @@ jobs:
           name: spoke-rehearsal-package-${{ github.run_attempt }}
           path: ${{ runner.temp }}/spoke-rehearsal/spoke-package.json
           if-no-files-found: error
+
+  rehearsal_integration_packages:
+    name: Test integration package rehearsal
+    needs: [checks]
+    if: github.repository == 'fractalsynapse/platfolio' && github.ref_type == 'tag' && startsWith(github.ref_name, '0.0.0-staging-rehearsal.')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Build and install-test integration tarballs
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec tsx scripts/integration-release.ts rehearse "$GITHUB_REF_NAME" "$RUNNER_TEMP/integration-packages"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: integration-package-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/integration-packages/
+          if-no-files-found: error

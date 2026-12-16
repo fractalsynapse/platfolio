@@ -200,7 +200,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the binding blockers before approving.' };
     }
     if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };
-    if ('kind' in review && review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
+    if ('kind' in review && review.kind === 'app-domain') {
+      if (review.command.action === 'list') return { status: 404 };
+      if (review.plan.blockers.length) return { status: 422, reason: review.plan.blockers[0]!.message };
+    }
     if ('kind' in review && review.kind === 'deployment') {
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the deployment blockers before requesting approval' };
       if (!deploymentAvailable) return { status: 503, reason: 'Deployment execution is unavailable' };

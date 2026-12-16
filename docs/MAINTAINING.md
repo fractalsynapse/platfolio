@@ -818,3 +818,18 @@ local issuer's `PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT`. GitHub attestation
 verification requires the `gh attestation` CLI on the hub API and a read grant in
 `PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN`. Community package control can be verified
 through the one-time npm dist-tag issued on the submission.
+
+The managed Cloudflare workflow uses a distinct worker-owned Vault grant for
+each app and environment under
+`customer-launch/integrations/cloudflare/<app-id>/<environment>`. The record
+contains `zoneId`, `zoneName`, and the zone-limited API token. The Vault operator
+maintains the grant. If the worker policy predates integrations, apply the
+reviewed launcher policy through the existing operator policy recovery procedure
+before accepting the worker. The Cloudflare plan binds the authorized zone and
+observed CNAME to the active integration revision. Domains continues to display
+DNS propagation, HTTPS issuance, and application endpoint checks independently.
+
+For a private npm scope, the Vault operator can grant read access to an exact
+package through `customer-launch/integrations/npm/<sha256-of-package-name>`.
+The record contains `name` and a registry read token. The worker uses the grant
+for npm intake and returns the artifact bytes to the owning spoke API.

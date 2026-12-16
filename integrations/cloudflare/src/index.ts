@@ -37,11 +37,12 @@ function dnsConnection({ zoneId, zoneName, request }: { zoneId: string; zoneName
   }
   return {
     list,
-    async reconcile(input: { name: string; target: string; recordId?: string }) {
+    async reconcile(input: { name: string; target: string; recordId?: string; recordTarget?: string }) {
       const name = withinZone(input.name);
       const content = host(input.target);
       const matches = await list(name);
-      if (matches.length > 1 || matches[0]?.id !== input.recordId) {
+      if (matches.length > 1 || matches[0]?.id !== input.recordId ||
+          (input.recordTarget !== undefined && matches[0]?.content !== input.recordTarget)) {
         throw new Error('The current DNS record differs from the reviewed selection');
       }
       if (matches[0] && host(matches[0].content) === content && !matches[0].proxied) return matches[0];

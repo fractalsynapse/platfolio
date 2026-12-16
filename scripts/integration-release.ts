@@ -38,8 +38,10 @@ export async function packIntegration(integration: OfficialIntegration, version:
     if (manifest.name !== name) throw new Error('Unexpected integration package name');
     await Promise.all([
       build({
-        entryPoints: [join(source, 'src/index.ts')],
-        outfile: join(destination, 'dist/index.mjs'),
+        entryPoints: integration === 'server' ? { index: join(source, 'src/index.ts'), 'compose-agent': join(source, 'src/compose-agent.ts') }
+          : { index: join(source, 'src/index.ts') },
+        outdir: join(destination, 'dist'),
+        outExtension: { '.js': '.mjs' },
         format: 'esm', platform: 'node', target: 'node22', bundle: true,
         legalComments: 'linked',
         // Keep the plain require used by some bundled CommonJS dependencies compatible with ESM.
@@ -71,6 +73,9 @@ export async function packIntegration(integration: OfficialIntegration, version:
       assert.deepEqual(Object.keys(bindings).sort(), ${JSON.stringify(capabilities)});
       for (const binding of Object.values(bindings)) assert.ok(binding && typeof binding === 'object');
     `], { cwd: clean, timeout: 15_000 });
+    if (integration === 'server') {
+      execFileSync(join(clean, 'node_modules/.bin/platfolio-compose-agent'), ['--version'], { cwd: clean, timeout: 5000 });
+    }
     return { file, integrity, tarballDigest: evidence.tarballDigest, bundleDigest: evidence.bundleDigest };
   } finally {
     await rm(workspace, { recursive: true, force: true });

@@ -1,0 +1,160 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { RequestListener } from 'node:http';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { matchesWorkerCredential, type ExtensionDescriptor } from '@platfolio/kernel';
+import { cordisIntegrationDriver } from '../../../packages/kernel/src/runtime-integrations.ts';
+import {
+  cloudflareWorkerCommand, cloudflareZoneProjection, type CloudflareGrant, type CloudflareReview, type CloudflareTarget,
+} from '../../../packages/contracts/src/cloudflare-domain-integration.ts';
+
+type Driver = ReturnType<typeof cordisIntegrationDriver>;
+type Mounted = Awaited<ReturnType<Driver['start']>>;
+type DnsRecord = { id: string; content: string; proxied: boolean };
+type Request = (path: string, write?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
+type DnsBinding = { connect(input: { zoneId: string; zoneName: string; request: Request }): {
+  list(hostname: string): Promise<DnsRecord[]>;
+  reconcile(input: { name: string; target: string; recordId?: string; recordTarget?: string }): Promise<DnsRecord>;
+} };
+interface WorkerOptions {
+  workerKey: string;
+  team: string;
+  directory: string;
+  marketplace: { browseProduct(path: string, query: Record<string, string | number>): Promise<{ status: number; body?: unknown }> };
+  bao: { readCloudflareGrant(scope: CloudflareTarget): Promise<{ grant: CloudflareGrant; version: number } | undefined> };
+}
+
+function scopedCloudflareRequest(grant: CloudflareGrant, hostname: string, request: typeof fetch): Request {
+  const collection = '/zones/' + grant.zoneId + '/dns_records';
+  const zone = '/zones/' + grant.zoneId;
+  const expectedRecords = collection + '?' + String(new URLSearchParams({ type: 'CNAME', 'name.exact': hostname, per_page: '2' }));
+  return async (path, write) => {
+    if (!write ? (path !== zone && path !== expectedRecords) :
+        (write.method === 'POST' ? path !== collection : !path.startsWith(collection + '/') || !/^[a-f0-9]{32}$/.test(path.slice(collection.length + 1))) ||
+        write.body.name !== hostname || write.body.type !== 'CNAME' || write.body.proxied !== false) {
+      throw new Error('The Cloudflare request exceeds the authorized hostname and record type');
+    }
+    const response = await request(new URL('/client/v4' + path, 'https://api.cloudflare.com'), {
+      method: write?.method ?? 'GET', redirect: 'error', signal: AbortSignal.timeout(7000),
+      headers: { Authorization: 'Bearer ' + grant.token, ...(write ? { 'Content-Type': 'application/json' } : {}) },
+      ...(write ? { body: JSON.stringify(write.body) } : {}),
+    });
+    if (!response.ok) throw new Error('Cloudflare did not confirm the scoped DNS request');
+    return response.json();
+  };
+}
+
+async function dnsConnection(worker: WorkerOptions, mounted: Mounted, scope: CloudflareTarget, request: typeof fetch) {
+  if (worker.team !== scope.teamId) return;
+  const found = await worker.bao.readCloudflareGrant(scope);
+  const grant = found?.grant;
+  if (!grant || !(scope.hostname === grant.zoneName || scope.hostname.endsWith('.' + grant.zoneName))) return;
+  const call = scopedCloudflareRequest(grant, scope.hostname, request);
+  const seen = cloudflareZoneProjection.parse(await call('/zones/' + grant.zoneId)).result;
+  if (seen.id !== grant.zoneId || seen.name !== grant.zoneName) return;
+  const binding = mounted.bindings.dns as DnsBinding | undefined;
+  if (!binding || typeof binding.connect !== 'function') return;
+  return { zoneId: grant.zoneId, zoneName: grant.zoneName, vaultRevision: found.version, dns: binding.connect({
+    zoneId: grant.zoneId, zoneName: grant.zoneName, request: call,
+  }) };
+}
+
+export function cloudflareIntegrationWorker(worker: WorkerOptions, request: typeof fetch = fetch): ExtensionDescriptor {
+  const running = new Map<string, { mount: Mounted; expires: ReturnType<typeof setTimeout> }>();
+  const driver = cordisIntegrationDriver();
+  async function verifyAdmission(command: Extract<import('../../../packages/contracts/src/cloudflare-domain-integration.ts').CloudflareWorkerCommand,
+    { action: 'prepare' }>) {
+    const directory = join(worker.directory, 'verified-integration-releases');
+    const path = join(directory, command.releaseId);
+    const expected = JSON.stringify([command.digest, command.manifest.version]);
+    if (await readFile(path, 'utf8').catch(() => undefined) === expected) return true;
+    const admission = await worker.marketplace.browseProduct('/integrations/cloudflare/releases/' + command.releaseId, {});
+    const release = admission.body as Record<string, unknown> | undefined;
+    if (admission.status !== 200 || release?.id !== command.releaseId || release.package !== '@platfolio/cloudflare' ||
+        release.version !== command.manifest.version || release.bundleDigest !== command.digest ||
+        release.placement !== 'hub_and_spokes') return false;
+    await mkdir(directory, { mode: 0o700, recursive: true });
+    await writeFile(path, expected, { mode: 0o600 });
+    return true;
+  }
+  async function close(handle: string) {
+    const binding = running.get(handle);
+    if (!binding) return;
+    running.delete(handle);
+    clearTimeout(binding.expires);
+    await binding.mount.dispose();
+  }
+  function touch(handle: string, mount: Mounted) {
+    const earlier = running.get(handle);
+    if (earlier) clearTimeout(earlier.expires);
+    running.set(handle, { mount, expires: setTimeout(() => void close(handle).catch(() => undefined), 120_000).unref() });
+  }
+  const handler: RequestListener = (incoming, response) => {
+    function reply(status: number, body: unknown = null) {
+      response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      response.end(JSON.stringify(body));
+    }
+    if (incoming.method !== 'POST' || !matchesWorkerCredential(incoming.headers.authorization, worker.workerKey)) return reply(404);
+    void (async () => {
+      let size = 0;
+      const chunks: Buffer[] = [];
+      for await (const chunk of incoming) {
+        size += chunk.length;
+        if (size > 12 * 1024 * 1024) return reply(422);
+        chunks.push(chunk);
+      }
+      const input = cloudflareWorkerCommand.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      if (!input.success) return reply(422);
+      const command = input.data;
+      if (worker.team !== ('teamId' in command ? command.teamId : command.scope.teamId)) return reply(404);
+      if (command.action === 'status') return reply(200, { ready: true });
+      if (command.action === 'prepare') {
+        const handle = randomUUID();
+        const bundle = Buffer.from(command.bundle, 'base64');
+        if ('sha256:' + createHash('sha256').update(bundle).digest('hex') !== command.digest || running.size >= 64) return reply(422);
+        const capabilities = command.manifest.platfolioIntegration.capabilities
+          .filter(({ targets }) => targets.some(target => target.role === 'spoke' && target.process === 'installation-worker')).map(item => item.name);
+        if (!await verifyAdmission(command)) return reply(403);
+        if (capabilities.length !== 2 || !capabilities.includes('dns') || !capabilities.includes('object-storage')) return reply(422);
+        const mount = await driver.start({ revision: { scope: { kind: 'workspace' }, package: command.manifest.name,
+          releaseId: handle, changeId: handle, revision: 1, installationRole: 'spoke' },
+          artifact: { bundle, tarball: new Uint8Array(), evidence: {
+            manifest: command.manifest, bundleDigest: command.digest, tarballDigest: command.digest, integrity: '',
+          } }, capabilities, target: { role: 'spoke', process: 'installation-worker' } });
+        touch(handle, mount);
+        return reply(201, { handle });
+      }
+      if (command.action === 'close') { await close(command.handle); return reply(200); }
+      const active = running.get(command.handle);
+      if (!active) return reply(404);
+      touch(command.handle, active.mount);
+      const selection = await dnsConnection(worker, active.mount, command.scope, request);
+      if (!selection) return reply(422, { blocker: 'Authorize a Cloudflare zone for this platform and environment.' });
+      const { dns, ...grant } = selection;
+      if (command.action === 'preview') {
+        const [record, extra] = await dns.list(command.scope.hostname);
+        if (extra || record?.proxied) return reply(409, { blocker: 'Check the existing Cloudflare CNAME before requesting a review.' });
+        const body: CloudflareReview = { ...grant, ...(record ? { recordId: record.id, recordTarget: record.content } : {}) };
+        return reply(200, body);
+      }
+      const { review, canonicalTarget } = command;
+      if (review.zoneId !== grant.zoneId || review.zoneName !== grant.zoneName || review.vaultRevision !== grant.vaultRevision) return reply(409);
+      const [previous, extra] = await dns.list(command.scope.hostname);
+      if (extra || previous?.id !== review.recordId || previous?.content !== review.recordTarget || previous?.proxied) return reply(409);
+      const record = await dns.reconcile({ name: command.scope.hostname, target: canonicalTarget,
+        ...(review.recordId ? { recordId: review.recordId } : {}), ...(review.recordTarget ? { recordTarget: review.recordTarget } : {}) });
+      return reply(200, { verified: record.content.replace(/\.$/, '') === canonicalTarget && !record.proxied });
+    })().catch(() => { if (!response.headersSent) reply(503); else response.destroy(); });
+  };
+  return {
+    id: 'runtime-cloudflare',
+    requires: ['server'],
+    onBoot({ server }) {
+      const remove = server.mountGateway('/runtime-integrations/cloudflare', handler);
+      return async () => {
+        remove();
+        await Promise.allSettled([...running.keys()].map(close));
+      };
+    },
+  };
+}

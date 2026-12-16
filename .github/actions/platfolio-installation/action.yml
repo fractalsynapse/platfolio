@@ -129,6 +129,8 @@ runs:
         PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ fromJSON(inputs.configuration).PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
         PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
         PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
+        PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
+        PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT || '' }}
         PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}
         PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ fromJSON(inputs.configuration).PLATFOLIO_INSTALL_OWNER_EMAIL }}
         PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ fromJSON(inputs.configuration).PLATFOLIO_MAIL_ADMIN_SUBJECT }}

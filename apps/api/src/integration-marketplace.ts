@@ -13,6 +13,7 @@ import type {
 } from '../../../packages/contracts/src/integration-state.ts';
 import {
   fetchIntegrationPackage, IntegrationPackageUnavailable, verifyNpmControlChallenge,
+  type IntegrationPackageIdentity, type IntegrationPackageArtifact,
 } from '../../../packages/integration-marketplace/src/index.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
@@ -45,7 +46,7 @@ export interface IntegrationMarketplaceOptions {
   isAdministrator(operator: Operator): Promise<boolean>;
   registryRequest?: typeof fetch;
   hubCatalog?: RemoteCatalog | undefined;
-  npmReadGrant?(scope: { teamId: string; actorId: string }, name: string): Promise<string | undefined>;
+  privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
   verifyProvenance?(submission: IntegrationSubmission): Promise<IntegrationSubmission['verified']>;
 }
 
@@ -320,10 +321,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     if (allowed !== 200) return { status: allowed };
     if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
     const input = body as Schemas['IntegrationPackageSelection'];
-    const token = await options.npmReadGrant?.({ teamId, actorId: operator.person.id }, input.package);
-    const artifact = await fetchIntegrationPackage({ name: input.package, version: input.version },
-      { fetch: request, ...(token ? { token } : {}) }).catch(error => {
-      if (error instanceof IntegrationPackageUnavailable) return undefined;
+    const selection = { name: input.package, version: input.version };
+    const artifact = await fetchIntegrationPackage(selection, { fetch: request }).catch(error => {
+      if (error instanceof IntegrationPackageUnavailable) return options.privateIntake?.(teamId, selection);
       throw error;
     });
     if (!artifact) return { status: 422, reason: 'The exact npm release is unavailable' };

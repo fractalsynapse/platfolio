@@ -1,3 +1,4 @@
+import { codexIntegration } from './codex-integration.ts';
 import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
 import { configuredInstallationRole } from '@platfolio/contracts/installation-runtime';
 import { mkdir } from 'node:fs/promises';
@@ -55,20 +56,24 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
         method: 'GET', path: '/healthz', operationId: 'supportWorkerHealth',
         async handle() { return { status: ready ? 200 : 503, headers: { [pluginProfileHeader]: plugins.digest }, body: { ready } }; },
       }],
-      async onBoot({ server, store: persistence }) {
+      async onBoot({ server, store: persistence, logger }) {
         const store = persistence.supportWorkerStorage;
         if (!store) throw new Error('The support worker requires persistent agent storage');
         const home = resolve(env.PLATFOLIO_SUPPORT_CODEX_HOME ?? '/var/lib/platfolio/codex');
         const cwd = resolve(home, 'workspace');
         await mkdir(cwd, { recursive: true, mode: 0o700 });
-        const codex = codexAgentRuntime({ executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex', home, cwd });
+        const codexOptions = { executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex', home, cwd };
+        const codex = codexAgentRuntime(codexOptions);
+        const integrations = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && role === 'private'
+          ? codexIntegration(persistence.runtimeIntegrations, codexOptions, codex.runtime, () => logger.warn('Could not dispose Codex integration.'))
+          : undefined;
         let agent: Awaited<ReturnType<typeof createAgentWorker>> | undefined;
         const unmount: Array<() => void> = [];
         const shutdown = async () => {
           ready = false;
           for (const remove of unmount.reverse()) remove();
           try { await agent?.dispose(); }
-          finally { await codex.close(); }
+          finally { integrations?.close(); await codex.close(); }
         };
         try {
           if (!await store.ping()) throw new Error('Apply the Platfolio schema before running the support worker');
@@ -88,7 +93,7 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
             },
           });
           const worker = agent = await createAgentWorker({
-            projectId: support.id, journal: store, runtime: codex.runtime, sources: workflow.sources, tools: workflow.tools,
+            projectId: support.id, journal: store, runtime: integrations?.runtime ?? codex.runtime, sources: workflow.sources, tools: workflow.tools,
           });
           const configuration = agentConfiguration(store, support.id, worker,
             env.PLATFOLIO_AGENT_DEFINITIONS ?? defaultAgentYaml(workflow.tools, env.PLATFOLIO_SUPPORT_INSTRUCTIONS));
@@ -102,6 +107,22 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
             }).end(JSON.stringify(value));
             if (!matchesWorkerCredential(request.headers.authorization, credential)) return json(401, { error: 'unauthorized' });
             try {
+              if (integrations && request.url === '/runtime-integration/codex') {
+                if (request.method === 'GET') return json(200, { ready });
+                if (request.method === 'POST') {
+                  const parts: Buffer[] = [];
+                  let bytes = 0;
+                  for await (const part of request) {
+                    bytes += part.length;
+                    if (bytes > 4096) return json(422, { ready: false });
+                    parts.push(part);
+                  }
+                  const { releaseId } = z.object({ releaseId: z.string().regex(/^integration-[a-f0-9]{64}$/) }).parse(
+                    JSON.parse(Buffer.concat(parts).toString('utf8')));
+                  const prepared = await integrations.prepare(releaseId);
+                  return json(prepared ? 200 : 503, { ready: prepared });
+                }
+              }
               if (request.method === 'GET' && request.url === '/status') {
                 const connected = await codex.connected();
                 const active = (await store.listAgentRuns(support.id)).some(run => run.status === 'running' && Date.now() - Date.parse(run.startedAt) < 300_000);
@@ -125,7 +146,7 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
               return json(503, { error: 'worker-unavailable' });
             }
           };
-          for (const path of ['/status', '/connect', '/configuration']) unmount.push(server.mountGateway(path, api));
+          for (const path of ['/status', '/connect', '/configuration', ...(integrations ? ['/runtime-integration/codex'] : [])]) unmount.push(server.mountGateway(path, api));
           server.setFallback(async (request) => matchesWorkerCredential(request.headers.authorization, credential)
             ? { status: 404, body: { error: 'not-found' } } : { status: 401, body: { error: 'unauthorized' } });
           worker.start({

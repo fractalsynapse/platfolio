@@ -25,7 +25,7 @@ interface MountInput {
 type Mount = { bindings: Bindings; dispose(): Promise<void> };
 
 export interface IntegrationDriver {
-  available(): Promise<boolean>;
+  available(artifact?: IntegrationPackageArtifact): Promise<boolean>;
   start(input: MountInput): Promise<Mount>;
 }
 export type RuntimeIntegrationDrivers = {
@@ -119,7 +119,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
       const targets = mountsFor(artifact, role);
       const selected = trusted ? drivers.trusted : drivers.sandbox;
       return targets.size > 0 && (await Promise.all([...targets.keys()].map(async process => {
-        return await selected[process]?.available().catch(() => false) ?? false;
+        return await selected[process]?.available(artifact).catch(() => false) ?? false;
       }))).every(Boolean);
     },
     async change(change: IntegrationSwitch): Promise<ChangeResult> {
@@ -192,6 +192,9 @@ export function cordisIntegrationDriver(): IntegrationDriver {
   return {
     async available() { return true; },
     async start(input) {
+      if (digest(input.artifact.bundle) !== input.artifact.evidence.bundleDigest) {
+        throw new Error('The retained integration bundle failed verification');
+      }
       const directory = await mkdtemp(join(tmpdir(), 'platfolio-integration-runtime-'));
       const ctx = new Context();
       const entry = join(directory, 'index.mjs');

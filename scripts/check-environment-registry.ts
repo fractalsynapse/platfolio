@@ -83,7 +83,7 @@ const OURS = /^(PLATFOLIO|RAILWAY|KEYCLOAK|KC_|MP_|MAILPIT|SESSION_|APP_|POSTGRE
  * `packages/manifest/test/templates.test.ts` reads each repository's own `environment.yaml` through the
  * source-control seam and applies the same obligation predicate.
  */
-const IN_SCOPE = /^(apps\/|packages\/(contracts|kernel|manifest|api-contract|deployments|workspaces)\/src\/|scripts\/|\.github\/|db\/)/;
+const IN_SCOPE = /^(apps\/|integrations\/|packages\/(contracts|kernel|manifest|api-contract|deployments|workspaces|integration-marketplace)\/src\/|scripts\/|\.github\/|db\/)/;
 /**
  * Files at the repository root whose contents are configuration.
  *

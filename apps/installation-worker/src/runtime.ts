@@ -124,7 +124,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
       release.version === selection.version && release.revision === selection.revision) ?? null;
   }
   return {
-    workerKey, team, workspace, project, listenHost, localGatewayHost, gatewayPort,
+    directory, workerKey, team, workspace, project, listenHost, localGatewayHost, gatewayPort,
     port: Number(env.PORT ?? 8080), bao, github, imagePreparation, marketplace, marketplaceCopy,
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
     registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider,

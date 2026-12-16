@@ -32,5 +32,6 @@ export const ObservedAppDomainsSchema = z.strictObject({
 export type ObservedAppDomains = z.infer<typeof ObservedAppDomainsSchema>;
 export const AppDomainExecutionSchema = z.strictObject({
   outcome: AppDomainOutcomeSchema, observedAt: z.iso.datetime(),
+  managedDns: z.enum(['verified', 'pending']).optional(),
 });
 export type AppDomainExecution = z.infer<typeof AppDomainExecutionSchema>;

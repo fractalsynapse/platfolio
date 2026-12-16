@@ -16,6 +16,7 @@
   "files": [
     "dist"
   ],
+  "bin": { "platfolio-compose-agent": "dist/compose-agent.mjs" },
   "exports": {
     "import": "./dist/index.mjs"
   },
