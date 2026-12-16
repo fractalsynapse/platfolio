@@ -79,6 +79,7 @@ test('Server prepares the exact pinned Compose project and returns only verified
       return {
         async hostKey() { return connection.hostKeyFingerprint; },
         async invoke(selected, action, pin, payload) {
+          assert.ok('key' in options);
           assert.equal(await options.key(selected), grant.privateKey);
           assert.equal(pin.project, project);
           assert.deepEqual(pin.images, [image]);

@@ -36,6 +36,10 @@ export const serverGrant = z.strictObject({
   teamId: appProviderScope.shape.teamId, label: z.string().min(1).max(120), targetId: project,
   connection: serverConnection, privateKey: z.string().min(40).max(32768),
 });
+export const serverAuthGrant = z.union([
+  serverGrant,
+  serverGrant.omit({ privateKey: true }).extend({ password: z.string().min(1).max(1024).regex(/^[^\r\n\x00]+$/) }),
+]);
 
 export const r2Input = bucketInputs;
 export type R2Input = keyof typeof r2Input;

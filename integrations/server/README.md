@@ -8,6 +8,8 @@ to provide `platfolio-compose-agent`. Restrict the dedicated SSH identity to
 that command, with no forwarding or interactive session. The user needs access
 to Docker Compose and to its provisioned project directories. The spoke
 verifies the host key fingerprint against the operator's grant before use.
+Use a dedicated key when possible. Password authentication is available for a
+dedicated account whose SSH configuration forces the same agent command.
 
 ## Authorize an app environment
 
@@ -15,7 +17,7 @@ In the spoke's OpenBao KV v2 mount, use these entries.
 
 | Path | Fields |
 | --- | --- |
-| `customer-launch/integrations/server/connection` | `teamId`, `label`, `targetId`, `connection` with `host`, `port`, `user`, `hostKeyFingerprint`, and `credentialRef`, and `privateKey` |
+| `customer-launch/integrations/server/connection` | `teamId`, `label`, `targetId`, `connection` with `host`, `port`, `user`, `hostKeyFingerprint`, and `credentialRef`, and exactly one of `privateKey` or `password` |
 | `customer-launch/integrations/server/placements/<app-id>/<environment>` | `teamId`, `appId`, `environment`, `targetId`, `project`, and optional `ingress` with the public `service`, `hostname`, and host loopback `port` |
 
 The project is `pf-` plus the first 32 hex digits of the SHA-256 of

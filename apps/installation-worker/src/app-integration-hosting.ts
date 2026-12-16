@@ -7,6 +7,7 @@ import {
 import type { CustomerHostingCommand, HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { InfraPlan, StateSnapshot } from '../../../packages/contracts/src/infra.ts';
 import type { ServerRunner } from '../../../integrations/server/src/index.ts';
+import type { SshOptions } from '../../../integrations/server/src/ssh.ts';
 import type { Reply } from './commands.ts';
 import type { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 import { publicHttpsRequest } from '../../../packages/deployments/src/hosting/public-https.ts';
@@ -18,7 +19,7 @@ type AppWorker<K extends keyof Vault> = { team: string; bao: Pick<Vault, K> };
 type ServerGrant = NonNullable<Awaited<ReturnType<Vault['readServerGrant']>>>['grant'];
 type R2Grant = NonNullable<Awaited<ReturnType<Vault['readR2Grant']>>>['grant'];
 type ServerAdapter = {
-  openSshServerRunner: (options: { key(target: ServerConnection): Promise<string> }) => ServerRunner;
+  openSshServerRunner: (options: SshOptions) => ServerRunner;
   connect: (connection: ServerConnection, worker: ServerRunner) =>
     Record<'preview' | 'deploy' | 'status' | 'redeploy' | 'rollback' | 'rollbackCheck',
       (pin: ServerDeployment, payload: ServerPayload) => Promise<unknown>>;
@@ -95,12 +96,11 @@ export function bucketValue(attachment: CheckedR2 | undefined, address: AppProvi
 function selectedRunner(grant: ServerGrant, binding: object) {
   const adapter = binding as ServerAdapter;
   if (typeof adapter?.openSshServerRunner !== 'function' || typeof adapter?.connect !== 'function') return;
-  const runner = adapter.openSshServerRunner({
-    async key(candidate) {
-      if (!isDeepStrictEqual(grant.connection, candidate)) throw new Error('The SSH connection differs from the authorized target');
-      return grant.privateKey;
-    },
-  });
+  async function credential(candidate: ServerConnection) {
+    if (!isDeepStrictEqual(grant.connection, candidate)) throw new Error('The SSH connection differs from the authorized target');
+    return 'password' in grant ? grant.password : grant.privateKey;
+  }
+  const runner = adapter.openSshServerRunner('password' in grant ? { password: credential } : { key: credential });
   return { runner, server: adapter.connect(grant.connection, runner) };
 }
 

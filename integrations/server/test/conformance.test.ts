@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { serverAuthGrant } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import integration from '../src/index.ts';
 
 test('protects all deployment operations with the reviewed host key and deployment digest', async () => {
@@ -25,4 +26,18 @@ test('protects all deployment operations with the reviewed host key and deployme
   assert.equal((await server.status(plan)).planDigest, plan.planDigest);
   assert.equal((await server.rollback(plan)).state, 'healthy');
   assert.deepEqual(calls, ['deploy', 'status', 'rollback']);
+});
+
+
+test('Vault grants select one SSH authentication method', () => {
+  const grant = { teamId: 'fixture-team', label: 'Fixture server', targetId: 'fixture-server',
+    connection: { host: 'server.example.test', port: 22, user: 'platfolio',
+      hostKeyFingerprint: 'SHA256:' + 'A'.repeat(43), credentialRef: 'server-deploy' } };
+  const privateKey = 'fixture-private-key'.repeat(4);
+  const password = 'fixture-password';
+  assert.ok(serverAuthGrant.safeParse({ ...grant, privateKey }).success);
+  assert.ok(serverAuthGrant.safeParse({ ...grant, password }).success);
+  assert.equal(serverAuthGrant.safeParse({ ...grant, privateKey, password }).success, false);
+  assert.equal(serverAuthGrant.safeParse(grant).success, false);
+  assert.equal(serverAuthGrant.safeParse({ ...grant, password: 'fixture\npassword' }).success, false);
 });
