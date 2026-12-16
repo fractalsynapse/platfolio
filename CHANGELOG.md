@@ -1002,6 +1002,11 @@ contracts are available as drafts for the signed-in design and contract review.
 
 ## [0.13.0]
 
+### Changed — Verify official integration attestations without a GitHub token
+
+The hub can read attestations for the public Platfolio repository and still verifies
+the exact npm tarball, release workflow, and stable source tag.
+
 ### Added — Attach R2 storage and deploy to an operator-managed server
 
 A spoke can map an existing Cloudflare R2 bucket to a specific app environment and service.

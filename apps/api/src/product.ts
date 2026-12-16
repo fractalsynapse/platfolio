@@ -409,7 +409,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const member = await context.store.getTeamMember(customer.teamId, person.id);
           return member.ok && member.value.role === 'owner';
         },
-        ...(integrationAttestationToken ? { verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken) } : {}),
+        verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
       });
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
