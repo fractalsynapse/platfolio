@@ -122,7 +122,7 @@ jobs:
               RAILWAY_WORKSPACE_ID: $workspace,
               PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: $template,
               PLATFOLIO_INSTALL_OWNER_EMAIL: $owner,
-              PLATFOLIO_SPOKE_NAME: "platfolio-repository-ci-rehearsal",
+              PLATFOLIO_SPOKE_NAME: "platfolio-ci-rehearsal",
               PLATFOLIO_SPOKE_TEAM: "fractalsynapse",
               PLATFOLIO_SPOKE_HUB_SITE: "https://preview.platfolio.dev",
               PLATFOLIO_SPOKE_HUB_API: "https://staging-api.platfolio.dev",
