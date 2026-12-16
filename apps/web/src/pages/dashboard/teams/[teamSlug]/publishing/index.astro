@@ -1,4 +1,6 @@
 ---
+import PublishingIntegrations from '../../../../../features/integrations/PublishingIntegrations.astro';
+import { integrationSubmissions } from '../../../../../server/integration-submissions.ts';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
@@ -13,13 +15,18 @@ if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
+const hub = Astro.locals.gateway.role === 'hub';
+const integrations = hub && Astro.locals.gateway.runtimeIntegrations
+  ? await integrationSubmissions(Astro.request, client, team.id, team.role === 'owner') : undefined;
+if (integrations?.created) return redirect(base + '?view=integrations&submission=' + encodeURIComponent(integrations.created));
+if (integrations?.selected?.response.status === 404) return Astro.rewrite('/404');
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const deploymentId = Astro.url.searchParams.get('deployment') ?? '';
 const appId = Astro.url.searchParams.get('app') ?? '';
 const create = team.role === 'owner' && (Astro.url.searchParams.has('create') || Boolean(deploymentId));
 const kinds = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
 let error: string | undefined;
-if (Astro.request.method === 'POST' && create) {
+if (!integrations && Astro.request.method === 'POST' && create) {
   const form = await Astro.request.formData().catch(() => null);
   const kind = String(form?.get('kind') ?? '');
   if (!Object.hasOwn(kinds, kind)) return Astro.rewrite('/404');
@@ -38,19 +45,21 @@ if (Astro.request.method === 'POST' && create) {
   }
   error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
 }
-const result = await client.GET('/teams/{teamId}/listings', { params: {
+const result = integrations ? undefined : await client.GET('/teams/{teamId}/listings', { params: {
   path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
 } }).catch(() => null);
-if (!result?.data) return sessionUnavailable();
+if (!integrations && !result?.data) return sessionUnavailable();
 const app = appId && create ? (await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId } },
 }).catch(() => null))?.data : undefined;
-const { items, nextCursor } = result.data;
+const items = result?.data?.items ?? [];
+const nextCursor = result?.data?.nextCursor;
 ---
 <Workspace title="Publishing" team={team} teams={teams}>
   <WorkspaceHeading title="Publishing" description="Manage listings and releases from your private workspace.">
-    {team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
+    {!integrations && team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
   </WorkspaceHeading>
+  {integrations ? <PublishingIntegrations data={integrations} {base} owner={team.role === 'owner'} /> : <>
   {create && <section class="workspace-block panel">
     <h2>Create listing</h2>
     {error && <p class="workspace-error" role="alert">{error}</p>}
@@ -69,4 +78,5 @@ const { items, nextCursor } = result.data;
     </li>)}
   </ul> : <p>This workspace has no listings yet.</p>}
   {nextCursor && <a href={base + '?' + new URLSearchParams({ cursor: nextCursor })}>Next page</a>}
+  </>}
 </Workspace>

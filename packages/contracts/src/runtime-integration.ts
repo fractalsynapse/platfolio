@@ -53,3 +53,17 @@ export const runtimeIntegrationManifest = z.object({
 
 export type RuntimeIntegrationManifest = z.infer<typeof runtimeIntegrationManifest>;
 export type RuntimeIntegrationCapability = z.infer<typeof integrationCapability>;
+
+export interface IntegrationPackageEvidence {
+  manifest: RuntimeIntegrationManifest;
+  integrity: string;
+  tarballDigest: string;
+  bundleDigest: string;
+  repository?: { url: string; directory?: string | undefined };
+}
+
+export interface IntegrationPackageArtifact {
+  evidence: IntegrationPackageEvidence;
+  tarball: Uint8Array;
+  bundle: Uint8Array;
+}

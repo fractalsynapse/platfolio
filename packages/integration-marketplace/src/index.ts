@@ -4,4 +4,4 @@ export {
 } from './package-intake.ts';
 export { officialIntegrations, selectIntegrationReleases, stableIntegrationVersion,
   type OfficialIntegration, type IntegrationReleaseSelection } from './release-selection.ts';
-export { readPublishedVersions } from './package-intake.ts';
+export { readPublishedVersions, verifyNpmControlChallenge } from './package-intake.ts';

@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Scoped runtime integration marketplace
+
+The integration marketplace records exact versions, scoped activation revisions,
+and publisher review decisions. The existing review and operation pages show the
+blocker and result for each activation change. Installations can enable the feature
+after verifying their runner and provider bindings.
+
 ### Added — Integration package build and release preparation
 
 The Railway, GitHub, Cloudflare, Codex, and Server adapters have independent

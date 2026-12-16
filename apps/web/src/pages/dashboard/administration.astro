@@ -15,16 +15,22 @@ const client = productClient(Astro.request, identity.access);
 const federationAvailable = Astro.locals.gateway.has('hub-federation');
 const identityView = federationAvailable && Astro.url.searchParams.get('view') === 'sign-in';
 const showUpdates = Astro.locals.gateway.has('workspace-setup') && !identityView;
-const [relay, recovery, federation, workspaceUpdates] = await Promise.all([
+const [relay, recovery, federation, workspaceUpdates, integrationReviews, integrationDefaults] = await Promise.all([
   client.GET('/setup/mail').catch(() => null),
   Astro.locals.privateSetup && client.GET('/recovery/backup-status').catch(() => null),
   federationAvailable ? client.GET('/identity/federation').catch(() => null) : null,
   showUpdates ? client.GET('/workspace-updates').catch(() => null) : null,
+  Astro.locals.gateway.role === 'hub' ? client.GET('/administration/integration-reviews', {
+    params: { query: { limit: 1 } },
+  }).catch(() => null) : null,
+  Astro.locals.gateway.role === 'spoke' ? client.GET('/workspace/integrations/installed', {
+    params: { query: { limit: 1 } },
+  }).catch(() => null) : null,
 ]);
-if (relay?.response.status === 403 || relay?.response.status === 404) return Astro.rewrite('/404');
+if (!integrationReviews?.data && !integrationDefaults?.data && (relay?.response.status === 403 || relay?.response.status === 404)) return Astro.rewrite('/404');
 const review = identityView && Astro.url.searchParams.get('review') === '1';
 if (identityView && federation?.response.status === 404) return Astro.rewrite('/404');
-if (!relay?.data) Astro.response.status = 503;
+if (!relay?.data && !integrationReviews?.data && !integrationDefaults?.data) Astro.response.status = 503;
 let error: string | undefined;
 let updateError: string | undefined;
 const submittedForm = showUpdates && Astro.request.method === 'POST' ? await Astro.request.clone().formData().catch(() => null) : null;
@@ -66,6 +72,8 @@ if (review && federation?.data && Astro.request.method === 'POST') {
       <p class="workspace-error" role="status">Platfolio couldn’t read sign-in settings. <a href="?view=sign-in">Check again</a></p>}
   </> : <>
   <WorkspaceHeading title="Administration" description="Manage services for this installation." />
+  {integrationReviews?.data && <a class="button secondary" href="/dashboard/administration/integration-reviews">Integration reviews</a>}
+  {integrationDefaults?.data && <a class="button secondary" href="/dashboard/administration/integrations">Workspace integration defaults</a>}
   {showUpdates && workspaceUpdates?.response.status !== 403 && <WorkspaceUpdates availability={workspaceUpdates?.data} error={updateError} />}
   {recovery && recovery.data && <section class="workspace-block" aria-labelledby="installation-recovery">
     <div class="panel workspace-actions recovery-service">
@@ -76,11 +84,11 @@ if (review && federation?.data && Astro.request.method === 'POST') {
       <a class="button secondary" href="/dashboard/administration/recovery">View recovery</a>
     </div>
   </section>}
-  <section class="workspace-block" id="mail">
+  {relay?.response.status !== 403 && relay?.response.status !== 404 && <section class="workspace-block" id="mail">
     <h2>Mail relay</h2>
     <p>This relay sends account emails and app notifications for this installation.</p>
     {relay?.data ? <MailSettings relay={relay.data} error={error} /> : <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/administration">Try again</a></p>}
-  </section>
+  </section>}
   </>}
 </InstallationAdministration>
 

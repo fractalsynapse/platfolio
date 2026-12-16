@@ -1,0 +1,80 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../../../features/account/StatusChip.astro';
+import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+if (Astro.locals.gateway.role !== 'spoke') return Astro.rewrite('/404');
+const base = '/dashboard/administration/integrations';
+const integrationId = Astro.url.searchParams.get('integration');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const client = productClient(Astro.request, identity.access);
+const [installed, catalog, releases] = await Promise.all([
+  client.GET('/workspace/integrations/installed', { params: { query: { limit: 30, ...(cursor ? { cursor } : {}) } } }).catch(() => undefined),
+  !integrationId ? client.GET('/integrations', { params: { query: { limit: 100 } } }).catch(() => undefined) : undefined,
+  integrationId ? client.GET('/integrations/{integrationId}/releases', { params: { path: { integrationId }, query: { limit: 30 } } })
+    .catch(() => undefined) : undefined,
+]);
+if ([403, 404].includes(installed?.response.status ?? 0)) return Astro.rewrite('/404');
+let error: string | undefined;
+if (installed?.data && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const value = (name: string) => String(form?.get(name) ?? '').trim();
+  const packageName = value('package');
+  const current = installed.data.items.find(item => item.package === packageName);
+  const releaseId = value('releaseId');
+  const action = value('action') as components['schemas']['IntegrationActivationPreview']['action'];
+  const response = await client.POST('/workspace/integrations/plans', {
+    params: { header: { 'Idempotency-Key': value('requestKey') } },
+    body: { package: packageName,
+      action: current?.state === 'enabled' && action === 'enable' ? 'update' : action,
+      expectedRevision: Number(value('revision') || current?.revision || 0), ...(releaseId ? { releaseId } : {}) },
+  }).catch(() => undefined);
+  if (response?.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
+  error = response?.error?.detail ?? 'Platfolio couldn’t prepare the workspace integration review.';
+}
+---
+<InstallationAdministration title="Workspace integration defaults">
+  <WorkspaceHeading title="Workspace integration defaults" description="Set the default release for hosted platforms. A platform owner can set its own release or disable the package for that platform." />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <section class="workspace-block">
+    <h2>Installed</h2>
+    {installed?.data ? installed.data.items.length ? <ul class="panel workspace-list">
+      {installed.data.items.map(item => <li>
+        <div><strong>{item.package}</strong><span>{item.version}</span></div>
+        <StatusChip tone={item.state === 'enabled' ? 'success' : 'neutral'}>{item.state === 'enabled' ? 'Enabled' : 'Disabled'}</StatusChip>
+        <form method="post">
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <input type="hidden" name="package" value={item.package} />
+          <input type="hidden" name="revision" value={item.revision} />
+          {item.state === 'enabled' ? <button class="button secondary" name="action" value="disable">Review disable</button>
+            : <><input type="hidden" name="releaseId" value={item.releaseId} /><button class="button secondary" name="action" value="enable">Review enable</button></>}
+        </form>
+      </li>)}
+    </ul> : <p class="panel panel-body">No workspace defaults are installed.</p>
+    : <p class="workspace-error" role="status">The installed defaults are unavailable.</p>}
+    {installed?.data?.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(installed.data.nextCursor)}>Next page</a>}
+  </section>
+  <section class="workspace-block">
+    <h2>Set a default release</h2>
+    {integrationId ? <>
+      <a href={base}>Back to integrations</a>
+      {releases?.data?.items.length ? <ul class="panel workspace-list">
+        {releases.data.items.map(item => <li><strong>{item.package}@{item.version}</strong>
+          <form method="post">
+            <input type="hidden" name="requestKey" value={randomUUID()} />
+            <input type="hidden" name="package" value={item.package} />
+            <input type="hidden" name="releaseId" value={item.id} />
+            <button class="button primary" name="action" value="enable">Review workspace default</button>
+          </form></li>)}
+      </ul> : <p>There are no reviewed releases available for this integration.</p>}
+    </> : catalog?.data?.items.length ? <ul class="panel workspace-list">
+      {catalog.data.items.map(item => <li><a href={base + '?integration=' + encodeURIComponent(item.id)}>{item.name}</a></li>)}
+    </ul> : <p class="workspace-error" role="status">The integration catalog is unavailable.</p>}
+  </section>
+</InstallationAdministration>

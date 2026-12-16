@@ -211,6 +211,9 @@ importers:
       '@platfolio/deployments':
         specifier: workspace:*
         version: link:../../packages/deployments
+      '@platfolio/integration-marketplace':
+        specifier: workspace:*
+        version: link:../../packages/integration-marketplace
       '@platfolio/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel

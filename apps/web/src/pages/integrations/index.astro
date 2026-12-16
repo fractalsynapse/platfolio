@@ -1,4 +1,5 @@
 ---
+import MarketplaceTabs from '../../features/integrations/MarketplaceTabs.astro';
 import Public from '../../layouts/Public.astro';
 import IntegrationMark from '../../features/public/IntegrationMark.astro';
 import { integrationCategories, integrationQuery, integrationsHref, readinessLabels } from '../../features/public/integrations.ts';
@@ -30,6 +31,7 @@ const categories = Object.entries(integrationCategories) as [keyof typeof integr
         aria-current={query.category === category ? 'page' : undefined}>{label}</a>)}
     </nav>
     <section aria-label="Integration search results">
+      <MarketplaceTabs base="/marketplace" view="integrations" publicCatalog />
       <form action="/integrations" method="get" class="integration-search">
         {query.category && <input name="category" value={query.category} type="hidden" />}
         <label class="search-field"><span class="visually-hidden">Search integrations</span>

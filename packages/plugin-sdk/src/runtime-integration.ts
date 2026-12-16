@@ -10,3 +10,5 @@ export function defineRuntimeIntegration<T extends Partial<Record<import('../../
 ): () => T {
   return factory;
 }
+
+export type { IntegrationRpcValue, IntegrationBrokerRequest, ScopedIntegrationBroker } from '../../contracts/src/integration-rpc.ts';

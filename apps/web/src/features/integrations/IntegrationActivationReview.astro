@@ -1,0 +1,41 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+
+interface Props {
+  plan: components['schemas']['Plan'];
+  title: string;
+  back: string;
+  error?: string | undefined;
+  expired: boolean;
+}
+const { plan, title, back, error, expired } = Astro.props;
+const disabled = plan.action === 'disable_integration';
+---
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Marketplace integrations</a> / <span aria-current="page">Review</span></nav>
+<WorkspaceHeading {title} />
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{plan.blockers.length > 0 && <div class="workspace-block panel panel-body" role="status">
+  <StatusChip tone="attention">Needs attention</StatusChip>
+  {plan.blockers.map(issue => <p>{issue.message}</p>)}
+</div>}
+{expired && <p role="status">This review expired. Reopen the integration to prepare a current review.</p>}
+<section class="workspace-block panel panel-body">
+  <h2>{disabled ? 'Impact' : 'Proposed change'}</h2>
+  <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+  {plan.proposed && <details>
+    <summary>Release evidence</summary>
+    <dl><dt>Bundle digest</dt><dd><code>{plan.proposed.digest}</code></dd></dl>
+  </details>}
+</section>
+<form method="post" class="workspace-actions">
+  <input type="hidden" name="digest" value={plan.digest} />
+  <input type="hidden" name="requestKey" value={randomUUID()} />
+  {plan.blockers.length === 0 && !expired && <button class="button primary" type="submit">{disabled ? 'Disable integration' : 'Approve integration change'}</button>}
+  <a href={back}>{plan.blockers.length || expired ? 'Back to integrations' : 'Cancel'}</a>
+</form>
+<style>
+  dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+</style>

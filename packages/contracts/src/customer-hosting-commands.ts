@@ -202,8 +202,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-product-browse', z.strictObject({
-    path: z.string().regex(/^\/(?:system|platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?)$/),
-    query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit']),
+    path: z.string().regex(/^\/(?:system|(?:platforms|integrations)(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?)$/),
+    query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit', 'category']),
       z.union([z.string().max(2048), z.number().int()])),
   })),
   command('marketplace-shared-services', z.strictObject({

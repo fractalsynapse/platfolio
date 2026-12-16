@@ -1,3 +1,4 @@
+import { memoryIntegrationState } from './integration-state.ts';
 import { memorySpokePackages } from './memory-spoke-packages.ts';
 import type { MarketplacePairing } from './marketplace-pairing.ts';
 import { effectiveCoverage, nextCoverageGrant, publisherCoverage, type CoverageChange,
@@ -111,6 +112,7 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  readonly runtimeIntegrations = memoryIntegrationState();
   readonly spokePackages = memorySpokePackages((event) => this.appendAudit(event));
   readonly appCheckpoints = memoryAppCheckpoints();
   readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());

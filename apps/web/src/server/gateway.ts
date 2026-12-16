@@ -35,9 +35,16 @@ function composeWebGateway() {
   const launchWorkspaces = has('workspace-launch');
   const hostApps = has('app-hosting');
   const requireSetup = has('workspace-setup');
+  const runtimeIntegrations = process.env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on';
+  const integrationEntry = new RegExp('^' + team + '/(?:publishing|marketplace)$');
   return {
+    role,
+    runtimeIntegrations,
     has,
-    allows(path: string) { return routes.every(([plugin, pattern]) => !pattern.test(path) || has(plugin)); },
+    allows(path: string) {
+      if (runtimeIntegrations && role === 'hub' && integrationEntry.test(path)) return true;
+      return routes.every(([plugin, pattern]) => !pattern.test(path) || has(plugin));
+    },
     ...installationPresentation[role],
     publicNavigation: publicMarketplace ? [
       browse, { label: 'How it works', href: '/#how-it-works' },

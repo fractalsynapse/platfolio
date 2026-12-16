@@ -1,0 +1,484 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { paginateById, scopedCursor, validateResponse } from '@platfolio/api-contract';
+import type { ProductContract } from '@platfolio/api-contract/product';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { KernelContext } from '@platfolio/kernel';
+import { integrationCatalog } from '@platfolio/catalog';
+import type { RemoteCatalog } from './public-operations.ts';
+import {
+  admissibleIntegration, effectiveIntegration, integrationReleaseId,
+} from '../../../packages/contracts/src/integration-state.ts';
+import type {
+  IntegrationRevision, IntegrationScope, IntegrationSubmission, IntegrationSwitch, PublishedIntegrationRelease,
+} from '../../../packages/contracts/src/integration-state.ts';
+import {
+  fetchIntegrationPackage, IntegrationPackageUnavailable, verifyNpmControlChallenge,
+} from '../../../packages/integration-marketplace/src/index.ts';
+import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
+import { bindOperatorReader } from './operator-reader.ts';
+import type { Operator } from './operator.ts';
+import { bindProtectedOperation, type OperatorInput } from './protected-operation.ts';
+import { bindRecordTool } from './record-tool.ts';
+
+type Schemas = components['schemas'];
+type Failure = { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string };
+type Result<T> = Promise<Failure | T>;
+type Preview = Schemas['IntegrationActivationPreview'];
+type Role = IntegrationRevision['installationRole'];
+type Query = Record<string, unknown>;
+
+export interface IntegrationReview {
+  kind: 'integration-activation';
+  plan: Schemas['Plan'];
+  change: IntegrationSwitch;
+  validationId?: string;
+  createdAt: string;
+}
+
+export interface IntegrationMarketplaceOptions {
+  role: Role;
+  installationId: string;
+  siteOrigin: string;
+  workspaceTeam?: string;
+  runtime: ReturnType<typeof runtimeIntegrations>;
+  isAdministrator(operator: Operator): Promise<boolean>;
+  registryRequest?: typeof fetch;
+  hubCatalog?: RemoteCatalog | undefined;
+  npmReadGrant?(scope: { teamId: string; actorId: string }, name: string): Promise<string | undefined>;
+  verifyProvenance?(submission: IntegrationSubmission): Promise<IntegrationSubmission['verified']>;
+}
+
+const hash = (value: unknown) => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const timestamp = () => new Date().toISOString();
+const catalogAliases: Record<string, string> = {
+  'custom-domains': '@platfolio/cloudflare', 'railway-backups': '@platfolio/railway',
+  'oci-registry': '@platfolio/github', 'codex-support': '@platfolio/codex', ssh: '@platfolio/server',
+};
+
+const official = new Map([
+  ['@platfolio/railway', 'Railway'], ['@platfolio/github', 'GitHub'], ['@platfolio/cloudflare', 'Cloudflare'],
+  ['@platfolio/codex', 'Codex'], ['@platfolio/server', 'Server'],
+]);
+function catalogId(name: string) {
+  return official.has(name) ? name.slice('@platfolio/'.length) : 'npm-' + hash(name).slice(7);
+}
+
+const capabilityCategory: Record<string, Schemas['Integration']['category']> = {
+  hosting: 'hosting', installation: 'hosting', 'volume-backup': 'backup_storage', 'source-control': 'source_control_ci',
+  workflow: 'source_control_ci', 'workload-identity': 'identity', 'app-identity': 'identity',
+  registry: 'registry', dns: 'dns_domains', 'object-storage': 'backup_storage', 'agent-runtime': 'support_ai',
+};
+
+function catalogEntry(release: PublishedIntegrationRelease): Schemas['Integration'] {
+  const { manifest } = release.evidence;
+  const { name, version, platfolioIntegration } = manifest;
+  const id = catalogId(name);
+  const legacy = integrationCatalog.get(id);
+  const displayedName = (official.get(name) ?? name).slice(0, 120);
+  const capabilities = platfolioIntegration.capabilities.map(capability => capability.name);
+  const permissions = [...new Set(platfolioIntegration.capabilities.flatMap(capability =>
+    capability.permissions.map(permission => permission.access + ' ' + permission.resource)))].slice(0, 100);
+  const readiness = release.placement === 'spokes_only' ? 'pilot' : 'available';
+  return { ...legacy, id, name: displayedName, readiness, version: version.slice(0, 64), maintainer: release.publisher.slice(0, 120),
+    category: legacy?.category ?? capabilityCategory[capabilities[0]!] ?? 'hosting',
+    capabilities: legacy?.capabilities ?? capabilities, permissions };
+}
+
+function publicRelease(release: PublishedIntegrationRelease): Schemas['IntegrationPackageRelease'] {
+  const { manifest, bundleDigest } = release.evidence;
+  return {
+    id: release.id, package: manifest.name, version: manifest.version, bundleDigest,
+    sdk: manifest.platfolioIntegration.sdk, capabilities: manifest.platfolioIntegration.capabilities.map(({ name }) => name),
+    placement: release.placement, publisher: release.publisher, publishedAt: release.publishedAt,
+  };
+}
+
+function submissionView(record: IntegrationSubmission): Schemas['IntegrationSubmission'] {
+  const { manifest, bundleDigest } = record.release.evidence;
+  return {
+    id: record.id, package: manifest.name, version: manifest.version, bundleDigest,
+    status: record.status, submittedAt: record.submittedAt, proofStatus: record.verified ? 'verified' : 'pending',
+    ...(record.status === 'published' || record.status === 'withdrawn' ? { releaseId: record.release.id } : {}),
+    ...(record.reviewNote ? { reviewNote: record.reviewNote } : {}),
+    ...(record.challenge && record.status === 'in_review' ? {
+      ownerInstruction: ('Point the npm dist-tag ' + record.challenge + ' at version ' + manifest.version + ' to verify package control.'),
+    } : {}),
+  };
+}
+
+function page(query: Query, key: unknown) {
+  const { cursor, limit = 30 } = query as { cursor?: string; limit?: number };
+  const token = scopedCursor(key);
+  const after = cursor ? token.decode(cursor) : undefined;
+  return { after, limit, results<T extends { id: string }>(matches: T[]) {
+    const items = matches.slice(0, limit);
+    return { items, ...(items.length && matches.length > limit ? { nextCursor: token.encode(items.at(-1)!.id) } : {}) };
+  } };
+}
+
+export function bindIntegrationMarketplace(contract: ProductContract, context: KernelContext, options: IntegrationMarketplaceOptions) {
+  const { store } = context;
+  const state = store.runtimeIntegrations;
+  const { installationId, role, runtime } = options;
+  const link = (kind: 'changes' | 'operations', id: string) => new URL('/dashboard/' + kind + '/' + id, options.siteOrigin).href;
+  const request = options.registryRequest ?? fetch;
+  const workspaceScope = { kind: 'workspace' } as const;
+
+  async function packageName(routeId: string) {
+    const officialName = '@platfolio/' + routeId;
+    return catalogAliases[routeId] ?? (official.has(officialName) ? officialName :
+      (await state.catalogPackages()).find(row => catalogId(row.evidence.manifest.name) === routeId)?.evidence.manifest.name ?? routeId);
+  }
+
+  async function localCatalog() {
+    const items = new Map(integrationCatalog.list({ limit: 100 }).items.map(entry => [entry.id, entry]));
+    for (const release of await state.catalogPackages()) {
+      const entry = catalogEntry(release);
+      items.set(entry.id, entry);
+    }
+    return [...items.values()];
+  }
+
+  async function retainHubRelease(name: string, releaseId: string) {
+    if (!options.hubCatalog || role !== 'spoke') return;
+    const remote = await options.hubCatalog('/integrations/' + catalogId(name) + '/releases/' + releaseId, {});
+    if (!validateResponse(contract.api, 'getIntegrationPackageRelease', 200, remote).ok) return;
+    const selected = remote as Schemas['IntegrationPackageRelease'];
+    if (selected.id !== releaseId || selected.package !== name ||
+        selected.placement === 'hub_and_spokes' && !name.startsWith('@platfolio/')) return;
+    const artifact = await fetchIntegrationPackage({ name, version: selected.version }, { fetch: request });
+    if (artifact.evidence.bundleDigest !== selected.bundleDigest || integrationReleaseId(artifact.evidence) !== selected.id) return;
+    const release = await state.retain(artifact);
+    await state.retainPublication({ ...release, placement: selected.placement,
+      publisher: selected.publisher, publishedAt: selected.publishedAt });
+  }
+
+  async function teamAccess(teamId: string, actorId: string, owner = false) {
+    const member = await store.getTeamMember(teamId, actorId);
+    return !member.ok ? 404 : owner && member.value.role !== 'owner' ? 403 : 200;
+  }
+  async function canOwnScope(scope: IntegrationScope, personId: string) {
+    if (scope.kind === 'workspace' || await teamAccess(scope.teamId, personId, true) !== 200) return false;
+    return scope.kind !== 'platform' || (await store.listAppDrafts(scope.teamId)).some(({ id }) => id === scope.platformId);
+  }
+  async function canReview(review: IntegrationReview, operator: Operator) {
+    return review.plan.scope.installationId === installationId && review.change.installationRole === role &&
+      (review.change.scope.kind === 'workspace' ? await options.isAdministrator(operator) : await canOwnScope(review.change.scope, operator.person.id));
+  }
+  async function activationView(row: IntegrationRevision, platformId?: string): Promise<Schemas['IntegrationActivation']> {
+    const release = await state.release(row.releaseId);
+    if (!release) throw new Error('Retained release unavailable');
+    return {
+      id: platformId && row.scope.kind === 'workspace' ? 'effective-' + hash([row.id, platformId]).slice(7) : row.id,
+      package: row.package, version: release.evidence.manifest.version, releaseId: release.id,
+      bundleDigest: release.evidence.bundleDigest, scope: row.scope.kind, revision: row.revision,
+      state: row.state, observedAt: row.changedAt, ...(platformId ? { platformId } : {}),
+      ...(row.previousReleaseId ? { rollbackReleaseId: row.previousReleaseId } : {}),
+    };
+  }
+  async function preview(scope: IntegrationScope, teamId: string, actor: string, input: Preview, key: string):
+    Result<{ status: 201; body: Schemas['Plan']; location: string }> {
+    const id = randomUUID();
+    const createdAt = timestamp();
+    const ttl = 15 * 60_000;
+    const expiresAt = new Date(Date.parse(createdAt) + ttl).toISOString();
+    const requestKey = hash(['integration_activation', key]);
+    const intentDigest = hash([installationId, scope, input]);
+    const existing = await store.findWorkspaceReviewByRequest(teamId, actor, requestKey);
+    if (existing) {
+      if (existing.intentDigest !== intentDigest) return { status: 409, reason: 'This request key belongs to a different integration change' };
+      const saved = (existing.document as IntegrationReview).plan;
+      return { status: 201, body: saved, location: saved.review!.href };
+    }
+    const current = await state.current(scope, input.package);
+    if ((current?.revision ?? 0) !== input.expectedRevision) return { status: 409, reason: 'Reload the installed revision before requesting a new review' };
+    if (input.releaseId && input.validationId || input.action === 'disable' && (input.releaseId || input.validationId)) return { status: 422 };
+    const inherited = !current && scope.kind === 'platform' && await effectiveIntegration(state, scope, input.package) || undefined;
+    const selected = input.validationId
+      ? await state.validation(input.validationId, teamId, actor) : undefined;
+    if (input.validationId && (role !== 'spoke' || !selected || selected.expiresAt <= createdAt)) return { status: 404 };
+    const releaseId = input.action === 'disable' ? (current ?? inherited)?.releaseId
+      : input.releaseId ?? selected?.releaseId ?? (input.action === 'rollback' ? current?.previousReleaseId : undefined);
+    if (!releaseId) return { status: 422, reason: 'Select an exact installed or validated integration release' };
+    if (input.action === 'rollback' && releaseId !== current?.previousReleaseId ||
+        input.action === 'update' && current?.state !== 'enabled') return { status: 409 };
+    if (role === 'spoke' && input.releaseId && !await state.publication(releaseId) &&
+        ![current?.releaseId, current?.previousReleaseId, inherited?.releaseId].includes(releaseId)) {
+      await retainHubRelease(input.package, releaseId).catch(() => undefined);
+    }
+    const [release, publication] = await Promise.all([state.release(releaseId), state.publication(releaseId)]);
+    if (!release || release.evidence.manifest.name !== input.package ||
+        role === 'spoke' && !selected && !publication && ![current?.releaseId, current?.previousReleaseId, inherited?.releaseId].includes(releaseId)) {
+      return { status: 404 };
+    }
+    const blockers: Schemas['Issue'][] = [];
+    if (input.action !== 'disable') {
+      if (!admissibleIntegration(role, scope, release, publication)) {
+        blockers.push({ code: 'unsupported_capability', message: 'This release cannot be used in this installation or scope.' });
+      } else if (!await runtime.available(role, releaseId).catch(() => false)) {
+        blockers.push({ code: 'service_unreachable', message: 'The integration runner is unconfigured or unavailable for a required process.' });
+      }
+    }
+    const change: IntegrationSwitch = {
+      scope, package: input.package, expectedRevision: input.expectedRevision, releaseId, action: input.action,
+      installationRole: role, actorId: actor, changeId: id,
+      ...(input.action === 'disable' && inherited ? { expectedDefaultChangeId: inherited.changeId } : {}),
+    };
+    const capabilities = release.evidence.manifest.platfolioIntegration.capabilities.filter(({ targets }) => targets.some(target => target.role === role));
+    const plan: Schemas['Plan'] = {
+      id, digest: hash([intentDigest, change, release.evidence, inherited?.changeId, expiresAt]), action: input.action + '_integration',
+      scope: { installationId, teamId, ...(scope.kind === 'platform' ? { appId: scope.platformId } : {}) },
+      approval: 'human', expiresAt, blockers,
+      changes: input.action === 'disable' ? [
+        'Stop new use of ' + input.package + ' at this scope.',
+        'Allow work already using the package to finish.',
+        ...capabilities.map(({ name }) => 'Block new ' + name + ' requests at this scope.'),
+      ] : [
+        'Select ' + input.package + '@' + release.evidence.manifest.version + ' for this ' + scope.kind + '.',
+        ...capabilities.map(({ name, permissions }) =>
+          (name + ' requires ' + permissions.map(p => p.access + ' ' + p.resource).join(', ') + '.').slice(0, 500)),
+      ],
+      proposed: { kind: 'release', releaseId, digest: release.evidence.bundleDigest, recipeDigest: release.evidence.tarballDigest },
+      ...(scope.kind === 'workspace' ? { evidence: [{ source: 'platfolio' as const, freshness: 'current' as const,
+        result: 'verified' as const, link: { rel: 'integration_marketplace',
+          href: new URL('/dashboard/administration/integrations', options.siteOrigin).href } }] } : {}),
+      review: { rel: 'review', href: link('changes', id) },
+    };
+    const document: IntegrationReview = {
+      kind: 'integration-activation', plan, change, createdAt, ...(input.validationId ? { validationId: input.validationId } : {}),
+    };
+    const stored = await store.reserveWorkspaceReview({ id, actorId: actor, teamId, requestKey, intentDigest, expiresAt, digest: plan.digest, document });
+    if (!stored) return { status: 409 };
+    const saved = (stored.document as IntegrationReview).plan;
+    return { status: 201, body: saved, location: saved.review!.href };
+  }
+
+  async function teamPlan(teamId: string, actorId: string, input: Preview, key: string): ReturnType<typeof preview> {
+    const allowed = await teamAccess(teamId, actorId, true);
+    if (allowed !== 200) return { status: allowed };
+    if (role === 'hub') return input.platformId ? { status: 422 as const } : preview({ kind: 'team', teamId }, teamId, actorId, input, key);
+    if (!input.platformId) return { status: 422 as const, reason: 'Select a hosted platform' };
+    const scope = { kind: 'platform', teamId, platformId: input.platformId } as const;
+    if (!await canOwnScope(scope, actorId)) return { status: 404 as const };
+    return preview(scope, teamId, actorId, input, key);
+  }
+
+  const submit = bindProtectedOperation(contract, context, 'submitIntegrationPackage', async ({ path, body, headers, operator }) => {
+    const teamId = String(path.teamId);
+    const allowed = await teamAccess(teamId, operator.person.id, true);
+    if (allowed !== 200) return { status: allowed };
+    if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+    const input = body as Schemas['IntegrationSubmissionInput'];
+    if (input.package.startsWith('@platfolio/') && input.proof !== 'provenance') {
+      return { status: 422, reason: 'Official packages require a Platfolio release attestation' };
+    }
+    const artifact = await fetchIntegrationPackage({ name: input.package, version: input.version }, { fetch: request }).catch(error => {
+      if (error instanceof IntegrationPackageUnavailable) return undefined;
+      throw error;
+    });
+    if (!artifact) return { status: 422, reason: 'The exact public npm release is unavailable' };
+    if (await teamAccess(teamId, operator.person.id, true) !== 200) return { status: 403 };
+    const release = await state.retain(artifact);
+    const submission = await state.submit({
+      id: randomUUID(), teamId, actorId: operator.person.id, requestKey: hash(headers.get('Idempotency-Key')),
+      release, source: input.source, notes: input.notes, proof: input.proof, submittedAt: timestamp(), status: 'in_review',
+      ...(input.proof === 'package_control_challenge' ? { challenge: 'platfolio-proof-' + randomBytes(16).toString('hex') } : {}),
+    });
+    return submission ? { status: 201, body: submissionView(submission) } : { status: 409, reason: 'This npm version already has a submission' };
+  });
+
+  const decide = bindProtectedOperation(contract, context, 'decideIntegrationReview', async ({ path, body, headers, operator }) => {
+    if (operator.claims.clientId !== 'platfolio-web' || !await options.isAdministrator(operator)) return { status: 403 };
+    const id = String(path.submissionId);
+    const record = await state.submission(id);
+    if (!record) return { status: 404 };
+    const input = body as Schemas['IntegrationDecision'];
+    let verified: IntegrationSubmission['verified'];
+    if (input.action === 'approve_and_publish' && record.status === input.expectedStatus &&
+        record.release.evidence.bundleDigest === input.expectedDigest) {
+      if (record.challenge) {
+        const { name, version } = record.release.evidence.manifest;
+        if (await verifyNpmControlChallenge({ name, version }, record.challenge, record.release.evidence.integrity, request)
+          .catch(error => { if (error instanceof IntegrationPackageUnavailable) return false; throw error; })) {
+          verified = { kind: 'npm_tag', evidence: record.challenge };
+        }
+      } else {
+        verified = await options.verifyProvenance?.(record);
+      }
+      if (!verified && record.status === 'in_review') return { status: 422, reason: 'Verify the exact source and npm release before approving' };
+    }
+    const result = await state.decide({ id, ...input, actorId: operator.person.id, requestKey: hash(headers.get('Idempotency-Key')),
+      ...(verified ? { verified } : {}),
+    });
+    return result ? { status: 201, body: submissionView(result) } : { status: 409, reason: 'Reload the current review evidence before deciding' };
+  });
+
+  const validate = bindProtectedOperation(contract, context, 'validateIntegrationPackage', async ({ path, body, headers, operator }) => {
+    const teamId = String(path.teamId);
+    const allowed = await teamAccess(teamId, operator.person.id, true);
+    if (allowed !== 200) return { status: allowed };
+    if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+    const input = body as Schemas['IntegrationPackageSelection'];
+    const token = await options.npmReadGrant?.({ teamId, actorId: operator.person.id }, input.package);
+    const artifact = await fetchIntegrationPackage({ name: input.package, version: input.version },
+      { fetch: request, ...(token ? { token } : {}) }).catch(error => {
+      if (error instanceof IntegrationPackageUnavailable) return undefined;
+      throw error;
+    });
+    if (!artifact) return { status: 422, reason: 'The exact npm release is unavailable' };
+    if (await teamAccess(teamId, operator.person.id, true) !== 200) return { status: 403 };
+    const release = await state.retain(artifact);
+    const saved = await state.validate({
+      id: randomUUID(), teamId, actorId: operator.person.id, requestKey: hash(headers.get('Idempotency-Key')), releaseId: release.id,
+      expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+    });
+    if (!saved) return { status: 409 };
+    return { status: 201, body: {
+      id: saved.id, package: input.package, version: input.version, tarballIntegrity: release.evidence.integrity,
+      bundleDigest: release.evidence.bundleDigest, sdk: release.evidence.manifest.platfolioIntegration.sdk,
+      capabilities: release.evidence.manifest.platfolioIntegration.capabilities.map(({ name }) => name), expiresAt: saved.expiresAt,
+    } satisfies Schemas['IntegrationPackageValidation'] };
+  });
+
+  async function submissionPage(teamId: string | undefined, query: Query) {
+    const selected = page(query, ['integration-submissions', teamId]);
+    return { status: 200 as const, body: selected.results((await state.submissions(teamId, selected.after, selected.limit + 1)).map(submissionView)) };
+  }
+  async function admin(operator?: Operator) { return operator ? options.isAdministrator(operator) : false; }
+  const planRoute = bindProtectedOperation(contract, context, 'planIntegrationActivation', ({ path, body, operator, headers }) =>
+    teamPlan(String(path.teamId), operator.person.id, body as Preview, headers.get('Idempotency-Key')!));
+  const defaultPlan = bindProtectedOperation(contract, context, 'planWorkspaceIntegrationDefault', ({ body, operator, headers }: OperatorInput) =>
+    (async () => {
+      if (!options.workspaceTeam || !await admin(operator)) return { status: 403 };
+      const input = body as Preview;
+      if (input.platformId) return { status: 422 };
+      return preview(workspaceScope, options.workspaceTeam, operator.person.id, input, headers.get('Idempotency-Key')!);
+    })());
+
+  function operation(review: IntegrationReview, revision: IntegrationRevision): Schemas['Operation'] {
+    return {
+      id: review.plan.id, planId: review.plan.id, scope: review.plan.scope, action: review.plan.action,
+      state: 'succeeded', createdAt: review.createdAt, updatedAt: revision.changedAt,
+      blockers: [], evidence: [], link: { rel: 'operation', href: link('operations', review.plan.id) },
+      ...(review.plan.proposed ? { observed: review.plan.proposed } : {}),
+    };
+  }
+
+  return {
+    publicOperations: {
+      async listIntegrations({ query }: { query: Query }) {
+        const remote = await options.hubCatalog?.('/integrations', query).catch(() => undefined);
+        if (remote) return remote;
+        const { category, q, cursor, limit = 30 } = query as { category?: string; q?: string; cursor?: string; limit?: number };
+        const search = q?.trim().toLowerCase();
+        const selected = (await localCatalog()).filter(entry => (!category || entry.category === category) &&
+          (!search || [entry.name, entry.category, ...entry.capabilities].some(text => text.toLowerCase().includes(search))));
+        return paginateById(selected, limit, cursor, ['integrations', category, search]);
+      },
+      async getIntegration({ path }: { path: Query }) {
+        const id = String(path.integrationId);
+        const remote = await options.hubCatalog?.('/integrations/' + encodeURIComponent(id), {}).catch(() => undefined);
+        return remote ?? (await localCatalog()).find(item => item.id === id);
+      },
+      async listIntegrationPackageReleases({ path, query }: { path: Query; query: Query }) {
+        const id = String(path.integrationId);
+        const remote = await options.hubCatalog?.('/integrations/' + encodeURIComponent(id) + '/releases', query).catch(() => undefined);
+        if (remote) return remote;
+        const name = await packageName(id);
+        const selected = page(query, ['integration-releases', name]);
+        const rows = await state.catalog(name, selected.after, selected.limit + 1);
+        return selected.results(rows.map(publicRelease));
+      },
+      async getIntegrationPackageRelease({ path }: { path: Query }) {
+        const id = String(path.integrationId);
+        const releaseId = String(path.releaseId);
+        const remote = await options.hubCatalog?.('/integrations/' + encodeURIComponent(id) + '/releases/' + encodeURIComponent(releaseId), {}).catch(() => undefined);
+        if (remote) return remote;
+        const release = await state.publication(releaseId);
+        return release?.evidence.manifest.name === await packageName(id) ? publicRelease(release) : undefined;
+      },
+    },
+    readers: [
+      bindOperatorReader(contract, context, 'listIntegrationActivations', async (personId, { path, query }) => {
+        const teamId = String(path.teamId);
+        const allowed = await teamAccess(teamId, personId);
+        if (allowed !== 200) return { status: allowed };
+        let entries: Schemas['IntegrationActivation'][];
+        if (role === 'hub') entries = await Promise.all((await state.list({ kind: 'team', teamId })).map(row => activationView(row)));
+        else {
+          const [apps, defaults] = await Promise.all([store.listAppDrafts(teamId), state.list(workspaceScope)]);
+          entries = (await Promise.all(apps.map(async ({ id }) => {
+            const specific = await state.list({ kind: 'platform', teamId, platformId: id });
+            const visible = new Map(defaults.map(row => [row.package, row]));
+            for (const row of specific) visible.set(row.package, row);
+            return Promise.all([...visible.values()].map(row => activationView(row, id)));
+          }))).flat();
+        }
+        const { cursor, limit = 30 } = query as { cursor?: string; limit?: number };
+        return { status: 200, body: paginateById(entries.sort((a, b) => a.id.localeCompare(b.id)), limit, cursor, ['integration-activations', teamId]) };
+      }),
+      bindOperatorReader(contract, context, 'listWorkspaceIntegrationDefaults', async (_personId, { query }, operator) => {
+        if (!await admin(operator)) return { status: 403 };
+        const entries = await Promise.all((await state.list(workspaceScope)).map(row => activationView(row)));
+        const { cursor, limit = 30 } = query as { cursor?: string; limit?: number };
+        return { status: 200, body: paginateById(entries.sort((a, b) => a.id.localeCompare(b.id)), limit, cursor, ['integration-defaults', installationId]) };
+      }),
+      bindOperatorReader(contract, context, 'listIntegrationSubmissions', async (personId, { path, query }) => {
+        const teamId = String(path.teamId);
+        const allowed = await teamAccess(teamId, personId);
+        return allowed === 200 ? submissionPage(teamId, query) : { status: allowed };
+      }),
+      bindOperatorReader(contract, context, 'getIntegrationSubmission', async (personId, { path }) => {
+        const teamId = String(path.teamId);
+        const allowed = await teamAccess(teamId, personId);
+        if (allowed !== 200) return { status: allowed };
+        const submission = await state.submission(String(path.submissionId), teamId);
+        return submission ? { status: 200, body: submissionView(submission) } : { status: 404 };
+      }),
+      bindOperatorReader(contract, context, 'listIntegrationReviews', async (_personId, { query }, operator) =>
+        await admin(operator) ? submissionPage(undefined, query) : { status: 403 }),
+      bindOperatorReader(contract, context, 'getIntegrationReview', async (_personId, { path }, operator) => {
+        if (!await admin(operator)) return { status: 403 };
+        const submission = await state.submission(String(path.submissionId));
+        return submission ? { status: 200, body: submissionView(submission) } : { status: 404 };
+      }),
+    ],
+    routes: [submit, decide, validate, planRoute, defaultPlan],
+    tool: bindRecordTool(contract, 'planIntegrationActivation', (args, actor) =>
+      teamPlan(String(args.teamId), actor, args.input as Preview, String(args.requestKey)), 'preview'),
+    async readPlan(review: IntegrationReview, operator: Operator | undefined) {
+      return operator && await canReview(review, operator) ? { status: 200 as const, body: review.plan } : { status: 404 as const };
+    },
+    async approve(review: IntegrationReview, operator: Operator): Promise<Failure | undefined> {
+      if (operator.claims.clientId !== 'platfolio-web' || !await canReview(review, operator)) return { status: 403 };
+      if (review.plan.blockers.length) return { status: 422, reason: review.plan.blockers[0]!.message };
+    },
+    async apply(review: IntegrationReview, saved: StoredWorkspaceReview, operator: Operator):
+      Result<{ status: 202; body: Schemas['Operation']; location: string }> {
+      const blocker = await this.approve(review, operator);
+      if (blocker) return blocker;
+      let row = await state.applied(review.change);
+      if (!row) {
+        if (!saved.approvalId || !saved.approvedAt || Date.parse(saved.expiresAt) <= Date.now()) return { status: 412 };
+        if (review.validationId) {
+          const validation = await state.validation(review.validationId, saved.teamId, saved.actorId);
+          if (!validation || validation.releaseId !== review.change.releaseId || validation.expiresAt <= timestamp()) return { status: 412 };
+        }
+        const result = await runtime.change(review.change);
+        if (!('revision' in result)) return result.kind === 'unavailable'
+          ? { status: 503, reason: 'A required integration binding did not become ready' }
+          : { status: 409, reason: 'The integration revision or release changed' };
+        row = result.revision;
+      }
+      const body = operation(review, row);
+      return { status: 202, body, location: body.link.href };
+    },
+    async observe(review: IntegrationReview, personId: string) {
+      if (review.plan.scope.installationId !== installationId || review.change.actorId !== personId ||
+          review.change.scope.kind !== 'workspace' && !await canOwnScope(review.change.scope, personId)) return;
+      const row = await state.applied(review.change);
+      return row ? { status: 200 as const, body: operation(review, row) } : undefined;
+    },
+  };
+}

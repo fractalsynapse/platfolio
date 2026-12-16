@@ -1,3 +1,4 @@
+import type { bindIntegrationMarketplace, IntegrationReview } from './integration-marketplace.ts';
 import type { ListingDecisionReview } from '../../../packages/deployments/src/marketplace-listing-decisions.ts';
 import type { ReleasePublicationReview } from '@platfolio/deployments/release-publications';
 import { workspaceRailwayHostnames } from '../../../packages/contracts/src/railway-installation-addresses.ts';
@@ -38,13 +39,13 @@ export type ManagedUpdateServices = {
 
 export type StoredReviewDocument = LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
-  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview;
+  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
@@ -127,6 +128,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       return { status: 200, body };
     }
     if ('kind' in review) {
+      if (review.kind === 'integration-activation') return await integrations?.readPlan(review, operator) ?? { status: 404 };
       if (review.kind === 'managed-update-local') return await managedUpdates?.local?.authenticatedPlan(review, stored, operator) ?? { status: 404 };
       if (review.kind === 'registry-handover') {
         const selection = HandoverSelectionSchema.safeParse(review);
@@ -167,6 +169,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if ('kind' in review && review.kind === 'managed-update-local') {
       if (!managedUpdates?.local) return { status: 404 };
       const blocker = await managedUpdates.local.canApprove(review, stored, operator);
+      if (blocker) return blocker;
+    }
+    if ('kind' in review && review.kind === 'integration-activation') {
+      if (!integrations) return { status: 404 };
+      const blocker = await integrations.approve(review, operator);
       if (blocker) return blocker;
     }
     if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||

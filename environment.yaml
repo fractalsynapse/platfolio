@@ -1330,6 +1330,50 @@ variables:
     default: "production"
     deployedTo: ci:env
     note: "Optional repository variable selecting the GitHub environment used by Release."
+  - name: PLATFOLIO_INTEGRATION_MARKETPLACE
+    kind: value
+    secret: false
+    environments: all
+    enum: ["on", "off"]
+    deployedTo: railway:variable
+    note: "Enables the runtime integration marketplace routes after installation verification."
+  - name: PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Identity subject of the hub administrator authorized to review marketplace submissions."
+  - name: PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Read access for the hub's GitHub attestation verification CLI."
+  - name: PLATFOLIO_INTEGRATION_RUNNER_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Operator-managed HTTPS origin for the spoke integration runner protocol."
+  - name: PLATFOLIO_SANDBOX_RUNNER_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Installation-only authentication to the integration runner. Guest containers receive no token."
+  - name: PLATFOLIO_SANDBOX_GUEST_IMAGE
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: host:shell
+    note: "Digest-pinned integration guest image on the dedicated Linux runner host."
+  - name: PLATFOLIO_SANDBOX_LISTEN_PORT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: host:shell
+    default: "9060"
+    note: "Runner host loopback port behind its operator-managed TLS gateway."
   - name: PLATFOLIO_NPM_INTEGRATION_PUBLISH
     kind: value
     secret: false
