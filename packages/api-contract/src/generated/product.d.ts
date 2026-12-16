@@ -1155,6 +1155,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/{integrationId}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List published integration package releases */
+        get: operations["listIntegrationPackageReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{integrationId}/releases/{releaseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a published integration package release */
+        get: operations["getIntegrationPackageRelease"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/installed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List installed integrations and effective scopes */
+        get: operations["listIntegrationActivations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/validations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate an exact npm release in the owning spoke
+         * @description Verify package bytes and compatibility. Private npm access uses the locally authorized package grant. The release is not executed.
+         */
+        post: operations["validateIntegrationPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a team or hosted platform integration change
+         * @description Hub plans target the team. Spoke plans require a platform owned by the team. The digest, revision, source, capabilities, dependencies and eligibility are bound to interactive approval.
+         */
+        post: operations["planIntegrationActivation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/integrations/installed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read spoke-wide integration defaults */
+        get: operations["listWorkspaceIntegrationDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/integrations/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a workspace integration default
+         * @description Workspace scope is inferred from the installation. The plan rejects platformId and requires an interactive installation administrator to approve and apply.
+         */
+        post: operations["planWorkspaceIntegrationDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/publishing/integration-submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a team’s integration submissions */
+        get: operations["listIntegrationSubmissions"];
+        put?: never;
+        /**
+         * Submit an exact npm artifact for hub review
+         * @description Pin npm integrity and bundle digest. Provenance must match the source and artifact. A challenge verifies control of a community package when provenance is unavailable. Changed bytes require a new version.
+         */
+        post: operations["submitIntegrationPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/publishing/integration-submissions/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Follow a team’s integration submission */
+        get: operations["getIntegrationSubmission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/administration/integration-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List pending and completed hub integration reviews */
+        get: operations["listIntegrationReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/administration/integration-reviews/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read immutable integration review evidence */
+        get: operations["getIntegrationReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/administration/integration-reviews/{submissionId}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a human hub integration review decision
+         * @description Require an interactive hub administrator. Match reviewed status and digest. Official admission requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes. Withdrawal blocks new hub use.
+         */
+        post: operations["decideIntegrationReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/connections/github/tags": {
         parameters: {
             query?: never;
@@ -2260,7 +2480,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -4229,6 +4449,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        IntegrationPackageSelection: {
+            package: string;
+            version: string;
+        };
+        IntegrationPackageRelease: {
+            id: components["schemas"]["Id"];
+            package: string;
+            version: string;
+            bundleDigest: string;
+            sdk: string;
+            capabilities: string[];
+            /** @enum {string} */
+            placement: "hub_and_spokes" | "spokes_only";
+            /** Format: date-time */
+            publishedAt: string;
+            publisher: string;
+        };
+        IntegrationPackageReleasePage: {
+            items: components["schemas"]["IntegrationPackageRelease"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        IntegrationActivation: {
+            id: components["schemas"]["Id"];
+            package: string;
+            version: string;
+            releaseId: components["schemas"]["Id"];
+            bundleDigest: string;
+            platformId?: components["schemas"]["Id"];
+            /** @enum {string} */
+            scope: "team" | "workspace" | "platform";
+            revision: number;
+            /** @enum {string} */
+            state: "preparing" | "enabled" | "disabled" | "blocked" | "failed";
+            blocker?: string;
+            rollbackReleaseId?: components["schemas"]["Id"];
+            /** Format: date-time */
+            observedAt?: string;
+        };
+        IntegrationActivationPage: {
+            items: components["schemas"]["IntegrationActivation"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        IntegrationPackageValidation: {
+            id: components["schemas"]["Id"];
+            package: string;
+            version: string;
+            tarballIntegrity: string;
+            bundleDigest: string;
+            sdk: string;
+            capabilities: string[];
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        IntegrationActivationPreview: {
+            package: string;
+            /** @enum {string} */
+            action: "enable" | "update" | "disable" | "rollback";
+            platformId?: components["schemas"]["Id"];
+            releaseId?: components["schemas"]["Id"];
+            validationId?: components["schemas"]["Id"];
+            expectedRevision: number;
+        };
+        IntegrationSubmissionInput: {
+            package: string;
+            version: string;
+            /** Format: uri */
+            source: string;
+            notes: string;
+            /** @enum {string} */
+            proof: "provenance" | "package_control_challenge";
+        };
+        IntegrationSubmission: {
+            id: components["schemas"]["Id"];
+            package: string;
+            version: string;
+            bundleDigest: string;
+            /** @enum {string} */
+            status: "verification_pending" | "in_review" | "changes_requested" | "published" | "withdrawn";
+            /** @enum {string} */
+            proofStatus: "pending" | "verified";
+            ownerInstruction?: string;
+            reviewNote?: string;
+            /** Format: date-time */
+            submittedAt: string;
+            releaseId?: components["schemas"]["Id"];
+        };
+        IntegrationSubmissionPage: {
+            items: components["schemas"]["IntegrationSubmission"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        IntegrationDecision: {
+            /** @enum {string} */
+            action: "request_changes" | "approve_and_publish" | "withdraw";
+            expectedDigest: string;
+            reason: string;
+            /** @enum {string} */
+            expectedStatus: "in_review" | "published";
+        };
         Id: string;
         Slug: string;
         /** Format: date-time */
@@ -9355,6 +9673,433 @@ export interface operations {
             };
             400: components["responses"]["Invalid"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationPackageReleases: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                integrationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationPackageReleasePage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getIntegrationPackageRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integrationId: components["schemas"]["Id"];
+                releaseId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationPackageRelease"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationActivations: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationActivationPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    validateIntegrationPackage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationPackageSelection"];
+            };
+        };
+        responses: {
+            /** @description Created record */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationPackageValidation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planIntegrationActivation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationActivationPreview"];
+            };
+        };
+        responses: {
+            /** @description Created record */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listWorkspaceIntegrationDefaults: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationActivationPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planWorkspaceIntegrationDefault: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationActivationPreview"];
+            };
+        };
+        responses: {
+            /** @description Created record */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationSubmissions: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmissionPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    submitIntegrationPackage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationSubmissionInput"];
+            };
+        };
+        responses: {
+            /** @description Created record */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmission"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getIntegrationSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                submissionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmission"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationReviews: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmissionPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getIntegrationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmission"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    decideIntegrationReview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                submissionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationDecision"];
+            };
+        };
+        responses: {
+            /** @description Created record */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmission"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };
