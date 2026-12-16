@@ -8,11 +8,15 @@ import '../../features/public/integrations.css';
 
 const action = Astro.locals.gateway.integrationAction;
 const integrationId = Astro.params.integrationId!;
-const result = await productClient(Astro.request).GET('/integrations/{integrationId}', { params: { path: { integrationId } } }).catch(() => null);
+const client = productClient(Astro.request);
+const result = await client.GET('/integrations/{integrationId}', { params: { path: { integrationId } } }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 const item = result?.data;
 if (!item) Astro.response.status = 503;
 const railway = item?.id === 'railway';
+const releases = item ? (await client.GET('/integrations/{integrationId}/releases', {
+  params: { path: { integrationId }, query: { limit: 30 } },
+}).catch(() => undefined))?.data?.items ?? [] : [];
 ---
 <Public title={item?.name ?? 'Integration unavailable'}>
   {item ? <>
@@ -46,6 +50,12 @@ const railway = item?.id === 'railway';
               <p>Review the deployment plan and reuse a compatible hosting connection for the selected target.</p></div>
           </div> : <ul>{item.capabilities.map((capability) => <li>{capability}</li>)}</ul>}
         </section>
+        {releases.length > 0 && <section>
+          <h2>Published releases</h2>
+          <ul>{releases.map(release => <li><strong>{release.package}@{release.version}</strong>
+            {' · '}{release.placement === 'spokes_only' ? 'Spokes only' : 'Hub and spokes'}</li>)}</ul>
+          <a href={Astro.locals.identity.state === 'authenticated' ? '/dashboard' : '/sign-in?next=%2Fdashboard'}>Open a team’s Marketplace to enable a release</a>
+        </section>}
         {item.permissions?.length && <section id="access">
           <h2>{railway ? 'Access and billing' : 'Access'}</h2>
           <ul>{item.permissions.map((permission) => <li>{permission}</li>)}</ul>

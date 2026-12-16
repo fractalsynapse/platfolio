@@ -25,6 +25,7 @@ RUN echo 'node-linker=hoisted' > /app/.npmrc
 COPY package.json pnpm-workspace.yaml tsconfig.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/kernel/package.json packages/kernel/
+COPY packages/integration-marketplace/package.json packages/integration-marketplace/
 COPY packages/manifest/package.json packages/manifest/
 COPY packages/api-contract/package.json packages/api-contract/
 COPY packages/catalog/package.json packages/catalog/
@@ -49,6 +50,7 @@ COPY db ./db
 COPY scripts/spoke-package-admission.ts ./scripts/spoke-package-admission.ts
 COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
+COPY packages/integration-marketplace ./packages/integration-marketplace
 COPY packages/plugin-sdk ./packages/plugin-sdk
 COPY .platfolio/plugins ./.platfolio/plugins
 COPY packages/api-contract ./packages/api-contract

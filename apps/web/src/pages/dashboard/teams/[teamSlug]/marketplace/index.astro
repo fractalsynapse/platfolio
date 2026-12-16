@@ -1,4 +1,7 @@
 ---
+import MarketplaceTabs from '../../../../../features/integrations/MarketplaceTabs.astro';
+import TeamIntegrations from '../../../../../features/integrations/TeamIntegrations.astro';
+import { teamIntegrations } from '../../../../../server/integrations.ts';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
 import ObservationTime from '../../../../../features/deployment/ObservationTime.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
@@ -18,12 +21,17 @@ const { team, teams, client } = scope;
 const owner = team.role === 'owner';
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/marketplace';
+const role = Astro.locals.gateway.role;
+const view = Astro.url.searchParams.get('view') ?? (role === 'hub' ? 'integrations' : undefined);
+const integration = view === 'integrations' || view === 'installed'
+  ? await teamIntegrations(Astro.request, team.id, owner, role, client) : undefined;
+if (integration?.next) return redirect(integration.next);
 const selected = Astro.url.searchParams.get('listing');
 const releaseId = Astro.url.searchParams.get('release');
 if (releaseId && !selected) return Astro.rewrite('/404');
 const search = Astro.url.searchParams.get('q')?.trim();
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
-const [list, listing, releases, detail, coverage] = await Promise.all([
+const [list, listing, releases, detail, coverage] = integration ? [] : await Promise.all([
   selected ? undefined : client.GET('/platforms', { params: { query: {
     limit: 30, ...(cursor ? { cursor } : {}), ...(search ? { q: search } : {}),
   } } }).catch(() => null),
@@ -59,6 +67,7 @@ if (search) next.set('q', search);
 if (nextCursor) next.set('cursor', nextCursor);
 ---
 <Workspace title={listing?.data?.title ?? 'Marketplace'} team={team} teams={teams}>
+  {integration ? <TeamIntegrations data={integration} {base} {owner} {role} /> : <>
   <InboxReturn />
   {selected && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> /
     <span aria-current="page">{listing?.data?.title ?? 'Platform'}</span></nav>}
@@ -66,6 +75,7 @@ if (nextCursor) next.set('cursor', nextCursor);
     <h1 class="workspace-title">{listing?.data?.title ?? 'Marketplace'}</h1>
     <a class:list={['button', retired ? 'primary' : 'secondary']} href={base + '/acquisitions'}>Acquisitions</a>
   </header>
+  {!selected && <MarketplaceTabs {base} view="platforms" />}
   {retired && <ListingRetiredNotice />}
   {coverage?.data && coverage.data.state !== 'pending' && <section aria-label="Upgrade coverage" class="workspace-block">
     <h2>Upgrade coverage</h2>
@@ -104,4 +114,5 @@ if (nextCursor) next.set('cursor', nextCursor);
       </ul> : <p>No platforms match this search.</p>}
     </>}
   {nextCursor && <a href={base + '?' + next}>Next page</a>}
+  </>}
 </Workspace>

@@ -10,7 +10,11 @@ const destination = safeDestination(Astro.url.pathname + Astro.url.search);
 const signInHref = destination === '/dashboard' ? '/sign-in' : '/sign-in?next=' + encodeURIComponent(destination);
 const gateway = Astro.locals.gateway;
 const client = identity.state === 'authenticated' && !Astro.props.setup ? productClient(Astro.request, identity.access) : undefined;
-const admin = client && (Astro.props.administration ?? await client.GET('/setup/mail').then(({ response }) => response.ok).catch(() => false));
+const canRelay = client && await client.GET('/setup/mail').then(({ response }) => response.ok).catch(() => false);
+const integrationReviewer = client && !canRelay && gateway.role === 'hub' && gateway.runtimeIntegrations && await client.GET('/administration/integration-reviews', {
+  params: { query: { limit: 1 } },
+}).then(({ response }) => response.ok).catch(() => false);
+const admin = client && (Astro.props.administration ?? (canRelay || integrationReviewer));
 const federation = admin && gateway.has('hub-federation') && await client.GET('/identity/federation').then(({ data }) => Boolean(data)).catch(() => false);
 const settings = [
   { name: 'Profile', href: '/dashboard/account' },
@@ -22,7 +26,8 @@ const settings = [
 const administration = '/dashboard/administration';
 const adminLinks = [
   { name: 'Administration', href: administration },
-  { name: 'Mail relay', href: administration + '#mail' },
+  ...(canRelay ? [{ name: 'Mail relay', href: administration + '#mail' }] : []),
+  ...(integrationReviewer ? [{ name: 'Integration reviews', href: administration + '/integration-reviews' }] : []),
   ...(federation ? [{ name: 'Hub sign-in', href: administration + '?view=sign-in' }] : []),
   ...(gateway.has('workspace-recovery') ? [{ name: 'Backup and recovery', href: administration + '/recovery' }] : []),
 ];

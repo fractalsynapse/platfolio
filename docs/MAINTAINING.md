@@ -796,3 +796,25 @@ and retry the original candidate before migrating to a new one. The deployment
 summary links the verified workspace. Sign in and finish its Vault setup there.
 
 [GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [GitHub Deployments API](https://docs.github.com/en/rest/deployments/deployments) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)
+
+## Runtime integration runner
+
+The spoke operator runs the integration runner on a dedicated Linux host. Install
+[gVisor](https://gvisor.dev/docs/user_guide/quick_start/docker/) and register the
+`runsc` runtime with Docker. Build the reviewed
+[guest image](../apps/integration-runner/Dockerfile) on the operator's build system
+and give the runner the locally installed image's repository digest as
+`PLATFOLIO_SANDBOX_GUEST_IMAGE`. Run
+`pnpm exec tsx scripts/integration-sandbox.ts` from this repository with the
+installation's `PLATFOLIO_SANDBOX_RUNNER_TOKEN`. Place its loopback listener
+behind the operator's TLS gateway. On the spoke set
+`PLATFOLIO_INTEGRATION_RUNNER_ORIGIN` to that HTTPS origin and use the same
+runner token. A runner keeps one bounded container per prepared binding and
+grants no guest network, host mounts, or credential store access.
+
+Enable `PLATFOLIO_INTEGRATION_MARKETPLACE=on` for both API and site after verifying
+the configured runner and provider bindings. A hub reviewer is configured by the
+local issuer's `PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT`. GitHub attestation
+verification requires the `gh attestation` CLI on the hub API and a read grant in
+`PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN`. Community package control can be verified
+through the one-time npm dist-tag issued on the submission.

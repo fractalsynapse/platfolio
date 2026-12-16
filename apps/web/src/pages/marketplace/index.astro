@@ -1,4 +1,5 @@
 ---
+import MarketplaceTabs from '../../features/integrations/MarketplaceTabs.astro';
 import Public from '../../layouts/Public.astro';
 import CatalogCard from '../../features/public/CatalogCard.astro';
 import { catalogHref, catalogQuery, catalogTabs, labelFor } from '../../features/public/catalog.ts';
@@ -29,6 +30,7 @@ if (!result?.data) Astro.response.status = result?.response.status === 400 ? 400
   </section>
   <section class="section-band catalog-main">
     <div class="wrap">
+      <MarketplaceTabs base="/marketplace" view="platforms" publicCatalog />
       <h2 class="section-title benefit-title">Browse platforms</h2>
       <form class="catalog-form" action="/marketplace" method="get">
         {query.kind && <input type="hidden" name="kind" value={query.kind} />}

@@ -1,3 +1,7 @@
+import { sandboxIntegrationDriver } from '../../../packages/kernel/src/integration-sandbox.ts';
+import { bindIntegrationMarketplace } from './integration-marketplace.ts';
+import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import { githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
 import { productCapabilities } from './gateway-capabilities.ts';
 import { createProductMcp } from './product-mcp.ts';
 import { spokeImagePreparationWorker } from './spoke-image-preparation.ts';
@@ -319,15 +323,43 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const managedWorkspaceUpdates = launch && workspace?.connections && bindManagedWorkspaceUpdates(contract, context, config,
         id, siteOrigin, apiOrigin, workspace.connections, launch);
       const managedUpdates = { local: workspaceUpdates, hub: managedWorkspaceUpdates };
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates);
-      const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = bind('marketplace-spoke', () => bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin));
+      const integrationAttestationToken = env.PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN;
+      const integrationReviewer = env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT;
+      const integrationRunnerOrigin = env.PLATFOLIO_INTEGRATION_RUNNER_ORIGIN;
+      const integrationRunnerToken = env.PLATFOLIO_SANDBOX_RUNNER_TOKEN;
+      let sandbox: ReturnType<typeof sandboxIntegrationDriver> | undefined;
+      if (env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && installation.role === 'spoke' && integrationRunnerOrigin && integrationRunnerToken) {
+        try {
+          sandbox = sandboxIntegrationDriver({ origin: integrationRunnerOrigin, token: integrationRunnerToken });
+        } catch {
+          context.logger.warn('The runtime integration runner configuration is invalid.');
+        }
+      }
+      const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
+        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver() },
+          sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
+          () => context.logger.warn('Could not dispose a runtime integration binding.')) : undefined;
+      const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
+        role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
+        ...(customer ? { workspaceTeam: customer.teamId } : {}),
+        async isAdministrator({ claims, person }) {
+          if (claims.issuer !== config.issuer) return false;
+          if (installation.role === 'hub') return Boolean(integrationReviewer && claims.subject === integrationReviewer);
+          if (!customer?.ownerSubject || claims.subject !== customer.ownerSubject) return false;
+          const member = await context.store.getTeamMember(customer.teamId, person.id);
+          return member.ok && member.value.role === 'owner';
+        },
+        ...(integrationAttestationToken ? { verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken) } : {}),
+      });
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations);
+      const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
@@ -371,7 +403,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
         planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool,
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
-        planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
+        planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
       const setup = bind('workspace-setup', () => bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status));
       const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -386,6 +418,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = hostsApps ? bindDeploymentReads(contract, context, id,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
+      Object.assign(publicOperations, integrations?.publicOperations);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -413,7 +446,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
-        ...(appAccess?.readers ?? []), reviews.reader]
+        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), reviews.reader]
         .filter(({ operation }) => permits(operation.installation))
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -443,7 +476,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
-        ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor || appAccess || workspaceUpdates ? [applications.retry] : []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates ? [applications.retry] : []),
         ...(deploymentExecutor ? [applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(processingIngress ? [processingIngress] : []),
@@ -486,6 +519,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       pruneConnections?.unref();
       return async () => {
         clearInterval(pruneConnections);
+        integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();
         for (const unmount of dispose) unmount();

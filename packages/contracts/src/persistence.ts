@@ -1,3 +1,4 @@
+import type { IntegrationState } from './integration-state.ts';
 import type { CoverageChange, CoverageResult, CoverageScope, CoverageState, PublisherCoverageState } from './marketplace-coverage.ts';
 import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailability, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
@@ -559,6 +560,7 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly runtimeIntegrations: IntegrationState;
   readonly spokePackages: import('./spoke-package-catalog.ts').SpokePackageCatalog;
   readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
   readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;

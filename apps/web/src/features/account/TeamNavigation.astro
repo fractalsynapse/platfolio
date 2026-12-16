@@ -24,7 +24,7 @@ function destination(name: string, suffix: string, icon: LineIconName, group = '
 const destinations = [
   destination('Overview', '', 'workspace'),
   ...(gateway.has('app-hosting') ? [destination('Apps', '/apps', 'apps'), destination('Deployments', '/deployments', 'activity')] : []),
-  ...(gateway.has('marketplace-spoke') ? [destination('Marketplace', '/marketplace', 'marketplace')] : []),
+  ...(gateway.has('marketplace-spoke') || gateway.runtimeIntegrations ? [destination('Marketplace', '/marketplace', 'marketplace')] : []),
   destination('Publishing', '/publishing', 'publish'),
   destination('Members', '/members', 'person', 'Team'),
   destination('Activity', '/activity', 'activity', 'Team'),

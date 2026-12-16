@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { satisfiesRange } from '../../contracts/src/infra.ts';
 import {
   integrationPackageName, integrationVersion, runtimeIntegrationManifest,
-  type RuntimeIntegrationManifest,
+  type RuntimeIntegrationManifest, type IntegrationPackageArtifact, type IntegrationPackageEvidence,
 } from '../../contracts/src/runtime-integration.ts';
 import { runtimeIntegrationSdkVersion } from '../../plugin-sdk/src/runtime-integration.ts';
 
@@ -29,19 +29,7 @@ const repositoryMetadata = z.object({
 
 export type IntegrationPackageIdentity = z.infer<typeof packageIdentity>;
 
-export interface IntegrationPackageEvidence {
-  manifest: RuntimeIntegrationManifest;
-  integrity: string;
-  tarballDigest: string;
-  bundleDigest: string;
-  repository?: { url: string; directory?: string | undefined };
-}
-
-export interface IntegrationPackageArtifact {
-  evidence: IntegrationPackageEvidence;
-  tarball: Uint8Array;
-  bundle: Uint8Array;
-}
+export type { IntegrationPackageArtifact, IntegrationPackageEvidence } from '../../contracts/src/runtime-integration.ts';
 
 export function integrationTarballIntegrity(bytes: Uint8Array): string {
   return 'sha512-' + createHash('sha512').update(bytes).digest('base64');
@@ -201,4 +189,18 @@ export async function readPublishedVersions(name: string, request: typeof fetch 
     if (version !== described) throw new Error('npm release ledger returned a mismatched version');
     return { version, integrity: dist.integrity };
   });
+}
+
+/** The challenge tag must point to the exact, still identical npm release. */
+export async function verifyNpmControlChallenge(selected: IntegrationPackageIdentity, challenge: string,
+  integrity: string, request: typeof fetch = fetch) {
+  const identity = packageIdentity.parse(selected);
+  if (!/^platfolio-proof-[a-f0-9]{32}$/.test(challenge)) throw new Error('Invalid npm package-control challenge');
+  const read = registryRequest({ fetch: request });
+  const url = new URL('/-/package/' + encodeURIComponent(identity.name) + '/dist-tags', npmOrigin);
+  const tags = z.record(z.string(), z.string()).parse(JSON.parse(decoder.decode(await read(url, metadataLimit))));
+  if (tags[challenge] !== identity.version) return false;
+  const exact = new URL(encodeURIComponent(identity.name) + '/' + encodeURIComponent(identity.version), npmOrigin);
+  const published = registryVersion.parse(JSON.parse(decoder.decode(await read(exact, metadataLimit))));
+  return published.name === identity.name && published.version === identity.version && published.dist.integrity === integrity;
 }

@@ -135,14 +135,18 @@ const attachedAppDomain = ready && operation.action === 'attach_app_domain';
 const detachedAppDomain = ready && operation.action === 'detach_app_domain';
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const cutoverTitle = restoredBinding ? 'Previous sign-in restored' : restoringBinding ? 'Restore previous sign-in' : ready ? 'Identity switch verified' : 'Verify active sign-in';
-const title = update ? 'Private workspace update' : cutover ? cutoverTitle : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+const runtimeIntegration = operation.action.endsWith('_integration');
+const integrationOutcome = operation.action === 'disable_integration' ? 'Integration disabled'
+  : operation.action === 'rollback_integration' ? 'Integration rolled back'
+  : operation.action === 'update_integration' ? 'Integration updated' : 'Integration enabled';
+const title = runtimeIntegration ? 'Integration change' : update ? 'Private workspace update' : cutover ? cutoverTitle : successor ? 'Verify the successor' : binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : 'Private workspace launch';
 const domainProgress = attachedAppDomain ? 'Railway attachment' : detachedAppDomain ? 'Railway removal' : 'Domain progress';
-const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : 'Launch progress';
+const progress = runtimeIntegration ? 'Activation state' : binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
-const heading = imagePreparation ? ready ? 'Images verified' : working ? 'Preparing images' : 'Image preparation needs attention'
+const heading = runtimeIntegration && ready ? integrationOutcome : imagePreparation ? ready ? 'Images verified' : working ? 'Preparing images' : 'Image preparation needs attention'
   : successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
   : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
   : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
@@ -159,7 +163,8 @@ const heading = imagePreparation ? ready ? 'Images verified' : working ? 'Prepar
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
     : deploymentCancelled ? 'Deployment cancelled' : title;
-const description = imagePreparation ? 'Platfolio verifies the selected images in this workspace’s registry.'
+const description = runtimeIntegration && ready ? 'Platfolio verified the reviewed integration revision.'
+  : imagePreparation ? 'Platfolio verifies the selected images in this workspace’s registry.'
   : build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
   : operation.state === 'verifying' ? 'GitHub confirmed the tag built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected tag.')
@@ -523,6 +528,7 @@ const managedReview = managed && reviewed ? reviewed.data : undefined;
     {!restore && !successor && operation.blockers.map(({ code, message }) =>
       <p class={waitingOnRemovalInventory && code === 'provider_unavailable' ? 'workspace-notice' : 'workspace-error'} role="status">{message}</p>)}
     <div class="workspace-actions">
+    {runtimeIntegration && team && <a class="button secondary" href={base + '/marketplace?view=installed'}>Installed integrations</a>}
       {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
       {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">
         {successorBlocked ? 'Retry successor verification ↗' : cutover ? 'Test active sign-in ↗' : 'Test ' + (app && app.data?.displayName || 'app') + ' sign-in ↗'}</a>}
