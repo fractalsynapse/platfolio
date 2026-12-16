@@ -1,4 +1,4 @@
-import { appProviderScope, r2Grant, serverGrant, serverPlacement, type AppProviderScope } from '../../../contracts/src/app-provider-integrations.ts';
+import { appProviderScope, r2Grant, serverAuthGrant, serverPlacement, type AppProviderScope } from '../../../contracts/src/app-provider-integrations.ts';
 import { privateIntegrationNpmGrant } from '../../../contracts/src/private-integration-npm.ts';
 import { cloudflareGrant, type CloudflareGrant, type CloudflareTarget } from '../../../contracts/src/cloudflare-domain-integration.ts';
 import type { PendingMarketplacePairing } from './spoke-marketplace-pairing.ts';
@@ -302,7 +302,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     },
     async readServerGrant(teamId: string) {
       const record = await read<unknown>(serverPath + 'connection');
-      const grant = serverGrant.safeParse(record.grant).data;
+      const grant = serverAuthGrant.safeParse(record.grant).data;
       if (grant?.teamId === teamId) return { grant, version: record.version };
     },
     async readServerPlacement(input: AppProviderScope) {

@@ -9,9 +9,37 @@ import type { ServerConnection, ServerRunner } from './index.ts';
 const exec = promisify(execFile);
 const keyKinds = new Set(['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'ssh-rsa']);
 
-interface SshOptions {
-  /** Resolve the credential only for this authorized host, port, user, and credential reference. */
-  key(target: ServerConnection): Promise<string>;
+/** Resolve the selected credential only for the authorized host, port, user and reference. */
+export type SshOptions =
+  { key(target: ServerConnection): Promise<string> } |
+  { password(target: ServerConnection): Promise<string> };
+
+async function authentication(options: SshOptions, target: ServerConnection, directory: string) {
+  if ('key' in options) {
+    const key = await options.key(target);
+    if (!/^-----BEGIN (?:OPENSSH|RSA|EC) PRIVATE KEY-----\r?\n/.test(key) || key.length > 32_768) {
+      throw new Error('The Vault credential is not a supported SSH private key');
+    }
+    const identity = join(directory, 'identity');
+    await writeFile(identity, key.endsWith('\n') ? key : key + '\n', { flag: 'wx', mode: 0o600 });
+    return {
+      args: ['-i', identity, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+        '-o', 'PreferredAuthentications=publickey', '-o', 'IdentityAgent=none'],
+    };
+  }
+  const password = await options.password(target);
+  if (!/^[^\r\n\x00]{1,1024}$/.test(password)) throw new Error('The Vault SSH password is invalid');
+  const askpass = join(directory, 'askpass');
+  await Promise.all([
+    writeFile(join(directory, 'password'), password + '\n', { flag: 'wx', mode: 0o600 }),
+    writeFile(askpass, '#!/bin/sh\nexec /bin/cat -- "${0%/*}/password"\n',
+      { flag: 'wx', mode: 0o700 }),
+  ]);
+  return {
+    args: ['-o', 'BatchMode=no', '-o', 'PreferredAuthentications=password', '-o', 'NumberOfPasswordPrompts=1',
+      '-o', 'PubkeyAuthentication=no', '-o', 'KbdInteractiveAuthentication=no'],
+    env: { ...process.env, SSH_ASKPASS: askpass, SSH_ASKPASS_REQUIRE: 'force' },
+  };
 }
 
 function publicKey(fingerprint: string, input: string) {
@@ -35,26 +63,18 @@ export function openSshServerRunner(options: SshOptions): ServerRunner {
     async hostKey(target) { await observe(target); return target.hostKeyFingerprint; },
     async invoke(target, command, deployment, payload) {
       const host = await observe(target);
-      const key = await options.key(target);
-      if (!/^-----BEGIN (?:OPENSSH|RSA|EC) PRIVATE KEY-----\r?\n/.test(key) || key.length > 32_768) {
-        throw new Error('The Vault credential is not a supported SSH private key');
-      }
       const directory = await mkdtemp(join(tmpdir(), 'platfolio-ssh-'));
       const knownHosts = join(directory, 'known_hosts');
-      const identity = join(directory, 'identity');
       try {
         const hostAlias = target.port === 22 ? target.host : '[' + target.host + ']:' + target.port;
-        await Promise.all([
-          writeFile(knownHosts, hostAlias + ' ' + host.type + ' ' + host.key + '\n', { flag: 'wx', mode: 0o600 }),
-          writeFile(identity, key.endsWith('\n') ? key : key + '\n', { flag: 'wx', mode: 0o600 }),
-        ]);
+        await writeFile(knownHosts, hostAlias + ' ' + host.type + ' ' + host.key + '\n', { flag: 'wx', mode: 0o600 });
+        const auth = await authentication(options, target, directory);
         const child = spawn('ssh', [
-          '-T', '-F', '/dev/null', '-p', String(target.port), '-l', target.user, '-i', identity,
-          '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
-          '-o', 'UserKnownHostsFile=' + knownHosts, '-o', 'GlobalKnownHostsFile=/dev/null',
+          '-T', '-F', '/dev/null', '-p', String(target.port), '-l', target.user, ...auth.args,
+          '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + knownHosts, '-o', 'GlobalKnownHostsFile=/dev/null',
           '-o', 'ClearAllForwardings=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=2',
           target.host, 'platfolio-compose-agent',
-        ], { stdio: ['pipe', 'pipe', 'ignore'], signal: AbortSignal.timeout(240_000) });
+        ], { stdio: ['pipe', 'pipe', 'ignore'], env: auth.env, signal: AbortSignal.timeout(240_000) });
         const result = await new Promise<Buffer>((resolve, reject) => {
           const chunks: Buffer[] = [];
           let size = 0;
