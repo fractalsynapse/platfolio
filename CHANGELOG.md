@@ -26,6 +26,7 @@ after verifying their runner and provider bindings.
 The Railway, GitHub, Cloudflare, Codex, and Server adapters have independent
 npm packages. Stable repository releases select packages by changes in their
 individual directories and retain the install-tested tarballs and attestations.
+Each tarball includes its package changelog.
 
 ### Fixed — Remove workspaces installed from signed packages
 
