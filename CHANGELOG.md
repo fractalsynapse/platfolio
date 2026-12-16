@@ -11,7 +11,8 @@ Cloudflare can reconcile reviewed Railway DNS routing and ownership records thro
 Vault grant. The Codex support worker can select an approved runtime release.
 The GitHub package includes a separate human OAuth adapter, the Railway package
 exposes the retained restore workflow, and the Server package includes pinned
-OpenSSH transport and a Compose agent.
+OpenSSH transport and a Compose agent. A spoke checks the declared worker bindings
+of each approved release before making that revision active.
 
 ### Added — Scoped runtime integration marketplace
 
@@ -25,6 +26,7 @@ after verifying their runner and provider bindings.
 The Railway, GitHub, Cloudflare, Codex, and Server adapters have independent
 npm packages. Stable repository releases select packages by changes in their
 individual directories and retain the install-tested tarballs and attestations.
+Each tarball includes its package changelog.
 
 ### Fixed — Remove workspaces installed from signed packages
 

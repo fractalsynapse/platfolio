@@ -1,5 +1,5 @@
 import { privateIntegrationNpm } from './integration-npm.ts';
-import { cloudflareIntegrationWorker } from './integration-cloudflare.ts';
+import { installationIntegrationWorker } from './runtime-integrations.ts';
 import { runWorker, type KernelOptions } from '@platfolio/kernel';
 import { loadPlugins } from '../../../packages/kernel/src/plugin-loader.ts';
 import { installationCommands } from './commands.ts';
@@ -36,7 +36,7 @@ async function configureInstallationWorker(env: NodeJS.ProcessEnv): Promise<Kern
         registerWorkspace(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
       commands.group('spoke-hosting', (register, context) => registerHosting(register, { ...runtime, ...spokeHosting.require(context.infra) }, context), ['infra']),
       ...installationRegistry(runtime),
-      ...(env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? [cloudflareIntegrationWorker(runtime), privateIntegrationNpm(runtime)] : []),
+      ...(env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? [installationIntegrationWorker(runtime), privateIntegrationNpm(runtime)] : []),
       installationTransport(runtime, commands, plugins.digest),
     ],
   };

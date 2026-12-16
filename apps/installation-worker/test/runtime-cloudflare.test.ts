@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { KernelContext } from '@platfolio/kernel';
-import { cloudflareIntegrationWorker } from '../src/integration-cloudflare.ts';
+import { installationIntegrationWorker } from '../src/runtime-integrations.ts';
 import { packIntegration } from '../../../scripts/integration-release.ts';
 import { inspectIntegrationTarball } from '../../../packages/integration-marketplace/src/index.ts';
 import { integrationReleaseId } from '../../../packages/contracts/src/integration-state.ts';
@@ -29,7 +29,7 @@ test('verifies the exact Cloudflare bundle, uses the scoped Vault grant, and rec
   let writes = 0;
   let ownershipWrites = 0;
   const txt = { id: 'c'.repeat(32), name: '_railway-verify.' + scope.hostname, type: 'TXT', content: 'fixture-owner-token' };
-  const worker = cloudflareIntegrationWorker({
+  const worker = installationIntegrationWorker({
     workerKey, team: teamId, directory,
     marketplace: { async browseProduct(path) {
       assert.equal(path, '/integrations/cloudflare/releases/' + releaseId);
@@ -65,7 +65,8 @@ test('verifies the exact Cloudflare bundle, uses the scoped Vault grant, and rec
     return Response.json({ success: true, result: writes ? [record] : [] });
   });
   const server = createServer();
-  const cleanup = await worker.onBoot!({ server: { mountGateway(_path: string, handler: RequestListener) {
+  const cleanup = await worker.onBoot!({ server: { mountGateway(path: string, handler: RequestListener) {
+    if (path !== '/runtime-integrations/installation') return () => {};
     server.on('request', handler);
     return () => server.off('request', handler);
   } } } as unknown as KernelContext);
@@ -103,5 +104,7 @@ test('verifies the exact Cloudflare bundle, uses the scoped Vault grant, and rec
   assert.equal(writes, 1);
   assert.equal(ownershipWrites, 1);
   online = false;
+  assert.equal((await call(prepare)).status, 201);
+  await writeFile(join(directory, 'verified-integration-releases', releaseId), JSON.stringify([digest, version]));
   assert.equal((await call(prepare)).status, 201);
 });

@@ -1,7 +1,7 @@
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import type { CloudflareTarget } from '../../../packages/contracts/src/cloudflare-domain-integration.ts';
 import { effectiveIntegration } from '../../../packages/contracts/src/integration-state.ts';
-import type { CloudflareDnsBinding } from './cloudflare-runtime-driver.ts';
+import type { CloudflareDnsBinding } from './installation-integration-driver.ts';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { appDomains, type ManagedAppDns } from '@platfolio/deployments/domains';

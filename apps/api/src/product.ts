@@ -1,6 +1,6 @@
 import { codexRuntimeDriver } from './codex-runtime-driver.ts';
 import { privateIntegrationNpmIntake } from './private-integration-npm.ts';
-import { cloudflareRuntimeDriver } from './cloudflare-runtime-driver.ts';
+import { installationIntegrationDriver } from './installation-integration-driver.ts';
 import { sandboxIntegrationDriver } from '../../../packages/kernel/src/integration-sandbox.ts';
 import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -180,7 +180,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
         ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(), ...(customer ? {
-          'installation-worker': cloudflareRuntimeDriver(customer, fetchKeys),
+          'installation-worker': installationIntegrationDriver(customer, fetchKeys),
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.')) : undefined;

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -64,6 +64,7 @@ export async function packIntegration(integration: OfficialIntegration, version:
     const integrity = integrationTarballIntegrity(bytes);
     const { evidence } = await inspectIntegrationTarball({ name, version }, bytes, integrity);
     execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-package-lock', path], { cwd: clean });
+    await access(join(clean, 'node_modules', name, 'CHANGELOG.md'));
     const capabilities = evidence.manifest.platfolioIntegration.capabilities.map(capability => capability.name).sort();
     execFileSync(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';

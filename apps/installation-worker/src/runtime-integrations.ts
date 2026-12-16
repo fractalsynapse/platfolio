@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { matchesWorkerCredential, type ExtensionDescriptor } from '@platfolio/kernel';
 import { cordisIntegrationDriver } from '../../../packages/kernel/src/runtime-integrations.ts';
 import {
-  cloudflareWorkerCommand, cloudflareZoneProjection, type CloudflareGrant, type CloudflareReview, type CloudflareTarget,
+  cloudflareZoneProjection, type CloudflareGrant, type CloudflareReview, type CloudflareTarget,
 } from '../../../packages/contracts/src/cloudflare-domain-integration.ts';
+import { installationIntegrationCommand, type InstallationIntegrationCommand } from '../../../packages/contracts/src/installation-integration.ts';
 
 type Driver = ReturnType<typeof cordisIntegrationDriver>;
 type Mounted = Awaited<ReturnType<Driver['start']>>;
+type Registration = { name: string; mount: Mounted };
 type DnsRecord = { id: string; content: string; proxied: boolean };
 type Request = (path: string, write?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
 type DnsBinding = { connect(input: { zoneId: string; zoneName: string; request: Request }): {
@@ -66,21 +68,31 @@ async function dnsConnection(worker: WorkerOptions, mounted: Mounted, scope: Clo
   }) };
 }
 
-export function cloudflareIntegrationWorker(worker: WorkerOptions, request: typeof fetch = fetch): ExtensionDescriptor {
-  const running = new Map<string, { mount: Mounted; expires: ReturnType<typeof setTimeout> }>();
+export function installationIntegrationWorker(worker: WorkerOptions, request: typeof fetch = fetch): ExtensionDescriptor {
+  const running = new Map<string, Registration & { expires: ReturnType<typeof setTimeout> }>();
   const driver = cordisIntegrationDriver();
   let preparing = 0;
-  async function verifyAdmission(command: Extract<import('../../../packages/contracts/src/cloudflare-domain-integration.ts').CloudflareWorkerCommand,
-    { action: 'prepare' }>) {
+  async function verifyAdmission(command: Extract<InstallationIntegrationCommand, { action: 'prepare' }>) {
     const directory = join(worker.directory, 'verified-integration-releases');
     const path = join(directory, command.releaseId);
-    const expected = JSON.stringify([command.digest, command.manifest.version]);
-    if (await readFile(path, 'utf8').catch(() => undefined) === expected) return true;
-    const admission = await worker.marketplace.browseProduct('/integrations/cloudflare/releases/' + command.releaseId, {});
-    const release = admission.body as Record<string, unknown> | undefined;
-    if (admission.status !== 200 || release?.id !== command.releaseId || release.package !== '@platfolio/cloudflare' ||
-        release.version !== command.manifest.version || release.bundleDigest !== command.digest ||
-        release.placement !== 'hub_and_spokes') return false;
+    const { name, version } = command.manifest;
+    const expected = JSON.stringify([name, version, command.digest]);
+    const cached = await readFile(path, 'utf8').catch(() => undefined);
+    if (cached === expected ||
+        name === '@platfolio/cloudflare' && cached === JSON.stringify([command.digest, version])) return true;
+    const catalogIds = [name.slice('@platfolio/'.length), 'npm-' + createHash('sha256').update(JSON.stringify(name)).digest('hex')];
+    let admitted = false;
+    for (const id of catalogIds) {
+      const admission = await worker.marketplace.browseProduct('/integrations/' + encodeURIComponent(id) + '/releases/' + command.releaseId, {});
+      const release = admission.body as Record<string, unknown> | undefined;
+      if (admission.status === 200 && release?.id === command.releaseId && release.package === name &&
+          release.version === version && release.bundleDigest === command.digest && release.placement === 'hub_and_spokes') {
+        admitted = true;
+        break;
+      }
+      if (admission.status !== 404) return false;
+    }
+    if (!admitted) return false;
     await mkdir(directory, { mode: 0o700, recursive: true });
     await writeFile(path, expected, { mode: 0o600 });
     return true;
@@ -92,10 +104,10 @@ export function cloudflareIntegrationWorker(worker: WorkerOptions, request: type
     clearTimeout(binding.expires);
     await binding.mount.dispose();
   }
-  function touch(handle: string, mount: Mounted) {
+  function touch(handle: string, registration: Registration) {
     const earlier = running.get(handle);
     if (earlier) clearTimeout(earlier.expires);
-    running.set(handle, { mount, expires: setTimeout(() => void close(handle).catch(() => undefined), 120_000).unref() });
+    running.set(handle, { ...registration, expires: setTimeout(() => void close(handle).catch(() => undefined), 120_000).unref() });
   }
   const handler: RequestListener = (incoming, response) => {
     function reply(status: number, body: unknown = null) {
@@ -111,7 +123,7 @@ export function cloudflareIntegrationWorker(worker: WorkerOptions, request: type
         if (size > 12 * 1024 * 1024) return reply(422);
         chunks.push(chunk);
       }
-      const input = cloudflareWorkerCommand.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      const input = installationIntegrationCommand.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       if (!input.success) return reply(422);
       const command = input.data;
       if (worker.team !== ('teamId' in command ? command.teamId : command.scope.teamId)) return reply(404);
@@ -124,23 +136,23 @@ export function cloudflareIntegrationWorker(worker: WorkerOptions, request: type
         try {
           const capabilities = command.manifest.platfolioIntegration.capabilities
             .filter(({ targets }) => targets.some(target => target.role === 'spoke' && target.process === 'installation-worker')).map(item => item.name);
+          if (!capabilities.length) return reply(422);
           if (!await verifyAdmission(command)) return reply(403);
-          if (capabilities.length !== 2 || !capabilities.includes('dns') || !capabilities.includes('object-storage')) return reply(422);
           const mount = await driver.start({ revision: { scope: { kind: 'workspace' }, package: command.manifest.name,
-            releaseId: handle, changeId: handle, revision: 1, installationRole: 'spoke' },
+            releaseId: command.releaseId, changeId: handle, revision: 1, installationRole: 'spoke' },
             artifact: { bundle, tarball: new Uint8Array(), evidence: {
               manifest: command.manifest, bundleDigest: command.digest, tarballDigest: command.digest, integrity: '',
             } }, capabilities, target: { role: 'spoke', process: 'installation-worker' } });
-          touch(handle, mount);
-          return reply(201, { handle });
+          touch(handle, { name: command.manifest.name, mount });
+          return reply(201, { handle, capabilities });
         } finally {
           preparing--;
         }
       }
       if (command.action === 'close') { await close(command.handle); return reply(200); }
       const active = running.get(command.handle);
-      if (!active) return reply(404);
-      touch(command.handle, active.mount);
+      if (active?.name !== '@platfolio/cloudflare') return reply(404);
+      touch(command.handle, active);
       const selection = await dnsConnection(worker, active.mount, command.scope, request);
       if (!selection) return reply(422, { blocker: 'Authorize a Cloudflare zone for this platform and environment.' });
       const { dns, ...grant } = selection;
@@ -162,12 +174,14 @@ export function cloudflareIntegrationWorker(worker: WorkerOptions, request: type
     })().catch(() => { if (!response.headersSent) reply(503); else response.destroy(); });
   };
   return {
-    id: 'runtime-cloudflare',
+    id: 'runtime-installation-integrations',
     requires: ['server'],
     onBoot({ server }) {
-      const remove = server.mountGateway('/runtime-integrations/cloudflare', handler);
+      const remove = server.mountGateway('/runtime-integrations/installation', handler);
+      const removeCloudflare = server.mountGateway('/runtime-integrations/cloudflare', handler);
       return async () => {
         remove();
+        removeCloudflare();
         await Promise.allSettled([...running.keys()].map(close));
       };
     },

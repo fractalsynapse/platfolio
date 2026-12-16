@@ -14,7 +14,8 @@
     "directory": "integrations/github"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "exports": {
     "import": "./dist/index.mjs"
