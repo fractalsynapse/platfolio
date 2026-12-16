@@ -89,7 +89,12 @@ function managedDatabaseEvidence(environment: InfraPlan['environments'][number],
   }).slice(0, 100);
 }
 
-export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, workspaceId?: string) {
+type DeploymentObservation = Pick<Record, 'providerHostname' | 'serverHostname' | 'placement' | 'managedDatabases'> & {
+  observed: NonNullable<Record['observed']>;
+  projectId: string;
+};
+
+export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, workspaceId?: string): DeploymentObservation | undefined {
   const observed = serviceEvidence(plan, snapshot);
   if (!observed) return;
   const placement = plan.environments.length === 1 ? plan.environments[0] : undefined;
@@ -107,8 +112,13 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
   const verifiedPlacement = placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
     ? snapshot.placement : undefined;
   const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
-  return { observed, projectId: snapshot.projectExternalId, ...(issuedHostname ? plan.provider === 'server' ? { serverHostname: issuedHostname } : { providerHostname: issuedHostname } : {}),
-    ...(verifiedPlacement ? { placement: verifiedPlacement } : {}), ...(managedDatabases.length ? { managedDatabases } : {}) };
+  return {
+    observed, projectId: snapshot.projectExternalId,
+    ...(issuedHostname && plan.provider === 'server' ? { serverHostname: issuedHostname } : {}),
+    ...(issuedHostname && plan.provider === 'railway' ? { providerHostname: issuedHostname } : {}),
+    ...(verifiedPlacement ? { placement: verifiedPlacement } : {}),
+    ...(managedDatabases.length ? { managedDatabases } : {}),
+  };
 }
 
 export function switchEvidence(record: Record, plan: InfraPlan) {
