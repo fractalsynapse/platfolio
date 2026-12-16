@@ -9,7 +9,7 @@ import {
   integrationPackageName, integrationVersion, runtimeIntegrationManifest,
   type RuntimeIntegrationManifest,
 } from '../../contracts/src/runtime-integration.ts';
-import { runtimeIntegrationSdkVersion } from '../../plugin-sdk/src/index.ts';
+import { runtimeIntegrationSdkVersion } from '../../plugin-sdk/src/runtime-integration.ts';
 
 const npmOrigin = 'https://registry.npmjs.org';
 const tarballLimit = 16 * 1024 * 1024;

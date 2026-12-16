@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/index.ts';
+import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 const pinnedImage = z.string().regex(/^\S+@sha256:[a-f0-9]{64}$/);
 const connection = z.strictObject({

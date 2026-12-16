@@ -3,7 +3,7 @@ import { railwayInstallationAccess, railwayInstallationProvider, replayRailwayIn
 import { railwayBackupSchedules, railwayCheckpointBackup, railwayVolumeBackups, reconcileRailwayBackupSchedule } from '../../../packages/contracts/src/railway-backups.ts';
 import { createRailwayServiceDomain } from '../../../packages/contracts/src/railway-service.ts';
 import { railwayServiceDomains } from '../../../packages/contracts/src/railway-domains.ts';
-import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/index.ts';
+import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 export default defineRuntimeIntegration(() => ({
   hosting: {

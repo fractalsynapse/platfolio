@@ -1,7 +1,7 @@
 import { GithubAppProvider, createInstallationAccessToken, dispatchWorkflowRun, readRepositoryFile } from '../../../packages/contracts/src/scm-github.ts';
 import { githubActionsIdentity, matchesGithubBuildRun, matchesGithubWorkflow } from '../../../apps/control-plane/src/github-actions-identity.ts';
 import { imageRegistryPull } from '../../../packages/deployments/src/artifacts/customer-source-images.ts';
-import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/index.ts';
+import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 export default defineRuntimeIntegration(() => ({
   'source-control': {

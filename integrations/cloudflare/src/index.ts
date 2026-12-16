@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/index.ts';
+import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 type ScopedRequest = (path: string, options?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
 const dnsRecord = z.object({
