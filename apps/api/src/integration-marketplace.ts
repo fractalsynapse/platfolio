@@ -12,7 +12,8 @@ import type {
   IntegrationRevision, IntegrationScope, IntegrationSubmission, IntegrationSwitch, PublishedIntegrationRelease,
 } from '../../../packages/contracts/src/integration-state.ts';
 import {
-  fetchIntegrationPackage, IntegrationPackageUnavailable, verifyNpmControlChallenge,
+  fetchIntegrationPackage, IntegrationPackageUnavailable, IntegrationPackageInvalid, verifyNpmControlChallenge,
+  type IntegrationPackageIdentity, type IntegrationPackageArtifact,
 } from '../../../packages/integration-marketplace/src/index.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
@@ -45,7 +46,7 @@ export interface IntegrationMarketplaceOptions {
   isAdministrator(operator: Operator): Promise<boolean>;
   registryRequest?: typeof fetch;
   hubCatalog?: RemoteCatalog | undefined;
-  npmReadGrant?(scope: { teamId: string; actorId: string }, name: string): Promise<string | undefined>;
+  privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
   verifyProvenance?(submission: IntegrationSubmission): Promise<IntegrationSubmission['verified']>;
 }
 
@@ -169,11 +170,13 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
   async function activationView(row: IntegrationRevision, platformId?: string): Promise<Schemas['IntegrationActivation']> {
     const release = await state.release(row.releaseId);
     if (!release) throw new Error('Retained release unavailable');
+    const withdrawn = role === 'hub' && row.state === 'enabled' && !await state.publication(row.releaseId);
     return {
       id: platformId && row.scope.kind === 'workspace' ? 'effective-' + hash([row.id, platformId]).slice(7) : row.id,
       package: row.package, version: release.evidence.manifest.version, releaseId: release.id,
       bundleDigest: release.evidence.bundleDigest, scope: row.scope.kind, revision: row.revision,
-      state: row.state, observedAt: row.changedAt, ...(platformId ? { platformId } : {}),
+      state: withdrawn ? 'blocked' : row.state, observedAt: row.changedAt, ...(platformId ? { platformId } : {}),
+      ...(withdrawn ? { blocker: 'Hub approval for this release was withdrawn.' } : {}),
       ...(row.previousReleaseId ? { rollbackReleaseId: row.previousReleaseId } : {}),
     };
   }
@@ -274,10 +277,11 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       return { status: 422, reason: 'Official packages require a Platfolio release attestation' };
     }
     const artifact = await fetchIntegrationPackage({ name: input.package, version: input.version }, { fetch: request }).catch(error => {
-      if (error instanceof IntegrationPackageUnavailable) return undefined;
+      if (error instanceof IntegrationPackageUnavailable || error instanceof IntegrationPackageInvalid) return error;
       throw error;
     });
-    if (!artifact) return { status: 422, reason: 'The exact public npm release is unavailable' };
+    if (artifact instanceof IntegrationPackageInvalid) return { status: 422, reason: artifact.message };
+    if (artifact instanceof IntegrationPackageUnavailable) return { status: 422, reason: 'The exact public npm release is unavailable' };
     if (await teamAccess(teamId, operator.person.id, true) !== 200) return { status: 403 };
     const release = await state.retain(artifact);
     const submission = await state.submit({
@@ -320,12 +324,15 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     if (allowed !== 200) return { status: allowed };
     if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
     const input = body as Schemas['IntegrationPackageSelection'];
-    const token = await options.npmReadGrant?.({ teamId, actorId: operator.person.id }, input.package);
-    const artifact = await fetchIntegrationPackage({ name: input.package, version: input.version },
-      { fetch: request, ...(token ? { token } : {}) }).catch(error => {
-      if (error instanceof IntegrationPackageUnavailable) return undefined;
+    const selection = { name: input.package, version: input.version };
+    const artifact = await fetchIntegrationPackage(selection, { fetch: request }).catch(error => {
+      if (error instanceof IntegrationPackageUnavailable) return options.privateIntake?.(teamId, selection);
+      throw error;
+    }).catch(error => {
+      if (error instanceof IntegrationPackageInvalid) return error;
       throw error;
     });
+    if (artifact instanceof IntegrationPackageInvalid) return { status: 422, reason: artifact.message };
     if (!artifact) return { status: 422, reason: 'The exact npm release is unavailable' };
     if (await teamAccess(teamId, operator.person.id, true) !== 200) return { status: 403 };
     const release = await state.retain(artifact);
@@ -465,7 +472,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           const validation = await state.validation(review.validationId, saved.teamId, saved.actorId);
           if (!validation || validation.releaseId !== review.change.releaseId || validation.expiresAt <= timestamp()) return { status: 412 };
         }
-        const result = await runtime.change(review.change);
+        const result = await runtime.change(review.change, async () =>
+          Date.parse(saved.expiresAt) > Date.now() && await canReview(review, operator));
         if (!('revision' in result)) return result.kind === 'unavailable'
           ? { status: 503, reason: 'A required integration binding did not become ready' }
           : { status: 409, reason: 'The integration revision or release changed' };

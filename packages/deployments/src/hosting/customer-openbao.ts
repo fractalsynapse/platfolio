@@ -1,3 +1,5 @@
+import { privateIntegrationNpmGrant } from '../../../contracts/src/private-integration-npm.ts';
+import { cloudflareGrant, type CloudflareGrant, type CloudflareTarget } from '../../../contracts/src/cloudflare-domain-integration.ts';
 import type { PendingMarketplacePairing } from './spoke-marketplace-pairing.ts';
 import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -30,6 +32,8 @@ const githubPath = 'customer-launch/data/github';
 const registryPath = 'customer-launch/data/registry-upstream';
 const appSecretPath = 'customer-launch/data/app-secrets/';
 const identityPath = 'customer-launch/data/identity/';
+const integrationNpmPath = 'customer-launch/data/integrations/npm/';
+const cloudflareGrantPath = 'customer-launch/data/integrations/cloudflare/';
 const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath, githubPath, registryPath, appSecretPath + '*'].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
@@ -38,6 +42,8 @@ const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath,
   `path "${identityPath}state/*" { capabilities = ["create", "read", "update"] }`,
   `path "${identityPath}clients/*" { capabilities = ["create", "read", "update"] }`,
   'path "customer-launch/metadata/identity/clients/*" { capabilities = ["delete"] }',
+  `path "${cloudflareGrantPath}*" { capabilities = ["read"] }`,
+  `path "${integrationNpmPath}*" { capabilities = ["read"] }`,
 ]).join('\n');
 const settings = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 
@@ -288,6 +294,17 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
         const { grant } = await read<VaultAppSecret>(appSecretKey(address));
         return grant?.services.includes(service) ? grant.value : undefined;
       },
+    },
+    async readPrivateIntegrationNpmGrant(name: string) {
+      const address = integrationNpmPath + createHash('sha256').update(name).digest('hex');
+      const { grant } = await read<unknown>(address);
+      const registered = privateIntegrationNpmGrant.safeParse(grant).data;
+      return registered?.name === name ? registered.token : undefined;
+    },
+    async readCloudflareGrant(scope: CloudflareTarget) {
+      const record = await read<CloudflareGrant>(cloudflareGrantPath + scope.appId + '/' + scope.environment);
+      const grant = cloudflareGrant.safeParse(record.grant).data;
+      return grant ? { grant, version: record.version } : undefined;
     },
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();

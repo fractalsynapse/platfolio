@@ -1,3 +1,6 @@
+import { codexRuntimeDriver } from './codex-runtime-driver.ts';
+import { privateIntegrationNpmIntake } from './private-integration-npm.ts';
+import { cloudflareRuntimeDriver } from './cloudflare-runtime-driver.ts';
 import { sandboxIntegrationDriver } from '../../../packages/kernel/src/integration-sandbox.ts';
 import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -163,7 +166,25 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const recovery = backupsEnabled && customer && customer.ownerSubject
         ? bindSpokeRecovery(contract, context, id, { issuer: config.issuer, subject: customer.ownerSubject, teamId: customer.teamId }, env, siteOrigin)
         : undefined;
-      const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
+      const integrationAttestationToken = env.PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN;
+      const integrationReviewer = env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT;
+      const integrationRunnerOrigin = env.PLATFOLIO_INTEGRATION_RUNNER_ORIGIN;
+      const integrationRunnerToken = env.PLATFOLIO_SANDBOX_RUNNER_TOKEN;
+      let sandbox: ReturnType<typeof sandboxIntegrationDriver> | undefined;
+      if (env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && installation.role === 'spoke' && integrationRunnerOrigin && integrationRunnerToken) {
+        try {
+          sandbox = sandboxIntegrationDriver({ origin: integrationRunnerOrigin, token: integrationRunnerToken });
+        } catch {
+          context.logger.warn('The runtime integration runner configuration is invalid.');
+        }
+      }
+      const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
+        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(), ...(customer ? {
+          'installation-worker': cloudflareRuntimeDriver(customer, fetchKeys),
+        } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
+          sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
+          () => context.logger.warn('Could not dispose a runtime integration binding.')) : undefined;
+      const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting, integrationRuntime) : undefined;
       const health = worker ? bindAppHealth(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
@@ -324,25 +345,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         id, siteOrigin, apiOrigin, workspace.connections, launch);
       const managedUpdates = { local: workspaceUpdates, hub: managedWorkspaceUpdates };
       const acquisitions = bind('marketplace-spoke', () => bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin));
-      const integrationAttestationToken = env.PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN;
-      const integrationReviewer = env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT;
-      const integrationRunnerOrigin = env.PLATFOLIO_INTEGRATION_RUNNER_ORIGIN;
-      const integrationRunnerToken = env.PLATFOLIO_SANDBOX_RUNNER_TOKEN;
-      let sandbox: ReturnType<typeof sandboxIntegrationDriver> | undefined;
-      if (env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && installation.role === 'spoke' && integrationRunnerOrigin && integrationRunnerToken) {
-        try {
-          sandbox = sandboxIntegrationDriver({ origin: integrationRunnerOrigin, token: integrationRunnerToken });
-        } catch {
-          context.logger.warn('The runtime integration runner configuration is invalid.');
-        }
-      }
-      const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
-        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver() },
-          sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
-          () => context.logger.warn('Could not dispose a runtime integration binding.')) : undefined;
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
         role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
-        ...(customer ? { workspaceTeam: customer.teamId } : {}),
+        ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
         async isAdministrator({ claims, person }) {
           if (claims.issuer !== config.issuer) return false;
           if (installation.role === 'hub') return Boolean(integrationReviewer && claims.subject === integrationReviewer);

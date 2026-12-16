@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
+import type { CloudflareReview } from '../../contracts/src/cloudflare-domain-integration.ts';
 import type { Store } from '@platfolio/contracts';
 import type { AppDomainCommand as ProviderCommand, ObservedAppDomains } from '../../contracts/src/app-domain.ts';
 import type { AppDomainTarget } from '../../contracts/src/customer-hosting-commands.ts';
@@ -20,11 +21,22 @@ type Failure = { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string };
 type DomainStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'latestAppDeployment' |
   'readAppDeploymentEvidence' | 'reserveWorkspaceReview' | 'readWorkspaceReview' | 'findWorkspaceReviewByRequest' |
   'recordAppDomainExecution' | 'withAppDeploymentExecution' | 'hasAppRemovalFence'>;
+export interface ManagedDnsReview {
+  changeId: string;
+  bundleDigest: string;
+  zone: CloudflareReview;
+}
+export interface ManagedAppDns {
+  preview(target: Target, hostname: string): Promise<ManagedDnsReview | { blocker: string } | undefined>;
+  apply(target: Target, hostname: string, review: ManagedDnsReview, attach: () => Promise<ObservedAppDomains | undefined>):
+    Promise<{ result: ObservedAppDomains | undefined; managedDns?: 'verified' | 'pending' } | undefined>;
+}
 export type AppDomainReview = {
   kind: 'app-domain';
   command: AppDomainCommand;
   target: Target;
   journalDeploymentId?: string;
+  managedDns?: ManagedDnsReview;
   plan: Plan;
   createdAt: string;
 };
@@ -55,7 +67,7 @@ function domainView(domain: ObservedAppDomains['domains'][number], service: stri
 }
 
 export function appDomains(store: DomainStore, team: string, installationId: string, siteOrigin: string,
-  connection: ReadConnection, worker: Worker) {
+  connection: ReadConnection, worker: Worker, managedDns?: ManagedAppDns) {
   async function targets(address: DeploymentAddress, owner: boolean): Promise<Target[] | Failure> {
     const { teamId, appId, environment, personId } = address;
     if (teamId !== team || !['production', 'staging'].includes(environment)) return { status: 404 };
@@ -108,24 +120,27 @@ export function appDomains(store: DomainStore, team: string, installationId: str
   }
 
   async function reserve(address: DeploymentAddress, journalTarget: Target, command: AppDomainCommand, key: string,
-    activeDeploymentId = journalTarget.service.deploymentId, domainId?: string) {
+    activeDeploymentId = journalTarget.service.deploymentId, domainId?: string, dns?: ManagedDnsReview | { blocker: string }) {
     const { teamId, appId, environment, personId } = address;
     const id = randomUUID();
     const createdAt = new Date().toISOString();
     const expiresAt = new Date(Date.parse(createdAt) + 30 * 60_000).toISOString();
     const intentDigest = intent(installationId, journalTarget, command, domainId);
     const target = withDeployment(journalTarget, activeDeploymentId);
-    const digest = 'sha256:' + hash([intentDigest, activeDeploymentId, id, expiresAt]);
+    const digest = 'sha256:' + hash([intentDigest, activeDeploymentId, id, expiresAt, ...(dns ? [dns] : [])]);
+    const scopedDns = dns && !('blocker' in dns) ? dns : undefined;
     const changes = command.action === 'list' ? [] : [
       `${command.action === 'attach' ? 'Attach' : 'Remove'} ${command.hostname} for ${target.service.service} in ${environment}.`,
       'Keep the Railway service address and the verified deployment.',
+      ...(scopedDns ? ['Set the required routing and ownership records in ' + scopedDns.zone.zoneName + ' using the enabled Cloudflare integration.'] : []),
     ];
     const plan: Plan = { id, digest, expiresAt, scope: { installationId, teamId, appId, environment },
-      action: (command.action === 'list' ? 'probe' : command.action) + '_app_domain', approval: 'human', blockers: [],
+      action: (command.action === 'list' ? 'probe' : command.action) + '_app_domain', approval: 'human',
+      blockers: dns && 'blocker' in dns ? [{ code: 'provider_authorization_required', message: dns.blocker }] : [],
       targetConnection: 'railway', changes,
       review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href } };
     const document: AppDomainReview = { kind: 'app-domain', plan, command, target, createdAt,
-      journalDeploymentId: journalTarget.service.deploymentId };
+      journalDeploymentId: journalTarget.service.deploymentId, ...(scopedDns ? { managedDns: scopedDns } : {}) };
     return store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey: requestKey(key),
       intentDigest, digest, expiresAt, document });
   }
@@ -143,7 +158,8 @@ export function appDomains(store: DomainStore, team: string, installationId: str
     if (!saved) return;
     const href = new URL('/dashboard/operations/' + entry.id, siteOrigin).href;
     const { outcome, observedAt } = saved;
-    const state = outcome === 'observed' ? 'succeeded' : outcome === 'unconfirmed' ? 'uncertain' : 'failed';
+    const state = outcome === 'observed' && saved.managedDns !== 'pending' ? 'succeeded' :
+      outcome === 'unconfirmed' || saved.managedDns === 'pending' ? 'uncertain' : 'failed';
     const message = outcome === 'changed' ? 'The reviewed service or domain changed. Open Domains and request a fresh review.'
       : outcome === 'not-available' ? 'Railway could not attach this hostname. Check that it is available, then review the domain again.'
         : 'Railway did not confirm the change. Check the current records in Domains before retrying.';
@@ -151,8 +167,11 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       state, createdAt: review.createdAt, updatedAt: observedAt, link: { rel: 'operation', href },
       ...(review.command.action !== 'list' ? { planId: entry.id } : {}),
       evidence: [{ source: 'provider', freshness: 'current', observedAt, result: outcome === 'observed' ? 'verified' : 'unknown',
-        reference: review.command.action === 'list' ? 'Domain evidence checked' : review.command.hostname }],
-      blockers: outcome === 'observed' ? [] : [{ code: 'precondition_failed', message }],
+        reference: review.command.action === 'list' ? 'Domain evidence checked' : review.command.hostname },
+      ...(saved.managedDns ? [{ source: 'provider' as const, freshness: 'current' as const, observedAt,
+        result: saved.managedDns === 'verified' ? 'verified' as const : 'unknown' as const, reference: 'Cloudflare DNS readback' }] : [])],
+      blockers: saved.managedDns === 'pending' ? [{ code: 'provider_state_uncertain', message: 'Cloudflare did not verify the required DNS records. Check DNS and HTTPS independently in Domains.' }]
+        : outcome === 'observed' ? [] : [{ code: 'precondition_failed', message }],
     };
     return { status: 202, body, location: href } as const;
   }
@@ -172,9 +191,16 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       if (!scope.some((target) => hash(targetKey(target)) === hash(targetKey(journalTarget)))) {
         return { status: 412, reason: 'The applied deployment changed. Open Domains and request a fresh review.' } as const;
       }
-      const result = await worker({ ...review.target, command: review.command }).catch(() => undefined);
+      if (review.plan.blockers.length) return { status: 422, reason: review.plan.blockers[0]!.message } as const;
+      const attach = () => worker({ ...review.target, command: review.command }).catch(() => undefined);
+      const execution = review.managedDns && review.command.action === 'attach'
+        ? await managedDns?.apply(review.target, review.command.hostname, review.managedDns, attach)
+        : { result: await attach() };
+      if (!execution) return { status: 412, reason: 'The reviewed Cloudflare integration or zone changed. Request a fresh domain review.' } as const;
+      const { result, managedDns: dns } = execution;
       const stored = await store.recordAppDomainExecution(entry.id, entry.actorId, approvalId, {
         outcome: result?.outcome ?? 'unconfirmed', observedAt: result?.observedAt ?? new Date().toISOString(),
+        ...(dns ? { managedDns: dns } : {}),
       });
       return stored && operation(review, stored) || unavailable;
     }) ?? { status: 409, reason: 'Wait for the current app operation, then try again.' } as const;
@@ -225,7 +251,8 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       }
       if (command.action === 'detach' && !observed.domains.some(({ id, host }) =>
         id === command.domainId && host === command.hostname)) return { status: 404 } as const;
-      return planResult(await reserve(address, target, command, key, observed.activeDeploymentId),
+      const dns = command.action === 'attach' ? await managedDns?.preview(target, command.hostname) : undefined;
+      return planResult(await reserve(address, target, command, key, observed.activeDeploymentId, undefined, dns),
         intent(installationId, target, command));
     },
     async probe(address: DeploymentAddress, domainId: string, key: string) {

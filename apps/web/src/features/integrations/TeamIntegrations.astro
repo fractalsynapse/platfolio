@@ -74,7 +74,7 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
               <input type="hidden" name="package" value={item.package} />
               <input type="hidden" name="platformId" value={item.platformId} />
               <input type="hidden" name="revision" value={inherited ? 0 : item.revision} />
-              {item.state === 'enabled' ? <button class="button secondary" name="action" value="disable">Review disable</button>
+              {item.state !== 'disabled' ? <button class="button secondary" name="action" value="disable">Review disable</button>
                 : <><input type="hidden" name="releaseId" value={item.releaseId} /><button class="button secondary" name="action" value="enable">Review re-enable</button></>}
             </form>
             {item.rollbackReleaseId && !inherited && <form method="post">

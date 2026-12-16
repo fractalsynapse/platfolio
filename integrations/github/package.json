@@ -94,7 +94,26 @@
             "access": "read"
           }
         ]
+      },
+      {
+        "name": "app-identity",
+        "targets": [
+          {
+            "role": "spoke",
+            "process": "api"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "verify-account",
+            "resource": "github-oauth-grant",
+            "access": "read"
+          }
+        ]
       }
     ]
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

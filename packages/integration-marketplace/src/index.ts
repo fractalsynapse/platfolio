@@ -1,5 +1,5 @@
 export {
-  fetchIntegrationPackage, inspectIntegrationTarball, integrationTarballIntegrity, IntegrationPackageUnavailable,
+  fetchIntegrationPackage, inspectIntegrationTarball, integrationTarballIntegrity, IntegrationPackageUnavailable, IntegrationPackageInvalid,
   type IntegrationPackageArtifact, type IntegrationPackageEvidence, type IntegrationPackageIdentity,
 } from './package-intake.ts';
 export { officialIntegrations, selectIntegrationReleases, stableIntegrationVersion,
