@@ -27,6 +27,10 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
       reply(404, null);
       return;
     }
+    if (!integrations && (request.headers[providerBindingHeader] || request.headers[registryBindingHeader])) {
+      reply(503, { message: 'The worker cannot accept this scoped integration binding.' });
+      return;
+    }
     void (async () => {
       let text = '';
       for await (const chunk of request) {

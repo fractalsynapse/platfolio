@@ -14,12 +14,17 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
   const dispatchers = new WeakMap<object, { commands: ReturnType<typeof installationCommands>; provider?: SpokeHosting }>();
   return async (bindings: Readonly<Partial<Record<RuntimeIntegrationCapability, object>>>, release: string, capability: RuntimeIntegrationCapability,
     command: ProviderCommand, reply: Reply) => {
-    let dispatcher = dispatchers.get(bindings);
+    const binding = bindings[capability];
+    if (!binding) {
+      reply(503, { message: 'Enable a release that provides the required capability.' });
+      return;
+    }
+    let dispatcher = dispatchers.get(binding);
     if (!dispatcher) {
-      const picked = bindings[capability] as {
+      const picked = binding as {
         createSpoke?: (options: InstallationRuntime['providerOptions']) => SpokeHosting;
         createConnection?: (vault: InstallationRuntime['bao']) => InstallationRuntime['github'];
-      } | undefined;
+      };
       const commands = installationCommands();
       let provider: SpokeHosting | undefined;
       if (typeof picked?.createSpoke === 'function') {
@@ -42,7 +47,7 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
         return;
       }
       dispatcher = { commands, ...(provider ? { provider } : {}) };
-      dispatchers.set(bindings, dispatcher);
+      dispatchers.set(binding, dispatcher);
     }
     const { commands, provider } = dispatcher;
     if (command.action === 'hosting-identity') {

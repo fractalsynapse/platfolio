@@ -166,5 +166,14 @@ test('enables worker adapters only once their exact approved bundles load on the
       assert.equal(railwayReads, 1);
     }
   }
+  const legacyTransport = await installationTransport(installed, handlers, 'fixture').onBoot!(context);
+  try {
+    const stale = await fetch(workerUrl + '/launch', { method: 'POST',
+      headers: { Authorization: 'Bearer ' + workerKey, [providerBindingHeader]: randomUUID() },
+      body: JSON.stringify({ action: 'github-connection-status' }) });
+    assert.equal(stale.status, 503, 'a worker without the feature refuses a scoped request');
+  } finally {
+    if (typeof legacyTransport === 'function') await legacyTransport();
+  }
   assert.equal(builtInCalls, 0);
 });
