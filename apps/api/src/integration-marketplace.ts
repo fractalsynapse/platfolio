@@ -478,7 +478,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       if (review.plan.scope.installationId !== installationId || review.change.actorId !== personId ||
           review.change.scope.kind !== 'workspace' && !await canOwnScope(review.change.scope, personId)) return;
       const row = await state.applied(review.change);
-      return row ? { status: 200 as const, body: operation(review, row) } : undefined;
+      if (!row) return;
+      const body = operation(review, row);
+      return { status: 202 as const, body, location: body.link.href };
     },
   };
 }

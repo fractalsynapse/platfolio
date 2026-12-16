@@ -95,7 +95,6 @@ services:
       target: support-worker
     environment:
       PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
-      PLATFOLIO_INTEGRATION_MARKETPLACE:
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_SUPPORT_PROJECT:
       PLATFOLIO_SUPPORT_PUBLISHER:
@@ -129,6 +128,7 @@ services:
       PORT: '4321'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile
+      PLATFOLIO_INTEGRATION_MARKETPLACE:
       PLATFOLIO_URL: http://localhost:8082
       PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
       PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080

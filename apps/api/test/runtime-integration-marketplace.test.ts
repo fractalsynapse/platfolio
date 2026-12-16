@@ -123,6 +123,9 @@ test('assembled hub serves exact integration reviews, activates an approved team
   });
   assert.equal(execution.response.status, 202);
   assert.equal(execution.data?.state, 'succeeded');
+  const observed = await rest.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: plan.data.id } } });
+  assert.equal(observed.response.status, 202);
+  assert.deepEqual(observed.data, execution.data);
   const installed = await rest.GET('/teams/{teamId}/integrations/installed', { headers: owner, params: { path } });
   assert.equal(installed.data?.items[0]?.releaseId, officialRelease);
   assert.equal(installed.data?.items[0]?.revision, 1);
