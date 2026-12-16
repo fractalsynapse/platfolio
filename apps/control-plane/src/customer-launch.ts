@@ -4,7 +4,7 @@ import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_
 import type { HostingPlugin } from '@platfolio/kernel';
 import { managedDatabaseIssues, type InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
-import { providerBindingHeader, registryBindingHeader, scopedProviderCommand,
+import { objectStorageBindingHeader, providerBindingHeader, registryBindingHeader, scopedProviderCommand,
   type ProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 
 export const privateOperationTimeoutMs = 720_000;
@@ -19,7 +19,7 @@ export interface CustomerLaunchConfig {
 
 type WorkerResult = { ok: true; body: unknown; status?: never; detail?: never } |
   { ok: false; status: number | undefined; detail?: unknown; body?: never };
-type ProviderRoute = (command: ProviderCommand, send: (handle: string, registry?: string) => Promise<WorkerResult>,
+type ProviderRoute = (command: ProviderCommand, send: (handle: string, registry?: string, objectStorage?: string) => Promise<WorkerResult>,
   platformId?: string) => Promise<WorkerResult>;
 const providerRoutes = new WeakMap<CustomerLaunchConfig, ProviderRoute>();
 
@@ -81,13 +81,13 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       if (providerRoute && scopedProviderCommand(data)) return providerRoute(data, send, platformId);
       return send();
 
-      async function send(binding?: string, registry?: string): Promise<WorkerResult> {
+      async function send(binding?: string, registry?: string, objectStorage?: string): Promise<WorkerResult> {
         try {
           const recovery = data.action === 'hosting-recovery-inventory';
           const verifyRecoveryImages = data.action === 'hosting-recovery-inventory' && data.body.verifyImages;
           const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
           const response = await request(config.workerUrl + '/launch', {
-            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-app-provider' || action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
               : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' || action === 'marketplace-submit-release' ? privateOperationTimeoutMs
               : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
               : action === 'hosting-app-backups' ? 120_000
@@ -99,12 +99,13 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
               : action === 'railway-workspace-token' ? 25_000
               : recovery || ['initialize', 'unlock', 'vault-recovery', 'callback', 'hosting-remove', 'marketplace-verify-install', 'marketplace-verify-receipt'].includes(action) ? 120_000 : 15000),
             headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json',
-              ...(binding ? { [providerBindingHeader]: binding } : {}), ...(registry ? { [registryBindingHeader]: registry } : {}) },
+              ...(binding ? { [providerBindingHeader]: binding } : {}), ...(registry ? { [registryBindingHeader]: registry } : {}),
+              ...(objectStorage ? { [objectStorageBindingHeader]: objectStorage } : {}) },
             body: JSON.stringify(data),
           });
           if (!response.ok) {
             const releaseRequest = action === 'hosting-rollback-images' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
-            const detail: unknown = (releaseRequest || recovery || retainedLifecycle || action === 'hosting-app-backups' || action === 'marketplace-verify-install') && response.status === 409
+            const detail: unknown = action === 'hosting-app-provider' ? await response.json().catch(() => undefined) : (releaseRequest || recovery || retainedLifecycle || action === 'hosting-app-backups' || action === 'marketplace-verify-install') && response.status === 409
               ? await response.json().catch(() => undefined) : undefined;
             return { ok: false as const, status: response.status, detail };
           }

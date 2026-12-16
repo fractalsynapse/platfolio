@@ -9,6 +9,7 @@ import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runti
 
 export default defineRuntimeIntegration(() => ({
   hosting: {
+    reviewedAppBuckets: 1,
     createSpoke: railwaySpokeWorker,
     provider: (...options: ConstructorParameters<typeof RailwayInfraProvider>) => new RailwayInfraProvider(...options),
     domains: railwayServiceDomains,

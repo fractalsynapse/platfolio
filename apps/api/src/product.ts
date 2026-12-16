@@ -1,3 +1,7 @@
+import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
+import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
+import type { ReviewAppIntegrations } from '../../../packages/deployments/src/deployment-reviews.ts';
 import { codexRuntimeDriver } from './codex-runtime-driver.ts';
 import { privateIntegrationNpmIntake } from './private-integration-npm.ts';
 import { installationIntegrationDriver } from './installation-integration-driver.ts';
@@ -154,10 +158,46 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       ].filter((binding) => binding !== undefined);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
         customDomainsEnabled, domainChecks);
-      const readHosting: ReadConnection = async (scope) =>
-        config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = localHosting;
       const worker = customer && customerLaunch(customer, fetchKeys);
+      const readServerConnection = async (teamId: string, appId?: string, metadataOnly = false) => {
+        if (!integrationRuntime || !worker || teamId !== customer?.teamId) return;
+        const response = await worker.call(metadataOnly ? 'server-connection-info' : 'hosting-server-connection', undefined, appId);
+        if (!response.ok) return;
+        const info = serverConnectionInfo.safeParse(response.body).data;
+        if (info?.teamId === teamId) return info;
+      };
+      const readHosting: ReadConnection = async (scope, connectionId = 'railway') => {
+        if (customer?.teamId !== scope.teamId) return;
+        if (connectionId === 'server') return readServerConnection(scope.teamId, scope.appId);
+        if (connectionId === 'railway') return spokeRailway?.status();
+      };
+      const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan) => {
+        const required = [...(plan.provider === 'server' ? ['server' as const] : []),
+          ...(appBucketInputs(plan).length ? ['cloudflare' as const] : [])];
+        let evidence: AppIntegrationEvidence = {};
+        for (const adapter of required) {
+          if (adapter === 'cloudflare' && plan.provider === 'railway') {
+            const railway = await worker?.call('hosting-app-provider', { adapter: 'railway', mode: 'preview', target, plan });
+            if (!railway?.ok) return { blocker: { code: 'unsupported_capability',
+              message: 'Enable a Railway release that supports reviewed R2 attachment.' } };
+          }
+          const response = await worker?.call('hosting-app-provider', { adapter, mode: 'preview', target, plan });
+          const selected = response?.ok ? appIntegrationEvidence.safeParse(response.body).data : undefined;
+          if (adapter === 'server' ? !selected?.server : !selected?.r2) {
+            const providerMessage = !response?.ok && appProviderProblem.safeParse(response?.detail).data;
+            return { blocker: { code: 'provider_authorization_required', message: providerMessage ? providerMessage.message :
+              adapter === 'server' ? 'Enable Server and verify the SSH placement for this app environment.' :
+                'Enable Cloudflare and authorize the exact R2 bucket for this app environment.' } };
+          }
+          evidence = { ...evidence, ...selected };
+        }
+        return { evidence };
+      };
+      async function serverApp(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget, plan: InfraPlan) {
+        const response = await worker?.call('hosting-app-provider', { adapter: 'server', mode, target, plan });
+        if (response?.ok) return mode === 'rollback-check' ? true as const : StateSnapshotSchema.safeParse(response.body).data;
+      }
       const processing = customer && workerProcessing(context.store, id, customer.teamId, customer.workerKey);
       const processingIngress = processing && bindWorkerProcessing(contract, processing);
       const checkpointService = customer && worker && appCheckpoints(context.store, id, siteOrigin, customer.teamId, readHosting,
@@ -194,7 +234,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const stopGithubMarketplace = integrationRuntime && installation.role === 'hub' &&
         bindGithubMarketplaceRuntime(context.store.runtimeIntegrations, integrationRuntime);
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting, integrationRuntime) : undefined;
-      const health = worker ? bindAppHealth(contract, context, worker, id, siteOrigin, readHosting) : undefined;
+      const health = worker ? bindAppHealth(contract, context, worker, id, siteOrigin, readHosting, async (target, plan) => {
+        const snapshot = await serverApp('observe', target, plan);
+        if (typeof snapshot === 'object') return snapshot;
+      }) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
         const response = await worker.call('hosting-volume-check', input);
@@ -247,7 +290,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys,
         integrationRuntime && customer ? { teamId: customer.teamId, store: context.store, runtime: integrationRuntime } : undefined);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
-        checkVolumes,
+        checkVolumes, serverApp,
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
         async apply(target, plan) {
           const response = await worker.call('hosting-apply', { target, plan });
@@ -399,10 +442,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
       }, starters) : undefined;
       const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect,
-        async (scope, connectionId) => {
-          if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
-          return (await spokeRailway?.status())?.status === 'verified';
-        }, checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined, domains);
+        async (scope, connectionId) => (await readHosting(scope, connectionId))?.status === 'verified',
+        checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined, domains);
       const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
@@ -410,7 +451,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes,
         deploymentExecutor ? deploymentExecutor.previewRollback : undefined,
         deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
-        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined);
+        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined, reviewAppIntegrations);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         setOpenAppDestination: appEnvironments?.openAppTool,
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
@@ -421,7 +462,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
       const setup = bind('workspace-setup', () => bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status));
-      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub);
+      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, teamId => readServerConnection(teamId, undefined, true));
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }, operator) => {
         const operationId = String(path.operationId);

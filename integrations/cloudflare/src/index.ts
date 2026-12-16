@@ -97,4 +97,14 @@ async function bindBucket(input: { accountId: string; bucketName: string; creden
     region: 'auto', credentialRef: input.credentialRef };
 }
 
-export default defineRuntimeIntegration(() => ({ dns: { connect: dnsConnection }, 'object-storage': { bindBucket } }));
+async function attachBucket(input: { accountId: string; bucketName: string; credentialRef: string; head: (endpoint: string, bucket: string) => Promise<boolean> }) {
+  const account = resource(input.accountId);
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(input.bucketName) || !/^[a-z][a-z0-9-]{0,63}$/.test(input.credentialRef)) {
+    throw new Error('Expected a scoped R2 bucket grant');
+  }
+  const endpoint = 'https://' + account + '.r2.cloudflarestorage.com';
+  if (!await input.head(endpoint, input.bucketName)) throw new Error('Cloudflare did not verify access to the authorized bucket');
+  return { bucket: input.bucketName, endpoint, region: 'auto' as const, credentialRef: input.credentialRef };
+}
+
+export default defineRuntimeIntegration(() => ({ dns: { connect: dnsConnection }, 'object-storage': { bindBucket, attachBucket } }));

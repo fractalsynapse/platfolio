@@ -15,6 +15,7 @@ import { installationIntegrationDriver } from '../../api/src/installation-integr
 import { scopedCustomerProviderRoute } from '../../api/src/scoped-provider-route.ts';
 import { customerLaunch } from '../../control-plane/src/customer-launch.ts';
 import { authorizeInstallation, bindScopedRailwayAuthorization } from '../../control-plane/src/scoped-installation-authorization.ts';
+import { r2Input } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import { providerBindingHeader } from '../../../packages/contracts/src/scoped-provider-command.ts';
 import { installationCommands } from '../src/commands.ts';
 import { installationIntegrationWorker } from '../src/runtime-integrations.ts';
@@ -52,7 +53,13 @@ test('enables worker adapters only once their exact approved bundles load on the
   let builtInCalls = 0;
   let githubReads = 0;
   let railwayReads = 0;
+  let serverReads = 0;
+  let bucketReads = 0;
+  const fixtureApp = randomUUID();
   const bao = {
+    async readServerGrant() { serverReads++; return undefined; },
+    async readServerPlacement() { return undefined; },
+    async readR2Grant() { bucketReads++; return undefined; },
     async readGithubGrant() { githubReads++; return { version: 0 }; },
     async status() { railwayReads++; return 'sealed'; },
   };
@@ -61,6 +68,7 @@ test('enables worker adapters only once their exact approved bundles load on the
     workerKey, team: teamId, bao, provider: { launch: {}, privateRun() {} },
     providerOptions: { connection, bao, directory, team: teamId, workerKey, marketplace: {}, sources: {} },
     sourceCommands: () => () => assert.fail('The test only uses GitHub connection status'),
+    attachedBucket: () => undefined,
     runWithWorkspaceProvider: (_provider: unknown, invoke: () => Promise<void>) => invoke(),
   } as unknown as InstallationRuntime;
   const handlers = installationCommands();
@@ -100,13 +108,14 @@ test('enables worker adapters only once their exact approved bundles load on the
     ['railway', 'volume-backup'],
     ['github', 'workflow'],
     ['server', 'hosting'],
+    ['cloudflare', 'object-storage'],
   ] as const satisfies ReadonlyArray<readonly [string, RuntimeIntegrationCapability]>;
 
   for (const [name, capability] of packages) {
     const { file, integrity } = await packIntegration(name, version, '0'.repeat(40), directory);
     const artifact = await inspectIntegrationTarball({ name: '@platfolio/' + name, version }, await readFile(join(directory, file)), integrity);
     const release = await state.retain(artifact);
-    const scope = { kind: 'platform', teamId, platformId: 'starter-web' } as const;
+    const scope = { kind: 'platform', teamId, platformId: fixtureApp } as const;
     const change = { scope, package: artifact.evidence.manifest.name, releaseId: release.id, installationRole: 'spoke',
       action: 'enable', expectedRevision: 0, changeId: randomUUID(), actorId: randomUUID() } as const;
     await state.retainPublication({ ...release, placement: 'hub_and_spokes', publisher: 'Platfolio', publishedAt: new Date().toISOString() });
@@ -153,8 +162,28 @@ test('enables worker adapters only once their exact approved bundles load on the
       await assert.rejects(pending!.complete({ code: '', issuer: '', state: pending!.state, error: '' }), /Enable this Railway release/);
       authorize();
     }
+    const digest = 'sha256:' + 'a'.repeat(64);
+    const provider = name === 'server' ? 'server' : 'railway';
+    const target = { id: fixtureApp, teamId, name: 'starter-web', provider, workspaceId: 'fixture-workspace' };
+    const appPlan = { instanceId: fixtureApp, teamId, provider, contract: '1', planHash: 'a'.repeat(64),
+      manifestRef: { template: 'starter-web', version: '1' },
+      environments: [{ name: 'staging', buckets: [], databases: [], domains: [], services: [{
+        name: 'site', image: 'registry.example.test/platfolio-fixtures/site@' + digest, digest, replicas: 1,
+        limits: { cpu: 1, memoryMB: 128 }, env: [], secrets: name === 'cloudflare'
+          ? Object.keys(r2Input).map(name => ({ name, source: 'customer-held' })) : [],
+      }] }] };
+    const preview = { adapter: name, mode: 'preview', target, plan: appPlan };
+    if (name === 'server' || name === 'cloudflare') {
+      const direct = await fetch(workerUrl + '/launch', { method: 'POST',
+        headers: { Authorization: 'Bearer ' + workerKey }, body: JSON.stringify({ action: 'hosting-app-provider', body: preview }) });
+      assert.equal(direct.status, 503);
+      assert.equal((await client.call('hosting-app-provider', preview)).status, 422, 'the packaged adapter requires an app grant');
+    }
     assert.equal((await runtime.change({ ...change, action: 'disable', expectedRevision: 1, changeId: randomUUID() })).kind, 'changed');
     assert.equal(await runtime.use(scope, change.package, 'installation-worker', capability, async () => true), undefined);
+    if (name === 'server' || name === 'cloudflare') {
+      assert.equal((await client.call('hosting-app-provider', preview)).status, 503);
+    }
     if (name === 'github') {
       const inherited = { kind: 'workspace' } as const;
       assert.equal((await runtime.change({ ...change, scope: inherited, changeId: randomUUID() })).kind, 'changed');
@@ -183,5 +212,7 @@ test('enables worker adapters only once their exact approved bundles load on the
   } finally {
     if (typeof legacyTransport === 'function') await legacyTransport();
   }
+  assert.equal(serverReads, 1);
+  assert.equal(bucketReads, 1);
   assert.equal(builtInCalls, 0);
 });

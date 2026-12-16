@@ -3,6 +3,8 @@ import { railwaySpokeWorker } from '@platfolio/deployments/hosting/railway-spoke
 import type { RailwayAuthorizationSession } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
 import { spokeRegistryPort } from '@platfolio/contracts/installation-runtime';
 import { mkdirSync } from 'node:fs';
+import { isR2Input } from '../../../packages/contracts/src/app-provider-integrations.ts';
+import { bucketValue, type CheckedR2 } from './app-integration-hosting.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { customerOpenBao } from '@platfolio/deployments/hosting/customer-openbao';
 import { spokeMarketplacePairing } from '@platfolio/deployments/hosting/spoke-marketplace-pairing';
@@ -42,6 +44,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   }
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const bao = customerOpenBao(baoOrigin, baoSecret, directory);
+  const attachedBucket = new AsyncLocalStorage<CheckedR2>();
   const githubRegistry = new AsyncLocalStorage<GithubRegistryPull>();
   const upstreamRegistry = customerRegistryUpstream(bao.registry, undefined,
     env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? (repository, request, credential) => {
@@ -108,7 +111,20 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
     directory, team, workerKey, bao, marketplace,
     sources: {
       ...customerBuildDeployments(team, registryBackend || undefined, gatewayOrigin, registryKeys || undefined),
-      appSecret: (appId, { environment, name, service }) => bao.appSecrets.read({ appId, environment, name }, service),
+      refreshAppSecret: (appId, { environment, name, service }) => {
+        const attachment = attachedBucket.getStore();
+        return isR2Input(name) && attachment?.address.appId === appId && attachment.address.environment === environment &&
+          attachment.evidence.service === service;
+      },
+      appSecret: async (appId, { environment, name, service }) => {
+        if (env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' && isR2Input(name)) {
+          if (environment === 'staging' || environment === 'production') {
+            return bucketValue(attachedBucket.getStore(), { teamId: team, appId, environment }, service, name);
+          }
+          return;
+        }
+        return bao.appSecrets.read({ appId, environment, name }, service);
+      },
       upstream: upstreamRegistry,
       async retained(artifact, verify) {
         if (!gatewayOrigin || !registryRetention || !registryKeys) return;
@@ -159,6 +175,8 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
     registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands,
     runWithWorkspaceProvider: workspaceProvider.run.bind(workspaceProvider),
+    runWithBucket: attachedBucket.run.bind(attachedBucket),
+    attachedBucket: attachedBucket.getStore.bind(attachedBucket),
     runWithGithubRegistry: githubRegistry.run.bind(githubRegistry),
   };
 }

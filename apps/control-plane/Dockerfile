@@ -30,7 +30,7 @@ FROM node:22-bookworm-slim AS control-plane-runtime
 # to the binary. Without it the driver fails with ENOENT inside a container, which is exactly what happened on
 # the first live run -- and the discovery came from calling the endpoint, not from reading the Dockerfile. A
 # capability the configuration advertises has to be something the artifact can perform.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates openssh-client && rm -rf /var/lib/apt/lists/*
 
 COPY --from=integration-attestation-cli /usr/local/bin/gh /usr/local/bin/gh
 

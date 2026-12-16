@@ -12,7 +12,7 @@ import type { scopedProviderCommand } from '../../../packages/contracts/src/scop
 
 type Driver = ReturnType<typeof cordisIntegrationDriver>;
 type Mounted = Awaited<ReturnType<Driver['start']>>;
-type Registration = { name: string; releaseId: string; mount: Mounted; platformId?: string; users: number; expires?: ReturnType<typeof setTimeout> };
+type Registration = { name: string; releaseId: string; digest: string; mount: Mounted; platformId?: string; users: number; expires?: ReturnType<typeof setTimeout> };
 type DnsRecord = { id: string; content: string; proxied: boolean };
 type Request = (path: string, write?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
 type DnsBinding = { connect(input: { zoneId: string; zoneName: string; request: Request }): {
@@ -156,7 +156,7 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
             await mount.dispose();
             return reply(422);
           }
-          touch(handle, { name, releaseId: command.releaseId, mount, ...(command.platformId ? { platformId: command.platformId } : {}), users: 0 });
+          touch(handle, { name, releaseId: command.releaseId, digest: command.digest, mount, ...(command.platformId ? { platformId: command.platformId } : {}), users: 0 });
           return reply(201, { handle, capabilities });
         } finally {
           preparing--;
@@ -202,7 +202,7 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
   return {
     ...extension,
     async withBinding(handle: unknown, selection: NonNullable<ReturnType<typeof scopedProviderCommand>>,
-      run: (bindings: Mounted['bindings'], releaseId: string) => Promise<void>) {
+      run: (bindings: Mounted['bindings'], releaseId: string, digest: string) => Promise<void>) {
       if (typeof handle !== 'string' || selection.target && selection.target.teamId !== worker.team) return false;
       const active = running.get(handle);
       if (!active || active.name !== selection.package || !active.mount.bindings[selection.capability] ||
@@ -210,7 +210,7 @@ export function installationIntegrationWorker(worker: WorkerOptions, request: ty
       clearTimeout(active.expires);
       active.users++;
       try {
-        await run(active.mount.bindings, active.releaseId);
+        await run(active.mount.bindings, active.releaseId, active.digest);
         return true;
       } finally {
         if (--active.users === 0) {

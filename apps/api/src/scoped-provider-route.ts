@@ -1,5 +1,5 @@
 import { bindCustomerProviderRoute, type CustomerLaunchConfig } from '../../control-plane/src/customer-launch.ts';
-import { isProviderRevocation, scopedProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
+import { isProviderRevocation, scopedBucketCommand, scopedProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 import type { IntegrationScope } from '../../../packages/contracts/src/integration-state.ts';
 import type { Store } from '../../../packages/contracts/src/persistence.ts';
 import type { SourceBuildWorker } from '@platfolio/deployments/builds';
@@ -34,17 +34,25 @@ export function scopedCustomerProviderRoute(worker: CustomerLaunchConfig, store:
         }
       }
     }
+    const requiresBucket = scopedBucketCommand(command);
     return await runtime.use(scope, selected.package, 'installation-worker', selected.capability, async binding => {
       const { handle } = binding as { handle?: string };
       if (!handle) return;
+      const dispatch = async (registry?: string) => {
+        if (!requiresBucket) return send(handle, registry);
+        return await runtime.use(scope, '@platfolio/cloudflare', 'installation-worker', 'object-storage', async storage => {
+          const { handle: storageHandle } = storage as { handle?: string };
+          if (storageHandle) return send(handle, registry, storageHandle);
+        }).catch(() => undefined);
+      };
       if (selected.package === '@platfolio/railway' && selected.target) {
         const withRegistry = await runtime.use(scope, '@platfolio/github', 'installation-worker', 'registry', async registry => {
           const { handle: registryHandle } = registry as { handle?: string };
-          if (registryHandle) return send(handle, registryHandle);
+          if (registryHandle) return { result: await dispatch(registryHandle) };
         }).catch(() => undefined);
-        if (withRegistry) return withRegistry;
+        if (withRegistry) return withRegistry.result;
       }
-      return send(handle);
+      return dispatch();
     }, recorded).catch(() => undefined) ?? { ok: false, status: 503, detail: { code: 'integration_required' } };
   });
 }

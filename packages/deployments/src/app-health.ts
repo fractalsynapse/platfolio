@@ -1,3 +1,5 @@
+import type { HostingTarget } from '../../contracts/src/customer-hosting-commands.ts';
+import type { InfraPlan, StateSnapshot } from '../../contracts/src/infra.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -18,13 +20,14 @@ type HealthStore = Parameters<typeof checkpointSubject>[0] & Pick<Store, 'getTea
   'workerProcessingReports'>;
 export type AppHealthReview = { kind: 'app-health'; probe?: 'worker_processing'; appId: string; environment: string;
   deploymentId: string; before: Types['Pin']; createdAt: string };
+export type CheckServerHealth = (target: HostingTarget, plan: InfraPlan) => Promise<StateSnapshot | undefined>;
 type Assessment = Pick<AppHealthExecution, 'result' | 'sampledAt'>;
 type Probe = { pin: Types['Pin']; observe(): Promise<Assessment> } | { reason: string };
 const checksum = (parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const scopeChanged = { status: 409, reason: 'The health check belongs to a different request. Open the current environment and check again.' } as const;
 
 export function appHealth(store: HealthStore, installationId: string, siteOrigin: string, localTeam: string,
-  hosting: ReadConnection, check: (input: AppDomainTarget) => Promise<ObservedAppDomains | undefined>, now = Date.now) {
+  hosting: ReadConnection, check: (input: AppDomainTarget) => Promise<ObservedAppDomains | undefined>, now = Date.now, checkServer?: CheckServerHealth) {
   async function workerProbe(address: DeploymentAddress, current: AppDeploymentRecord): Promise<Probe> {
     const applied = await rollbackDeployment(store, address, current.id);
     const plan = applied?.review.providerPlan.environments[0];
@@ -45,6 +48,25 @@ export function appHealth(store: HealthStore, installationId: string, siteOrigin
 
   async function endpointProbe(address: DeploymentAddress & { environment: 'staging' | 'production' }, current: AppDeploymentRecord): Promise<Probe> {
     const { teamId, appId, environment, personId } = address;
+    const applied = checkServer && await rollbackDeployment(store, address, current.id);
+    const server = applied?.review.providerPlan.provider === 'server' && applied.review.appIntegrations?.server;
+    if (server) {
+      const { providerPlan, appIntegrations } = applied.review;
+      const app = await store.findAppDraft(teamId, { id: appId });
+      if (!app || !checkServer || !providerPlan.environments[0]?.domains.length) {
+        return { reason: 'Deploy a public HTTPS service on Server before checking its endpoint.' };
+      }
+      const target = { id: appId, name: app.slug, teamId, provider: 'server', workspaceId: server.targetId, appIntegrations };
+      return { pin: applied.pin, async observe() {
+        const snapshot = await checkServer(target, providerPlan).catch(() => undefined);
+        if (!snapshot?.domains.some(({ host, dnsStatus, certificateStatus }) =>
+          host === server.ingress?.hostname && dnsStatus === 'verified' && certificateStatus === 'issued')) return { result: 'unconfirmed' };
+        if (snapshot.projectExternalId !== current.projectId || !current.observed?.every(before =>
+          snapshot.services.some(after => after.name === before.service && after.deployedDigest === before.digest &&
+            after.deploymentId === before.deploymentId))) return { result: 'changed' };
+        return { result: 'verified', sampledAt: snapshot.capturedAt };
+      } };
+    }
     const selected = await checkpointSubject(store, hosting, { teamId, appId, environment }, personId, current.id);
     if ('reason' in selected) return { reason: 'Verify the current deployment and its Railway connection before checking health.' };
     const { workspaceId } = selected.target;

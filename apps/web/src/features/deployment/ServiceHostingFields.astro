@@ -1,4 +1,5 @@
 ---
+import { r2Input } from '../../../../../packages/contracts/src/app-provider-integrations.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { developmentSettings, inputOutputs, inputValue } from './hosting-form.ts';
 import ManagedDatabaseFacts from './ManagedDatabaseFacts.astro';
@@ -11,11 +12,12 @@ interface Props {
   recipeAvailable?: boolean;
   databases?: components['schemas']['HostingManagedDatabase'][] | undefined;
   allowSourceSettings: boolean;
+  allowR2?: boolean;
   issues: components['schemas']['Issue'][];
   origins?: components['schemas']['EnvironmentHostingMappings']['settingOrigins'] | undefined;
 }
 const originLabels = { compose: 'Compose', hosting_defaults: 'Maintainer default', workspace: 'Workspace override' };
-const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, databases, allowSourceSettings, issues, origins } = Astro.props;
+const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, databases, allowSourceSettings, allowR2, issues, origins } = Astro.props;
 ---
 {services.map((service, index) => {
   const mappingIndex = mappings.findIndex(({ service: name }) => name === service.name);
@@ -84,7 +86,7 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
       const provenance = label('inputs/' + mappedIndex);
       const field = index + '-input-' + item;
       return <div class="hosting-input">
-        <label>Source for {input} <select name={field} data-hosting-input>
+        <label>Source for {input} <select name={field} data-hosting-input={input}>
           <option value="">From Compose</option>
           <option value="variable" selected={value === 'variable'}>Environment variable</option>
           <option value="secret" selected={value === 'secret'}>Secret reference</option>
@@ -117,6 +119,10 @@ const { services, mappings, eligibleVolumes, releaseImages, recipeAvailable, dat
       </template>
       <button class="button secondary" type="button" data-add-input>Add input</button>
       <small>Enter the name here. Save its value through Configuration or Vault.</small>
+      {allowR2 && <>
+        <button class="button secondary" type="button" data-attach-r2={Object.keys(r2Input).join(' ')}>Map R2 bucket inputs</button>
+        <small>Choose this on the container that uses the bucket. The deployment review verifies its Cloudflare grant in Vault.</small>
+      </>}
     </div>}
     {allowSourceSettings && developmentSettings.filter(([name]) =>
       issues.some(({ field }) => field === `services.${service.name}.${name}`) || saved?.omitDevelopmentSettings?.includes(name))
@@ -162,11 +168,34 @@ for (const group of document.querySelectorAll<HTMLElement>('[data-extra-inputs]'
   const rows = group.querySelector<HTMLElement>('[data-input-rows]')!;
   const template = group.querySelector('template')!;
   const add = group.querySelector<HTMLButtonElement>('[data-add-input]')!;
-  add.addEventListener('click', () => {
+  function newInput() {
     const item = template.content.cloneNode(true) as DocumentFragment;
-    const input = item.querySelector('input');
+    const field = { input: item.querySelector('input')!, kind: item.querySelector('select')! };
     rows.append(item);
-    input?.focus();
+    return field;
+  }
+  add.addEventListener('click', () => newInput().input.focus());
+  const bucket = group.querySelector<HTMLButtonElement>('[data-attach-r2]');
+  bucket?.addEventListener('click', () => {
+    const service = group.closest('[data-hosting-service]');
+    for (const name of bucket.dataset.attachR2!.split(' ')) {
+      const declared = [...service?.querySelectorAll<HTMLSelectElement>('[data-hosting-input]') ?? []]
+        .find(input => input.dataset.hostingInput === name);
+      if (declared) {
+        const reference = declared.closest('.hosting-input')?.querySelector<HTMLInputElement>('[data-hosting-name] input');
+        if (reference) reference.value = name;
+        declared.value = 'secret';
+        declared.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        const saved = [...rows.querySelectorAll('input')].find(input => input.value === name);
+        if (saved) saved.closest('.hosting-input')!.querySelector('select')!.value = 'secret';
+        else {
+          const { input, kind } = newInput();
+          input.value = name;
+          kind.value = 'secret';
+        }
+      }
+    }
   });
   rows.addEventListener('click', (event) => {
     const target = event.target;
