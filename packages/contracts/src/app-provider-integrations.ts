@@ -87,6 +87,16 @@ export const serverOperation = z.strictObject({ id: z.uuid(), previous: digest.o
 export const serverPayload = z.strictObject({
   operation: serverOperation.optional(),
   compose: serverCompose,
-  secrets: z.record(z.string().regex(/^PLATFOLIO_INPUT_[A-F0-9]{64}$/), z.string().min(1).max(32768)),
+  secrets: z.record(z.string().regex(/^BOUND_INPUT_[A-F0-9]{64}$/), z.string().min(1).max(32768)),
 });
 export type ServerPayload = z.infer<typeof serverPayload>;
+
+export const serverConnectionInfo = z.strictObject({
+  id: z.literal('server'), integrationId: z.literal('server'), label: serverGrant.shape.label,
+  teamId: appProviderScope.shape.teamId, status: z.enum(['verified', 'pending', 'failed']),
+  allowedResources: z.tuple([project]),
+});
+export const appProviderProblem = z.object({ message: z.string().min(1).max(220) });
+export const verifiedR2Bucket = z.strictObject({
+  bucket: r2Grant.shape.bucket, endpoint: z.string(), region: z.literal('auto'), credentialRef: r2Grant.shape.credentialRef,
+});

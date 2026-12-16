@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { appBucketInputs, appIntegrationEvidence, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
+import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import type { ReviewAppIntegrations } from '../../../packages/deployments/src/deployment-reviews.ts';
@@ -165,9 +164,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (!integrationRuntime || !worker || teamId !== customer?.teamId) return;
         const response = await worker.call(metadataOnly ? 'server-connection-info' : 'hosting-server-connection', undefined, appId);
         if (!response.ok) return;
-        const info = z.object({ id: z.literal('server'), integrationId: z.literal('server'), label: z.string().min(1).max(120),
-          teamId: z.literal(teamId), status: z.enum(['verified', 'failed', 'pending']), allowedResources: z.tuple([z.string().min(1).max(63)]) }).safeParse(response.body);
-        if (info.success) return info.data;
+        const info = serverConnectionInfo.safeParse(response.body).data;
+        if (info?.teamId === teamId) return info;
       };
       const readHosting: ReadConnection = async (scope, connectionId = 'railway') => {
         if (customer?.teamId !== scope.teamId) return;
@@ -187,7 +185,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const response = await worker?.call('hosting-app-provider', { adapter, mode: 'preview', target, plan });
           const selected = response?.ok ? appIntegrationEvidence.safeParse(response.body).data : undefined;
           if (adapter === 'server' ? !selected?.server : !selected?.r2) {
-            const providerMessage = !response?.ok && z.object({ message: z.string().min(1).max(220) }).safeParse(response?.detail).data;
+            const providerMessage = !response?.ok && appProviderProblem.safeParse(response?.detail).data;
             return { blocker: { code: 'provider_authorization_required', message: providerMessage ? providerMessage.message :
               adapter === 'server' ? 'Enable Server and verify the SSH placement for this app environment.' :
                 'Enable Cloudflare and authorize the exact R2 bucket for this app environment.' } };

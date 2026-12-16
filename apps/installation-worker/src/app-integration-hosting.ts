@@ -1,8 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { z } from 'zod';
 import {
-  appBucketInputs, appProviderScope, r2Input, serverCompose, serverDeployment, observedServerDeployment, type AppIntegrationEvidence, type AppProviderScope,
+  appBucketInputs, appProviderScope, r2Input, serverCompose, serverDeployment, observedServerDeployment, verifiedR2Bucket, type AppIntegrationEvidence, type AppProviderScope,
   type R2Input, type ServerConnection, type ServerDeployment, type ServerPayload,
 } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import type { CustomerHostingCommand, HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -80,7 +79,7 @@ export async function checkedR2(worker: AppWorker<'readR2Grant'>, binding: objec
       return verified;
     },
   });
-  const bucket = z.object({ bucket: z.string(), endpoint: z.string(), region: z.literal('auto'), credentialRef: z.string() }).parse(result);
+  const bucket = verifiedR2Bucket.parse(result);
   if (!verified || bucket.bucket !== grant.bucket || bucket.endpoint !== endpoint || bucket.credentialRef !== grant.credentialRef) return;
   return {
     evidence: { bucket: grant.bucket, endpoint, service: input.service, vaultRevision: version, bundleDigest },
@@ -118,7 +117,7 @@ function renderServer(plan: InfraPlan, ingress: NonNullable<AppIntegrationEviden
     return;
   }
   const inputs = environment.services.flatMap(({ name: service, secrets }) => secrets.map(({ name }) => ({
-    service, name, variable: 'PLATFOLIO_INPUT_' + sha(JSON.stringify([service, name])).toUpperCase(),
+    service, name, variable: 'BOUND_INPUT_' + sha(JSON.stringify([service, name])).toUpperCase(),
   })));
   const compose = serverCompose.safeParse({
     services: Object.fromEntries(environment.services.map(service => {
