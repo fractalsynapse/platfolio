@@ -34,7 +34,7 @@ export async function packIntegration(integration: OfficialIntegration, version:
   try {
     await Promise.all([mkdir(join(destination, 'dist'), { recursive: true }), mkdir(clean)]);
     const name = '@platfolio/' + integration;
-    const { private: _, dependencies, ...manifest } = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+    const { private: _, dependencies, scripts: _scripts, ...manifest } = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
     if (manifest.name !== name) throw new Error('Unexpected integration package name');
     await Promise.all([
       build({

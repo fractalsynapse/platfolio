@@ -22,7 +22,7 @@ async function pack(overrides: Record<string, unknown> = {}, source = entry) {
     await mkdir(join(dir, 'dist'));
     await writeFile(join(dir, 'dist/index.mjs'), source);
     await writeFile(join(dir, 'package.json'), JSON.stringify({
-      ...identity, scripts: { prepare: 'exit 91', postinstall: 'exit 91' },
+      ...identity, scripts: { preinstall: 'exit 91', postinstall: 'exit 91' },
       platfolioIntegration: descriptor, ...overrides,
     }));
     const [result] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json'], { cwd: dir, encoding: 'utf8' })) as { filename: string }[];
