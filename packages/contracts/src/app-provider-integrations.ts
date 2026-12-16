@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { InfraPlan } from './infra.ts';
+import { bucketInputs } from './app-bucket-inputs.ts';
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const project = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
@@ -36,12 +37,10 @@ export const serverGrant = z.strictObject({
   connection: serverConnection, privateKey: z.string().min(40).max(32768),
 });
 
-export const r2Input = {
-  R2_ENDPOINT: 'endpoint', R2_BUCKET: 'bucket', R2_REGION: 'region', R2_ACCESS_KEY_ID: 'accessKeyId',
-  R2_SECRET_ACCESS_KEY: 'secretAccessKey',
-} as const;
+export const r2Input = bucketInputs;
 export type R2Input = keyof typeof r2Input;
 export const isR2Input = (name: string): name is R2Input => Object.hasOwn(r2Input, name);
+
 export const r2Grant = appProviderScope.extend({
   accountId: z.string().regex(/^[a-f0-9]{32}$/), bucket: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
   service: project, credentialRef: project, accessKeyId: z.string().regex(/^[a-fA-F0-9]{32}$/),
