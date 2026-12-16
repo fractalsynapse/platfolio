@@ -9,6 +9,7 @@ import {
   integrationPackageName, integrationVersion, runtimeIntegrationManifest,
   type RuntimeIntegrationManifest, type IntegrationPackageArtifact, type IntegrationPackageEvidence,
 } from '../../contracts/src/runtime-integration.ts';
+import { boundedBody } from './response-body.ts';
 import { runtimeIntegrationSdkVersion } from '../../plugin-sdk/src/runtime-integration.ts';
 
 const npmOrigin = 'https://registry.npmjs.org';
@@ -47,31 +48,6 @@ export class IntegrationPackageUnavailable extends Error {
   override name = 'IntegrationPackageUnavailable';
 }
 
-async function boundedBody(response: Response, limit: number) {
-  if (!response.body) throw new Error('npm returned an empty response');
-  const reader = response.body.getReader();
-  let complete = false;
-  try {
-    const length = Number(response.headers.get('content-length'));
-    if (length > limit) throw new Error('npm response exceeds the size limit');
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        complete = true;
-        return Buffer.concat(chunks, size);
-      }
-      size += value.byteLength;
-      if (size > limit) throw new Error('npm response exceeds the size limit');
-      chunks.push(value);
-    }
-  } finally {
-    if (!complete) await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-}
-
 interface RegistryOptions {
   /** A registry read grant resolved by the caller within the owning installation. */
   token?: string;
@@ -96,7 +72,7 @@ function registryRequest(options: RegistryOptions) {
       if (response.status === 404) throw new IntegrationPackageUnavailable('This exact npm release is unavailable');
       throw new Error('npm registry returned HTTP ' + String(response.status));
     }
-    return boundedBody(response, limit);
+    return boundedBody(response, limit, 'npm');
   };
 }
 

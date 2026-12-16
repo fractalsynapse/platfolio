@@ -814,9 +814,11 @@ grants no guest network, host mounts, or credential store access.
 
 Enable `PLATFOLIO_INTEGRATION_MARKETPLACE=on` for both API and site after verifying
 the configured runner and provider bindings. A hub reviewer is configured by the
-local issuer's `PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT`. GitHub attestation
-verification requires the `gh attestation` CLI on the hub API and a read grant in
-`PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN`. Community package control can be verified
+local issuer's `PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT`. The hub API uses
+`gh attestation` to verify the exact tarball, signer, and stable tag. Official releases
+use the public Platfolio repository's attestations when no GitHub read grant is configured.
+Set `PLATFOLIO_INTEGRATION_ATTESTATION_TOKEN` to verify GitHub provenance for community
+submissions. Community package control can also be verified
 through the one-time npm dist-tag issued on the submission.
 
 Before enabling this feature on an installation with existing provider connections,

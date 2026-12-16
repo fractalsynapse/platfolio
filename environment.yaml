@@ -1348,7 +1348,7 @@ variables:
     secret: true
     environments: all
     deployedTo: railway:variable
-    note: "Read access for the hub's GitHub attestation verification CLI."
+    note: "Optional GitHub attestation read grant. Official releases can use the public Platfolio repository without a token."
   - name: PLATFOLIO_INTEGRATION_RUNNER_ORIGIN
     kind: value
     secret: false
