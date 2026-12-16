@@ -25,7 +25,7 @@ import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } fro
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
-export type DeploymentWrite = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' |
+export type DeploymentWrite = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' | 'serverHostname' |
   'placement' | 'restoredVolume' | 'removal' | 'configurationDeploymentId'>;
 type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed' | 'recovery_required' | 'removal_dependants';
 export type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed' | 'rollback_unhealthy' | 'recovery_required';

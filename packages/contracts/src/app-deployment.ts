@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AppBuild } from './app-build.ts';
 import { EnvironmentPlanSchema, HostingPlacementSchema } from './infra.ts';
 import { RailwayEnvironmentRemovalResultSchema } from './railway-environment-removal.ts';
+import { serverHostname } from './app-provider-integrations.ts';
 import { railwayIngress } from './railway-app-domains.ts';
 
 export const AppDeploymentServiceSchema = z.strictObject({
@@ -28,6 +29,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   projectId: z.string().min(1).max(160).optional(),
   placement: HostingPlacementSchema.optional(),
   providerHostname: z.string().max(253).refine(railwayIngress).optional(),
+  serverHostname: serverHostname.optional(),
   previous: z.uuid().optional(),
   restoredVolume: z.string().min(1).max(128).optional(),
   configurationDeploymentId: z.string().min(1).max(160).optional(),

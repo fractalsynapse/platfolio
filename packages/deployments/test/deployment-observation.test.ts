@@ -81,3 +81,19 @@ test('private, pending, unrelated and ambiguous addresses do not become app link
   environment.domains = [];
   assert.equal(deploymentObservation(plan, snapshot)?.providerHostname, undefined);
 });
+
+test('Server HTTPS evidence survives durable serialization without adopting a Railway ingress', () => {
+  const { plan, snapshot, environment, primary } = fixture();
+  plan.provider = 'server';
+  const service = environment.services[0]!;
+  snapshot.services[0]!.name = service.name;
+  snapshot.domains = [{ ...primary, targetService: service.name, host: 'site.example.test' }];
+  const observed = deploymentObservation(plan, snapshot);
+  assert.ok(observed);
+  const intent = { id: randomUUID(), appId: randomUUID(), teamId: plan.teamId, actorId: 'owner', environment: environment.name,
+    createdAt: snapshot.capturedAt, action: 'deploy' as const, approvalId: randomUUID(), mappingRevision: 'reviewed' };
+  const saved = AppDeploymentRecordSchema.parse(JSON.parse(JSON.stringify({ ...queuedAppDeployment(intent), ...observed, state: 'succeeded' })));
+  assert.equal(saved.serverHostname, 'site.example.test');
+  assert.equal(saved.providerHostname, undefined);
+  assert.equal(deploymentObservation(plan, { ...snapshot, domains: [] }), undefined);
+});

@@ -3,7 +3,7 @@ import type { InfraPlan } from './infra.ts';
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const project = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
-const hostname = z.string().max(253).regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
+export const serverHostname = z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
 export const appProviderScope = z.strictObject({
   teamId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   appId: z.uuid(),
@@ -29,7 +29,7 @@ export type ServerDeployment = z.infer<typeof serverDeployment>;
 
 export const serverPlacement = appProviderScope.extend({
   project, targetId: project,
-  ingress: z.object({ service: project, hostname, port: z.number().int().min(1024).max(65535) }).strict().optional(),
+  ingress: z.object({ service: project, hostname: serverHostname, port: z.number().int().min(1024).max(65535) }).strict().optional(),
 });
 export const serverGrant = z.strictObject({
   teamId: appProviderScope.shape.teamId, label: z.string().min(1).max(120), targetId: project,

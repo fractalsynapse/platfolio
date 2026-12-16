@@ -1,3 +1,4 @@
+import { serverHostname } from '../../contracts/src/app-provider-integrations.ts';
 import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { AppDeploymentDatabaseSchema, type AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
@@ -97,16 +98,16 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
   const name = placement && service && (plan.provider === 'server' ? service : physicalServiceName(service, placement.name));
   const domains = name
     ? snapshot.domains.filter((row) => row.targetService === name && row.environment === placement?.name && row.dnsStatus === 'verified' &&
-      row.certificateStatus === 'issued' && row.host.length <= 253 && (plan.provider === 'server' || railwayIngress(row.host))) : [];
+      row.certificateStatus === 'issued' && row.host.length <= 253 && (plan.provider === 'server' ? serverHostname.safeParse(row.host).success : railwayIngress(row.host))) : [];
   const hostname = domains.length === 1 ? domains[0]?.host : undefined;
-  const providerHostname = hostname && !snapshot.domains.some((row) => row.host === hostname &&
+  const issuedHostname = hostname && !snapshot.domains.some((row) => row.host === hostname &&
     (row.targetService !== name || row.environment !== placement?.name))
     ? hostname : undefined;
-  if (plan.provider === 'server' && publicServices.size && !providerHostname) return;
+  if (plan.provider === 'server' && publicServices.size && !issuedHostname) return;
   const verifiedPlacement = placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
     ? snapshot.placement : undefined;
   const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
-  return { observed, projectId: snapshot.projectExternalId, ...(providerHostname ? { providerHostname } : {}),
+  return { observed, projectId: snapshot.projectExternalId, ...(issuedHostname ? plan.provider === 'server' ? { serverHostname: issuedHostname } : { providerHostname: issuedHostname } : {}),
     ...(verifiedPlacement ? { placement: verifiedPlacement } : {}), ...(managedDatabases.length ? { managedDatabases } : {}) };
 }
 
