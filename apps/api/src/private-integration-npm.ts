@@ -1,5 +1,5 @@
 import { privateIntegrationNpmArtifact } from '../../../packages/contracts/src/private-integration-npm.ts';
-import { inspectIntegrationTarball, type IntegrationPackageIdentity } from '../../../packages/integration-marketplace/src/index.ts';
+import { inspectIntegrationTarball, IntegrationPackageInvalid, type IntegrationPackageIdentity } from '../../../packages/integration-marketplace/src/index.ts';
 import type { CustomerLaunchConfig } from '../../control-plane/src/customer-launch.ts';
 
 export function privateIntegrationNpmIntake(worker: CustomerLaunchConfig, request: typeof fetch) {
@@ -11,6 +11,10 @@ export function privateIntegrationNpmIntake(worker: CustomerLaunchConfig, reques
       body: JSON.stringify({ teamId, ...selection }),
     });
     if (reply.status === 404) { await reply.body?.cancel(); return; }
+    if (reply.status === 422) {
+      await reply.body?.cancel();
+      throw new IntegrationPackageInvalid('The private npm release failed format, integrity, or SDK validation');
+    }
     if (!reply.ok || !reply.body) throw new Error('The spoke could not read this npm release');
     const reader = reply.body.getReader();
     const chunks: Uint8Array[] = [];

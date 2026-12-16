@@ -122,7 +122,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
         return await selected[process]?.available(artifact).catch(() => false) ?? false;
       }))).every(Boolean);
     },
-    async change(change: IntegrationSwitch): Promise<ChangeResult> {
+    async change(change: IntegrationSwitch, authorize?: () => Promise<boolean>): Promise<ChangeResult> {
       const existing = await state.applied(change);
       if (existing) return { kind: 'replayed', revision: existing };
       const previous = await state.current(change.scope, change.package);
@@ -147,6 +147,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
             return result;
           }
         }
+        if (authorize && !await authorize()) return { kind: 'stale' };
         result = await state.switch(change);
         if (result.kind === 'changed' && previous) retireRevision(previous);
         return result;

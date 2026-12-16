@@ -833,3 +833,8 @@ For a private npm scope, the Vault operator can grant read access to an exact
 package through `customer-launch/integrations/npm/<sha256-of-package-name>`.
 The record contains `name` and a registry read token. The worker uses the grant
 for npm intake and returns the artifact bytes to the owning spoke API.
+
+On an approved runner, use
+`pnpm exec tsx scripts/integration-sandbox-smoke.ts` with the installation's
+runner origin and token. The probe exercises a disposable guest and checks
+network isolation, credential withholding, and the provider broker.

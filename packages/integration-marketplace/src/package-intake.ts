@@ -39,6 +39,10 @@ function digest(bytes: Uint8Array): string {
   return 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 }
 
+export class IntegrationPackageInvalid extends Error {
+  override name = 'IntegrationPackageInvalid';
+}
+
 export class IntegrationPackageUnavailable extends Error {
   override name = 'IntegrationPackageUnavailable';
 }
@@ -170,7 +174,12 @@ export async function fetchIntegrationPackage(
   const fileName = identity.name.split('/').at(-1);
   const expected = '/' + identity.name + '/-/' + fileName + '-' + identity.version + '.tgz';
   if (decodeURIComponent(tarballUrl.pathname) !== expected) throw new Error('npm artifact path does not match the selected release');
-  return inspectIntegrationTarball(identity, await read(tarballUrl, tarballLimit), version.dist.integrity);
+  const content = await read(tarballUrl, tarballLimit);
+  try {
+    return await inspectIntegrationTarball(identity, content, version.dist.integrity);
+  } catch (error) {
+    throw new IntegrationPackageInvalid('The exact npm release failed format, integrity, or SDK validation', { cause: error });
+  }
 }
 
 /** Read the public release ledger for an official package without requesting executable content. */

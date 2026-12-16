@@ -1,7 +1,7 @@
 import type { RequestListener } from 'node:http';
 import { matchesWorkerCredential, type ExtensionDescriptor } from '@platfolio/kernel';
 import { privateIntegrationNpmSelection } from '../../../packages/contracts/src/private-integration-npm.ts';
-import { fetchIntegrationPackage, IntegrationPackageUnavailable } from '../../../packages/integration-marketplace/src/index.ts';
+import { fetchIntegrationPackage, IntegrationPackageUnavailable, IntegrationPackageInvalid } from '../../../packages/integration-marketplace/src/index.ts';
 import type { InstallationRuntime } from './runtime.ts';
 
 export function privateIntegrationNpm(worker: Pick<InstallationRuntime, 'workerKey' | 'team' | 'bao'>, request: typeof fetch = fetch): ExtensionDescriptor {
@@ -28,7 +28,7 @@ export function privateIntegrationNpm(worker: Pick<InstallationRuntime, 'workerK
       const artifact = await fetchIntegrationPackage({ name, version }, { token, fetch: request });
       return reply(200, { bytes: Buffer.from(artifact.tarball).toString('base64'), integrity: artifact.evidence.integrity });
     })().catch(error => {
-      if (!response.headersSent) reply(error instanceof IntegrationPackageUnavailable ? 404 : 503);
+      if (!response.headersSent) reply(error instanceof IntegrationPackageUnavailable ? 404 : error instanceof IntegrationPackageInvalid ? 422 : 503);
       else response.destroy();
     });
   };
