@@ -134,6 +134,14 @@ async function waitForStep(client: APIRequestContext, site: string, expected: st
   throw new Error('Setup did not reach ' + expected + '. Inspect the saved operation before retrying.');
 }
 
+async function recordVaultOperation(response: APIResponse, site: string, label: string) {
+  assert.equal(response.status(), 202, 'Start ' + label.toLowerCase() + '.');
+  const { progress } = await response.json() as { progress?: string };
+  assert.ok(progress, 'Platfolio must return the saved Vault operation.');
+  const operation = scopedUrl(progress, site, /^\/dashboard\/operations\/[a-f\d-]{36}$/);
+  console.log(label + ' operation ' + operation.origin + operation.pathname);
+}
+
 async function prepareVault(client: APIRequestContext, directory: string, site: string, html: string) {
   function vaultProps(markup: string) {
     const props = elements(parse(markup)).find(({ node, attrs }) =>
@@ -152,7 +160,7 @@ async function prepareVault(client: APIRequestContext, directory: string, site: 
     const { installationId, workerKey } = vaultProps(html);
     key = { installationId, ...await makeVaultOwnerKey() };
     await writeFile(ownerPath, JSON.stringify(key), { mode: 0o600, flag: 'wx' });
-    assert.equal((await save('initialize', workerKey, key.publicKey)).status(), 202, 'Start the rehearsal Vault initialization.');
+    await recordVaultOperation(await save('initialize', workerKey, key.publicKey), site, 'Vault initialization');
     await waitForStep(client, site, 'Save the vault recovery file');
     html = await setupMarkup(client, site);
   } else {
@@ -168,7 +176,7 @@ async function prepareVault(client: APIRequestContext, directory: string, site: 
   const recovery = await response.json() as { encryptedRecovery: string };
   await writeFile(resolve(directory, 'recovery.json'), JSON.stringify(recovery), { mode: 0o600 });
   const plaintext = await decryptVaultRecovery(key.privateKey, recovery.encryptedRecovery);
-  assert.equal((await save('unlock', workerKey, plaintext)).status(), 202, 'Start verification with the saved rehearsal recovery.');
+  await recordVaultOperation(await save('unlock', workerKey, plaintext), site, 'Vault verification');
   await waitForStep(client, site, 'Connect services');
 }
 
@@ -180,6 +188,8 @@ async function finishSetup(client: APIRequestContext, directory: string, config:
     const operation = await submit(client, setup, { ...mail, port: String(mail.port), requestKey: randomUUID(),
       transport: mail.port === 465 ? 'tls' : 'starttls' });
     assert.equal(operation.status(), 303, 'Start the staging SMTP verification.');
+    const progress = scopedUrl(operation.headers().location ?? '/', site, /^\/dashboard\/operations\/[a-f\d-]{36}$/);
+    console.log('SMTP verification operation ' + progress.origin + progress.pathname);
     await waitForStep(client, site, 'Prepare secret storage');
     html = await setupMarkup(client, site);
   }
