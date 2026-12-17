@@ -6,6 +6,8 @@ import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, sample
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
 import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
+import { createRailwayProject, railwayProjectDescription } from '../../../packages/contracts/src/railway-project.ts';
+import { r2Input } from '../../../packages/contracts/src/app-provider-integrations.ts';
 
 test('a reviewed workspace must match the grant at execution time', async (t) => {
   const warning = t.mock.method(console, 'warn', () => {});
@@ -21,6 +23,52 @@ test('a reviewed workspace must match the grant at execution time', async (t) =>
     ['Private hosting Railway apply failed. Stage: workspace-grant.'],
   ]);
   assert.deepEqual(mock.operations, []);
+});
+
+test('Starter Web can deploy with a grant for its exact staging project', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+  const plan = samplePlan({ provider: 'railway' });
+  const staging = plan.environments.find(({ name }) => name === 'staging')!;
+  staging.databases = [];
+  staging.buckets = [];
+  staging.volumes = [];
+  const web = staging.services[0]!;
+  const inputs = Object.keys(r2Input);
+  staging.services = [{ ...web, secrets: inputs.map((name) => ({ name, source: 'customer-held' })) }];
+  staging.domains = staging.domains.filter(({ service }) => service === web.name);
+  plan.environments = [staging];
+
+  const credential = await mock.workspace();
+  const workspaceId = 'ws-1';
+  const projectId = await createRailwayProject({ transport: mock, credential }, {
+    name: 'starter-web', workspaceId, description: railwayProjectDescription(plan.instanceId), defaultEnvironmentName: 'staging',
+  });
+  const request = mock.graphql.bind(mock);
+  mock.graphql = async (input) => {
+    assert.ok(!['projects', 'projectCreate', 'environmentCreate', 'projectDelete'].includes(input.operation),
+      'The project grant cannot list or provision sibling projects');
+    return request(input);
+  };
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: credential.token, workspaceId, projectId }),
+    { retained: async () => undefined, published: async () => assert.fail('No artifacts requested'),
+      appSecret: async (appId, { environment, service, name }) =>
+        appId === plan.instanceId && environment === 'staging' && service === web.name && inputs.includes(name) ? 'fixture-' + name : undefined,
+    }, mock);
+  const instance = execution.bindInstance!({ id: plan.instanceId, name: 'starter-web', teamId: plan.teamId, provider: 'railway', workspaceId: projectId })!;
+  const calls = mock.operations.length;
+  const other = execution.bindInstance!({ id: 'other-app', name: 'starter-web', teamId: plan.teamId, provider: 'railway', workspaceId: projectId })!;
+  await assert.rejects(other.readState('other-app'), /verified staging-only Railway project/);
+  await assert.rejects(instance.applyPlan({ ...plan, environments: [{ ...staging, name: 'production' }] }), /could not apply/);
+  await assert.rejects(instance.deleteInstance(plan.instanceId), /cannot remove the project/);
+  assert.ok(mock.operations.slice(calls).every((operation) => /^(project|project\.environments):/.test(operation)));
+  assert.equal((await instance.applyPlan(plan)).verified, true);
+  assert.equal((await instance.readState(plan.instanceId)).projectExternalId, projectId);
+  const [environment] = [...mock.environments.values()];
+  const [service] = [...mock.services.values()];
+  assert.deepEqual(mock.writtenVariables.filter(({ name }) => inputs.includes(name)).map(({ name, serviceId, environmentId }) =>
+    ({ name, serviceId, environmentId })).sort((a, b) => a.name.localeCompare(b.name)),
+  inputs.toSorted().map((name) => ({ name, serviceId: service?.id, environmentId: environment?.id })));
 });
 
 test('failed app applies record the Railway operation without provider inputs or error text', async (t) => {
