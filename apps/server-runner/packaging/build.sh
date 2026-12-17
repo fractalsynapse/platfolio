@@ -24,7 +24,7 @@ else
   "${BUN_BIN:-bun}" build apps/server-runner/src/main.ts --compile --target="bun-linux-$bunarch" \
   --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio-server-runner"
 fi
-install -m 0644 apps/server-runner/packaging/*.service "$root/usr/lib/systemd/system/"
+install -m 0644 apps/server-runner/packaging/*.service apps/server-runner/packaging/*.timer "$root/usr/lib/systemd/system/"
 install -m 0644 docs/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
 
 case "$format" in
@@ -66,6 +66,8 @@ METADATA
       echo '/usr/bin/platfolio-server-runner'
       echo '/usr/lib/systemd/system/platfolio-server-runner.service'
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'
+      echo '/usr/lib/systemd/system/platfolio-server-certificate.service'
+      echo '/usr/lib/systemd/system/platfolio-server-certificate.timer'
       echo '/usr/share/platfolio-server-runner/openapi.yaml'
     ) > "$work/rpm/SPECS/runner.spec"
     rpmbuild --define "_topdir $work/rpm" --define '__os_install_post %{nil}' --target "$rpmarch" -bb "$work/rpm/SPECS/runner.spec"

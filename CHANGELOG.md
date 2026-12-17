@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Automatic TLS for private Server runners
+
+The Linux installer can issue a wildcard certificate through Cloudflare DNS-01
+and schedule renewal on the runner host. Renewals update the HTTPS listener
+while the private workspace services keep running.
+
 ### Added — Private Server runner
 
 Enroll and approve a Linux server on the hub, then launch, update, and roll back

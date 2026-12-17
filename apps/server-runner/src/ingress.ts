@@ -1,13 +1,12 @@
-import { request as localRequest } from 'node:http';
+import { request as localRequest, type RequestListener } from 'node:http';
 import { createServer } from 'node:https';
-import { readFile } from 'node:fs/promises';
+import { readIngressCertificate } from './certificates.ts';
 import type { ServerConfig } from './config.ts';
 
 export type Destinations = Record<string, number>;
 
-export async function openIngress(settings: ServerConfig, destinations: Destinations) {
-  const [cert, key] = await Promise.all([readFile(settings.certificate), readFile(settings.certificateKey)]);
-  const server = createServer({ cert, key, minVersion: 'TLSv1.2' }, (request, response) => {
+export async function openIngress(settings: ServerConfig, destinations: Destinations, listenPort = 443) {
+  const proxy: RequestListener = (request, response) => {
     const host = request.headers.host?.toLowerCase();
     const port = host && destinations[host];
     if (!host || typeof port !== 'number' || !request.url?.startsWith('/') || request.url.startsWith('//')) {
@@ -25,7 +24,37 @@ export async function openIngress(settings: ServerConfig, destinations: Destinat
     upstream.on('error', () => { if (!response.headersSent) response.writeHead(502); response.end(); });
     response.on('close', () => upstream.destroy());
     request.pipe(upstream);
-  });
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(443, settings.listenAddress, resolve));
-  return server;
+  };
+  async function bind(tls: Awaited<ReturnType<typeof readIngressCertificate>>, address: string, port: number) {
+    const listener = createServer({ ...tls, minVersion: 'TLSv1.2' }, proxy);
+    await new Promise<void>((resolve, reject) => listener.once('error', reject).listen(port, address, () => {
+      listener.off('error', reject);
+      resolve();
+    }));
+    return listener;
+  }
+  let active = await readIngressCertificate(settings);
+  let address = settings.listenAddress;
+  let listener = await bind(active, address, listenPort);
+  const endpoint = listener.address();
+  if (!endpoint || typeof endpoint === 'string') throw new Error('Server ingress requires a TCP listener.');
+  const port = endpoint.port;
+  return {
+    port,
+    close: () => listener.close(),
+    async reload(next: ServerConfig) {
+      const replacement = await readIngressCertificate(next);
+      if (address === next.listenAddress && active.cert.equals(replacement.cert) && active.key.equals(replacement.key)) return false;
+      // Bun does not support replacing a node:https TLS context in place. Stop accepting new
+      // connections on the old listener, leaving its in-flight requests to finish.
+      listener.close();
+      try { listener = await bind(replacement, next.listenAddress, port); } catch (error) {
+        listener = await bind(active, address, port);
+        throw error;
+      }
+      active = replacement;
+      address = next.listenAddress;
+      return true;
+    },
+  };
 }

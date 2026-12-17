@@ -40,7 +40,7 @@ const command = 'sudo sh install-server-runner.sh --team ' + quoted(team.id);
   <WorkspaceHeading title="Install a server runner" description="Run the installer on the Linux server that will host the workspace." />
   <section class="workspace-block workspace-full">
     <h2>Download and run</h2>
-    <p>The installer detects Debian or RHEL, verifies the signed package, and sets up systemd. Have your private DNS domain, the server's private IP address, and its TLS certificate ready.</p>
+    <p>The installer detects Debian or RHEL, verifies the signed package, and sets up systemd. Have the private DNS domain and server IP ready. On the server, bring an existing TLS certificate or a Cloudflare credentials file for automatic TLS.</p>
     <pre class="panel" tabindex="0"><code>{'curl -fsS ' + quoted(setup.bootstrapScript) + ' -o install-server-runner.sh && ' + command}</code></pre>
     <details><summary>Use wget</summary><pre class="panel" tabindex="0"><code>{'wget -qO install-server-runner.sh ' + quoted(setup.bootstrapScript) + ' && ' + command}</code></pre></details>
   </section>

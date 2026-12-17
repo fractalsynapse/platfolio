@@ -8,7 +8,7 @@ import type { ServerConfig } from './config.ts';
 
 declare const PLATFOLIO_RUNNER_BUILD_VERSION: string;
 
-export const runnerVersion = typeof PLATFOLIO_RUNNER_BUILD_VERSION === 'undefined' ? '0.1.0' : PLATFOLIO_RUNNER_BUILD_VERSION;
+export const runnerVersion = typeof PLATFOLIO_RUNNER_BUILD_VERSION === 'undefined' ? '0.1.1' : PLATFOLIO_RUNNER_BUILD_VERSION;
 
 export const execute = promisify(execFile);
 export const docker = '/usr/bin/docker';

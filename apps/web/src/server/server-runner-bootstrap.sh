@@ -3,9 +3,12 @@ umask 077
 [ "$(id -u)" -eq 0 ] || { echo 'Run the installer with sudo.' >&2; exit 2; }
 [ -d /run/systemd/system ] || { echo 'Run the installer on a booted Linux server using systemd.' >&2; exit 2; }
 
-team= domain= listen_address= owner= certificate= certificate_key= unattended=no code=
+team= domain= listen_address= owner= certificate= certificate_key= cloudflare_credentials= unattended=no code= agreed=no
 while [ "$#" -gt 0 ]; do
-  if [ "$1" = --code-stdin ]; then unattended=yes; shift; continue; fi
+  case "$1" in
+    --code-stdin) unattended=yes; shift; continue ;;
+    --agree-acme-terms) agreed=yes; shift; continue ;;
+  esac
   [ "$#" -ge 2 ] || exit 2
   case "$1" in
     --team) team=$2 ;;
@@ -14,6 +17,7 @@ while [ "$#" -gt 0 ]; do
     --owner) owner=$2 ;;
     --certificate) certificate=$2 ;;
     --certificate-key) certificate_key=$2 ;;
+    --cloudflare-credentials) cloudflare_credentials=$2 ;;
     *) echo 'Unknown installer argument.' >&2; exit 2 ;;
   esac
   shift 2
@@ -25,8 +29,8 @@ prompt() {
   printf '%s' "$answer"
 }
 if [ "$unattended" = yes ]; then
-  [ -n "$team" ] && [ -n "$domain" ] && [ -n "$listen_address" ] && [ -n "$owner" ] && [ -n "$certificate" ] && [ -n "$certificate_key" ] || {
-    echo 'Supply the team, DNS domain, private listen address, owner and TLS paths for unattended setup.' >&2; exit 2;
+  [ -n "$team" ] && [ -n "$domain" ] && [ -n "$listen_address" ] && [ -n "$owner" ] || {
+    echo 'Supply the team, DNS domain, private listen address and owner for unattended setup.' >&2; exit 2;
   }
   IFS= read -r code
 fi
@@ -34,10 +38,35 @@ fi
 [ -n "$domain" ] || domain=$(prompt 'Private DNS domain for workspaces')
 [ -n "$listen_address" ] || listen_address=$(prompt 'Private host address for HTTPS ingress')
 [ -n "$owner" ] || owner=$(prompt 'Local workspace owner email')
-[ -n "$certificate" ] || certificate=$(prompt 'Absolute path to the wildcard TLS certificate')
-[ -n "$certificate_key" ] || certificate_key=$(prompt 'Absolute path to the wildcard TLS private key')
-case "$certificate:$certificate_key" in /*:/*) ;; *) echo 'Use absolute TLS paths.' >&2; exit 2 ;; esac
-[ -r "$certificate" ] && [ -r "$certificate_key" ] || { echo 'Check the TLS certificate and key paths.' >&2; exit 2; }
+tls=existing
+if [ -n "$cloudflare_credentials" ]; then
+  tls=cloudflare
+elif [ "$unattended" = no ] && [ -z "$certificate$certificate_key" ]; then
+  tls=$(prompt 'TLS setup (existing or cloudflare, default existing)')
+  tls=${tls:-existing}
+fi
+case "$tls" in
+  existing)
+    if [ "$unattended" = no ]; then
+      [ -n "$certificate" ] || certificate=$(prompt 'Absolute path to the wildcard TLS certificate')
+      [ -n "$certificate_key" ] || certificate_key=$(prompt 'Absolute path to the wildcard TLS private key')
+    fi
+    case "$certificate:$certificate_key" in /*:/*) ;; *) echo 'Supply absolute certificate and key paths.' >&2; exit 2 ;; esac
+    [ -r "$certificate" ] && [ -r "$certificate_key" ] || { echo 'Check the TLS certificate and key paths.' >&2; exit 2; }
+    ;;
+  cloudflare)
+    [ -z "$certificate$certificate_key" ] || { echo 'Choose Cloudflare TLS or supply existing certificate paths.' >&2; exit 2; }
+    [ -n "$cloudflare_credentials" ] || cloudflare_credentials=$(prompt 'Absolute path to the root-only Cloudflare credentials file')
+    case "$cloudflare_credentials" in /*) ;; *) echo 'Use an absolute Cloudflare credentials path.' >&2; exit 2 ;; esac
+    [ -r "$cloudflare_credentials" ] || { echo 'Check the Cloudflare credentials path.' >&2; exit 2; }
+    if [ "$agreed" = no ] && [ "$unattended" = no ]; then
+      printf '%s\n' 'Let’s Encrypt Subscriber Agreement: https://letsencrypt.org/repository/' >/dev/tty
+      case "$(prompt 'Accept the subscriber agreement to request the certificate? [y/N]')" in y|Y|yes) agreed=yes ;; esac
+    fi
+    [ "$agreed" = yes ] || { echo 'Accept the Let’s Encrypt Subscriber Agreement to use Cloudflare TLS. In unattended setup pass --agree-acme-terms after accepting it.' >&2; exit 2; }
+    ;;
+  *) echo 'Choose existing or cloudflare for TLS setup.' >&2; exit 2 ;;
+esac
 
 . /etc/os-release
 case "$ID:${VERSION_ID%%.*}" in
@@ -94,12 +123,23 @@ download "$release_origin/$package.sig" "$work/$package.sig"
   printf '%s=' "$release_key" | tr '_-' '/+' | base64 -d
 } > "$work/release.der"
 openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/release.der" -rawin -in "$work/$package" -sigfile "$work/$package.sig"
+previous_version=$(/usr/bin/platfolio-server-runner --version 2>/dev/null || :)
 if [ "$format" = deb ]; then dpkg -i "$work/$package"; else rpm -U --replacepkgs "$work/$package"; fi
 
-platfolio-server-runner configure --hub "$hub_origin" --api "$hub_api" --team "$team" --domain "$domain" --listen-address "$listen_address" --owner "$owner" \
-  --certificate "$certificate" --certificate-key "$certificate_key" --job-key "$job_key" --release-key "$release_key"
 systemctl enable --now docker.service
-systemctl start platfolio-server-engine.service
+set -- configure --hub "$hub_origin" --api "$hub_api" --team "$team" --domain "$domain" --listen-address "$listen_address" --owner "$owner" \
+  --job-key "$job_key" --release-key "$release_key"
+if [ "$tls" = cloudflare ]; then
+  printf '%s\n' 'Requesting the wildcard certificate through Cloudflare DNS-01.'
+  /usr/bin/platfolio-server-runner "$@" --cloudflare-credentials "$cloudflare_credentials" --agree-acme-terms
+else
+  /usr/bin/platfolio-server-runner "$@" --certificate "$certificate" --certificate-key "$certificate_key"
+fi
+if [ "$previous_version" = "$(/usr/bin/platfolio-server-runner --version)" ]; then
+  systemctl reload-or-restart platfolio-server-engine.service
+else
+  systemctl restart platfolio-server-engine.service
+fi
 for retry in 1 2 3 4 5 6 7 8 9 10; do
   [ ! -S /run/platfolio-server-engine/control.sock ] || break
   sleep 1
@@ -119,4 +159,9 @@ if ! test -f /var/lib/platfolio-server-runner/identity.json || ! systemctl is-ac
   unset code
 fi
 systemctl enable --now platfolio-server-runner.service
+if [ "$tls" = cloudflare ]; then
+  systemctl enable --now platfolio-server-certificate.timer
+elif systemctl is-enabled --quiet platfolio-server-certificate.timer; then
+  systemctl disable --now platfolio-server-certificate.timer
+fi
 runuser -u platfolio-runner -- /usr/bin/platfolio-server-runner doctor

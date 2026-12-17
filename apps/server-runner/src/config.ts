@@ -19,6 +19,7 @@ export const serverConfig = z.strictObject({
       : family === 6 && (/^f[cd][0-9a-f]{2}:/i.test(value) || value === '::1');
   }, 'Use an exact private or loopback address for Server ingress'),
   ownerEmail: z.email(), certificate: z.string().startsWith('/'), certificateKey: z.string().startsWith('/'),
+  tlsMode: z.literal('cloudflare').optional(),
 });
 export type ServerConfig = z.infer<typeof serverConfig>;
 
