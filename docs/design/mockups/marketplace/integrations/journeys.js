@@ -156,6 +156,8 @@ function journeyAccess(journey, id) {
     ${section('Verify the selected resource', `<div class="panel panel-pad fields">
       <label class="field">Access to use<select name="resource"><option value="expected">${escapeText(resource)} · Requested scope</option><option value="other">Choose a different resource</option></select></label>
       ${method}
+      ${id === 'server-deploy' ? `<label class="field">SSH credential<select><option>Starter Worker · Staging</option></select></label>
+        <div>${link('server-keys', 'Manage SSH keys', { kind: 'secondary' })}</div>` : ''}
       <p>Reuse verified access or continue through the provider setup for the displayed scope.</p>
     </div>`)}
     ${route.event === 'scope-mismatch' ? notice('attention', 'This access does not cover the selected task', 'Choose the original resource or return to setup to change the task scope.') : ''}
@@ -192,6 +194,7 @@ function integrationJourney() {
     verifying ? journeyLink(route.id, 'verified', 'View verification') :
     declined ? link('journey', 'Return to support agent', { id: 'codex-worker', kind: 'secondary' }) :
     failed ? journeyLink(route.id, 'authorize', 'Review provider access') :
+    reviewing && route.id === 'cloudflare-dns' ? refinementLink('dns-provider', 'review', 'Review provider and Railway records') :
     reviewing ? journeyLink(route.id, 'verifying', journey.apply) : journeyLink(route.id, 'authorize', journey.connect);
   return `<nav class="crumb eyeline" aria-label="Task location">${link('journeys', 'Integration journeys')} / ${escapeText(release.title)}</nav>` +
     header(journey.label, journey.location) +
@@ -199,6 +202,7 @@ function integrationJourney() {
       ${notice(!disabled && verified ? 'success' : !disabled && (reviewing || verifying) ? 'info' : 'attention', title, body)}
       ${!disabled && verified ? section('Verification evidence', `<div class="panel panel-pad">${facts(journey.evidence.map(([label, value]) => [label, escapeText(value)]))}</div>`) : ''}
       ${!disabled && accessing ? journeyAccess(journey, route.id) : `<div class="actions">${action}
+        ${route.id === 'cloudflare-dns' && event === 'setup' ? link('dns-provider', 'Choose DNS provider', { kind: 'secondary' }) : ''}
         ${route.id === 'cloudflare-dns' && event === 'setup' ? link('workspace-domains', 'Enter DNS records manually', { id: 'app', kind: 'secondary' }) : ''}
         ${reviewing && route.id === 'codex-approval' ? journeyLink(route.id, 'declined', 'Decline tool call', 'secondary') : ''}
         ${verified && !disabled && route.id === 'railway-launch' ? link('connections', 'Open private workspace', { context: 'spoke', kind: 'primary' }) : ''}
@@ -221,7 +225,7 @@ function workspaceDomainJourney() {
       ${notice('info', 'Verify after updating DNS', 'Platfolio checks routing, HTTPS and the selected endpoint separately.')}
     </div><aside class="stack">
       ${section('Domain scope', `<div class="panel panel-pad"><p>${app ? 'This hostname routes to the selected app service.' : 'These hostnames route to the private workspace services. Open the workspace to manage an app hostname.'}</p></div>`)}
-      <div>${app ? link('journey', 'Manage with Cloudflare', { id: 'cloudflare-dns', kind: 'secondary' })
+      <div>${app ? link('dns-provider', 'Choose an automated provider', { kind: 'secondary' })
         : link('journey', 'Open app Domains', { id: 'cloudflare-dns', context: 'spoke', kind: 'secondary' })}</div>
     </aside></div>`;
 }

@@ -108,11 +108,16 @@ function catalogVisible(id, release) {
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme === 'system'
     ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : state.theme;
-  document.querySelector('#appearance').value = state.theme;
+  const selector = document.querySelector('#appearance');
+  if (selector) selector.value = state.theme;
 }
 
 function render(focus = false) {
+  const previousContext = route?.context;
+  const previousRole = route && catalogRole();
   route = parseRoute();
+  if (previousContext && (previousContext !== route.context || previousRole !== catalogRole())) Object.assign(filters, { query: '', category: '', publisher: '' });
+  const signingIn = route.view === 'github-login' && ['hub', 'spoke'].includes(contexts[route.context].kind);
   const reviewer = route.context === 'reviewer';
   const id = Object.hasOwn(releases, route.id) ? route.id : 'cloudflare';
   const release = releases[id];
@@ -128,6 +133,10 @@ function render(focus = false) {
       journeys: journeyDirectory,
       journey: integrationJourney,
       'workspace-domains': workspaceDomainJourney,
+      'dns-provider': () => route.context === 'spoke' ? dnsProviderJourney() : workspaceDomainJourney(),
+      'github-sso': githubSso,
+      'server-keys': () => route.context === 'spoke' ? serverKeys() : connections(),
+      'github-login': githubLogin,
       detail: () => detail(release, id),
       choose: () => chooseScope(release, id),
       enable: () => enable(release, id),
@@ -146,7 +155,7 @@ function render(focus = false) {
     const viewAllowed = !publicView || ['catalog', 'platforms', 'detail', 'choose'].includes(route.view);
     view = viewAllowed && Object.hasOwn(views, route.view) ? views[route.view]() : catalog();
   }
-  root.innerHTML = contextShell(view);
+  root.innerHTML = signingIn ? view : contextShell(view);
   applyTheme();
   if (focus) {
     window.scrollTo(0, 0);
@@ -309,6 +318,9 @@ root.addEventListener('change', event => {
 root.addEventListener('click', event => {
   const control = event.target.closest('[data-action]');
   if (control?.dataset.action === 'theme') handleTheme('next');
+  if (control?.dataset.action === 'copy-demo-key') {
+    document.querySelector('#key-copy-result').textContent = 'Public key copy simulated';
+  }
   if (control?.dataset.action === 'clear') {
     Object.assign(filters, { query: '', category: '', publisher: '' });
     render();
@@ -367,6 +379,48 @@ root.addEventListener('submit', event => {
           go('journey', resume.id);
         } else go('manage', id, route.context, 'enabled');
       }
+      break;
+    case 'dns-provider': {
+      const current = String(form.get('current'));
+      const candidate = String(form.get('candidate'));
+      if (!(current in dnsMethods) || !(candidate in dnsMethods)) break;
+      state.dnsReview = { current, candidate };
+      go('dns-provider', '', route.context, candidate === 'manual' ? 'manual' : 'review');
+      break;
+    }
+    case 'dns-apply': {
+      const current = String(form.get('current'));
+      const candidate = String(form.get('candidate'));
+      if (!(current in dnsMethods) || !(candidate in dnsMethods)) break;
+      state.dnsReview = { current, candidate };
+      go('dns-provider', '', route.context, 'check');
+      break;
+    }
+    case 'dns-verify': {
+      const candidate = String(form.get('candidate'));
+      if (!(candidate in dnsMethods)) break;
+      state.domainProvider = candidate;
+      go('dns-provider', '', route.context, 'verified');
+      break;
+    }
+    case 'server-key': {
+      const action = String(form.get('action'));
+      const move = event => go('server-keys', '', route.context, event);
+      if (['create', 'import', 'rotate'].includes(action)) {
+        state.serverKey = { label: String(form.get('keyLabel')), scope: initialServerKey.scope,
+          fingerprint: 'SHA256:example-preview-key', ready: false, replacement: action === 'rotate' };
+        move('install');
+      } else if (action === 'verify' && state.serverKey) {
+        state.serverKey.ready = true;
+        move('ready');
+      } else if (action === 'retire' && state.serverKey?.ready && state.serverKey.replacement) {
+        state.serverKey.replacement = false;
+        move('retired');
+      }
+      break;
+    }
+    case 'login-demo':
+      go('github-login', '', route.context, 'return-failed');
       break;
     case 'journey-access':
       go('journey', id, route.context, form.get('resource') === 'expected' ? 'review' : 'scope-mismatch');

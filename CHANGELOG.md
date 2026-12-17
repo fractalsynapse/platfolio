@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Integration provider and credential mockups
+
+Show role-filtered marketplace listings, provider artwork, automated DNS and
+provider switching, GitHub sign-in for Platfolio, and Server SSH key management.
+
 ### Added — Integration store walkthroughs
 
 Add storefront, scoped activation and management, provider work, and publisher

@@ -11,28 +11,29 @@ const releases = {
     destination: 'api.railway.com', scope: 'Selected Railway workspace',
   },
   github: {
-    title: 'GitHub', name: '@platfolio/github', version: '0.13.0', publisher: 'Platfolio', mark: 'GH', tint: 'ink', official: true, hub: true,
+    title: 'GitHub', name: '@platfolio/github', version: '0.13.0', publisher: 'Platfolio', mark: 'github', official: true, hub: true,
     summary: 'Connect repositories, run Actions and use GitHub Container Registry.',
     category: 'Source control & CI', categories: ['Container registries', 'Identity'], capabilities: [
       ['Repositories', 'Read source and release metadata from approved repositories.', ['hub', 'spoke']],
       ['GitHub Actions', 'Dispatch approved workflows and read their results.'],
       ['Container registry', 'Pull authorized OCI images from GHCR.'],
       ['Workload identity', 'Verify GitHub Actions OIDC claims for approved jobs.', ['hub', 'spoke']],
-      ['GitHub sign-in', 'Offer GitHub OAuth to identify a signed-in person.'],
+      ['Platfolio sign-in', 'Offer GitHub sign-in through this installation’s Keycloak broker.', ['hub', 'spoke']],
+      ['Hosted app sign-in', 'Offer GitHub OAuth through the consuming app’s identity setup.'],
     ],
     destination: 'api.github.com · ghcr.io', scope: 'Selected repositories or image packages',
   },
   cloudflare: {
-    title: 'Cloudflare', name: '@platfolio/cloudflare', version: '0.13.0', publisher: 'Platfolio', mark: 'CF', tint: 'gold', official: true,
+    title: 'Cloudflare', name: '@platfolio/cloudflare', version: '0.13.0', publisher: 'Platfolio', mark: 'cloudflare', official: true,
     summary: 'Manage DNS records and give apps access to R2 object storage.',
     category: 'DNS & domains', categories: ['Backup & storage'], capabilities: [
-      ['Managed DNS', 'Read and update records in the zone you authorize.'],
+      ['Managed DNS', 'Apply the hosting provider’s routing and ownership records in the authorized zone.'],
       ['R2 object storage', 'Bind an S3-compatible bucket to an eligible app.'],
     ],
     destination: 'api.cloudflare.com', scope: 'Selected DNS zone or R2 bucket',
   },
   codex: {
-    title: 'Codex', name: '@platfolio/codex', version: '0.13.0', publisher: 'Platfolio', mark: 'CX', tint: 'violet', official: true,
+    title: 'Codex', name: '@platfolio/codex', version: '0.13.0', publisher: 'Platfolio', mark: 'codex', official: true,
     summary: 'Run approved agent tasks and stream worker events and approval requests.',
     category: 'Support & AI', capabilities: [
       ['Agent runtime', 'Start approved Codex tasks with worker-scoped tools.'],

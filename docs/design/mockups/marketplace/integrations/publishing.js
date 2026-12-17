@@ -84,7 +84,7 @@ function submitted(submission) {
         <div class="record"><div><h3>Release submitted</h3><p>Exact version and artifact recorded</p></div>${status('Received', 'success', 'check')}</div>
         ${submission.status === 'pending' ? '' : `<div class="record"><div><h3>Reviewer decision</h3><p>${escapeText(submission.reason)}</p></div>${submissionBadge(submission)}</div>`}
       </div>`)}
-      <div class="actions">${submission.status === 'approved' ? link('detail', 'View marketplace listing', { id: submission.releaseId, context: 'public', kind: 'primary' }) : ''}
+      <div class="actions">${submission.status === 'approved' ? link('detail', 'View marketplace listing', { id: submission.releaseId, context: 'public', event: metadata.hub ? 'hub' : 'spoke', kind: 'primary' }) : ''}
       ${['changes', 'withdrawn'].includes(submission.status) ? button('revise', 'Prepare a new version', 'primary', submission.id) : ''}</div>
     </div><aside class="panel panel-pad"><h2>Submitted release</h2>${facts([
       ['Package', escapeText(versionLabel(submission))], ['Bundle digest', escapeText(releaseDigest(submission))],
