@@ -9,6 +9,7 @@
     "./managed-update-proof": "./src/managed-update-proof.ts",
     "./installation-plan": "./src/installation-plan.ts",
     "./runner": "./src/runner.ts",
+    "./server-runner-wire": "./src/server-runner-wire.ts",
     "./connections": "./src/connections.ts",
     "./plan-review": "./src/plan-review.ts",
     "./removal": "./src/removal.ts",

@@ -1425,3 +1425,21 @@ variables:
     default: "staging"
     deployedTo: ci:env
     note: "Optional repository variable selecting the GitHub environment used by Integration."
+  - name: PLATFOLIO_SERVER_RUNNER_SIGNING_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Hub-only base64url Ed25519 PKCS8 key for signed Server jobs. Retain it on the staging API service."
+  - name: PLATFOLIO_SERVER_RUNNER_INSTALLERS
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Exact Server-compatible installer inventory, with package release IDs, artifact addresses and verified installer and profile digests."
+  - name: PLATFOLIO_SERVER_RUNNER_BOOTSTRAP
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Approved HTTPS package base address and the public publisher and hub job verification keys for the runner bootstrap."

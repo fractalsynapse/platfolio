@@ -20,18 +20,18 @@ export function presentSpoke(row: InstallationJournal): Spoke {
   };
 }
 
-export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview' | 'listMarketplaceInstallations' | 'spokePackages'>, siteOrigin: string, marketplaceEnabled = false, request: typeof fetch = fetch) {
+export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview' | 'listMarketplaceInstallations' | 'spokePackages'>, siteOrigin: string, marketplaceEnabled = false, request: typeof fetch = fetch, serverSpokes?: (team: string, person: string, id?: string) => Promise<Spoke[]>) {
   return {
     async list(personId: string, teamId: string, query: Record<string, unknown>) {
       const records = await store.readTeamSpokeJournals(teamId, personId);
       if (!records) return;
-      const items = records.map(presentSpoke).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      const items = [...records.map(presentSpoke), ...await serverSpokes?.(teamId, personId) ?? []].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
       return paginateById(items, typeof query.limit === 'number' ? query.limit : 30,
         typeof query.cursor === 'string' ? query.cursor : undefined, ['spoke-directory', teamId, personId]);
     },
     async get(personId: string, teamId: string, id: string) {
       const row = (await store.readTeamSpokeJournals(teamId, personId, id))?.find((candidate) => candidate.id === id);
-      if (!row) return;
+      if (!row) return (await serverSpokes?.(teamId, personId, id))?.[0];
       const spoke = presentSpoke(row);
       const production = row.environments.find(({ name }) => name === 'production');
       const [operation, links, setup, admission] = await Promise.all([

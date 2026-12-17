@@ -24,6 +24,7 @@ const result = await client.GET('/teams/{teamId}/spokes/{spokeId}', { params: {
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const spoke = result.data;
+const server = spoke.serverRunner;
 const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
 const removal = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-removal');
 const retired = removal?.result === 'verified';
@@ -32,9 +33,9 @@ const release = owner && !removal ? recalledMarketplaceSelection(Astro.cookies) 
 const deploymentUrl = release && spoke.site ? marketplaceWorkspaceHref(spoke.site, release) : undefined;
 const firstSignInComplete = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
-const setupKey = owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
+const setupKey = !server && owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
   firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname);
-const adminSetupKey = owner && spoke.site && !removal && spoke.state === 'succeeded' &&
+const adminSetupKey = !server && owner && spoke.site && !removal && spoke.state === 'succeeded' &&
   firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname, 'identity-admin');
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
@@ -63,7 +64,26 @@ let identityAdminError: string | undefined;
 const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, setupKey);
 const resumeAdmin = Astro.request.method === 'GET' && !!adminSetupKey &&
   resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, adminSetupKey, 'identity-admin');
-if (owner && Astro.request.method === 'POST') {
+const rollbackLink = spoke.evidence?.find(item => item.link?.rel === 'server-rollback')?.link;
+const rollbackRelease = rollbackLink && new URL(rollbackLink.href).searchParams.get('release');
+if (server && owner && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const rollback = form?.get('action') === 'rollback';
+  const selected = updates.find(item => installerChoice(item) === form?.get('installer'));
+  if (rollback && rollbackRelease && server.rollbackRecoveryPointId || !rollback && selected) {
+    const prepared = await client.POST('/teams/{teamId}/server-spoke-plans', {
+      params: { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } },
+      body: rollback ? { action: 'rollback', spokeId: spoke.id, expectedReleaseId: spoke.packageReleaseId,
+        packageReleaseId: rollbackRelease!, recoveryPointId: server.rollbackRecoveryPointId!,
+        ...(updates.find(item => item.id === rollbackRelease)?.buildEvidence ? {
+          packageEvidenceDigest: updates.find(item => item.id === rollbackRelease)!.buildEvidence!.digest } : {}) }
+        : { action: 'update', spokeId: spoke.id, expectedReleaseId: spoke.packageReleaseId, packageReleaseId: selected!.id,
+          ...(selected!.buildEvidence ? { packageEvidenceDigest: selected!.buildEvidence.digest } : {}) },
+    }).catch(() => null);
+    if (prepared?.data) return redirect('/dashboard/changes/' + encodeURIComponent(prepared.data.id));
+    error = prepared?.error?.title ?? 'Platfolio couldn’t prepare the Server workspace review.';
+  }
+} else if (owner && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
   const action = form?.get('action');
@@ -138,7 +158,28 @@ if (owner && Astro.request.method === 'POST') {
   }
 }
 ---
-<Workspace title={spoke.name} team={team} teams={teams}>
+{server ? <Workspace title={spoke.name} {team} {teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private server · {deployment}</p></header>
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Installer</dt><dd>{installer}</dd></div>
+      <div><dt>Server runner</dt><dd>{owner ? <a href={base + '/connections/server-runners/' + encodeURIComponent(server.runnerId)}>{server.runnerId}</a> : server.runnerId}</dd></div>
+      {spoke.site && <div><dt>Private address</dt><dd><a href={spoke.site}>{spoke.site}</a></dd></div>}
+    </WorkspaceFacts>
+    {spoke.site && owner && <p>From a private terminal on the server, run <code>sudo platfolio-server-runner first-login {server.placementId}</code> for the temporary owner password. Open the workspace over its private network and complete local setup.</p>}
+    {spoke.launchOperationId && <p><a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Open operation status</a></p>}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {owner && spoke.state === 'succeeded' && updates.length > 0 && <form class="workspace-form" method="post">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <SpokeInstallerSelect packages={updates} />
+      <button type="submit" name="action" value="update" class="button primary">Review workspace update</button>
+    </form>}
+    {owner && spoke.state === 'succeeded' && rollbackRelease && server.rollbackRecoveryPointId && <form class="workspace-actions" method="post">
+      <input type="hidden" name="key" value={randomUUID()} /><button type="submit" name="action" value="rollback" class="button secondary">Review rollback</button>
+    </form>}
+  </section>
+</Workspace> : <Workspace title={spoke.name} team={team} teams={teams}>
   <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
@@ -196,7 +237,7 @@ if (owner && Astro.request.method === 'POST') {
       {removal?.link && <a href={removal.link.href}>{retired ? 'View verified removal' : 'Removal progress'}</a>}
     </div>
   </section>
-</Workspace>
+</Workspace>}
 <style>
   .deployment-status { display: inline-block; background: var(--attention-bg); color: var(--attention); border-radius: 1rem; padding: .1rem .55rem; margin-inline-end: .4rem; }
   .deployment-status[data-ready="true"] { background: var(--success-bg); color: var(--success); }

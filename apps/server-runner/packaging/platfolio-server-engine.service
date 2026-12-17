@@ -1,0 +1,25 @@
+[Unit]
+Description=Platfolio local Server deployment engine
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=platfolio-runner
+RuntimeDirectory=platfolio-server-engine
+RuntimeDirectoryMode=0750
+StateDirectory=platfolio-server-engine
+StateDirectoryMode=0700
+UMask=0077
+Environment=HOME=/var/lib/platfolio-server-engine
+Environment=DOCKER_CONFIG=/etc/platfolio-server-runner/docker
+ExecStart=/usr/bin/platfolio-server-runner engine
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

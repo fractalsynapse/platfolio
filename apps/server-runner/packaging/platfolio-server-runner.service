@@ -1,0 +1,24 @@
+[Unit]
+Description=Platfolio Server runner
+After=network-online.target platfolio-server-engine.service
+Wants=network-online.target
+Requires=platfolio-server-engine.service
+
+[Service]
+Type=simple
+User=platfolio-runner
+Group=platfolio-runner
+StateDirectory=platfolio-server-runner
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/platfolio-server-runner run
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

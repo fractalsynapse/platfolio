@@ -1,3 +1,4 @@
+import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
 import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
@@ -411,14 +412,24 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
         verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
       });
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations);
+      const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
+      const serverRunners = (() => {
+        if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
+        try {
+          return bindServerRunners(contract, context, config, id, siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey),
+            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS);
+        } catch {
+          context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
+        }
+      })();
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
@@ -457,7 +468,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
           requestBuild(personId, args, args.input as BuildDispatchInput, String(args.requestKey))) : undefined,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
-        planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
+        planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, planServerSpokeChange: serverRunners?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
         planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool,
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
@@ -497,13 +508,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }, () => context.logger.warn('Could not refresh app availability. Will retry.'));
       const search = bindSearch(contract, context, installation, siteOrigin, acquisitions?.browse ? localHosting?.teamId : undefined,
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
-      const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys)) ?? []),
+      const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys, serverRunners?.spokes)) ?? []),
         ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
-        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), reviews.reader]
+        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), reviews.reader]
         .filter(({ operation }) => permits(operation.installation))
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -529,12 +540,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         });
       }
       const mountRoutes = productRouteRegistry(app, contract, permits);
+      mountRoutes(serverRunners?.bridge ?? [], 16384);
       mountRoutes([teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
-        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates ? [applications.retry] : []),
-        ...(deploymentExecutor ? [applications.cancel] : []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners ? [applications.retry] : []),
+        ...(deploymentExecutor || serverRunners ? [applications.cancel] : []),
+        ...(serverRunners?.routes ?? []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(processingIngress ? [processingIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(appAccess?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),

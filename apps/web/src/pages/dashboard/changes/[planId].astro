@@ -45,6 +45,7 @@ const plan = result.data;
 const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const serverSpoke = plan.serverSpoke;
 const managed = plan.workspaceUpdate;
 const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
 const managedBack = managedHub && plan.evidence?.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
@@ -189,13 +190,35 @@ if (Astro.request.method === 'POST') {
         return redirect(domain ? operationPath + '?from=verification' : withDeploymentReturn(operationPath, returnTo?.href));
       }
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
-    } else if (managed && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
+    } else if ((managed || serverSpoke) && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
       return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
     } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
   }
 }
 ---
-{managed ? <InstallationAdministration title="Review workspace update">
+{serverSpoke ? <Workspace title="Review Server workspace change" {team} teams={teams ?? [team]} navigationPath={teamPath + '/connections/server-runners'}>
+  <WorkspaceHeading title={'Review Server workspace ' + serverSpoke.action} description="Confirm the private destination, installer and placement before approving." />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Destination</dt><dd>{serverSpoke.origins.site}</dd></div>
+      <div><dt>Runner</dt><dd><a href={teamPath + '/connections/server-runners/' + encodeURIComponent(serverSpoke.placement.runnerId)}>{serverSpoke.placement.runnerId}</a></dd></div>
+      <div><dt>Installer release</dt><dd>{serverSpoke.installer.pin.sourceTag ?? serverSpoke.installer.packageReleaseId}</dd></div>
+      <div><dt>Installer digest</dt><dd><code>{serverSpoke.installer.installerDigest}</code></dd></div>
+      <div><dt>Locked profile</dt><dd><code>{serverSpoke.installer.profileDigest}</code></dd></div>
+      {serverSpoke.recoveryPoint && <div><dt>Verified recovery point</dt><dd>{serverSpoke.recoveryPoint.id}</dd></div>}
+    </WorkspaceFacts>
+    {plan.changes.map(change => <p>{change}</p>)}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {expired && <p role="status">This review expired. Prepare a new review.</p>}
+    <form class="workspace-actions" method="post">
+      {team.role === 'owner' && !expired && !plan.blockers.length && <>
+        <input type="hidden" name="digest" value={plan.digest} /><input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" type="submit">{'Approve ' + serverSpoke.action}</button>
+      </>}
+      <a href={teamPath + (serverSpoke.action === 'launch' ? '/spokes/new?provider=server' : '/spokes/' + encodeURIComponent(plan.scope.spokeId!))}>Cancel</a>
+    </form>
+  </section>
+</Workspace> : managed ? <InstallationAdministration title="Review workspace update">
   <ManagedWorkspaceUpdateReview {plan} hub={managedHub} {error} />
 </InstallationAdministration> : releasePublication ? <Workspace title="Review publication" team={team} teams={teams ?? [team]} navigationPath={back}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Publishing</a> / <span aria-current="page">Review release</span></nav>

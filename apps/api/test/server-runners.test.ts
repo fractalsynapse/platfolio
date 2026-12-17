@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import { boot, configFromEnv } from '@platfolio/control-plane';
+import { createProductClient } from '@platfolio/ui/sdk';
+import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
+import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
+import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
+import { runnerFingerprint, runnerRawKey, verifyRunnerJob, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { productGateway } from '../src/product.ts';
+
+async function serverAdapter() {
+  const directory = await mkdtemp(join(tmpdir(), 'platfolio-server-adapter-'));
+  try {
+    const name = '@platfolio/server';
+    const version = '1.0.0';
+    await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
+      format: 1, sdk: '1.0.0', entry: './index.mjs', capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }],
+        permissions: [{ operation: 'manage-installation', resource: 'server-runner', access: 'write' }] }],
+    } }));
+    await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
+    const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json'], { cwd: directory, encoding: 'utf8' }));
+    const tarball = await readFile(join(directory, filename));
+    return inspectIntegrationTarball({ name, version }, tarball, integrationTarballIntegrity(tarball));
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+test('assembled hub enrolls an owner-approved runner, fences its jobs, and verifies a Server spoke by readback', async t => {
+  const identity = createIdentityFixture();
+  const adapter = await serverAdapter();
+  const signingKey = generateKeyPairSync('ed25519');
+  const runnerKey = generateKeyPairSync('ed25519');
+  const apiOrigin = 'https://server-hub-api.example.test';
+  const digest = 'sha256:' + 'b'.repeat(64);
+  const revision = 'a'.repeat(40);
+  const installer = { services: Object.fromEntries(Object.entries(customerInstallationNames('staging')).map(([role, name]) => [name, {
+    name, source: { image: (role === 'registry' ? 'registry:3' : 'ghcr.io/platfolio-fixtures/' + role) + '@' + digest },
+    ...(['api', 'site', 'identity'].includes(role) ? { networking: { serviceDomains: {} } } : {}),
+    ...(role === 'worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } },
+      deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
+  }])) };
+  const templateDigest = railwayTemplateDigest(installer);
+  const releaseId = 'spoke-' + revision + '-' + templateDigest;
+  const env = {
+    PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_SITE_ORIGIN: 'https://server-hub.example.test',
+    PLATFOLIO_INSTALLATION_ID: 'server-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0',
+    PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: signingKey.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    PLATFOLIO_SERVER_RUNNER_INSTALLERS: JSON.stringify([{ packageReleaseId: releaseId, artifact: 'https://fixtures.example.test/installer.json',
+      installerDigest: digest, profileDigest: digest }]),
+  };
+  const config = configFromEnv(env);
+  config.installation = { returnTo: env.PLATFOLIO_SITE_ORIGIN, configuration: {
+    clientId: 'fixture', callback: apiOrigin + '/callback', templateCode: 'fixture', installer, revision, templateDigest,
+  } };
+  const request: typeof fetch = async input => String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI
+    ? Response.json({ keys: [identity.jwk] }) : new Response(null, { status: 404 });
+  const database = process.env.PLATFOLIO_DB_URL;
+  const schema = 'server_runner_' + randomUUID().replaceAll('-', '');
+  if (database) {
+    process.env.PLATFOLIO_DB_SCHEMA = schema;
+    process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  }
+  let adapterId: string;
+  const gateway = await boot(config, request, [{
+    id: 'server-adapter-fixture', requires: ['store'],
+    async onBoot({ store }) {
+      const release = await store.runtimeIntegrations.retain(adapter);
+      await store.runtimeIntegrations.retainPublication({ ...release, placement: 'hub_and_spokes', publisher: 'Platfolio',
+        publishedAt: new Date().toISOString() });
+      adapterId = release.id;
+    },
+  }, productGateway(config, env, request)]);
+  t.after(async () => {
+    await gateway.stop();
+    if (database) await dropSchema(database, schema);
+  });
+  const local = 'http://127.0.0.1:' + gateway.address.port;
+  const rest = createProductClient({ baseUrl: local + '/api/v2' });
+  const auth = (subject: string, recent = true) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user',
+    extra: { azp: 'platfolio-web', auth_time: Math.floor(Date.now() / 1000) - (recent ? 0 : 600) } }) });
+  const owner = auth('owner');
+  const header = () => ({ 'Idempotency-Key': randomUUID() });
+  const team = await rest.POST('/teams', { headers: owner, params: { header: header() }, body: { slug: 'server-fixture', displayName: 'Server fixture' } });
+  assert.equal(team.response.status, 201);
+  const path = { teamId: team.data!.id };
+  const write = () => ({ path, header: header() });
+  const activation = await rest.POST('/teams/{teamId}/integrations/plans', { headers: owner, params: write(),
+    body: { package: '@platfolio/server', action: 'enable', releaseId: adapterId!, expectedRevision: 0 } });
+  assert.equal(activation.response.status, 201);
+  const approve = async (id: string, planDigest: string) => {
+    const planPath = { planId: id };
+    const approval = await rest.POST('/plans/{planId}/approvals', { headers: owner, params: { path: planPath, header: header() },
+      body: { digest: planDigest } });
+    assert.equal(approval.response.status, 200);
+    return rest.POST('/plans/{planId}/applications', { headers: owner, params: { path: planPath, header: header() },
+      body: { digest: planDigest, approvalId: approval.data!.id } });
+  };
+  assert.equal((await approve(activation.data!.id, activation.data!.digest)).response.status, 202);
+  assert.equal((await rest.POST('/teams/{teamId}/server-runner-setup', { headers: auth('owner', false), params: write(),
+    body: { expectedRevision: 0 } })).response.status, 403);
+  const issue = (expectedRevision: number) => rest.POST('/teams/{teamId}/server-runner-setup', { headers: owner, params: write(), body: { expectedRevision } });
+  const first = await issue(0);
+  assert.equal(first.response.status, 201);
+  const second = await issue(1);
+  assert.equal(second.response.status, 201);
+  const code = second.data!.code;
+  const publicKey = runnerRawKey(runnerKey.publicKey);
+  const host = { hostname: 'studio-node', distribution: 'debian', distributionVersion: '13', architecture: 'x86_64',
+    runnerVersion: '0.1.0', workspaceDomain: 'lab.example.test' };
+  const preflight = { service: 'passed', compose: 'passed', storage: 'passed', registry: 'passed', ingress: 'passed' };
+  const runnerHeaders = { 'Content-Type': 'application/json' };
+  const call = (endpoint: string, body: string, credential: string, requestKey?: string, method = 'POST') =>
+    fetch(local + '/api/v2/bridge/server-runners/' + endpoint, { method, headers: {
+      ...runnerHeaders, Authorization: 'Bearer ' + credential, ...(requestKey ? { 'Idempotency-Key': requestKey } : {}),
+    }, ...(body ? { body } : {}) });
+  const enrollment = JSON.stringify({ signingPublicKey: publicKey, host, preflight });
+  assert.equal((await call('enrollment-challenges', enrollment, first.data!.code)).status, 401);
+  const challenge = await call('enrollment-challenges', enrollment, code);
+  assert.equal(challenge.status, 201);
+  const seed = await challenge.json() as Model['ServerRunnerEnrollmentChallenge'];
+  const proof = JSON.stringify({ challengeId: seed.id, signature: sign(null, Buffer.from(seed.signingBytes, 'base64url'), runnerKey.privateKey).toString('base64url') });
+  const serial = randomUUID();
+  const registration = await call('registrations', proof, code, serial);
+  assert.equal(registration.status, 201);
+  const pending = await registration.json() as Model['ServerRunnerRegistrationReceipt'];
+  assert.deepEqual(await (await call('registrations', proof, code, serial)).json(), pending);
+  assert.equal((await call('registrations', proof, code, randomUUID())).status, 409);
+  const send = (endpoint: string, input?: object, requestKey = randomUUID(), method: 'GET' | 'POST' = 'POST') => {
+    const body = input ? JSON.stringify(input) : '';
+    const key = method === 'GET' ? undefined : requestKey;
+    const auth = writeRunnerProof({ path: '/api/v2/bridge/server-runners/' + endpoint, method, body,
+      ...(key ? { requestKey: key } : {}) }, pending.scope, pending.runnerId, apiOrigin, runnerKey.privateKey);
+    return call(endpoint, body, auth, key, method);
+  };
+  assert.equal((await send('claims')).status, 403);
+  assert.equal((await rest.GET('/teams/{teamId}/server-runners', { headers: auth('outsider'), params: { path } })).response.status, 404);
+  const target = { ...path, runnerId: pending.runnerId };
+  const review = await rest.GET('/teams/{teamId}/server-runner-registrations/{runnerId}', { headers: owner, params: { path: target } });
+  assert.equal(review.response.status, 200);
+  const decide = (fingerprint: string) => rest.POST('/teams/{teamId}/server-runner-registrations/{runnerId}/decision', {
+    headers: owner, params: { path: target, header: header() },
+    body: { action: 'approve', expectedDigest: review.data!.reviewDigest, keyFingerprint: fingerprint },
+  });
+  assert.equal((await decide('SHA256:' + 'c'.repeat(43))).response.status, 422);
+  assert.equal((await decide(runnerFingerprint(publicKey))).response.status, 200);
+  assert.equal((await rest.GET('/teams/{teamId}/server-runners/{runnerId}', { headers: owner, params: { path: target } })).data?.state, 'checking');
+  const heartbeat = await send('heartbeats', { expectedBindingRevision: 1, host, preflight });
+  assert.equal(heartbeat.status, 200);
+  const plan = await rest.POST('/teams/{teamId}/server-spoke-plans', { headers: owner, params: write(),
+    body: { action: 'launch', name: 'studio-lab', packageReleaseId: releaseId, runnerId: pending.runnerId, expectedBindingRevision: 1 } });
+  assert.equal(plan.response.status, 201, JSON.stringify(plan.error));
+  const started = await approve(plan.data!.id, plan.data!.digest);
+  assert.equal(started.response.status, 202, JSON.stringify(started.error));
+  assert.equal(started.data?.state, 'queued');
+  const claim = await send('claims');
+  assert.equal(claim.status, 200);
+  const envelope = (await claim.json() as Model['ServerRunnerClaim']).signedJob;
+  const job = verifyRunnerJob(envelope, runnerRawKey(signingKey.publicKey)) as Model['ServerRunnerJob'];
+  assert.equal(job.planDigest, plan.data!.digest);
+  assert.equal(job.runnerId, pending.runnerId);
+  const leaseRevision = job.lease.revision;
+  assert.equal((await send('jobs/' + job.id + '/progress', { leaseRevision, sequence: 1, phase: 'started' })).status, 200);
+  const observed = { placementId: job.reviewed.placement.placementId, installerDigest: digest, profileDigest: digest,
+    services: { site: 'passed', api: 'passed', identity: 'passed', registry: 'passed' } };
+  assert.equal((await send('jobs/' + job.id + '/progress', { leaseRevision, sequence: 2, phase: 'succeeded',
+    observed: { ...observed, profileDigest: 'sha256:' + 'a'.repeat(64) } })).status, 422);
+  assert.equal((await send('jobs/' + job.id + '/progress', { leaseRevision, sequence: 2, phase: 'succeeded', observed })).status, 200);
+  const spoke = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers: owner, params: { path: { ...path, spokeId: job.spokeId } } });
+  assert.equal(spoke.data?.state, 'succeeded');
+  assert.equal(spoke.data?.serverRunner?.firstSignIn, 'local_owner_setup');
+  const revoked = await rest.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', { headers: owner, params: { path: target, header: header() },
+    body: { reason: 'Runner was retired', expectedBindingRevision: 1 } });
+  assert.equal(revoked.response.status, 200);
+  assert.equal((await send('claims')).status, 403);
+});

@@ -566,6 +566,7 @@ export interface Store {
   readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
   readonly serviceDrafts: import('./service-drafts.ts').ServiceDrafts;
   readonly serviceAdvertisements: import('./service-advertisements.ts').ServiceAdvertisements;
+  readonly serverRunners: import('./server-runner-store.ts').ServerRunnerStore;
   readonly marketplacePairings: import('./marketplace-pairing.ts').MarketplacePairingStore;
   readonly serviceRelay: import('./service-relay.ts').ServiceRelay;
   readonly serviceRequests: import('./spoke-service-requests.ts').SpokeServiceRequests;

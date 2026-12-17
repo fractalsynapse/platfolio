@@ -30,6 +30,11 @@
     "entry": "./dist/index.mjs",
     "capabilities": [
       {
+        "name": "installation",
+        "targets": [{ "role": "hub", "process": "api" }],
+        "permissions": [{ "operation": "manage-installation", "resource": "server-runner", "access": "write" }]
+      },
+      {
         "name": "hosting",
         "targets": [
           {

@@ -1,0 +1,81 @@
+import type { KeyObject } from 'node:crypto';
+import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
+import type { ProductContract } from '@platfolio/api-contract/product';
+import { claimRunnerJob, reportRunnerJob } from '../../../packages/workspaces/src/server-runner-jobs.ts';
+import { runnerHeartbeat, runnerReceipt, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
+import { readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { operationPath, type Groups } from './public-operations.ts';
+import { productProblem } from './product-problem.ts';
+
+type Binding = { digest: string; revision: string };
+export type ServerAdapter = (teamId: string) => Promise<Binding | undefined>;
+
+export function serverRunnerBridge(contract: ProductContract, state: ReturnType<typeof serverRunnerState>, hubId: string, api: string,
+  key: KeyObject, adapter: ServerAdapter, teamName: (team: string) => Promise<string | undefined>, clock = Date.now) {
+  const names = ['challengeServerRunnerEnrollment', 'registerServerRunner', 'getServerRunnerEnrollmentStatus',
+    'recordServerRunnerHeartbeat', 'claimServerRunnerJob', 'reportServerRunnerJob'] as const;
+  const challenges = new Map<string, number>();
+  return names.map(name => {
+    const op = contract.operations.get(name)!;
+    const reply = (outcome: { status: number; body?: object; reason?: string }) => {
+      if (outcome.status === 204) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+      if (!outcome.body) return productProblem(outcome.status as Parameters<typeof productProblem>[0], outcome.reason);
+      if (!validateResponse(contract.api, name, outcome.status, outcome.body).ok) return productProblem(503);
+      return Response.json(outcome.body, { status: outcome.status, headers: { 'Cache-Control': 'no-store' } });
+    };
+    return {
+      method: op.method, path: operationPath(contract.base, op),
+      async request(request: Request, params: Groups) {
+        try {
+          const token = request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/i)?.[1];
+          if (!token) return productProblem(401);
+          const requestKey = request.headers.get('Idempotency-Key') ?? undefined;
+          const requiresKey = !['challengeServerRunnerEnrollment', 'getServerRunnerEnrollmentStatus'].includes(name);
+          if (requiresKey && (!requestKey || requestKey.length < 16 || requestKey.length > 160)) return productProblem(400);
+          const body = await request.text();
+          if (Buffer.byteLength(body) > 16384) return productProblem(400);
+          const hasPayload = !['getServerRunnerEnrollmentStatus', 'claimServerRunnerJob'].includes(name);
+          const payload: unknown = body && hasPayload ? JSON.parse(body) : undefined;
+          if (hasPayload ? !validateRequestBody(contract.api, name, payload).ok : body !== '') return productProblem(400);
+          if (name === 'challengeServerRunnerEnrollment' || name === 'registerServerRunner') {
+            if (!/^[A-Za-z0-9_-]{43}$/.test(token) || Buffer.from(token, 'base64url').toString('base64url') !== token) return productProblem(401);
+            if (name === 'registerServerRunner') return reply(await state.register(token, payload as Model['ServerRunnerEnrollmentProof'], requestKey!));
+            const now = clock();
+            for (const [id, until] of challenges) if (until <= now) challenges.delete(id);
+            if (challenges.size >= 256) return productProblem(429);
+            // Keep only a verifier in the process-local rate limiter.
+            const verifier = runnerDigest(token);
+            if (challenges.has(verifier)) return productProblem(429);
+            challenges.set(verifier, now + 500);
+            return reply(await state.challenge(token, payload as Model['ServerRunnerEnrollmentRequest'], teamName));
+          }
+          const proof = readRunnerProof(token, { method: request.method as 'GET' | 'POST', path: new URL(request.url).pathname, body,
+            ...(requestKey ? { requestKey } : {}) }, hubId, api, clock());
+          if (!proof) return productProblem(401);
+          const team = proof.claims.teamId;
+          const row = (await state.read(team)).runners[proof.claims.sub];
+          if (!row || !verifyRunnerProof(proof, row.key)) return productProblem(401);
+          if (name === 'getServerRunnerEnrollmentStatus') return reply(await state.authenticated(team, proof, row.key,
+            (_ledger, binding) => ({ status: 200, body: runnerReceipt(binding) })));
+          const active = name === 'claimServerRunnerJob' || name === 'reportServerRunnerJob' && (payload as Model['ServerRunnerJobReport']).phase === 'started'
+            ? await adapter(team) : undefined;
+          const result = await state.authenticated(team, proof, row.key, (ledger, binding, now): { status: number; body?: object; reason?: string } => {
+            if (!binding.runner || binding.runner.state === 'revoked') return { status: 403 };
+            if (name === 'recordServerRunnerHeartbeat') {
+              return runnerHeartbeat(ledger, binding, payload as Model['ServerRunnerHeartbeat'], requestKey!, now);
+            }
+            if (name === 'claimServerRunnerJob') {
+              const claim = claimRunnerJob(ledger, binding.runner, active, requestKey!, now);
+              return 'body' in claim ? { status: 200, body: { signedJob: signRunnerJob(claim.body, key) } } : claim;
+            }
+            return reportRunnerJob(ledger, binding.runner, String(params.path.jobId), payload as Model['ServerRunnerJobReport'],
+              active, requestKey!, now);
+          });
+          return reply(result);
+        } catch (error) {
+          return error instanceof SyntaxError ? productProblem(400) : productProblem(503);
+        }
+      },
+    };
+  });
+}

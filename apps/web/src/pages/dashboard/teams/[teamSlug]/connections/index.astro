@@ -44,6 +44,11 @@ const providerItems = providers.map((item) => {
     {providerItems.length ? <ConnectionRows items={providerItems} /> : items ? <p>No connections have been recorded for this team.</p> :
       <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
   </section>
+  {gateway.role === 'hub' && <section class="workspace-block workspace-full">
+    <h2>Server runners</h2>
+    <p>Register and manage private Linux hosts for this team’s workspaces.</p>
+    <a class="button secondary" href={base + '/connections/server-runners'}>Manage server runners</a>
+  </section>}
   {includedServices && <section class="workspace-block workspace-full">
     <h2>Included services</h2>
     <ConnectionRows items={[

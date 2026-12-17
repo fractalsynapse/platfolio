@@ -84,7 +84,7 @@ Run the outbound service as a dedicated system user. Give Compose privileges thr
 
 #### Contract review scope
 
-These are draft interfaces. The exact matched sitemap, OpenAPI and MCP revision requires maintainer approval before implementation. Preserve the approved Railway path and the spoke's existing Server app hosting grants. The hub path for team-admin actions uses the locked `team_owner` boundary until an approved contract provides a distinct admin role. [Contract lock](../sitemap.yaml) · [Review boundary](../design-index.md#hub-server-runners-draft)
+The maintainer approved the [exact matched sitemap, OpenAPI and MCP revision](https://github.com/fractalsynapse/platfolio/commit/f690f39b08b42bffdf252afdfbf44b054f902a4a) on December 17, 2026. Preserve the approved Railway path and the spoke's existing Server app hosting grants. The hub path for team-admin actions uses the locked `team_owner` boundary until an approved contract provides a distinct admin role. [Contract lock](../sitemap.yaml) · [Review boundary](../design-index.md#hub-server-runners-draft)
 
 | Surface | Proposed change |
 | --- | --- |

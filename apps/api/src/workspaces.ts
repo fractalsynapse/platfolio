@@ -3,10 +3,11 @@ import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { spokeDirectory } from '@platfolio/workspaces';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
+import type { bindServerRunners } from './server-runners.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 
-export function bindWorkspaceReaders(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string, request: typeof fetch) {
-  const directory = spokeDirectory(context.store, siteOrigin, Boolean(config.marketplaceEnabled && config.hubBootstrapKey), request);
+export function bindWorkspaceReaders(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string, request: typeof fetch, serverSpokes?: ReturnType<typeof bindServerRunners>['spokes']) {
+  const directory = spokeDirectory(context.store, siteOrigin, Boolean(config.marketplaceEnabled && config.hubBootstrapKey), request, serverSpokes);
   const packages = workspacePackages(context.store, config.installation?.configuration, config.build);
   const unavailable = { status: 503, reason: 'The hub has no verified private Platfolio package' } as const;
   return [

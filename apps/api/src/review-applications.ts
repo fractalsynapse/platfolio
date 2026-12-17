@@ -1,3 +1,4 @@
+import type { bindServerSpokeReviews } from './server-spoke-reviews.ts';
 import type { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import type { marketplaceListingDecisions } from '../../../packages/deployments/src/marketplace-listing-decisions.ts';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -26,7 +27,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
   domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
-  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>) {
+  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerSpokeReviews>) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -47,6 +48,9 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
+      if ('kind' in review && review.kind === 'server-spoke') {
+        return await serverSpokes?.apply(review, input.approvalId, operator) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'integration-activation') {
         return await integrations?.apply(review, saved, operator) ?? { status: 404 };
       }
@@ -116,6 +120,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, operator.person.id);
       const review = saved?.document as StoredReviewDocument | undefined;
       if (!saved || !review || !('kind' in review)) return { status: 404 };
+      if (review.kind === 'server-spoke') return await serverSpokes?.retry(review, operator) ?? { status: 404 };
       if (review.kind === 'managed-update-local') return await managedUpdates?.local?.apply(review, saved, operator, key) ?? { status: 404 };
       if (review.kind === 'release-publication' && saved.approvalId) {
         return await releases?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
@@ -129,6 +134,11 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
     }),
     cancel: bindProtectedOperation(contract, context, 'cancelOperation', async ({ path, operator }) => {
       if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('plan:cancel')) return { status: 403 };
+      const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
+      const review = saved?.document as StoredReviewDocument | undefined;
+      if (review && 'kind' in review && review.kind === 'server-spoke') {
+        return await serverSpokes?.cancel(review, operator) ?? { status: 404 };
+      }
       return cancel(operator.person.id, String(path.operationId));
     }),
     cancelTool: (deployments || services?.placement) && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
@@ -140,6 +150,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'server-spoke') return serverSpokes?.observe(review, personId);
       if ('kind' in review && review.kind === 'integration-activation') return integrations?.observe(review, personId);
       if ('kind' in review && review.kind === 'managed-update-local') {
         const operation = await managedUpdates?.local?.readOperation(review, saved, personId, interactive);
