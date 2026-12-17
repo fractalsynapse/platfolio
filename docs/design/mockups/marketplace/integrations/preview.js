@@ -89,7 +89,7 @@ function setConnection(id, connection) {
 function canEnable(release) {
   if (route.context === 'spoke') return true;
   const hub = contexts[route.context].kind === 'hub';
-  return hub && release.official && release.name.startsWith('@platfolio/');
+  return hub && release.official && release.hub === true;
 }
 
 function catalogVisible(id, release) {
@@ -113,6 +113,9 @@ function render(focus = false) {
   } else {
     const views = {
       catalog, platforms, installed,
+      journeys: journeyDirectory,
+      journey: integrationJourney,
+      'workspace-domains': workspaceDomainJourney,
       detail: () => detail(release, id),
       choose: () => chooseScope(release, id),
       enable: () => enable(release, id),

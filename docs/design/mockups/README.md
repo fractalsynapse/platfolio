@@ -1,8 +1,76 @@
 # Platfolio page mockups
 
-## Marketplace integrations candidate
+## First-party integration journeys
 
-Draft states place integration discovery under **Marketplace → Integrations** and follow package activation, provider connection, scoped use, and disable. Publishing shows submission of an exact npm release and the hub reviewer’s decision. The [interactive preview](marketplace/integrations/preview.html) uses example data and includes a header switcher for the hub teams, public catalog, private workspace, and reviewer. [Workflow, route mapping, and contract review](../../design-index.md#marketplace-integrations-draft)
+These fixtures describe the design baseline for setup, use, and verification. The [interactive preview](marketplace/integrations/preview.html#hub/connections?event=setup) starts at hub Connections, and the [journey specification](../../design/30-integration-journeys.md) names the scope and contract boundaries for each action. Fixture success states illustrate the expected result.
+
+### Railway hub launch
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Hub Connections · Enable Railway for the hub team | [Light](dashboard/teams/fractalsynapse/connections/integration-enable-needed/light.webp) · [Dark](dashboard/teams/fractalsynapse/connections/integration-enable-needed/dark.webp) | [Light](dashboard/teams/fractalsynapse/connections/integration-enable-needed/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/connections/integration-enable-needed/compact-dark.webp) |
+| Hub Connections · Workspace exists while consent is missing | [Light](dashboard/teams/fractalsynapse/connections/integration-readiness/light.webp) · [Dark](dashboard/teams/fractalsynapse/connections/integration-readiness/dark.webp) | [Light](dashboard/teams/fractalsynapse/connections/integration-readiness/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/connections/integration-readiness/compact-dark.webp) |
+| Hub Workspace domains · Manual DNS | [Light](dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-dark.webp) |
+| Hub launch · Railway grant needed | [Light](dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/compact-dark.webp) |
+| Hub launch · Spoke verified | [Light](dashboard/teams/fractalsynapse/spokes/product-engineering/integration-launch-verified/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/product-engineering/integration-launch-verified/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/product-engineering/integration-launch-verified/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/product-engineering/integration-launch-verified/compact-dark.webp) |
+
+### Railway spoke hosting and recovery
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Railway hosting · Project authorization needed | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/compact-dark.webp) |
+| Railway hosting · Image and HTTPS verified | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/compact-dark.webp) |
+| Railway recovery · A verified checkpoint is required | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/compact-dark.webp) |
+| Railway recovery · Restore verified | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/compact-dark.webp) |
+
+### GitHub source, build, and registry
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| GitHub import · Repository grant needed | [Light](dashboard/teams/workspace/apps/new/integration-github-repository/light.webp) · [Dark](dashboard/teams/workspace/apps/new/integration-github-repository/dark.webp) | [Light](dashboard/teams/workspace/apps/new/integration-github-repository/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/new/integration-github-repository/compact-dark.webp) |
+| GitHub build · Workload identity and exact GHCR pull verified | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/compact-dark.webp) |
+
+### GitHub human sign-in
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| GitHub identity · App OAuth grant needed | [Light](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/light.webp) · [Dark](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/dark.webp) | [Light](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/compact-dark.webp) |
+| GitHub identity · Browser sign-in verified | [Light](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-dark.webp) |
+
+### Cloudflare app DNS
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Cloudflare on the hub · Open a private workspace | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/light.webp) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/dark.webp) | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/compact-dark.webp) |
+| App Domains · Cloudflare zone needed | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-dark.webp) |
+| App Domains · DNS, HTTPS and endpoint verified | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/compact-dark.webp) |
+
+### Cloudflare R2 storage
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| R2 attachment · Exact bucket grant needed | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/compact-dark.webp) |
+| R2 attachment · Bucket and app read/write verified | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/compact-dark.webp) |
+
+### Codex support agent
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Codex support agent · Worker account needed | [Light](dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/light.webp) · [Dark](dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/dark.webp) | [Light](dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/compact-light.webp) · [Dark](dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/compact-dark.webp) |
+| Codex support agent · Run evidence and draft | [Light](dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/light.webp) · [Dark](dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/dark.webp) | [Light](dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-light.webp) · [Dark](dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-dark.webp) |
+
+### Server SSH and rollback
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Server hosting · SSH and placement needed | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/compact-dark.webp) |
+| Server hosting · Image and worker verified | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-dark.webp) |
+| Server rollback · Recovery evidence needed | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/compact-dark.webp) |
+| Server rollback · Previous digest and original volume verified | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/compact-light.webp) · [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/compact-dark.webp) |
+
+## Original marketplace integration mockups
+
+These earlier fixtures cover marketplace discovery, publishing, and package management. The first-party journeys above supersede their provider placement and setup details. The original states place integration discovery under **Marketplace → Integrations** and follow package activation, provider connection, scoped use, and disable. Publishing shows submission of an exact npm release and the hub reviewer’s decision. The [interactive preview](marketplace/integrations/preview.html) uses example data and includes a header switcher for the hub teams, public catalog, private workspace, and reviewer. [Workflow, route mapping, and contract review](../../design-index.md#marketplace-integration-journeys)
 
 ### Discover marketplace integrations
 

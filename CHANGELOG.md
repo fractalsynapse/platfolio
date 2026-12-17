@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — First-party integration journey reference
+
+Document where to enable Railway, GitHub, Cloudflare, Codex, and Server, how
+to connect the required resource, and how to verify each capability. The
+interactive mockups cover both the hub and the private workspace.
+
 ### Fixed — Show one Server integration after publication
 
 The Server package replaces the planned SSH servers listing when a release is

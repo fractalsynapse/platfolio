@@ -8,6 +8,7 @@ function connectionLabel(id) {
 }
 
 function connections() {
+  if (contexts[route.context].kind === 'hub') return hubConnections();
   const active = Object.entries(releases).filter(([id]) => getActivation(id)?.enabled);
   return header('Connections', 'Authorize specific accounts or resources for enabled integrations.', link('catalog', 'Browse integrations', { kind: 'primary' })) +
     section('Connected providers', active.length ? `<div class="panel divided">${active.map(([id, release]) => {
@@ -15,7 +16,8 @@ function connections() {
       return `<div class="record"><div class="record-description">${logo(release)}<div><h3>${escapeText(release.title)}</h3>
         <p>${escapeText(connection?.label ?? release.scope)}</p></div></div><div class="record-evidence">${connection ? status('Verified', 'success', 'check') : status('Needs connection', 'attention')}
         ${link(connection ? 'connected' : 'connect', connection ? 'View connection' : 'Connect ' + release.title, { id, kind: 'secondary' })}</div></div>`;
-    }).join('')}</div>` : `<div class="panel panel-pad"><p>Enable an integration to connect a provider in this scope.</p></div>`);
+    }).join('')}</div>` : `<div class="panel panel-pad"><p>Choose a task to connect its provider or reuse an existing grant.</p>
+      <div>${link('journeys', 'Choose a task', { kind: 'secondary' })}</div></div>`);
 }
 
 function connect(release, id) {
@@ -141,7 +143,7 @@ function submit() {
         draft.ownership === 'manual' ? 'The reviewer will confirm publisher control before approval.' :
         'Integrity, integration manifest, SDK compatibility and publisher control were verified for this release.') : ''}
       ${checked ? `<div class="panel panel-pad">${facts([['Requested capabilities', 'Manage DNS records in a selected zone'],
-        ['Review destination', draft.name.startsWith('@platfolio/') ? 'Official listing · Hub and spokes if approved' : 'Community listing · Spokes only'],
+        ['Review destination', draft.name.startsWith('@platfolio/') ? 'Official listing · Uses the declared installation targets' : 'Community listing · Spokes only'],
         ['Release digest', `<code>${releaseDigest(draft)}</code>`]])}</div>` : ''}
       <div class="actions form-actions">
         <button class="button ${checked ? 'secondary' : 'primary'}" type="submit" value="validate">Validate release</button>
@@ -156,7 +158,8 @@ function submit() {
 
 function submitted(submission) {
   if (!submission) return publishing();
-  const mode = submission.name.startsWith('@platfolio/') ? 'Hub and private workspaces' : 'Private workspaces';
+  const metadata = releases[submission.releaseId] ?? Object.values(releases).find(release => release.name === submission.name);
+  const mode = metadata?.hub ? 'Hub and private workspaces' : 'Private workspaces';
   const outcomes = {
     pending: notice('info', 'Submitted for hub review', 'A reviewer will check the source, package evidence and requested permissions.'),
     changes: notice('attention', 'Changes requested', submission.reason),
@@ -190,7 +193,7 @@ function queue() {
 function review(submission) {
   if (!submission) return queue();
   const official = submission.name.startsWith('@platfolio/');
-  const verdict = official ? 'Hub and private workspaces' : 'Private workspaces only';
+  const verdict = official ? 'Official catalog placement' : 'Private workspaces only';
   return `<nav class="crumb eyeline" aria-label="Review breadcrumb">${link('queue', 'Integration reviews')} / ${escapeText(submission.name)}</nav>` +
     header('Review integration release', `${submission.name}@${submission.version}`, '', submissionBadge(submission)) +
     `<div class="split"><div class="stack">
@@ -206,7 +209,7 @@ function review(submission) {
         ['Source repository', `<code>${escapeText(submission.source)}</code>`], ['Release notes', escapeText(submission.notes)],
       ])}</div>`)}
       ${notice(official ? 'info' : 'attention', verdict, official ?
-        'This approved official release can be enabled by hub teams and spoke owners.' :
+        'Approval publishes the release. Activation requires a supported installation and declared capability.' :
         'Approval publishes a community listing. The hub package policy blocks activation on hub teams.')}
       ${submission.status === 'pending' ? `<form class="stack" data-form="review">
         <label class="field">Reviewer note<textarea name="reason" placeholder="Required when requesting changes"></textarea></label>
