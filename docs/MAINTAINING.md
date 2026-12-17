@@ -692,6 +692,11 @@ The publish job records unpublished names that need this first publication. Each
 checks any existing version against the attested bytes before treating it as published.
 Hub marketplace admission has a separate review.
 
+For a release limited to npm integrations, create the stable repository tag as an
+annotated tag with the trailer `Platfolio-Release-Scope: integrations-only`. The
+tag opts into the same protected npm publish job and skips the production hosting
+deployment. The tag still needs an exact passing Production run on main.
+
 ## Branching and gating
 
 Use `pnpm run verify` against the exact review candidate. Review the
