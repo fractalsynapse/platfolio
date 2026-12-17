@@ -76,7 +76,7 @@ function catalogEntry(release: PublishedIntegrationRelease): Schemas['Integratio
   const { manifest } = release.evidence;
   const { name, version, platfolioIntegration } = manifest;
   const id = catalogId(name);
-  const legacy = integrationCatalog.get(id);
+  const legacy = integrationCatalog.get(id === 'server' ? 'ssh' : id);
   const displayedName = (official.get(name) ?? name).slice(0, 120);
   const capabilities = platfolioIntegration.capabilities.map(capability => capability.name);
   const permissions = [...new Set(platfolioIntegration.capabilities.flatMap(capability =>
@@ -139,6 +139,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       const entry = catalogEntry(release);
       items.set(entry.id, entry);
     }
+    if (items.has('server')) items.delete('ssh');
     return [...items.values()];
   }
 
@@ -387,7 +388,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       async getIntegration({ path }: { path: Query }) {
         const id = String(path.integrationId);
         const remote = await options.hubCatalog?.('/integrations/' + encodeURIComponent(id), {}).catch(() => undefined);
-        return remote ?? (await localCatalog()).find(item => item.id === id);
+        if (remote) return remote;
+        return (await localCatalog()).find(item => item.id === id || id === 'ssh' && item.id === 'server');
       },
       async listIntegrationPackageReleases({ path, query }: { path: Query; query: Query }) {
         const id = String(path.integrationId);
