@@ -1449,3 +1449,9 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Read-only OpenBao HTTPS authority and token for this installation’s Server DNS connection grants."
+  - name: PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: ci:env
+    note: "Optional local path to verified native Server distribution metadata for the exact npm pack candidate."
