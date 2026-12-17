@@ -1714,7 +1714,7 @@ export interface paths {
         put?: never;
         /**
          * Start a scoped integration connection from a saved action
-         * @description Hub connections cover hub functions such as launching the dedicated spoke. App, registry, repository and backup grants are configured and kept on the responsible spoke. For runner DNS-01, resolve the requested Marketplace release and supported consent flow on the owning installation. Keep the resource grant and credential in that installation’s Vault and return to the saved TLS settings.
+         * @description Hub connections cover hub functions such as launching the dedicated spoke. App, registry, repository and backup grants are configured and kept on the responsible spoke. On a spoke, resolve the requested Marketplace DNS release and consent flow, store any refresh grant in that spoke’s Vault and return to its saved TLS settings. Hub runner bootstrap uses the target’s temporary authorization flow.
          */
         post: operations["beginConnection"];
         delete?: never;
@@ -1786,7 +1786,7 @@ export interface paths {
         };
         /**
          * Process a provider return for the original authorized action
-         * @description Treat the code or provider error as a one-time state-bound return. Reconcile the saved authorized target and resume its allowlisted originating action. An unrelated session cannot claim it.
+         * @description Treat the code or provider error as a one-time state-bound return. Reconcile the saved authorized target and resume its allowlisted originating action. An unrelated session cannot claim it. For hub runner DNS, bind the callback to the initiating interactive owner and exact target, OAuth client, provider origin and redirect URI. Consume state once, perform the S256 PKCE exchange, check the selected account, zone and granted scope, and return to the rollout target. Keep the temporary hub access token in the live authorization broker’s memory. Store an authorized spoke refresh token only in that spoke’s Vault. Redirect without a credential, code or provider error in the location.
          */
         get: operations["completeIntegration"];
         put?: never;
@@ -2912,6 +2912,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authorize temporary DNS-01 access for the reviewed runner target
+         * @description Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value. Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target on return. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or expiry. The issuer reconciles a cleanup-only flow against its stored proof evidence even if the runner was retired. The flow grants no runner authority. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
+         */
+        post: operations["beginServerRunnerDnsAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the target’s exact temporary DNS authorization
+         * @description Require interactive team owner step-up and the current attempt ID. Fence new DNS writes immediately. Attempt exact TXT cleanup while authorized and revoke the provider token where supported. Always discard the volatile grant. Report cleanup_pending if safe removal could not be verified. Preserve the deployed certificate, host approval and other rollout targets. Repeat an identical cancellation idempotently.
+         */
+        post: operations["cancelServerRunnerDnsAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/server-runner-installations/enrollment-challenges": {
         parameters: {
             query?: never;
@@ -3003,7 +3043,7 @@ export interface paths {
         put?: never;
         /**
          * Publish, verify or remove a runner DNS-01 challenge
-         * @description Require approved issuer binding, applied TLS pin or exact approved candidate TLS pin, and current connection and zone authorization. Resolve the pinned Cordis adapter and Vault credential at the issuer. Resolve the exact reviewed challenge owner and verified delegation. Present may publish only a bounded TXT value for that owner. Read and remove require the opaque proof ID recorded for this runner and its exact value. Leave unrelated TXT values intact. Use retained verified adapter bytes and recheck disable and revocation on each call.
+         * @description Require approved issuer binding, applied TLS pin or exact approved candidate TLS pin, and current connection and zone authorization. Resolve the pinned Cordis adapter. On a spoke use its own scoped Vault grant. On a hub require the live temporary grant for this binding and profile. A missing or expired grant returns 409 with provider_authorization_required. Registration and the installed certificate remain valid. Resolve the exact reviewed challenge owner and verified delegation. Present may publish only a bounded TXT value for that owner. Read and remove require the opaque proof ID recorded for this runner and its exact value. Leave unrelated TXT values intact. Restrict a temporary grant to one certificate issuance and at most two proof values. Cleanup-only consent can only read or remove recorded values. Recheck connection, adapter disable and revocation on each call.
          */
         post: operations["applyServerRunnerDnsChallenge"];
         delete?: never;
@@ -5514,6 +5554,21 @@ export interface components {
             state: "pending_propagation" | "observed" | "removed";
             checkedAt: components["schemas"]["Timestamp"];
         };
+        /** @description Resolve the current runner key and binding revision and the exact approved account, zone, proof owner and adapter server-side. Neither intent changes the reviewed policy or creates a credential that outlives the operation. */
+        ServerRunnerDnsAuthorizationStart: {
+            expectedRolloutRevision: components["schemas"]["ServerRunnerRevision"];
+            expectedInstallProfileDigest: components["schemas"]["Digest"];
+            /** @enum {string} */
+            intent: "issue_certificate" | "clean_up";
+        };
+        /** @description Sanitized rollout target evidence. The attempt ID is a comparison key with no authority. Changes to consent or cleanup leave the registration and installed certificate evidence intact. */
+        ServerRunnerDnsAuthorization: {
+            /** @enum {string} */
+            state: "authorization_required" | "awaiting_consent" | "authorized" | "consumed" | "expired" | "cancelled" | "cleanup_pending";
+            attemptId?: components["schemas"]["Id"];
+            expiresAt?: components["schemas"]["Timestamp"];
+            firstBlocker?: components["schemas"]["Issue"];
+        } & unknown;
         /** @description Opaque inventory ID per device. Allocatable accounts for compatible runtime and operator policy. Absent usage means unknown. */
         ServerRunnerGpuObservation: {
             deviceId: components["schemas"]["Id"];
@@ -5651,13 +5706,13 @@ export interface components {
         ServerRunnerPrivateAddress: string;
         /** @description Operator-defined name of protected material on the runner. Resolve it through the local broker. Do not accept a secret or filesystem path in this field. */
         ServerRunnerLocalSlot: string;
-        /** @description Pin the admitted DNS release and activated capability for this issuer and runner. Match the authoritative zone or a verified delegation before writes. The issuing installation resolves the approved DNS capability and provider credential from its own connection and Vault. The existing-certificate mode resolves local files on the host. The installed certificate and issuer policy survive a desired preference edit until a new rollout is applied. */
+        /** @description Pin the admitted active DNS adapter and the exact authoritative zone or verified delegation. On a spoke, resolve its scoped Vault connection. An omitted credentialMode retains the existing spoke Vault behavior. On a hub, DNS-01 must use hub_oauth_bootstrap with a reviewed provider account. Its connection identifies configuration and grants no credentials. Existing-certificate mode resolves local files on the host. The applied policy and certificate survive edits to the desired preference until a reviewed rollout is applied. */
         ServerRunnerTlsPreference: {
             /** @constant */
             mode: "existing_certificate";
             certificateSlot: components["schemas"]["ServerRunnerLocalSlot"];
             keySlot: components["schemas"]["ServerRunnerLocalSlot"];
-        } | {
+        } | ({
             /** @constant */
             mode: "dns_01";
             connectionId: components["schemas"]["Id"];
@@ -5666,8 +5721,11 @@ export interface components {
             bundleDigest: components["schemas"]["Digest"];
             zoneId: components["schemas"]["Id"];
             zoneName: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
-        };
-        /** @description A team-visible DNS connection backed by a Marketplace release declaring the runner ACME challenge capability. Check connection authorization and zone before use. */
+            /** @enum {string} */
+            credentialMode?: "spoke_vault" | "hub_oauth_bootstrap";
+            providerAccountId?: components["schemas"]["Id"];
+        } & unknown);
+        /** @description A team-visible DNS choice backed by a Marketplace release declaring the ACME challenge capability. Hub OAuth choices can be selected in policy before consent. They still require temporary consent for the exact reviewed target, account and zone before TXT writes. */
         ServerRunnerDnsChoice: {
             connectionId: components["schemas"]["Id"];
             connectionRevision: components["schemas"]["ServerRunnerRevision"];
@@ -5676,6 +5734,9 @@ export interface components {
             bundleDigest: components["schemas"]["Digest"];
             /** @enum {string} */
             state: "available" | "activation_required" | "authorization_required" | "withdrawn" | "incompatible";
+            /** @enum {string} */
+            credentialMode?: "spoke_vault" | "hub_oauth_bootstrap";
+            providerAccountId?: components["schemas"]["Id"];
             /** @description Zones visible under this exact scoped grant. Confirm the authoritative challenge owner during review. */
             zones?: {
                 id: components["schemas"]["Id"];
@@ -5860,6 +5921,7 @@ export interface components {
             fingerprint?: components["schemas"]["ServerRunnerFingerprint"];
             reviewDigest?: components["schemas"]["Digest"];
             tls?: components["schemas"]["ServerRunnerTlsEvidence"];
+            dnsAuthorization?: components["schemas"]["ServerRunnerDnsAuthorization"];
             observedCapacity?: components["schemas"]["ServerRunnerObservedCapacity"];
             firstBlocker?: components["schemas"]["Issue"];
         };
@@ -6467,7 +6529,7 @@ export interface components {
             label: string;
             continuation: components["schemas"]["Id"];
             resource?: string;
-            /** @description For runner DNS-01, begin the selected admitted provider release’s authorized connection flow. Confirm the exact adapter and role and use a saved TLS settings continuation. */
+            /** @description On a spoke, begin the selected admitted DNS release’s authorized connection flow. Confirm the exact adapter, policy scope and saved TLS settings continuation. Store long-lived grants in that spoke’s Vault. Hub bootstrap authorizes the individual runner target instead. */
             runnerDnsReleaseId?: components["schemas"]["Id"];
         };
         ConnectionPlan: {
@@ -14813,6 +14875,87 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    beginServerRunnerDnsAuthorization: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                rolloutId: components["schemas"]["Id"];
+                targetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerDnsAuthorizationStart"];
+            };
+        };
+        responses: {
+            /** @description Go to the selected provider’s consent screen using the original authorized browser */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserFlow"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    cancelServerRunnerDnsAuthorization: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                rolloutId: components["schemas"]["Id"];
+                targetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedAttemptId: components["schemas"]["Id"];
+                };
+            };
+        };
+        responses: {
+            /** @description Current authorization and cleanup state */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerDnsAuthorization"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

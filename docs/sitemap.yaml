@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.13
+version: 0.1.14
 governance:
   state: locked
   approval:
@@ -490,9 +490,10 @@ routes:
     access: team_owner
     navigation: false
     operations: [ getServerRunnerTlsPolicy, setServerRunnerTlsPolicy, listConnections, beginConnection ]
-    description: Choose existing certificate files or connect an admitted Marketplace DNS provider and select its zone.
-      Show the selected team default, applied connection revision and missing grants. A save requires fresh interactive owner
-      confirmation and affects the next rollout review.
+    description: Choose existing certificate files, a hub DNS-01 policy with temporary OAuth authorization per target,
+      or a spoke DNS connection kept in the spoke Vault. On the hub, select the approved Marketplace DNS release, account
+      and zone for review. Saving the policy grants no provider access. Show the applied policy and missing authorization.
+      A save requires fresh interactive owner confirmation and affects the next rollout review.
   server-runner-fabrics:
     label: Server fabrics
     path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics
@@ -533,9 +534,13 @@ routes:
     access: team_owner
     navigation: false
     operations: [ getServerRunnerRollout, prepareServerRunnerInstallers, decideServerRunnerRolloutTarget ]
+    roleOperations:
+      hub: [ beginServerRunnerDnsAuthorization, cancelServerRunnerDnsAuthorization ]
     description: Show the exact target and the signed setup profile. Offer the protected installer download and
       the zero-argument install command. Record an interactive owner decision on the durable pending fingerprint.
-      Show blockers and the observed certificate before confirming readiness.
+      For hub DNS-01, after the target fingerprint is approved, let the owner authorize the exact DNS operation in
+      the provider browser and return here. Show authorization expiry, retry or cancellation, pending TXT cleanup,
+      and the observed certificate separately from the registration. Later waves retain their own authorization gates.
   server-runner-setup:
     label: Add server runner
     path: /dashboard/teams/{teamSlug}/connections/server-runners/setup

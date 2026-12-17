@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.24
+version: 0.1.25
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -78,6 +78,9 @@ bindings:
     enter the generic journal mutation tools.
     Server runner rollout and automatic fabric placement previews may be inspected through MCP. Approval,
     apply, retry and cancellation require interactive team ownership at the issuing installation.
+    Hub runner DNS authorization, cancellation and provider return require their original interactive browser flow.
+    Clients may read the sanitized authorization state through the existing rollout read. They cannot start or
+    redeem consent, access PKCE material or tokens, or submit DNS challenges through MCP.
   journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
     app access, payment, and account management plans and evidence out of product tool results. Use
     platfolio_get_workspace_updates for spoke update status. Omit managed workspace update plan and
@@ -105,6 +108,8 @@ bindings:
     - prepareServerRunnerInstallers
     - decideServerRunnerRolloutTarget
     - revokeServerRunnerProfileBinding
+    - beginServerRunnerDnsAuthorization
+    - cancelServerRunnerDnsAuthorization
     - getServerRunnerSetup
     - issueServerRunnerSetupCode
     - listServerRunnerRegistrations

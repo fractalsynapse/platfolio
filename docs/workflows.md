@@ -76,6 +76,8 @@ A hub team with the approved Server integration can launch a private workspace o
 
 The [draft Server fabric workflow](design/31-server-runner-fabric.md) adds a DNS connection choice, a configured zero-argument installer and ordered rollout waves. Each host has a one-use enrollment credential inside its protected download and a durable pending approval record. Automatic placement for a new workload uses reviewed capacity requirements and grants one eligible runner a fenced lease.
 
+The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
+
 ### Complete first sign-in, mail, and vault readiness
 
 On the hub, show first sign-in as complete once the private workspace reports
