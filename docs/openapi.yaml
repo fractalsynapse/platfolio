@@ -6885,7 +6885,9 @@ paths:
         Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the
         verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target
         on return. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or
-        expiry. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
+        expiry. The issuer reconciles a cleanup-only flow against its stored proof evidence even if the runner was
+        retired. The flow grants no runner authority. A lost or expired grant requires fresh consent and leaves
+        registration and existing TLS evidence intact.
       tags: [ Server runners ]
       x-installation: hub
       security:
@@ -13273,7 +13275,7 @@ components:
             bundleDigest: { $ref: "#/components/schemas/Digest" }
             zoneId: { $ref: "#/components/schemas/Id" }
             zoneName: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
-            credentialMode: { type: string, enum: [ spoke_vault, hub_oauth_bootstrap ], default: spoke_vault }
+            credentialMode: { type: string, enum: [ spoke_vault, hub_oauth_bootstrap ] }
             providerAccountId: { $ref: "#/components/schemas/Id" }
           allOf:
             - if: { required: [ credentialMode ], properties: { credentialMode: { const: hub_oauth_bootstrap } } }

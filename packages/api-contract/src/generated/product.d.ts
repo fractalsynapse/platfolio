@@ -2923,7 +2923,7 @@ export interface paths {
         put?: never;
         /**
          * Authorize temporary DNS-01 access for the reviewed runner target
-         * @description Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value. Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target on return. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or expiry. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
+         * @description Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value. Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target on return. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or expiry. The issuer reconciles a cleanup-only flow against its stored proof evidence even if the runner was retired. The flow grants no runner authority. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
          */
         post: operations["beginServerRunnerDnsAuthorization"];
         delete?: never;
@@ -5721,11 +5721,8 @@ export interface components {
             bundleDigest: components["schemas"]["Digest"];
             zoneId: components["schemas"]["Id"];
             zoneName: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
-            /**
-             * @default spoke_vault
-             * @enum {string}
-             */
-            credentialMode: "spoke_vault" | "hub_oauth_bootstrap";
+            /** @enum {string} */
+            credentialMode?: "spoke_vault" | "hub_oauth_bootstrap";
             providerAccountId?: components["schemas"]["Id"];
         } & unknown);
         /** @description A team-visible DNS choice backed by a Marketplace release declaring the ACME challenge capability. Hub OAuth choices can be selected in policy before consent. They still require temporary consent for the exact reviewed target, account and zone before TXT writes. */
