@@ -2,7 +2,7 @@ const root = document.querySelector('#app');
 const storageKey = 'platfolio-integration-marketplace-preview-v1';
 const defaultState = {
   activations: {}, connections: {}, targets: {}, imports: {}, customReleases: {},
-  submissions: {}, draft: null, hidden: {}, theme: 'system',
+  submissions: {}, draft: null, hidden: {}, withdrawn: {}, theme: 'system',
 };
 const filters = { query: '', category: '', publisher: '' };
 let state = readState();
@@ -56,44 +56,53 @@ function getActivation(id, target = currentTarget()) {
   const scopes = activations[id];
   const exact = scopes?.[target];
   const workspace = scopes?.['Entire workspace'];
+  if (exact?.superseded) return;
   if (exact || route.context !== 'spoke' || !workspace?.enabled) return exact;
   const hasOverride = Object.entries(activations).some(([otherId, otherScopes]) =>
-    otherId !== id && releases[otherId]?.name === releases[id]?.name && Object.hasOwn(otherScopes, target));
+    otherId !== id && releases[otherId]?.name === releases[id]?.name && otherScopes[target] && !otherScopes[target].superseded);
   return hasOverride ? undefined : workspace;
 }
 
 function getConnection(id) {
-  return state.connections[route.context]?.[id]?.[currentTarget()];
+  const connections = state.connections[route.context];
+  return connections?.[releases[id]?.name]?.[currentTarget()] ?? connections?.[id]?.[currentTarget()];
 }
 
 function setActivation(id, target, enabled) {
+  const previous = recordedPin(releases[id]);
   state.activations[route.context] ??= {};
   if (enabled) {
     for (const [previousId, scopes] of Object.entries(state.activations[route.context])) {
       if (previousId !== id && releases[previousId]?.name === releases[id]?.name && scopes[target]) {
-        scopes[target].enabled = false;
+        scopes[target].superseded = true;
       }
     }
   }
   state.activations[route.context][id] ??= {};
-  state.activations[route.context][id][target] = { target, enabled };
+  state.activations[route.context][id][target] = { target, enabled, previousId: previous?.id !== id ? previous?.id : previous?.activation.previousId };
   state.targets[route.context] = target;
 }
 
 function setConnection(id, connection) {
+  const name = releases[id].name;
   state.connections[route.context] ??= {};
-  state.connections[route.context][id] ??= {};
-  state.connections[route.context][id][currentTarget()] = connection;
+  state.connections[route.context][name] ??= {};
+  if (connection) state.connections[route.context][name][currentTarget()] = connection;
+  else {
+    delete state.connections[route.context][name][currentTarget()];
+    if (state.connections[route.context][id]) delete state.connections[route.context][id][currentTarget()];
+  }
 }
 
 function canEnable(release) {
+  if (state.withdrawn[Object.keys(releases).find(id => releases[id] === release)]) return false;
   if (route.context === 'spoke') return true;
   const hub = contexts[route.context].kind === 'hub';
   return hub && release.official && release.hub === true;
 }
 
 function catalogVisible(id, release) {
-  return !state.hidden[id] && !release.local;
+  return !state.hidden[id] && !state.withdrawn[id] && !release.local;
 }
 
 function applyTheme() {
@@ -113,6 +122,9 @@ function render(focus = false) {
   } else {
     const views = {
       catalog, platforms, installed,
+      manage: () => manageRelease(release),
+      switch: () => switchRelease(release, id),
+      disconnect: () => disconnectRelease(release, id),
       journeys: journeyDirectory,
       journey: integrationJourney,
       'workspace-domains': workspaceDomainJourney,
@@ -192,11 +204,17 @@ function saveSubmission(form, intent) {
   const source = String(form.get('source')).trim();
   const notes = String(form.get('notes')).trim();
   const owner = String(form.get('ownership') ?? '');
-  const draft = { ...metadata, source, notes, ownership: owner };
+  const previous = state.draft;
+  const draft = { ...metadata, source, notes, ownership: owner, revisionOf: previous?.revisionOf };
+  if (!draft.error && metadata.name.startsWith('@platfolio/') && owner === 'manual') {
+    draft.error = { title: 'Official attestation required', body: 'Choose npm provenance for a trusted Platfolio release.' };
+  }
+  if (!draft.error && publisherRecords().some(record => record.name === draft.name && record.version === draft.version)) {
+    draft.error = { title: 'This exact version already has a submission', body: 'Open its existing review or publish a new npm version for changed bytes.' };
+  }
   if (!draft.error && !source.startsWith('https://')) {
     draft.error = { title: 'Provide an HTTPS source repository', body: 'The reviewer needs the source location to compare it with the npm release.' };
   }
-  const previous = state.draft;
   const sameRelease = previous?.validation && previous.name === draft.name && previous.version === draft.version &&
     previous.source === source && previous.notes === notes && previous.ownership === owner;
   if (intent === 'validate' && !draft.error) draft.validation = true;
@@ -204,7 +222,10 @@ function saveSubmission(form, intent) {
     const id = draft.name + '@' + draft.version;
     const publisher = draft.name.startsWith('@platfolio/') ? 'Platfolio' :
       draft.name.startsWith('@northline/') ? 'Northline Labs' : draft.name.split('/')[0];
-    state.submissions[id] = { ...draft, id, publisher, status: 'pending', context: route.context };
+    state.submissions[id] = {
+      ...draft, id, publisher, status: 'pending', context: route.context,
+      ...(owner === 'manual' ? { challenge: 'platfolio-proof-' + crypto.randomUUID().replaceAll('-', '') } : {}),
+    };
     state.draft = null;
     go('submitted', id);
     return;
@@ -217,21 +238,35 @@ function saveSubmission(form, intent) {
 }
 
 function reviewSubmission(form, intent) {
+  if (route.context !== 'reviewer') return;
   const submission = state.submissions[route.id];
-  if (!submission || submission.status !== 'pending') return;
-  if (intent === 'changes') {
-    const reason = String(form.get('reason')).trim();
-    if (!reason) return go('review', route.id, 'reviewer', 'review-note');
+  if (!submission) return;
+  if (form.get('expectedStatus') !== submission.status || form.get('expectedDigest') !== releaseDigest(submission)) {
+    return go('review', route.id, 'reviewer', 'stale-review');
+  }
+  const reason = String(form.get('reason')).trim();
+  if (!reason) return go('review', route.id, 'reviewer', 'review-note');
+  if (intent === 'withdraw' && submission.status === 'approved') {
+    if (!form.get('withdrawConfirmed')) return go('review', route.id, 'reviewer', 'withdraw-confirm');
+    const release = releases[submission.releaseId];
+    state.withdrawn[submission.releaseId] = true;
+    const previous = Object.entries(releases).reverse().find(([id, entry]) =>
+      id !== submission.releaseId && entry.name === release.name && !state.withdrawn[id] && !entry.local);
+    if (previous) delete state.hidden[previous[0]];
+    submission.status = 'withdrawn';
+  } else if (submission.status === 'pending' && intent === 'changes') {
     submission.status = 'changes';
-    submission.reason = reason;
-  } else {
-    if (submission.ownership === 'manual' && !form.get('publisherConfirmed')) {
+  } else if (submission.status === 'pending' && intent === 'approve') {
+    if (submission.ownership === 'manual' && (!submission.challengeReady || !form.get('publisherConfirmed'))) {
       return go('review', route.id, 'reviewer', 'publisher-proof');
     }
     const official = submission.name.startsWith('@platfolio/');
-    const previousId = Object.keys(releases).find(id => releases[id].name === submission.name && !state.hidden[id]);
+    if (official && submission.source !== 'https://github.com/fractalsynapse/platfolio') {
+      return go('review', route.id, 'reviewer', 'official-proof');
+    }
+    const previousId = Object.keys(releases).find(id => releases[id].name === submission.name && catalogVisible(id, releases[id]));
     const base = releases[previousId] ?? releases.northline;
-    const id = submission.name === '@northline/dns' ? 'northline-next' : 'catalog-' + submission.id;
+    const id = 'catalog-' + submission.id;
     if (previousId) state.hidden[previousId] = true;
     releases[id] = {
       ...base, name: submission.name, version: submission.version, publisher: submission.publisher,
@@ -240,7 +275,11 @@ function reviewSubmission(form, intent) {
     state.customReleases[id] = releases[id];
     submission.releaseId = id;
     submission.status = 'approved';
+    submission.verified = true;
+  } else {
+    return go('review', route.id, 'reviewer', 'stale-review');
   }
+  submission.reason = reason;
   go('review', route.id, 'reviewer');
 }
 
@@ -278,10 +317,23 @@ root.addEventListener('click', event => {
   if (control?.dataset.action === 'manage-target') {
     const [id, target] = JSON.parse(control.dataset.id);
     state.targets[route.context] = target;
-    go('detail', id);
+    go('manage', id);
+  }
+  if (control?.dataset.action === 'journey-enable') {
+    const selected = integrationJourneys[control.dataset.id];
+    if (selected) {
+      state.targets[route.context] = journeyScope(control.dataset.id);
+      const available = packageVersions(releases[selected.provider]);
+      const candidate = available.find(([id, option]) => catalogVisible(id, option)) ?? available[0];
+      if (candidate) {
+        state.resumeJourney = { context: route.context, id: control.dataset.id, provider: candidate[0] };
+        go('enable', candidate[0]);
+      }
+    }
   }
   if (control?.dataset.action === 'revise') {
-    state.draft = { ...state.submissions[control.dataset.id], validation: false };
+    const previous = state.submissions[control.dataset.id];
+    state.draft = { ...previous, version: '', revisionOf: previous.id, validation: false };
     go('submit');
   }
   root.querySelectorAll('details[open]').forEach(details => {
@@ -309,12 +361,32 @@ root.addEventListener('submit', event => {
     case 'enable':
       if (release && canEnable(release)) {
         setActivation(id, String(form.get('target')), true);
-        go('detail', id);
+        const resume = state.resumeJourney;
+        if (resume?.context === route.context && resume.provider === id && String(form.get('target')) === journeyScope(resume.id)) {
+          delete state.resumeJourney;
+          go('journey', resume.id);
+        } else go('manage', id, route.context, 'enabled');
       }
+      break;
+    case 'journey-access':
+      go('journey', id, route.context, form.get('resource') === 'expected' ? 'review' : 'scope-mismatch');
+      break;
+    case 'switch-version': {
+      const pin = release && recordedPin(release);
+      if (route.event !== 'readiness-failed' && pin?.activation.enabled && pin.id !== id && canEnable(release)) {
+        const result = route.event === 'rollback' && pin.activation.previousId === id ? 'restored' : 'updated';
+        setActivation(id, currentTarget(), true);
+        go('manage', id, route.context, result);
+      }
+      break;
+    }
+    case 'disconnect-provider':
+      setConnection(id, undefined);
+      go('manage', id, route.context, 'disconnected');
       break;
     case 'disable':
       setActivation(id, currentTarget(), false);
-      go('detail', id);
+      go('manage', id, route.context, 'disabled');
       break;
     case 'import':
       importRelease(form);
@@ -334,6 +406,14 @@ root.addEventListener('submit', event => {
     case 'submission':
       saveSubmission(form, intent);
       break;
+    case 'publisher-proof': {
+      const submission = state.submissions[id];
+      if (submission?.context === route.context && submission.ownership === 'manual' && submission.status === 'pending') {
+        submission.challengeReady = true;
+        go('submitted', id);
+      }
+      break;
+    }
     case 'review':
       reviewSubmission(form, intent);
       break;

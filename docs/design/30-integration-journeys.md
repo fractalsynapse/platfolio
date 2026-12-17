@@ -13,6 +13,21 @@ This is the product design baseline for the five official integration packages. 
 
 The hub uses its own limited Railway consent for installation management. The spoke keeps its own grants in local Vault or the worker account's approved credential store. The hub can link to the owning workspace without reading its secrets. Public **Access requirements** is a disclosure. **Connect** starts authorization in a signed-in task. [Discovery and connection workflow](../workflows.md#discover-an-integration-and-reuse-its-connection) · [Grant custody](18-hub-and-private-installations.md#where-data-and-authority-live)
 
+## Storefront and installed lifecycle
+
+The [store mockups](mockups/README.md#integration-storefront-and-management) show public search by provider, capability, and publisher. A listing shows the developer, reviewed release, requested access, and the installations each capability supports. On the hub, a spoke-only capability routes to a private workspace. An owner chooses the destination before activation review. The original app or hub task remains selected throughout setup.
+
+**Installed** is the owner's control surface. It shows the active pin, scope, inheritance, connection readiness, and managed tasks. An available update never changes the running pin on its own. Review the old and proposed versions, capability changes, and affected scope. Apply only after the candidate verifies. A failed update keeps the previous pin available. Rollback selects an eligible earlier reviewed version. Disabling an app override masks the workspace default for that app. Review provider disconnection separately at the resource boundary. [Scoped activation and review](../design-index.md#marketplace-integration-journeys)
+
+## Publish, review, and withdraw
+
+1. The publisher starts in **Publishing → Integrations** and enters the exact public npm version, source, and release notes. Validate the manifest, SDK, digest, requested access, and placement before **Submit for review**. Surface incompatible SDKs, unreachable versions, and missing official attestation at the relevant step.
+2. The submission receipt tracks its exact release and the next action. A community publisher without provenance gets a one-time npm dist-tag challenge bound to the submitted version. They point the tag at that version and return to the receipt. The hub checks the tag and artifact during the review. Official packages require the trusted release attestation.
+3. A hub reviewer opens **Administration → Integration reviews**. Review publisher proof, pinned artifact, declared capabilities and source. Compare the decision against the expected status and digest. A stale decision requires refreshed evidence. **Request changes** records the reason and returns it to the publisher. Package byte changes require a new npm version and fresh review. The earlier record stays visible.
+4. **Approve and publish** records the decision and links the same immutable version in the storefront. Community releases show **Spokes only**. An approved official release shows eligible installation roles from its manifest. An existing install stays on its chosen pin. A hub reviewer can **Withdraw** an already published release after reviewing the effect. Show the withdrawn pin in hub Installed with a clear blocked reason and an eligible replacement when available. Retain the review, deployment, and previously approved artifact history.
+
+The [publisher and reviewer mockups](mockups/README.md#integration-publisher-and-reviewer-journeys) are interactive fixtures. The npm registry, provider credentials, and staging approvals are outside the preview. [Existing publication operations and authority](../design-index.md#operations-for-publishing)
+
 ## Railway
 
 ### Launch and manage a private workspace from the hub

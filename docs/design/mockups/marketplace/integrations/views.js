@@ -3,8 +3,8 @@ function path(view, id = '', context = route.context) {
 }
 
 function link(view, label, options = {}) {
-  const { id, context, kind, glyph, current } = options;
-  return `<a href="${path(view, id, context)}"${kind ? ` class="button ${kind}"` : ''}${current ? ' aria-current="page"' : ''}>${glyph ? icon(glyph) : ''}${escapeText(label)}</a>`;
+  const { id, context, kind, glyph, current, event } = options;
+  return `<a href="${path(view, id, context)}${event ? '?event=' + encodeURIComponent(event) : ''}"${kind ? ` class="button ${kind}"` : ''}${current ? ' aria-current="page"' : ''}>${glyph ? icon(glyph) : ''}${escapeText(label)}</a>`;
 }
 
 function button(action, label, kind = '', id = '') {
@@ -120,9 +120,9 @@ function card(id, release) {
 function catalogResults() {
   const matches = Object.entries(releases).filter(([id, release]) => {
     const known = catalogVisible(id, release);
-    const text = [release.title, release.name, release.publisher, release.summary, release.category].join(' ').toLowerCase();
+    const text = [release.title, release.name, release.publisher, release.summary, release.category, ...release.capabilities.flat()].join(' ').toLowerCase();
     return known && text.includes(filters.query.trim().toLowerCase()) &&
-      (!filters.category || filters.category === release.category) &&
+      (!filters.category || filters.category === release.category || release.categories?.includes(filters.category)) &&
       (!filters.publisher || filters.publisher === (release.official ? 'official' : 'community'));
   });
   return `<div class="results-line"><small role="status">${matches.length} integration${matches.length === 1 ? '' : 's'}</small>
@@ -169,13 +169,13 @@ function platforms() {
 
 function installed() {
   const records = Object.entries(state.activations[route.context] ?? {}).flatMap(([id, scopes]) =>
-    Object.values(scopes).map(activation => ({ id, release: releases[id], activation })));
+    Object.values(scopes).filter(activation => !activation.superseded).map(activation => ({ id, release: releases[id], activation })));
   const action = route.context === 'spoke' ? link('import', 'Add from npm', { kind: 'primary', glyph: 'box' }) : link('catalog', 'Browse integrations', { kind: 'primary' });
   return header('Marketplace', 'Manage the integration releases in this scope.', action) + catalogueTabs('installed') +
     section('Installed integrations', records.length ? `<div class="panel divided">${records.map(({ id, release, activation }) => {
       return `<div class="record"><div class="record-description">${logo(release)}<div><h3>${escapeText(release.title)}</h3>
       <p><code>${escapeText(release.name)}@${escapeText(release.version)}</code> · ${escapeText(activation.target)}</p></div></div>
-      <div class="record-evidence">${activation.enabled ? status('Enabled', 'success', 'check') : status('Disabled')}
+      <div class="record-evidence">${activation.enabled && contexts[route.context].kind === 'hub' && state.withdrawn[id] ? status('Approval withdrawn', 'attention') : activation.enabled ? status('Enabled', 'success', 'check') : status('Disabled')}
       ${button('manage-target', 'Manage', 'secondary', JSON.stringify([id, activation.target]))}</div></div>`;
     }).join('')}</div>` : `<div class="panel panel-pad stack"><p>No integrations are installed in this scope.</p><div>${link('catalog', 'Browse integrations', { kind: 'secondary' })}</div></div>`);
 }
@@ -197,7 +197,7 @@ function detail(release, id) {
   const inherited = canConnect && activation.target !== currentTarget();
   const otherAction = !canConnect ? '' : inherited ?
     button('manage-target', 'Manage workspace activation', 'secondary', JSON.stringify([id, activation.target])) :
-    link('disable', 'Review disable', { id, kind: 'secondary' });
+    link('manage', 'Manage integration', { id, kind: 'secondary' });
   const topNotice = blocked ? notice('info', 'Use in a private workspace',
     release.official ? 'This capability runs in the private workspace where you use it.'
       : 'Hub teams can enable approved @platfolio releases. This community package can run in a compatible spoke.') :
@@ -236,15 +236,17 @@ function chooseScope(release, id) {
     }).join('')}</div>`) + `<p class="detail-tools">${link('detail', 'Back to integration', { id })}</p>`;
 }
 
-function capabilityRows(release) {
-  return `<div class="panel divided">${release.capabilities.map(([name, purpose]) =>
-    `<div class="record"><div><h3>${escapeText(name)}</h3><p>${escapeText(purpose)}</p></div></div>`).join('')}</div>`;
+function capabilityRows(release, selectedRole) {
+  const capabilities = release.capabilities.map(([name, purpose, roles = ['spoke']]) => ({ name, purpose, roles }));
+  return `<div class="panel divided">${capabilities.filter(({ roles }) => !selectedRole || roles.includes(selectedRole)).map(({ name, purpose, roles }) =>
+    `<div class="record"><div><h3>${escapeText(name)}</h3><p>${escapeText(purpose)}</p></div>
+      ${status(roles.length > 1 ? 'Hub and spoke' : roles[0] === 'hub' ? 'Hub' : 'Spoke')}</div>`).join('')}</div>`;
 }
 
 function enable(release, id) {
   if (!canEnable(release, id)) return detail(release, id);
   const spoke = route.context === 'spoke';
-  const scope = getActivation(id)?.target ?? (spoke ? 'Starter Web' : contexts[route.context].team);
+  const scope = currentTarget();
   return `<nav class="crumb eyeline" aria-label="Marketplace breadcrumb">${link('catalog', 'Marketplace')} / ${link('detail', release.title, { id })} / Enable</nav>` +
     header(`Enable ${release.title}`, `${release.name}@${release.version} · Review capabilities and activation scope.`) +
     `<div class="split"><form class="stack" data-form="enable">
@@ -255,7 +257,7 @@ function enable(release, id) {
         <option${scope === 'Entire workspace' ? ' selected' : ''}>Entire workspace</option>
         </select><small id="platform-help">Platform scope applies to its eligible environments.</small></label></div>` :
         `<div class="panel panel-pad"><strong>${escapeText(scope)}</strong><p>Hub team · Team-wide activation</p><input type="hidden" name="target" value="${escapeText(scope)}"></div>`)}
-      ${section('Requested capabilities', capabilityRows(release))}
+      ${section('Requested capabilities', capabilityRows(release, contexts[route.context].kind))}
       ${notice('info', 'Provider access is a separate step', 'Connect an account or resource from the task where you need it. Credentials are scoped to the connection.')}
       <div class="actions form-actions"><button class="button primary" type="submit">Enable ${escapeText(release.title)}</button>${link('detail', 'Cancel', { id, kind: 'secondary' })}</div>
     </form><aside class="panel panel-pad"><h2>Release to enable</h2>${facts([
@@ -264,6 +266,7 @@ function enable(release, id) {
       ['Validation', release.official ? 'Approved official release' : release.local ? 'Manifest and compatibility verified' : 'Catalog review and compatibility verified'],
       ['Provider endpoint', escapeText(release.destination)],
       ['Execution', release.official ? 'Trusted installation runtime' : 'Isolated integration runner'],
+      ['Provider authorization', 'Separate from package activation'],
     ])}</aside></div>`;
 }
 
@@ -288,21 +291,24 @@ function importPreview() {
 
 function disable(release, id) {
   const activation = getActivation(id);
-  if (!activation?.enabled || activation.target !== currentTarget()) return detail(release, id);
+  if (!activation?.enabled) return detail(release, id);
+  const target = currentTarget();
+  const affected = Object.values(integrationJourneys).filter(example => releases[example.provider]?.name === release.name && example.context === contexts[route.context].kind);
   const connection = getConnection(id);
   const impact = connection ? connection.label : 'No active provider connections';
   return header(`Disable ${release.title}`, 'Review which tasks lose access before disabling the package.') +
     `<div class="split"><form class="stack" data-form="disable">
       ${notice('attention', 'New operations will stop using this integration', 'In-flight work can finish with its current release. Tasks that need this capability will need another integration or a re-enable.')}
       ${section('Affected resources', `<div class="panel divided">
-        <div class="record"><div><h3>${escapeText(activation.target)}</h3><p>${route.context === 'spoke' ? 'Hosted platform · This private workspace' : 'Hub team activation'}</p></div>${status('Integration access ends', 'attention')}</div>
+        <div class="record"><div><h3>${escapeText(target)}</h3><p>${route.context === 'spoke' ? 'Hosted platform · This private workspace' : 'Hub team activation'}</p></div>${status('Integration access ends', 'attention')}</div>
         <div class="record"><div><h3>${escapeText(impact)}</h3><p>${connection ? 'Saved connection retained for re-enable or separate revocation' : 'No saved provider connection in this scope'}</p></div></div>
+        ${affected.map(example => `<div class="record"><h3>${escapeText(example.label)}</h3>${status('New calls stop', 'attention')}</div>`).join('')}
         ${connection?.domain ? `<div class="record"><div><h3>${escapeText(connection.domain)}</h3><p>Existing DNS records remain. Automated DNS changes stop.</p></div>${status('DNS automation stops', 'attention')}</div>` : ''}
       </div>`)}
       <label class="confirm"><input type="checkbox" required> <span>I reviewed the affected resources and want to disable this integration.</span></label>
       <div class="actions form-actions"><button class="button danger" type="submit">Disable ${escapeText(release.title)}</button>${link('detail', 'Cancel', { id, kind: 'secondary' })}</div>
       </form><aside class="panel panel-pad"><h2>Release to disable</h2>${facts([
-        ['Package', `<code>${escapeText(release.name)}@${escapeText(release.version)}</code>`], ['Activation scope', escapeText(activation.target)],
+        ['Package', `<code>${escapeText(release.name)}@${escapeText(release.version)}</code>`], ['Activation scope', escapeText(target)],
         ['Retained', 'Release pin, audit history and provider connection records'],
       ])}</aside></div>`;
 }
