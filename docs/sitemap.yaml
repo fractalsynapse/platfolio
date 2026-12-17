@@ -489,9 +489,9 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ getServerRunnerTlsPolicy, setServerRunnerTlsPolicy ]
-    description: Choose existing certificate files or an admitted DNS-01 adapter and authoritative zone. Show the
-      selected team default, eligible releases and missing grants. A save requires fresh interactive owner
+    operations: [ getServerRunnerTlsPolicy, setServerRunnerTlsPolicy, listConnections, beginConnection ]
+    description: Choose existing certificate files or connect an admitted Marketplace DNS provider and select its zone.
+      Show the selected team default, applied connection revision and missing grants. A save requires fresh interactive owner
       confirmation and affects the next rollout review.
   server-runner-fabrics:
     label: Server fabrics
@@ -510,9 +510,10 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ getServerFabric, updateServerFabric, planServerRunnerRollout ]
+    operations: [ getServerFabric, updateServerFabric, planServerRunnerRollout, planServerFabricPlacement ]
     description: Show each host's readiness, current placements, observed capacity and TLS. Review setup for
-      one host or an ordered rollout. Display the resolved package, certificate choice and first blocker for each target.
+      one host or an ordered rollout. Show CPU, memory, disk and GPUs with sample freshness. Preview automatic placement
+      candidates and capacity exclusions under the exact workload and service plan.
   server-runner-rollout:
     label: Server rollout
     path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}
@@ -520,10 +521,10 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ getServerRunnerRollout, issueServerRunnerWaveTickets ]
+    operations: [ getServerRunnerRollout, prepareServerRunnerInstallers ]
     description: Show approved waves, per-target progress, certificate readiness, blockers and the operation journal.
-      Open the actionable host setup only when the preceding wave is verified. Offer one interactive step-up
-      to deliver separate host tickets for the selected wave. Preserve finished hosts on retry.
+      Open host setup only when the preceding wave is verified. Prepare separate zero-argument installer
+      downloads for the selected hosts with one step-up. Preserve finished hosts on retry.
   server-runner-rollout-target:
     label: Set up this server
     path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}/targets/{targetId}
@@ -531,10 +532,10 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ getServerRunnerRollout, downloadServerRunnerHostSetup, issueServerRunnerTargetTicket, decideServerRunnerRolloutTarget ]
-    description: Show the exact target and the signed setup profile. Offer the local install command and the setup
-      download. Reveal the separate per-host ticket and record a registration decision only after owner step-up.
-      Show blockers such as a held wave or unverified TLS. Show the verified certificate and ready state once observed.
+    operations: [ getServerRunnerRollout, prepareServerRunnerInstallers, decideServerRunnerRolloutTarget ]
+    description: Show the exact target and the signed setup profile. Offer the protected installer download and
+      the zero-argument install command. Record an interactive owner decision on the durable pending fingerprint.
+      Show blockers and the observed certificate before confirming readiness.
   server-runner-setup:
     label: Add server runner
     path: /dashboard/teams/{teamSlug}/connections/server-runners/setup
@@ -608,7 +609,8 @@ routes:
       and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
       Hub review. Resolve a Railway handoff to the original provider connection in the managing Hub.
       The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
-      A Server runner rollout requires fresh interactive team-owner approval at its issuing installation.
+      A Server runner rollout or automatic fabric placement requires fresh interactive team-owner approval at
+      its issuing installation. Show automatic candidates, exclusions and pinned resource reservations.
     description: For a release, show the listing, tag, generated recipe, exact images, who can find the
       release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:
@@ -634,10 +636,11 @@ routes:
     parent: team
     role: hub
     access: team_owner
-    operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange, listServerRunners, planServerSpokeChange ]
+    operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange, listServerRunners, planServerSpokeChange, planServerFabricPlacement ]
     scope: Guide authorization for a missing eligible Railway grant. Default to the first-party installer
       and list custom builds admitted for the team. Show the release tag and enabled plugin versions before
-      reviewing the immutable package and provider workspace for one production deployment.
+      reviewing the immutable package and provider workspace for one production deployment. For Server,
+      offer a ready runner or automatic fabric placement for a new workspace.
       For Server, require the active team installation adapter and list only approved, verified destinations
       eligible to launch. Preserve the draft during enrollment. Review the exact local placement and installer.
   spoke:
@@ -790,9 +793,10 @@ routes:
     parent: app
     role: spoke
     access: team_member
-    operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange ]
+    operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange, planServerFabricPlacement ]
     description: Open app uses the resolved browser destination for this environment. Readiness comes
-      from the applied service checks.
+      from the applied service checks. For an unplaced Server-hosted environment, a team owner can review
+      automatic placement on an eligible local fabric.
     mutationAccess: team_owner
   deployments:
     label: Deployments

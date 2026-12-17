@@ -76,8 +76,8 @@ bindings:
     Server runner plans may be previewed and their authorized evidence read. Applying them, and retrying or
     cancelling their operations, require an interactive hub team owner. Runner lifecycle decisions and job RPC never
     enter the generic journal mutation tools.
-    Marketplace-backed Server runner rollout previews may be inspected through MCP. Approval, apply, retry and
-    cancellation require interactive team ownership at the installation that issued the rollout.
+    Server runner rollout and automatic fabric placement previews may be inspected through MCP. Approval,
+    apply, retry and cancellation require interactive team ownership at the issuing installation.
   journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
     app access, payment, and account management plans and evidence out of product tool results. Use
     platfolio_get_workspace_updates for spoke update status. Omit managed workspace update plan and
@@ -85,7 +85,7 @@ bindings:
   credentialPolicy: Agent API keys authenticate the HTTP transport only. Never accept them in tool arguments or
     return them in tool results. Never accept passwords, provider credentials, payment data, registry keys,
     vault or recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP. Server
-    setup codes, install profiles, host tickets, runner key proofs and signed assignment envelopes stay off this surface.
+    setup codes, configured installer downloads, enrollment credentials, runner key proofs and signed assignment envelopes stay off this surface.
   serverRunnerProtocol:
     audience: Registered Linux Server runners over the hub HTTP bridge
     exposedToProductClients: false
@@ -94,16 +94,15 @@ bindings:
   serverRunnerInstallProtocol:
     audience: Linux Server runner installing a reviewed target on its owning hub or spoke
     exposedToProductClients: false
-    authorization: A one-use target ticket for profile enrollment and issuer-bound registered key proof for
-      authorization and readiness. The browser delivers profiles and tickets to the interactive owner.
+    authorization: A one-use credential in the protected setup download for profile enrollment. Registered
+      key proof is required for readiness, DNS challenges, placement offers, claims and progress.
+      No machine operation mapping is exposed.
   browserOnly:
     - setServerRunnerTlsPolicy
     - setServerRunnerTlsOverride
     - createServerFabric
     - updateServerFabric
-    - downloadServerRunnerHostSetup
-    - issueServerRunnerTargetTicket
-    - issueServerRunnerWaveTickets
+    - prepareServerRunnerInstallers
     - decideServerRunnerRolloutTarget
     - revokeServerRunnerProfileBinding
     - getServerRunnerSetup
@@ -2347,6 +2346,38 @@ tools:
         fabricId: { $ref: openapi.yaml#/components/schemas/Id }
         requestKey: { type: string, minLength: 16, maxLength: 160 }
         input: { $ref: openapi.yaml#/components/schemas/ServerRunnerRolloutInput }
+    argumentBindings: { teamId: path:teamId, fabricId: path:fabricId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner-fabric
+  platfolio_plan_server_fabric_placement:
+    description: Preview automatic placement for an unplaced workload
+    audience: product
+    operationId: planServerFabricPlacement
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:plan, effect: preview }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, fabricId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        fabricId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ServerFabricPlacementInput }
     argumentBindings: { teamId: path:teamId, fabricId: path:fabricId, requestKey: header:Idempotency-Key, input: body }
     outputSchema:
       oneOf:

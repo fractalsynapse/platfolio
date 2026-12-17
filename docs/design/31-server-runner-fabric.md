@@ -1,214 +1,174 @@
-# Server runner setup, DNS and fabric rollout
+# Server runner setup, certificates and fleet placement
 
 Draft for exact maintainer review. This proposal extends the [approved private
-Server runner journey](30-integration-journeys.md#contract-review-scope). The
-matched review covers the [sitemap](../sitemap.yaml), [OpenAPI](../openapi.yaml)
-and [MCP](../mcp.yaml). The current installer stays available while these
-contracts are under review.
+Server runner journey](30-integration-journeys.md#contract-review-scope). Review
+the [sitemap](../sitemap.yaml), [OpenAPI](../openapi.yaml) and [MCP](../mcp.yaml)
+at the same revision.
 
-## Configure the runner where it will be managed
+## Connect DNS and choose a certificate policy
 
-The hub team owner starts in **Connections → Server runners** to add a host for
-private workspace launch. A spoke team owner can use the same flow on an
-already running spoke to set up a locally owned runner for its apps. Each
-installation issues setup material for its own team, keeps its own inventory,
-and verifies its own runner proofs. Hub approval covers hub-owned workspace
-placements. Spoke approval covers local runner setup and app authority. A
-server may serve two authorities only through separate operator-installed
-instances with distinct identities, state, listener addresses and grants.
-The hub remains the entry point for launching the first private workspace.
-Use the existing spoke app hosting reviews when integrating a local placement.
-This revision covers spoke-local setup and readiness. The spoke app job mapping
-will have its own matched review if it needs new transport or placement operations.
+A hub team uses **Connections → Server runners** to host private workspaces.
+A spoke team uses its own Connections to add runners for local app environments.
+Each installation owns its runner inventory, enrollment, placement, DNS grants
+and operations. A server serving both authorities needs separately installed
+runner instances with distinct identities and state.
 
-1. Choose or create an operator-defined **Server fabric**, then add one or more
-   target hosts. Enter the hostname, platform, private listener address and
-   workspace DNS suffix for each. Show the effective TLS preference, source of
-   that preference, Marketplace release pins and owner setup requirements.
-2. Review the exact targets, package and artifact digests, certificate
-   settings and rollout waves. Show the subscriber agreement that applies to
-   each automatic certificate choice. An interactive team owner approves and applies
-   the saved plan. Show **Download host setup** and **Reveal setup ticket** for
-   an eligible target. A single host is a one-target rollout.
-3. Download the host setup bundle and run its generated local command. The
-   bundle contains one signed profile and the verified launcher for the
-   already released installer. The profile presets the issuer, team, target, private IP, DNS
-   suffix, compatibility, TLS choice, credential slot names and exact package
-   pin. The operator enters the one-use ticket at a hidden prompt or supplies
-   it from a protected file or standard input using fleet automation.
-4. The installer verifies the package publisher, profile signer, architecture,
-   private address and recovery of any existing local state. It generates the
-   runner identity on the host and proves possession over outbound HTTPS. The
-   owner matches the terminal fingerprint and approves the exact registration.
-   A fleet may supply a pre-established runner public-key fingerprint for the
-   target in its interactive rollout review. Only a proven match can use that
-   preapproval. A hostname alone cannot attest a host.
-5. The runner checks storage, Compose, registry, DNS and TLS and reports typed
-   results. The UI distinguishes installed, pending approval, approved and
-   checking, and ready. The certificate and listener checks must pass before
-   placement eligibility. Installation, certificate issuance and approval
-   have separate receipts. [Current setup and inventory mockups](../design-index.md#hub-server-runners-draft)
+1. In **Connections → Server runners → TLS settings**, choose an existing DNS
+   connection or follow its connect flow. Only connections backed by a currently
+   admitted and enabled Marketplace adapter that provides the DNS-01 challenge
+   capability are selectable. Pick an authoritative zone or verified delegation
+   for the requested names. Review the provider grant and ACME agreement before
+   applying. A runner can override the team default. Changes to defaults affect
+   future reviews. Existing hosts adopt a change through an approved rollout
+   against their current binding.
+2. The reviewed profile pins the connection revision, adapter release, permitted
+   challenge owner, and certificate names. After enrollment is approved, the
+   runner generates and keeps its ACME account and certificate private keys
+   locally. It orders a certificate and asks the **issuing installation** to
+   publish the DNS-01 TXT value. The issuer resolves the selected adapter through
+   Cordis and its own Vault connection. It scopes the call to the approved runner,
+   zone or delegation, exact challenge owner and TXT value. Signed runner
+   requests can publish and read back the value and clean up only their own
+   challenge. They carry no provider credential.
+3. The certificate authority checks public DNS. Private application records stay
+   under the operator's VPN DNS. For `cp1`, public DNS serves the proof under
+   `_acme-challenge.staging.cp1.treeseed.dev`. The VPN resolver can still point
+   the private workspace names at `10.10.10.101`. Once issued, the runner checks
+   the names, expiry and private listener readback before making the host ready.
+   [DNS-01 validation and delegation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
+4. The runner schedules renewal using the applied connection and its local keys.
+   Renewal requires the issuing installation, the active DNS grant and its
+   provider API. A Marketplace catalog outage can be tolerated with retained
+   admitted adapter bytes. Preserve the last working certificate if renewal or
+   HTTPS readback fails and surface the expiring certificate and first blocker.
 
-### Preconfigured installer and credential custody
+The **Existing certificate** policy uses administrator-provided certificate and
+key files already on the host. The owner selects the host-local slots in the
+review and the installer resolves them automatically. An external PKI or ACME
+client can renew those files. Display the desired policy, its source, the
+applied policy, and observed certificate status together.
 
-One verified native package per supported OS and architecture is enough. A
-small authenticated per-target download supplies a signed configuration
-profile and a generated command. A rebuilt platform image or per-host native
-package would carry the same executable and introduce an additional release
-identity. The signed profile binds the actual reviewed settings while keeping
-the native package reproducible. The browser download is an owner-only read.
-The file can contain private hostnames and addresses and belongs in the
-operator's distribution channel. It carries no setup ticket, DNS credentials,
-TLS key or ACME account key.
+## Download and enroll a configured runner
 
-The stable launcher can be delivered with a host setup bundle or preinstalled
-by a fleet manager from the same verified release. Its initial trust is the
-operator-selected issuer and authorized package publisher. Validate both
-before privileged actions. Verify the profile's issuer, audience, expiry,
-target, digest and required bindings against the ticket transcript. An
-expired, revoked or stale profile stops setup before writes. The issuer's
-enrollment verifier accepts one per-target redemption for the exact signed
-profile. Tickets are short-lived and separately disclosed. Retrying issuance
-replaces only that target's unused ticket. The typed receipt identifies the
-registration and fingerprints without disclosing the ticket again. Existing
-hub setup-code enrollment and the certificate file and Cloudflare flags keep
-their existing behavior.
+1. In the owning installation, choose a **Server fabric** and host. Save the
+   hostname, private listener address, certificate suffix and expected package
+   target. Review the resolved TLS policy, exact Server package, and rollout
+   waves. Show any missing grant before offering a download.
+2. On the open wave, choose **Download installer** for a host or the selected
+   hosts. Each download pairs the same verified Server launcher with a signed,
+   immutable per-host profile and that host's one-use enrollment credential.
+   The browser offers one generated command such as `sudo ./platfolio-runner-cp1.sh`
+   that runs the downloaded installer with **zero arguments**. Automation can distribute and invoke
+   the same files. Package, issuer, team, host, certificate settings and
+   enrollment are preconfigured. Trust the approved issuer and native
+   publisher, and verify the launcher, profile and package pins before any
+   privileged change. Treat the download as a secret until redemption. Deliver
+   it over an authenticated operator channel and consume the credential from
+   protected local storage. Keep the credential out of commands, URLs and logs.
+3. The bootstrap credential lets the named target submit one key-proved
+   registration. It binds the download to the issuer, team, rollout, target and
+   signed profile. An unused download can expire with its profile after at most
+   24 hours. A reset replaces only that host's unused download. A successful
+   redemption consumes the credential and creates a durable **Pending approval**
+   record. There is no approval countdown. Days later, an owner can still
+   approve or reject the same fingerprint while the saved reviewed state is
+   valid. A cancellation or change to reviewed authority requires reconciliation
+   or a new review. The runner polls with its locally generated key. Approval
+   confirms that fingerprint through an independent operator channel. A fleet
+   can supply an independently established public-key fingerprint in its
+   interactive rollout review and preapprove only that proven match.
+4. An approved runner configures the service, resolves the selected TLS policy,
+   and checks Compose, registry, storage and ingress. The UI shows pending,
+   checking, ready and blocked states. Healthy hosts enter the placement pool
+   only after the required checks pass. Existing trusted runners use their own
+   key for approved configuration and package changes.
 
-Unattended setup can stage the signed profile through Ansible, a host image
-provisioner, or an enterprise systems manager. The operator's secret delivery
-mechanism supplies the per-host ticket and any local credential slot.
-An owner can reveal tickets for the current wave together after one step-up.
-Export the non-secret setup profiles separately. Feed each protected ticket
-to its target only, with no ticket echoed in provisioning output.
-`LoadCredential=` is one way to expose a protected file to a systemd unit.
-Ansible can run a play in batches with `serial`. Neither tool needs a Platfolio
-SSH key or an installer script containing reusable credentials. [systemd credentials](https://www.freedesktop.org/software/systemd/man/253/systemd.exec.html#Credentials) · [Ansible serial batches](https://docs.ansible.com/projects/ansible/latest/playbooks_strategies.html#setting-the-batch-size-with-serial)
+The legacy hub installer stays reachable during migration for existing callers.
+The managed download is the product setup entry. Its UI, launcher and runner
+assembly are provider-neutral and expose a zero-argument install on Debian and
+RHEL. Server owns the enrollment protocol and package. DNS adapters supply the
+separate capability and the owning installation invokes it. The earlier
+Cloudflare-specific switch belongs to the legacy path. [Existing runner setup
+and inventory mockups](../design-index.md#hub-server-runners-draft)
 
-## Choose and change TLS
+## Package and trust boundaries
 
-Set the team default under **Server runners → TLS settings**. A runner or
-pending rollout target can inherit it or use an explicit override. Treat
-existing runners as operator-managed unless and until their owner approves
-adoption. Display the desired choice with its origin and the last applied
-choice with the installed certificate status. Editing a preference affects
-new reviews. Running hosts adopt a change only through an approved rollout
-against their current binding. Current issuance and renewal use the applied
-pin. Removal of a provider grant stops its next DNS change and surfaces the
-blocking choice while the current certificate remains available.
+`integrations/server` owns the native runner, launcher, installer, service units,
+release descriptor, Server-specific Cordis assembly and placement adapter.
+The approved Marketplace release binds the npm bundle to the exact native
+launcher and package digests, architecture, signature and runner protocol.
+Surface evidence on the existing release and review views. The shared SDK
+owns the typed lifecycle and Cordis seams. The platform provides common review,
+scoped adapter invocation, Vault access and operation journals. Keep provider
+package imports and provider-specific flags out of the managed Server package.
 
-| Choice | Review | Host action |
-| --- | --- | --- |
-| Existing certificate | Select this mode and confirm the wildcard suffix | Resolve the operator's local certificate and key paths. Validate identity and expiry. An external PKI or ACME client can manage renewal. |
-| Automatic DNS-01 | Select an eligible approved Marketplace DNS release, its authoritative zone and a host-local credential slot | Use the pinned adapter to create the exact ACME challenge TXT, verify authoritative propagation, and remove only the matching challenge value. The runner orders, validates and installs the certificate, and schedules renewal. |
+Hub installations use admitted official releases. A spoke operator can qualify
+a compatible enterprise fork and explicitly pin the trusted native publisher.
+Native permission is a separate operator decision from npm sandbox activation.
+Community DNS code stays within its existing broker and sandbox permissions.
+Offer native package build and protocol conformance checks from the Server
+integration directory. [Cordis seams](10-cordis-kernel-and-extension-seams.md)
 
-The CLI's configured mode is provider-neutral. A DNS-01 profile names the
-exact Marketplace release and verified authoritative zone. The installation
-shows only admitted providers that declare the runner certificate challenge
-capability and match the selected authority. Cloudflare's existing flags
-continue through their compatibility path. Its current app DNS adapter
-handles Railway routing and ownership, so Marketplace DNS-01 needs a
-separate declared operation on the same provider package. The provider
-receives a local reference and exact TXT intent. A scoped broker resolves
-credentials and checks zone, challenge owner, value ownership, record type
-and cleanup before calls. Preserve other TXT values at the same name and
-retain the existing certificate if issuance, renewal or the HTTPS readback
-fails. The four private workspace address records can stay in UniFi while
-Cloudflare or another supported provider handles the public challenge. A
-team may delegate `_acme-challenge` to a supported validation zone.
-[DNS-01 delegation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
+## Observe the fabric and place a new deployment
 
-Keep the runner identity, ACME account, provider credential and certificate
-private key on the host. The issuer and MCP can see exact package and policy
-pins, health, certificate fingerprint and expiry. The issuer cannot read the
-credential through the setup download or health channel. Renewal can proceed
-with a locally retained verified adapter and the applied grant while the
-Marketplace is unavailable. A received revocation fences subsequent provider
-writes. The installer performs outbound enrollment before managed certificate
-setup so the spoke and its Vault can be absent. An approved runner may
-perform configuration and certificate checks before it becomes eligible for
-hosting.
+The runner periodically reports signed observations covering CPU capacity and
+utilization over a measurement interval, installed and used memory, placement
+disk capacity, used and allocatable bytes, GPU models and device counts, GPU
+memory and current GPU usage when readable. Keep unknown observations explicit.
+Record the observation time and mark old or missing samples unavailable for
+automatic placement. Use a 30-second reporting interval and a 90-second
+freshness limit initially. An offer claim includes a new local capacity sample.
+Readiness, existing allocations, active reservations,
+credential and registry reachability, TLS, compatibility and operator holds
+remain separate from instantaneous load. Review of a GPU workload requires a
+compatible allocatable GPU and driver. Idle metrics alone do not imply capacity.
 
-## Package and extension boundaries
+The hub can place a **new private workspace** and a spoke can place a **new app
+environment** on a fabric. The owner can pin a runner directly where supported,
+or choose **Automatic**. The initial automatic policy uses the first eligible
+claim with these controls:
 
-`integrations/server` owns the native runner, installer, service units, release
-descriptor, and Server-specific transport and placement adapters. Publish the
-independently deployable native artifacts as immutable attachments of the
-reviewed Server integration release, using the repository release identity.
-The Marketplace admission binds the npm bundle to the installer script, native
-package digests, architecture, signature, runner protocol range and capability
-requirements. Surface the verified descriptor and artifact digests in the
-existing Marketplace release, submission and review views. Approval binds the
-exact native descriptor digest along with the npm bundle digest. The product ships shared inventory and review screens, the
-framework-independent wire contract and the kernel lifecycle. The Server
-integration owns the product-specific runner assembly through that SDK. The
-application delegates artifact resolution to the admitted release. The old
-installer URL can forward to the compatible approved Server artifact during
-migration. It carries no setup secret.
+1. Preview and approve the workload, exact artifact and service plan, resource
+   needs, fabric revision and eligible runner bindings. Show candidate hosts,
+   fresh capacity, the reason any host was excluded, and the automatic policy.
+   Resolve resource reservations from the approved service configuration. If a
+   workload's required resources are incomplete, collect an explicit reservation
+   before preview. Preview causes no reservations or writes.
+2. After apply, the issuer makes one offer for that placement round available
+   to the approved runners over their outbound channel. The offer contains the
+   service and resource summary and plan digest. The winning runner gets the
+   exact approved executable plan through its lease. Each runner compares the
+   offer with its own freshly observed and already reserved capacity.
+3. The first eligible claim wins an **atomic placement and capacity reservation**
+   at the issuer. Recheck binding revision, readiness, available reservations,
+   workload compatibility and that the runner is still in the approved
+   candidate set. The issuer returns a fenced execution lease. The runner must
+   obtain a recorded start acknowledgment before writing. Other runners get no
+   execution authority. Two concurrent workloads cannot overbook the same
+   reservation. This admits only hosts with sufficient headroom. Among eligible
+   hosts it favors response time. Packing and fairness policies can be reviewed
+   separately after observing real fleet behavior.
+4. A failed or expired lease can open a new round on another approved runner
+   once the journal proves the first runner never started, or that its writes
+   were reconciled and cleaned up. If it may have started and is unreachable,
+   hold the operation for reconciliation. Preserve uncertain placements and
+   local volumes. A successful deployment binds the workload to that runner.
+   Updates, rollback and recovery stay on the recorded placement. Moving a
+   running workload or its data needs its own approved migration.
 
-The runner composes its execution services through the kernel's Cordis
-lifecycle. DNS provider adapters are separate reviewed bindings. The DNS
-process receives a scoped broker, and the local execution engine owns Docker,
-TLS installation and the private listener. Preserve out-of-process isolation
-and brokered access for community or tenant code. The public hub admits
-approved `@platfolio` packages. A spoke operator can adopt a compatible
-enterprise fork after local review and an explicit native installer publisher
-pin. Running a host-privileged native package is an independent operator
-trust decision. Admission as a sandboxed npm integration confers no native
-installation authority. Publish a maintained build and protocol conformance
-check so an enterprise can build, sign and qualify its fork from the Server
-integration directory. [Cordis and extension seams](10-cordis-kernel-and-extension-seams.md)
+In staging, `cp1`, `cp2` and `cp3` form one private VPN fabric. The owner
+reported 10 Xeon cores, 64 GB of RAM and 512 GB SSD per host. Keep those figures
+as operator expectations and populate inventory from observed measurements.
+Use `cp1` as canary for runner enrollment and upgrades. Open `cp2` and `cp3`
+only after `cp1` is ready. Record independent identities and certificate
+suffixes for each host. Show the first blocker and preserve finished hosts when
+retrying a wave.
 
-## Fabric rollout and test acceptance
-
-A fabric groups hosts on an operator-defined reachable network with a single
-owning installation and team. The VPN is the transport for the first fabric.
-The owner records the private address ranges and friendly names. Show
-individual observed CPU, memory and available storage, compatible architecture,
-heartbeat freshness, active placements and TLS readiness. Keep declared
-capacity distinct from what the host measured. A workspace placement binds to
-one eligible host and its local volumes. The rollout or placement review
-preserves that location, with explicit operator approval for any future
-migration workflow.
-
-For staging, the owner reported `cp1`, `cp2` and `cp3` at 10 Xeon cores, 64 GB of
-RAM and 512 GB of SSD storage each. Treat these as a single VPN fabric with
-three independent enrollment targets. Use `cp1` as the canary. Its observed
-VPN address is `10.10.10.101` and its existing test DNS suffix is
-`staging.cp1.treeseed.dev`. Record `cp2` and `cp3` addresses, suffixes, OS and
-observed capacity when their operators enroll them. Give each host its own
-ticket, key and certificate suffix for the rehearsal. Wait for verified
-readiness on `cp1` before releasing the `cp2` and `cp3` wave. Display failed
-or stalled targets and let the owner reissue only the affected unused setup
-material. Rolling updates use a new reviewed artifact pin and verify the
-canary before moving to the next batch. The local installer preserves jobs,
-placements and volumes during an eligible upgrade. A failed health check
-pauses the wave and keeps the previous working package available for recovery.
-
-- Prove the `cp1` DNS-01 challenge with the approved Cloudflare package and the
-  existing four private VPN records. Use a second reviewed non-Cloudflare
-  DNS implementation in conformance and exercise the alternate provider or a
-  delegated validation zone before claiming general Marketplace DNS support.
-- Exercise an inherited default and a target with an existing-certificate
-  override in the same rollout. Change the default, confirm currently
-  applied settings remain visible, and use a new review to adopt the change.
-  Verify expired and replayed tickets, stale plans, wrong package/zone,
-  provider disable, revoked enrollment and a failed renewal.
-- Review hub and spoke owner permissions and cross-team rejection through
-  browser, HTTP and applicable MCP reads and previews. Verify no ticket,
-  credential, issuer signature payload or machine proof appears in MCP.
-- Approve a `cp1` canary and verify its signed profile, host proof, TLS and
-  readiness before the next wave. Block the next wave with a failed canary.
-  Use an approved D49 Platfolio workspace or app for live placement and keep
-  the original volume placement through runner upgrade and recovery.
-- Verify standalone Server package installation on Debian and RHEL and a
-  spoke-local enterprise fork pin. The hub must reject that fork under its
-  official-package policy. Keep the legacy hub installer and both TLS flags
-  usable through migration.
-
-## Matched review surfaces
-
-| Surface | Proposed additions |
-| --- | --- |
-| Browser | One **Server runners** inventory per team, with TLS defaults, runner overrides, fabrics, a rollout review and per-target setup. Keep the same shell and review components as the existing runner workflow. Show the first missing grant or failed host check and the verified result before a host becomes selectable. |
-| HTTP | Team and runner TLS policy, fabric reads and changes, immutable rollout preview and journal, host setup download and ticket delivery, and an issuer-scoped machine enrollment and heartbeat channel. Use the existing plan approval and apply operations with interactive owner checks. |
-| MCP | Scoped reads for TLS settings, fabric and rollout status, and rollout previews. Human approval, profile delivery, setup tickets, decisions, machine setup and signed proofs remain on their respective browser and machine interfaces. |
+For acceptance, use the existing D49 targets. Exercise delayed owner approval
+after the download would have expired, per-host reset, both TLS modes, provider
+disable during renewal, and a second DNS adapter or delegated validation
+zone. Exercise signed telemetry, stale samples, GPU exclusions, racing
+claims, concurrent reservations, failed and uncertain starts, and verified
+placement recovery. Verify desktop and compact review, blocker and success
+states after contract approval. The single-host mockups remain the visual
+reference for this draft.

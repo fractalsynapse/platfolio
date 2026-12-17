@@ -74,7 +74,7 @@ The [shared installation provisioning draft](architecture.md#shared-installation
 
 A hub team with the approved Server integration can launch a private workspace on its own Linux host. In **Connections → Server runners**, the team owner issues a one-time setup code. The operator installs from the destination server, then the team owner confirms the fingerprint and approves the registration. A fresh verified heartbeat makes the server selectable in **Launch private workspace**. After launch, the operator retrieves the first-sign-in credential from a private terminal on the server. [Server runner setup and requirements](MAINTAINING.md#private-server-runner) · [Runner mockups](design/mockups/README.md#hub-server-runners-draft)
 
-The [draft Server fabric workflow](design/31-server-runner-fabric.md) adds an explicit TLS choice, a signed host setup download and ordered rollout waves. A team uses the inventory on the installation that manages the runner. Each host has its own setup ticket, identity and readiness evidence. An owner can keep existing certificates or select an admitted Marketplace DNS challenge adapter.
+The [draft Server fabric workflow](design/31-server-runner-fabric.md) adds a DNS connection choice, a configured zero-argument installer and ordered rollout waves. Each host has a one-use enrollment credential inside its protected download and a durable pending approval record. Automatic placement for a new workload uses reviewed capacity requirements and grants one eligible runner a fenced lease.
 
 ### Complete first sign-in, mail, and vault readiness
 

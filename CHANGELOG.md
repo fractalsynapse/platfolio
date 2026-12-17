@@ -7,8 +7,9 @@ change; entries describe merged intent, not aspirations.
 
 ### Draft — Marketplace DNS and Server runner fabrics
 
-Propose a team TLS default, runner overrides, preconfigured host setup from the
-owning installation, and per-host enrollment with reviewed rollout waves.
+Propose Connections-backed runner TLS defaults and overrides, zero-argument
+installer downloads, durable registration approval, fleet telemetry, and
+automatic placement of reviewed new workloads.
 
 ### Added — Automatic TLS for private Server runners
 
