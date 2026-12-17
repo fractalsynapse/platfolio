@@ -1,25 +1,52 @@
 # Server runner setup, certificates and fleet placement
 
-## Bootstrap with an independent DNS integration
+## Bootstrap with temporary DNS authorization
 
-The hub and the runner fleet hold no DNS provider credentials. A spoke that
-will be hosted on the fleet cannot serve as that fleet's bootstrap DNS broker.
-For automated hub enrollment, the DNS connection must already run in an
-independently available installation or DNS service. That service holds the
-credential according to its Marketplace integration and authorizes the exact
-TXT challenge owner. The runner generates the ACME account and TLS private keys
-locally. Existing certificate files remain available for bootstrap.
+The hub persists no DNS provider credentials. A hub owner can authorize one
+certificate operation on a reviewed target. The owner chooses an admitted
+Marketplace DNS adapter, account and zone in TLS settings. The registration and
+fingerprint review happen before provider consent. This keeps bootstrap
+independent of the spoke the fleet will host. The runner generates its ACME
+account and TLS private keys locally. Existing certificate files remain a
+supported policy.
 
-The approved machine contract authorizes DNS requests against the issuing
-installation. Using an independent broker for a hub-issued rollout requires a
-matched contract revision for the broker reference and scoped challenge proof.
+At **Set up this server**, the owner approves the runner fingerprint and starts
+**Authorize DNS for this server**. The provider flow uses authorization code
+with S256 PKCE and the adapter's registered authorization and callback origins.
+Prefer a public PKCE client for hub custody and request access for the reviewed
+operation without offline access. Before accepting the return, re-check owner
+and session, issuer, team, rollout, open wave, target, install profile, binding
+revision, adapter pin, account, zone and granted permissions. The web session
+must prove it initiated the continuation even if the callback uses a separate
+API origin. Cloudflare documents account selection during consent. Verify the
+actual Cloudflare permissions and authoritative zone with a staging grant before
+availability. Use a dedicated validation zone if the desired provider-side scope
+cannot be enforced on the workload zone.
+[Cloudflare OAuth clients](https://developers.cloudflare.com/fundamentals/oauth/create-an-oauth-client/) · [Cloudflare consent](https://developers.cloudflare.com/fundamentals/oauth/authorizing-an-application/)
 
-Cloudflare supports third-party OAuth consent with scoped API access. The hub
-can start a one-time consent flow for a reviewed DNS change without saving a
-provider token. For unattended renewal, the independently available DNS
-integration can hold the refresh grant. Confirm the selected Cloudflare account
-and zone before activation. Scope the broker to the delegated challenge names.
-[Cloudflare OAuth clients](https://developers.cloudflare.com/fundamentals/oauth/create-an-oauth-client/)
+Keep the PKCE verifier and access token in volatile custody at the hub's DNS
+broker. Limit each attempt to 15 minutes or the provider expiry, whichever is
+earlier. Only the pinned adapter can use the grant through the broker. Expose
+the attempt's state and expiry to owners. A certificate order may need two TXT
+values at one reviewed owner for the base name and its wildcard. Record the
+provider evidence and delete only the exact values this attempt wrote. On
+cancel, revoke the temporary token where supported, discard it and retain only
+the sanitized audit. An interrupted attempt or expiry can leave recorded TXT
+cleanup pending. Allow fresh cleanup-only OAuth for those recorded values. Loss
+of process memory requires fresh consent. It never resets an approved runner
+or invalidates the installed certificate. The runner continues its outbound
+channel and never receives DNS credentials.
+
+A spoke owner connects Cloudflare from the spoke's Connections page. The
+spoke's Cloudflare adapter can request a refresh grant for ongoing work and
+save it in that spoke's Vault. Refresh and rotation occur within that spoke.
+The spoke reauthorizes through its own owner if the grant is revoked or
+expires. Its Vault does not grant access to the hub's runner bindings. For this
+revision a hub-issued runner renews with fresh temporary consent or an existing
+certificate policy. Unattended renewal of a hub-issued certificate using a
+spoke grant would require a separately approved delegation across the two
+installations. Receipt of a temporary token on the hub never enrolls a spoke
+or transfers a grant to it.
 
 Draft for exact maintainer review. This proposal extends the [approved private
 Server runner journey](30-integration-journeys.md#contract-review-scope). Review
@@ -35,7 +62,7 @@ and operations. A server serving both authorities needs separately installed
 runner instances with distinct identities and state.
 
 1. In **Connections → Server runners → TLS settings**, choose an existing DNS
-   connection or follow its connect flow. Only connections backed by a currently
+   connection or a reviewed temporary OAuth policy on the hub. Only choices backed by a currently
    admitted and enabled Marketplace adapter that provides the DNS-01 challenge
    capability are selectable. Pick an authoritative zone or verified delegation
    for the requested names. Review the provider grant and ACME agreement before
@@ -47,7 +74,7 @@ runner instances with distinct identities and state.
    runner generates and keeps its ACME account and certificate private keys
    locally. It orders a certificate and asks the **issuing installation** to
    publish the DNS-01 TXT value. The issuer resolves the selected adapter through
-   Cordis and its own Vault connection. It scopes the call to the approved runner,
+   Cordis and uses its temporary OAuth authorization on the hub or its own Vault connection on a spoke. It scopes the call to the approved runner,
    zone or delegation, exact challenge owner and TXT value. Signed runner
    requests can publish and read back the value and clean up only their own
    challenge. They carry no provider credential.
@@ -58,8 +85,9 @@ runner instances with distinct identities and state.
    the names, expiry and private listener readback before making the host ready.
    [DNS-01 validation and delegation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
 4. The runner schedules renewal using the applied connection and its local keys.
-   Renewal requires the issuing installation, the active DNS grant and its
-   provider API. A Marketplace catalog outage can be tolerated with retained
+   Renewal requires the issuing installation, the applicable DNS authorization
+   and the provider API. Raise an owner action when a hub target needs fresh
+   consent. A Marketplace catalog outage can be tolerated with retained
    admitted adapter bytes. Preserve the last working certificate if renewal or
    HTTPS readback fails and surface the expiring certificate and first blocker.
 

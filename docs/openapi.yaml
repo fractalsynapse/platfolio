@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.36
+  version: 0.1.37
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -3943,9 +3943,9 @@ paths:
       summary: Start a scoped integration connection from a saved action
       tags: [ Connections ]
       description: Hub connections cover hub functions such as launching the dedicated spoke. App, registry,
-        repository and backup grants are configured and kept on the responsible spoke. For runner DNS-01,
-        resolve the requested Marketplace release and supported consent flow on the owning installation.
-        Keep the resource grant and credential in that installation’s Vault and return to the saved TLS settings.
+        repository and backup grants are configured and kept on the responsible spoke. On a spoke, resolve the
+        requested Marketplace DNS release and consent flow, store any refresh grant in that spoke’s Vault and
+        return to its saved TLS settings. Hub runner bootstrap uses the target’s temporary authorization flow.
       x-installation: both
       security:
         - InteractiveOperator: []
@@ -4094,7 +4094,11 @@ paths:
       tags: [ Connections ]
       description: Treat the code or provider error as a one-time state-bound return. Reconcile the saved
         authorized target and resume its allowlisted originating action. An unrelated session cannot claim
-        it.
+        it. For hub runner DNS, bind the callback to the initiating interactive owner and exact target, OAuth
+        client, provider origin and redirect URI. Consume state once, perform the S256 PKCE exchange, check the
+        selected account, zone and granted scope, and return to the rollout target. Keep the temporary hub
+        access token in the live authorization broker’s memory. Store an authorized spoke refresh token only
+        in that spoke’s Vault. Redirect without a credential, code or provider error in the location.
       x-installation: both
       security: []
       x-policy: { actor: provider_callback, scope: provider_flow, capability: connect:write, effect: handoff }
@@ -6868,6 +6872,97 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization:
+    post:
+      operationId: beginServerRunnerDnsAuthorization
+      summary: Authorize temporary DNS-01 access for the reviewed runner target
+      description: >-
+        Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted
+        Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding
+        from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target
+        can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's
+        recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value.
+        Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the
+        verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target
+        on return. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or
+        expiry. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:approve, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: targetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerDnsAuthorizationStart" }
+      responses:
+        "200":
+          description: Go to the selected provider’s consent screen using the original authorized browser
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrowserFlow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization/cancellation:
+    post:
+      operationId: cancelServerRunnerDnsAuthorization
+      summary: Stop the target’s exact temporary DNS authorization
+      description: >-
+        Require interactive team owner step-up and the current attempt ID. Fence new DNS writes immediately.
+        Attempt exact TXT cleanup while authorized and revoke the provider token where supported. Always discard
+        the volatile grant. Report cleanup_pending if safe removal could not be verified. Preserve the deployed
+        certificate, host approval and other rollout targets. Repeat an identical cancellation idempotently.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:approve, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: targetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ expectedAttemptId ]
+              properties:
+                expectedAttemptId: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Current authorization and cleanup state
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerDnsAuthorization" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/server-runner-installations/enrollment-challenges:
     post:
       operationId: challengeServerRunnerProfileEnrollment
@@ -7019,11 +7114,13 @@ paths:
       summary: Publish, verify or remove a runner DNS-01 challenge
       description: >-
         Require approved issuer binding, applied TLS pin or exact approved candidate TLS pin, and current connection
-        and zone authorization. Resolve the
-        pinned Cordis adapter and Vault credential at the issuer. Resolve the exact reviewed challenge owner and
+        and zone authorization. Resolve the pinned Cordis adapter. On a spoke use its own scoped Vault grant.
+        On a hub require the live temporary grant for this binding and profile. A missing or expired grant returns
+        409 with provider_authorization_required. Registration and the installed certificate remain valid. Resolve the exact reviewed challenge owner and
         verified delegation. Present may publish only a bounded TXT value for that owner. Read and remove require
         the opaque proof ID recorded for this runner and its exact value. Leave unrelated TXT values intact.
-        Use retained verified adapter bytes and recheck disable and revocation on each call.
+        Restrict a temporary grant to one certificate issuance and at most two proof values. Cleanup-only consent
+        can only read or remove recorded values. Recheck connection, adapter disable and revocation on each call.
       tags: [ Server runners ]
       x-installation: both
       security:
@@ -12936,6 +13033,28 @@ components:
         proofId: { $ref: "#/components/schemas/Id" }
         state: { type: string, enum: [ pending_propagation, observed, removed ] }
         checkedAt: { $ref: "#/components/schemas/Timestamp" }
+    ServerRunnerDnsAuthorizationStart:
+      type: object
+      additionalProperties: false
+      required: [ expectedRolloutRevision, expectedInstallProfileDigest, intent ]
+      properties:
+        expectedRolloutRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        expectedInstallProfileDigest: { $ref: "#/components/schemas/Digest" }
+        intent: { type: string, enum: [ issue_certificate, clean_up ] }
+      description: Resolve the current runner key and binding revision and the exact approved account, zone, proof owner and adapter server-side. Neither intent changes the reviewed policy or creates a credential that outlives the operation.
+    ServerRunnerDnsAuthorization:
+      type: object
+      additionalProperties: false
+      required: [ state ]
+      properties:
+        state: { type: string, enum: [ authorization_required, awaiting_consent, authorized, consumed, expired, cancelled, cleanup_pending ] }
+        attemptId: { $ref: "#/components/schemas/Id" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      allOf:
+        - if: { properties: { state: { enum: [ awaiting_consent, authorized ] } } }
+          then: { required: [ attemptId, expiresAt ] }
+      description: Sanitized rollout target evidence. The attempt ID is a comparison key with no authority. Changes to consent or cleanup leave the registration and installed certificate evidence intact.
     ServerRunnerGpuObservation:
       type: object
       additionalProperties: false
@@ -13154,7 +13273,17 @@ components:
             bundleDigest: { $ref: "#/components/schemas/Digest" }
             zoneId: { $ref: "#/components/schemas/Id" }
             zoneName: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
-      description: Pin the admitted DNS release and activated capability for this issuer and runner. Match the authoritative zone or a verified delegation before writes. The issuing installation resolves the approved DNS capability and provider credential from its own connection and Vault. The existing-certificate mode resolves local files on the host. The installed certificate and issuer policy survive a desired preference edit until a new rollout is applied.
+            credentialMode: { type: string, enum: [ spoke_vault, hub_oauth_bootstrap ], default: spoke_vault }
+            providerAccountId: { $ref: "#/components/schemas/Id" }
+          allOf:
+            - if: { required: [ credentialMode ], properties: { credentialMode: { const: hub_oauth_bootstrap } } }
+              then: { required: [ providerAccountId ] }
+      description: >-
+        Pin the admitted active DNS adapter and the exact authoritative zone or verified delegation. On a spoke, resolve its
+        scoped Vault connection. An omitted credentialMode retains the existing spoke Vault behavior. On a hub, DNS-01 must
+        use hub_oauth_bootstrap with a reviewed provider account. Its connection identifies configuration and grants no
+        credentials. Existing-certificate mode resolves local files on the host. The applied policy and certificate survive
+        edits to the desired preference until a reviewed rollout is applied.
     ServerRunnerDnsChoice:
       type: object
       additionalProperties: false
@@ -13166,6 +13295,8 @@ components:
         packageName: { type: string, minLength: 1, maxLength: 214 }
         bundleDigest: { $ref: "#/components/schemas/Digest" }
         state: { type: string, enum: [ available, activation_required, authorization_required, withdrawn, incompatible ] }
+        credentialMode: { type: string, enum: [ spoke_vault, hub_oauth_bootstrap ] }
+        providerAccountId: { $ref: "#/components/schemas/Id" }
         zones:
           type: array
           maxItems: 100
@@ -13178,7 +13309,7 @@ components:
               name: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
           description: Zones visible under this exact scoped grant. Confirm the authoritative challenge owner during review.
         firstBlocker: { $ref: "#/components/schemas/Issue" }
-      description: A team-visible DNS connection backed by a Marketplace release declaring the runner ACME challenge capability. Check connection authorization and zone before use.
+      description: A team-visible DNS choice backed by a Marketplace release declaring the ACME challenge capability. Hub OAuth choices can be selected in policy before consent. They still require temporary consent for the exact reviewed target, account and zone before TXT writes.
     ServerRunnerPolicyRevision:
       type: integer
       minimum: 0
@@ -13434,6 +13565,7 @@ components:
         fingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
         reviewDigest: { $ref: "#/components/schemas/Digest" }
         tls: { $ref: "#/components/schemas/ServerRunnerTlsEvidence" }
+        dnsAuthorization: { $ref: "#/components/schemas/ServerRunnerDnsAuthorization" }
         observedCapacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
         firstBlocker: { $ref: "#/components/schemas/Issue" }
     ServerRunnerRollout:
@@ -14429,7 +14561,7 @@ components:
         resource: { type: string, minLength: 1, maxLength: 256 }
         runnerDnsReleaseId:
           $ref: "#/components/schemas/Id"
-          description: For runner DNS-01, begin the selected admitted provider release’s authorized connection flow. Confirm the exact adapter and role and use a saved TLS settings continuation.
+          description: On a spoke, begin the selected admitted DNS release’s authorized connection flow. Confirm the exact adapter, policy scope and saved TLS settings continuation. Store long-lived grants in that spoke’s Vault. Hub bootstrap authorizes the individual runner target instead.
     ConnectionPlan:
       type: object
       additionalProperties: false
