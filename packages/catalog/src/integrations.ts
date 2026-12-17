@@ -27,7 +27,7 @@ const entries = [
     capabilities: ['Triage workspace feedback and draft proposals for review'],
     permissions: ['Explicit worker approval and scoped repository access'] },
   { id: 'ssh', name: 'SSH servers', category: 'hosting', readiness: 'planned',
-    capabilities: ['Deploy to a server you operate'] },
+    capabilities: ['Deploy over SSH to a server you operate'] },
 ] satisfies Integration[];
 const integrations: readonly Integration[] = entries.map((entry) => ({ ...entry, maintainer: 'Fractal Synapse' }));
 

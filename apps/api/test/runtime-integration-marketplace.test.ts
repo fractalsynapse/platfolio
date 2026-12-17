@@ -12,14 +12,14 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { productGateway } from '../src/product.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
 
-async function fixturePackage(name: string) {
+async function fixturePackage(name: string, capability = 'dns') {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-integrations-http-'));
   try {
     const version = '1.0.0';
     await writeFile(join(directory, 'index.mjs'), 'export default () => ({ dns: { check: () => "verified" } });');
     await writeFile(join(directory, 'package.json'), JSON.stringify({
       name, version, platfolioIntegration: { format: 1, sdk: '1.0.0', entry: './index.mjs', capabilities: [
-        { name: 'dns', targets: [{ role: 'hub', process: 'api' }, { role: 'spoke', process: 'installation-worker' }],
+        { name: capability, targets: [{ role: 'hub', process: 'api' }, { role: 'spoke', process: 'installation-worker' }],
           permissions: [{ operation: 'lookup', resource: 'dns-zone', access: 'read' }] },
       ] },
     }));
@@ -34,6 +34,7 @@ async function fixturePackage(name: string) {
 test('assembled hub serves exact integration reviews, activates an approved team pin, and restricts community packages to spokes', async t => {
   const identity = createIdentityFixture();
   const official = await fixturePackage('@platfolio/cloudflare');
+  const server = await fixturePackage('@platfolio/server', 'hosting');
   const community = await fixturePackage('@platfolio-fixtures/dns');
   const api = 'https://integration-marketplace-api.example.test';
   const env = {
@@ -81,6 +82,9 @@ test('assembled hub serves exact integration reviews, activates an approved team
       await store.runtimeIntegrations.retainPublication({ ...released, placement: 'hub_and_spokes', publisher: 'Platfolio',
         publishedAt: new Date().toISOString() });
       officialRelease = released.id;
+      const serverRelease = await store.runtimeIntegrations.retain(server);
+      await store.runtimeIntegrations.retainPublication({ ...serverRelease, placement: 'hub_and_spokes', publisher: 'Platfolio',
+        publishedAt: new Date().toISOString() });
     },
   }, productGateway(config, env, request)]);
   t.after(async () => {
@@ -104,6 +108,17 @@ test('assembled hub serves exact integration reviews, activates an approved team
   assert.equal((await rest.GET('/administration/integration-reviews', { headers: owner })).response.status, 403);
   const officialCatalog = await rest.GET('/integrations/{integrationId}/releases', { params: { path: { integrationId: 'cloudflare' } } });
   assert.equal(officialCatalog.data?.items[0]?.bundleDigest, official.evidence.bundleDigest);
+  const hosting = await rest.GET('/integrations', { params: { query: { category: 'hosting' } } });
+  assert.equal(hosting.response.status, 200);
+  assert.deepEqual(hosting.data?.items.filter(({ id }) => id === 'server' || id === 'ssh').map(({ id }) => id), ['server']);
+  const search = await rest.GET('/integrations', { params: { query: { q: 'ssh' } } });
+  assert.deepEqual(search.data?.items.map(({ id }) => id), ['server']);
+  const oldServerPath = { integrationId: 'ssh' };
+  const legacyServer = await rest.GET('/integrations/{integrationId}', { params: { path: oldServerPath } });
+  assert.equal(legacyServer.data?.id, 'server');
+  assert.equal(legacyServer.data?.readiness, 'available');
+  const legacyServerReleases = await rest.GET('/integrations/{integrationId}/releases', { params: { path: oldServerPath } });
+  assert.equal(legacyServerReleases.data?.items[0]?.bundleDigest, server.evidence.bundleDigest);
   const plan = await rest.POST('/teams/{teamId}/integrations/plans', { headers: owner, params: { path, header: requester() },
     body: { package: '@platfolio/cloudflare', action: 'enable', releaseId: officialRelease, expectedRevision: 0 } });
   assert.equal(plan.response.status, 201);

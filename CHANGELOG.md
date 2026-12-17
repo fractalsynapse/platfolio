@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show one Server integration after publication
+
+The Server package replaces the planned SSH servers listing when a release is
+available. Existing SSH integration links and searches lead to Server.
+
 ### Fixed — Remove workspaces installed from signed packages
 
 Workspace removal uses the installed package attestation, even after the team
