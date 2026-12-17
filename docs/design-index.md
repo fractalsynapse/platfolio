@@ -240,6 +240,25 @@ Use the [interactive storefront](design/mockups/marketplace/integrations/preview
 
 Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-light.svg) · [github-mark-dark.svg](design/mockups/assets/github-mark-dark.svg) · [cloudflare-lockup.png](design/mockups/assets/cloudflare-lockup.png) · [codex-lockup-light.svg](design/mockups/assets/codex-lockup-light.svg) · [codex-lockup-dark.svg](design/mockups/assets/codex-lockup-dark.svg)
 
+### Hub Server runners (draft)
+
+Open the [interactive Server runner preview](design/mockups/marketplace/integrations/preview.html#hub/server-runners). The [proposed journey](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) covers setup, team approval, host eligibility, and deployment evidence. The installer command and registration code in these mockups are illustrative.
+
+| State | Desktop light | Desktop dark | 360 px light | 360 px dark |
+| --- | --- | --- | --- | --- |
+| Inventory and registration queue | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-dark.webp) |
+| Install command and team setup code | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/install/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/install/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/install/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/install/compact-dark.webp) |
+| Expired code and reset | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/expired-code/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/expired-code/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/expired-code/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/expired-code/compact-dark.webp) |
+| Review the runner fingerprint and preflight | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/review/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/review/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/review/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/review/compact-dark.webp) |
+| Reject a pending runner | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/reject/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/reject/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/reject/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/reject/compact-dark.webp) |
+| Approved · Waiting for verified heartbeat | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/checking/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/checking/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/checking/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/checking/compact-dark.webp) |
+| Ready server and launch entry | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/ready/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/ready/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/ready/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/ready/compact-dark.webp) |
+| Offline server and recovery action | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/offline/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/offline/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/offline/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/offline/compact-dark.webp) |
+| Launch · Eligible host needed | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/compact-dark.webp) |
+| Launch · Signed release and destination review | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-review/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-review/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-review/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-review/compact-dark.webp) |
+| Private workspace ready for local first sign-in | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/compact-dark.webp) |
+| Review a pinned workspace update | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/compact-dark.webp) |
+
 ### First-party integration screens
 
 Start at [hub Connections](design/mockups/marketplace/integrations/preview.html#hub/connections?event=setup) or the [private workspace task list](design/mockups/marketplace/integrations/preview.html#spoke/journeys). The [integration journey specification](design/30-integration-journeys.md) defines setup, review, verification, and contract boundaries. Each image is a fixture for the named route and state.
@@ -420,6 +439,8 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 #### 2.1 Launch or resume a spoke from the hub
 
 [Approved custom package selection and locked plugin profiles](design/29-locked-plugin-profiles.md#proposed-hub-launcher-contract) describe the team catalog and the evidence carried through launch, resume, and update.
+
+[Draft Server runner journey](#hub-server-runners-draft) shows an additional private Linux destination with team enrollment, approval, and readiness before launch.
 
 **Workflow** [Launch or resume a spoke from the hub](workflows.md#launch-or-resume-a-spoke-from-the-hub)
 
@@ -2228,6 +2249,8 @@ The team section rail and compact section picker share the team destinations. Th
 
 [Integration workflow mockups](design/mockups/README.md#railway-hub-launch)
 
+[Draft hub Server runner enrollment and inventory](#hub-server-runners-draft)
+
 [Use an enabled package through a scoped connection draft](design/mockups/README.md#use-an-integration-in-an-app)
 
 **Connections** · `/dashboard/teams/{teamSlug}/connections` · [Sitemap route](sitemap.yaml#L407)
@@ -2606,6 +2629,8 @@ Proposed states for `/dashboard/operations/{operationId}`. [Workspace update wor
 
 [Integration workflow mockups](design/mockups/README.md#railway-hub-launch)
 
+[Draft launch using an approved Server runner](#hub-server-runners-draft)
+
 **Launch private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/new` · [Sitemap route](sitemap.yaml#L494)
 
 **Placement and access** `hub` · `team_owner`
@@ -2630,6 +2655,8 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 #### spoke
 
 [Integration workflow mockups](design/mockups/README.md#railway-hub-launch)
+
+[Draft Server runner deployment and update evidence](#hub-server-runners-draft)
 
 **Private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}` · [Sitemap route](sitemap.yaml#L504)
 

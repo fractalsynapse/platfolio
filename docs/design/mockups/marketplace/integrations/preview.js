@@ -2,7 +2,7 @@ const root = document.querySelector('#app');
 const storageKey = 'platfolio-integration-marketplace-preview-v1';
 const defaultState = {
   activations: {}, connections: {}, targets: {}, imports: {}, customReleases: {},
-  submissions: {}, draft: null, hidden: {}, withdrawn: {}, theme: 'system',
+  submissions: {}, draft: null, hidden: {}, withdrawn: {}, runners: {}, theme: 'system',
 };
 const filters = { query: '', category: '', publisher: '' };
 let state = readState();
@@ -136,6 +136,7 @@ function render(focus = false) {
       'dns-provider': () => route.context === 'spoke' ? dnsProviderJourney() : workspaceDomainJourney(),
       'github-sso': githubSso,
       'server-keys': () => route.context === 'spoke' ? serverKeys() : connections(),
+      'server-runners': () => contexts[route.context].kind === 'hub' ? serverRunners() : connections(),
       'github-login': githubLogin,
       detail: () => detail(release, id),
       choose: () => chooseScope(release, id),
@@ -321,6 +322,9 @@ root.addEventListener('click', event => {
   if (control?.dataset.action === 'copy-demo-key') {
     document.querySelector('#key-copy-result').textContent = 'Public key copy simulated';
   }
+  if (control?.dataset.action === 'runner-copy') {
+    document.querySelector('#runner-copy-result').textContent = 'Copy simulated. The displayed values are examples.';
+  }
   if (control?.dataset.action === 'clear') {
     Object.assign(filters, { query: '', category: '', publisher: '' });
     render();
@@ -370,6 +374,9 @@ root.addEventListener('submit', event => {
   const id = route.id || 'cloudflare';
   const release = releases[id];
   switch (action) {
+    case 'server-runner':
+      updateServerRunner(intent, form);
+      break;
     case 'enable':
       if (release && canEnable(release)) {
         setActivation(id, String(form.get('target')), true);

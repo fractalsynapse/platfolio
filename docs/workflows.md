@@ -72,6 +72,8 @@ A hub team owner chooses **Launch private workspace** from the team’s **Overvi
 
 The [shared installation provisioning draft](architecture.md#shared-installation-provisioning-draft) keeps this launch and resume workflow as one wrapper around the provisioning capability that CI also uses for the hub. The selected release, role, target, and authority travel together through provisioning and verification.
 
+The [draft private Server launch journey](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) adds an outbound Linux service. The team admin issues a setup code, the operator installs and registers from the destination server, and the admin reviews the reported fingerprint. An approved server becomes eligible for Launch after authenticated health checks pass. The approved Railway workflow is the current hub launch path. [Runner mockups](design/mockups/README.md#hub-server-runners-draft)
+
 ### Complete first sign-in, mail, and vault readiness
 
 On the hub, show first sign-in as complete once the private workspace reports

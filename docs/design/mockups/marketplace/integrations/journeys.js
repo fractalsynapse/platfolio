@@ -242,6 +242,9 @@ function hubConnections() {
         <div class="record-description">${logo(releases.railway)}<div><h3>Railway</h3><p>Internal Platfolio · Workspace management</p></div></div>
         <div class="record-evidence">${status(railwayStatus, 'attention')}
           ${railwayAction}</div>
+      </div><div class="record">
+        <div class="record-description">${logo(releases.server)}<div><h3>Server runners</h3><p>Private Linux hosts for this team's workspaces</p></div></div>
+        ${link('server-runners', 'Manage server runners', { kind: 'secondary' })}
       </div></div>`)}
       ${section('Deployed private workspaces', `<div class="panel divided"><div class="record">
         <div><h3>Studio Sandbox</h3><p>Railway hosting · Last verified by the hub</p></div>

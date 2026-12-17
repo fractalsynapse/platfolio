@@ -135,6 +135,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .section { display: grid; gap: 9px; }
 .split { display: grid; grid-template-columns: minmax(0,1fr) minmax(220px,263px); align-items: start; gap: 25px; }
 .readable { max-width: 720px; }
+.runner-command { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--subtle); white-space: pre-wrap; }
 .detailhead { display: flex; gap: 14px; align-items: center; }
 .detailhead p { margin-top: 3px; }
 .divided > * + * { border-top: 1px solid var(--line); }

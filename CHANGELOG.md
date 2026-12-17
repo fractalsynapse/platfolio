@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Private Server runner mockups
+
+Show the proposed Linux installer, team registration and approval, server
+inventory, and private workspace launch and update from the hub.
+
 ### Added — Integration provider and credential mockups
 
 Show role-filtered marketplace listings, provider artwork, automated DNS and
