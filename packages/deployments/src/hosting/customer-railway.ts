@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { HttpRailwayTransport, type RailwayTransport } from '../../../contracts/src/railway-transport.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from '../../../contracts/src/railway-service.ts';
-import { createRailwayProject, listRailwayProjects, type RailwayProject } from '../../../contracts/src/railway-project.ts';
+import { createRailwayProject, listRailwayProjects, railwayProjectDescription, type RailwayProject } from '../../../contracts/src/railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject } from '../../../contracts/src/railway-removal.ts';
 import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from '../../../contracts/src/railway-domains.ts';
 
@@ -30,6 +30,27 @@ type Entry = { id: string; name: string };
 type Edges<T> = { edges: { node: T }[] };
 type Stage = RailwayProject;
 type Instance = { serviceId: string; serviceName: string; source: { image?: string; repo?: string } | null; startCommand?: string | null; latestDeployment: { id: string; status: string } | null; activeDeployments: { id: string; status: string }[]; domains: { customDomains: { id: string }[]; serviceDomains: { id: string; domain: string }[] } };
+
+export async function starterWebRailwayPlacement(
+  grant: CustomerRailwayGrant, transport: RailwayTransport, appId?: string,
+): Promise<{ name: 'staging'; id: string }> {
+  if (!grant.projectId) throw new Error('Select the existing Starter Web Railway project');
+  const { project } = await transport.graphql<{ project: Stage }>({
+    operation: 'project', credential: { kind: 'workspace', token: grant.token },
+    query: 'query($id:String!){project(id:$id){id name description workspaceId environments{edges{node{id name}}}}}',
+    variables: { id: grant.projectId },
+  });
+  const [environment, ...otherEnvironments] = project.environments.edges.map(({ node }) => node);
+  const description = project.description ?? '';
+  const owned = appId
+    ? description.startsWith(railwayProjectDescription(appId, ''))
+    : /^platfolio:instance=[0-9a-f-]{36} platfolio:plan=/.test(description) || description === 'Platfolio project role app/starter-web';
+  if (project.id !== grant.projectId || project.workspaceId !== grant.workspaceId || project.name !== 'starter-web' ||
+      !owned || !environment?.id || environment.name !== 'staging' || otherEnvironments.length) {
+    throw new Error('Use the verified staging-only Railway project for this Starter Web app');
+  }
+  return { name: 'staging', id: environment.id };
+}
 
 function customerWorkspace(grant: CustomerRailwayGrant | undefined, transport: RailwayTransport) {
   const token = grant?.token ?? process.env.RAILWAY_TOKEN;

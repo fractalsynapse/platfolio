@@ -402,7 +402,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       }
       case 'project': {
         const found = [...this.projects.values()].find((p) => p.id === (v.id as string));
-        return { project: found ? { id: found.id, name: found.name, description: found.description } : null } as T;
+        return { project: found ? { ...found, environments: { edges: [...this.environments.values()]
+          .filter(({ projectId }) => projectId === found.id).map((node) => ({ node })) } } : null } as T;
       }
       case 'project.placement': {
         const found = this.projects.get(v.id as string);

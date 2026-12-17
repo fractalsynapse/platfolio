@@ -1000,6 +1000,14 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.13.1]
+
+### Fixed — Deploy Starter Web with Railway project access
+
+The Railway adapter accepts consent limited to one pre-authorized Starter Web
+staging project. It verifies project ownership and delivers reviewed R2 inputs
+into the existing staging environment using that grant.
+
 ## [0.13.0]
 
 ### Changed — Verify official integration attestations without a GitHub token
