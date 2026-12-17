@@ -34,7 +34,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       kind: ${{ steps.classify.outputs.kind }}
+      integrations-only: ${{ steps.classify.outputs.integrations-only }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: "Classify ${{ github.ref_name }}"
         id: classify
         env:
@@ -52,6 +57,16 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           if printf '%s' "$tag" | grep -qE "$RELEASE_TAG_RE"; then
             echo "kind=release" >> "$GITHUB_OUTPUT"
+            tag_ref="refs/tags/$tag"
+            scope=$(git for-each-ref --format='%(trailers:key=Platfolio-Release-Scope,valueonly)' "$tag_ref")
+            if [ -n "$scope" ]; then
+              if [ "$(git cat-file -t "$tag_ref")" != tag ] ||
+                 [ "$scope" != integrations-only ] || [[ "$tag" == *-* || "$tag" == *+* ]]; then
+                echo "::error::An integration-only release requires an annotated stable tag with one valid release scope."
+                exit 1
+              fi
+              echo 'integrations-only=true' >> "$GITHUB_OUTPUT"
+            fi
             echo "release tag accepted: $tag"
           elif printf '%s' "$tag" | grep -qE '^v[0-9]'; then
             echo "kind=mistyped" >> "$GITHUB_OUTPUT"
@@ -229,8 +244,8 @@ jobs:
 
   publish_integrations:
     name: Publish verified integration tarballs to npm
-    needs: [release_gate, integration_packages]
-    if: vars.PLATFOLIO_NPM_INTEGRATION_PUBLISH == 'enabled' && needs.integration_packages.outputs.publishable == 'true'
+    needs: [classify_tag, release_gate, integration_packages]
+    if: (vars.PLATFOLIO_NPM_INTEGRATION_PUBLISH == 'enabled' || needs.classify_tag.outputs.integrations-only == 'true') && needs.integration_packages.outputs.publishable == 'true'
     runs-on: ubuntu-latest
     environment: npm-integration-publish
     concurrency:
@@ -278,7 +293,7 @@ jobs:
   deploy:
     name: Deploy production
     needs: [classify_tag, release_gate, release_notes]
-    if: needs.classify_tag.outputs.kind == 'release' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+')
+    if: needs.classify_tag.outputs.kind == 'release' && needs.classify_tag.outputs.integrations-only != 'true' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+')
     runs-on: ubuntu-latest
     timeout-minutes: 65
     environment: ${{ vars.PLATFOLIO_PRODUCTION_GITHUB_ENVIRONMENT || 'production' }}
