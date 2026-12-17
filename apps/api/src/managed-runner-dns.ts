@@ -1,11 +1,12 @@
+import type { DnsProofScope } from './runner-dns-vault.ts';
 import { randomUUID } from 'node:crypto';
 import type { RunnerDnsChallengeAdapter, RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
 import type { StoredRunnerDnsProof } from '../../../packages/workspaces/src/managed-server-runners.ts';
 import type { serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 
-export type OpenRunnerDns = { adapter: RunnerDnsChallengeAdapter; authoritative(record: RunnerDnsChallengeRecord): Promise<boolean> };
-type UseRunnerDns = <T>(target: Model['ServerRunnerProfileTarget'], use: (connection: OpenRunnerDns) => Promise<T>) => Promise<T | undefined>;
+export type OpenRunnerDns = { owner: string; adapter: RunnerDnsChallengeAdapter; authoritative(record: RunnerDnsChallengeRecord): Promise<boolean> };
+type UseRunnerDns = <T>(target: Model['ServerRunnerProfileTarget'], proof: DnsProofScope, use: (connection: OpenRunnerDns) => Promise<T>) => Promise<T | undefined>;
 
 export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, use: UseRunnerDns) {
   return async (team: string, runnerId: string, input: Model['ServerRunnerDnsChallengeWrite'], requestKey: string, now = Date.now()) => {
@@ -44,7 +45,7 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
           return result(reservation.id, reservation.previous.state === 'removed' ? 'removed' : 'pending_propagation');
         }
         const record = await connection.adapter.present(input.challengeValue);
-        if (record.owner !== runner.target.challengeOwner || record.value !== input.challengeValue) return { status: 503 } as const;
+        if (record.owner !== connection.owner || record.value !== input.challengeValue) return { status: 503 } as const;
         await ledger.change(team, undefined, ({ managed }) => {
           const proof = managed.dnsProofs[reservation.id]!;
           proof.record = record;
@@ -66,6 +67,12 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
       });
       return result(input.proofId, 'removed');
     };
-    return await use(runner.target, operation) ?? { status: 412 } as const;
+    if (input.action !== 'present') {
+      const stored = recorded.managed.dnsProofs[input.proofId];
+      if (!stored || stored.runnerId !== runnerId || stored.bindingRevision !== input.bindingRevision ||
+          stored.installProfileDigest !== input.installProfileDigest || !stored.record) return { status: 404 } as const;
+      return await use(runner.target, { record: stored.record }, operation) ?? { status: 412 } as const;
+    }
+    return await use(runner.target, { value: input.challengeValue }, operation) ?? { status: 412 } as const;
   };
 }

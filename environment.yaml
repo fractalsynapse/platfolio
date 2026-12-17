@@ -1443,3 +1443,9 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Approved HTTPS package base address and the public publisher and hub job verification keys for the runner bootstrap."
+  - name: PLATFOLIO_SERVER_RUNNER_DNS_VAULT
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Read-only OpenBao HTTPS authority and token for this installation’s Server DNS connection grants."

@@ -38,6 +38,10 @@
           {
             "role": "hub",
             "process": "api"
+          },
+          {
+            "role": "spoke",
+            "process": "api"
           }
         ],
         "permissions": [

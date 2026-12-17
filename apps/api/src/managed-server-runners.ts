@@ -1,3 +1,5 @@
+import { managedRunnerDns } from './managed-runner-dns.ts';
+import type { runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { randomUUID, type KeyObject } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import { paginateById } from '@platfolio/api-contract';
@@ -18,7 +20,10 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import type { Groups } from './public-operations.ts';
 
 type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
-type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCredential'> & { nativePublisher?: string };
+type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCredential'> & { nativePublisher?: string;
+    dnsChoices?: (scope: Model['ServerRunnerIssuerScope']) => Promise<Model['ServerRunnerDnsChoice'][]>;
+    useDns?: ReturnType<typeof runnerDnsRuntime>;
+  };
 const defaults: Model['ServerRunnerTlsPreference'] = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' };
 const privateRanges = new BlockList();
 privateRanges.addSubnet('10.0.0.0', 8, 'ipv4');
@@ -92,7 +97,11 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
       if (access !== 200) return { status: access };
       if (operator && operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('server-runners:read')) return { status: 403 };
       const { managed } = await ledger.read(team);
-      if (name === 'getServerRunnerTlsPolicy') return { status: 200, body: projectPolicy(managed, scope(team)) };
+      if (name === 'getServerRunnerTlsPolicy') {
+        const policy = projectPolicy(managed, scope(team));
+        const dnsChoices = await dependencies.dnsChoices?.(scope(team)).catch(() => undefined);
+        return { status: 200, body: { ...policy, dnsChoices: dnsChoices ?? [] } };
+      }
       if (name === 'getServerRunnerTlsOverride') {
         const body = projectOverride(managed, scope(team), String(path.runnerId));
         return body ? { status: 200, body } : missing;
@@ -126,6 +135,8 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     const digest = runnerDocumentDigest([path, body]);
     const rolloutId = String(path.rolloutId);
     const stored = name === 'prepareServerRunnerInstallers' ? await context.store.readWorkspaceReview(rolloutId, actor) : undefined;
+    const choices = name === 'setServerRunnerTlsPolicy' || name === 'setServerRunnerTlsOverride'
+      ? await dependencies.dnsChoices?.(scope(team)).catch(() => undefined) : undefined;
     return await ledger.change(team, actor, ({ managed, requests, revocations }, now) => {
       const previous = requests[idempotency];
       if (previous) return previous.digest === digest ? previous.reply as { status: 200 | 201; body: object } : { status: 409 } as const;
@@ -149,7 +160,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
         managed.fabrics[id] = updated;
         return save(updated, prev ? 200 : 201);
       }
-      const policy = projectPolicy(managed, scope(team));
+      const policy = { ...projectPolicy(managed, scope(team)), dnsChoices: choices ?? [] };
       if (name === 'setServerRunnerTlsPolicy') {
         const write = body as Model['ServerRunnerTlsPolicyWrite'];
         if (policy.revision !== write.expectedRevision) return { status: 412 } as const;
@@ -207,6 +218,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
   const tool = bindRecordTool(contract, 'planServerRunnerRollout', (args, actor) =>
     reviews.preview(String(args.teamId), actor, String(args.fabricId), args.input as Model['ServerRunnerRolloutInput'], String(args.requestKey)), 'preview');
   const bridge = managedRunnerBridge(contract, ledger, issuer, api, key, { ...dependencies,
+    ...(dependencies.useDns ? { dns: managedRunnerDns(ledger, dependencies.useDns) } : {}),
     teamForCredential: verifier => store.teamForCode(issuer.installationId, verifier) }, clock);
   return { reads, routes: [...routes, preview], bridge, reviews, tool };
 }

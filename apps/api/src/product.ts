@@ -1,3 +1,5 @@
+import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
+import { runnerDnsVault } from './runner-dns-vault.ts';
 import { verifyNativeDistribution } from './server-native-release.ts';
 import { bindManagedServerRunners } from './managed-server-runners.ts';
 import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
@@ -438,9 +440,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const managedServerRunners = (() => {
         if (!runnerSigningKey) return;
         try {
+          const dnsVault = env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT && integrationRuntime ?
+            runnerDnsVault(env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT, fetchKeys) : undefined;
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
               ...(nativeRunnerTrust ? { nativePublisher: nativeRunnerTrust.key } : {}),
+              ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
+                useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),
             });
         } catch {
           context.logger.warn('Managed Server runner signing configuration is invalid.');
