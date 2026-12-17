@@ -114,8 +114,9 @@ function applyTheme() {
 
 function render(focus = false) {
   const previousContext = route?.context;
+  const previousRole = route && catalogRole();
   route = parseRoute();
-  if (previousContext && previousContext !== route.context) Object.assign(filters, { query: '', category: '', publisher: '' });
+  if (previousContext && (previousContext !== route.context || previousRole !== catalogRole())) Object.assign(filters, { query: '', category: '', publisher: '' });
   const signingIn = route.view === 'github-login' && ['hub', 'spoke'].includes(contexts[route.context].kind);
   const reviewer = route.context === 'reviewer';
   const id = Object.hasOwn(releases, route.id) ? route.id : 'cloudflare';

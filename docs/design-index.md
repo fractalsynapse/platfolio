@@ -35,7 +35,7 @@ Use the [interactive storefront](design/mockups/marketplace/integrations/preview
 
 | State | Desktop light | Desktop dark | 360 px light | 360 px dark |
 | --- | --- | --- | --- | --- |
-| Public marketplace · Find an integration | [Light](design/mockups/marketplace/integrations/storefront/public/light.webp) | [Dark](design/mockups/marketplace/integrations/storefront/public/dark.webp) | [Light](design/mockups/marketplace/integrations/storefront/public/compact-light.webp) | [Dark](design/mockups/marketplace/integrations/storefront/public/compact-dark.webp) |
+| Public marketplace · Hub integrations | [Light](design/mockups/marketplace/integrations/storefront/public/light.webp) | [Dark](design/mockups/marketplace/integrations/storefront/public/dark.webp) | [Light](design/mockups/marketplace/integrations/storefront/public/compact-light.webp) | [Dark](design/mockups/marketplace/integrations/storefront/public/compact-dark.webp) |
 | Hub Marketplace · Hub-eligible integrations only | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/compact-dark.webp) |
 | Spoke Marketplace · Browse reviewed releases or add from npm | [Light](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/spoke/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/spoke/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/spoke/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/spoke/compact-dark.webp) |
 | Spoke npm import · Incompatible SDK | [Light](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/compact-dark.webp) |
@@ -50,6 +50,7 @@ Use the [interactive storefront](design/mockups/marketplace/integrations/preview
 | Railway update · Candidate unavailable, current version stays active | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/compact-dark.webp) |
 | Railway update · New pin verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/compact-dark.webp) |
 | Cloudflare override · Review re-enable at the original scope | [Light](design/mockups/dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/compact-dark.webp) |
+| Public marketplace · Private workspace integrations | [Light](design/mockups/marketplace/integrations/storefront/public-spoke/light.webp) | [Dark](design/mockups/marketplace/integrations/storefront/public-spoke/dark.webp) | [Light](design/mockups/marketplace/integrations/storefront/public-spoke/compact-light.webp) | [Dark](design/mockups/marketplace/integrations/storefront/public-spoke/compact-dark.webp) |
 
 **Railway listing and installed lifecycle**
 
@@ -1988,6 +1989,10 @@ This page edits preferences. The draft also lists rule-level operations from the
 | Choose marketplace and registry services | `/dashboard/setup/workspace-services` | [Light](design/mockups/dashboard/setup/workspace-services/light.webp) · [Dark](design/mockups/dashboard/setup/workspace-services/dark.webp) | [Light](design/mockups/dashboard/setup/workspace-services/compact-light.webp) · [Dark](design/mockups/dashboard/setup/workspace-services/compact-dark.webp) |
 
 #### installation-admin
+
+[Updated provider mockups](design/mockups/README.md#github-sign-in-for-platfolio)
+
+[Integration store mockups](design/mockups/README.md#integration-publisher-and-reviewer-journeys)
 
 [Updated provider mockups](design/mockups/README.md#github-sign-in-for-platfolio)
 
