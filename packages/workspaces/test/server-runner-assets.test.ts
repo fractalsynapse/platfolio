@@ -7,15 +7,18 @@ const asset = new URL(base.href + '/configured-installer.sh');
 const download = 'https://release-assets.githubusercontent.com/github-production-release-asset/123/blob?sig=fixture';
 
 test('native release assets follow a single GitHub asset redirect without forwarding authority', async () => {
-  const calls: { href: string; mode?: RequestRedirect; headers?: HeadersInit }[] = [];
+  const calls: { href: string; options: Parameters<typeof fetch>[1] }[] = [];
   const request: typeof fetch = async (input, options) => {
-    calls.push({ href: String(input), ...(options?.redirect ? { mode: options.redirect } : {}),
-      ...(options?.headers ? { headers: options.headers } : {}) });
+    calls.push({ href: String(input), options });
     return calls.length === 1 ? Response.redirect(download, 302) : new Response('asset');
   };
-  const response = await fetchNativeRunnerAsset(base, asset, AbortSignal.timeout(1000), request);
+  const signal = AbortSignal.timeout(1000);
+  const response = await fetchNativeRunnerAsset(base, asset, signal, request);
   assert.equal(await response.text(), 'asset');
-  assert.deepEqual(calls, [{ href: asset.href, mode: 'manual' }, { href: download, mode: 'error' }]);
+  assert.deepEqual(calls, [
+    { href: asset.href, options: { redirect: 'manual', signal } },
+    { href: download, options: { redirect: 'error', signal } },
+  ]);
 });
 
 test('native asset trust rejects other release prefixes and redirect destinations', async () => {
