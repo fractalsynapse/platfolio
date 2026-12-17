@@ -1077,7 +1077,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a reviewed job for the authenticated runner
-         * @description Only an approved ready binding with fresh preflight may acquire work. Bind team, runner, binding revision, original placement, approval digest and operation. Return one signed job and a fenced 120-second lease. An expired or disconnected started operation can only be claimed for reconciliation first, with no writes. Reissue an execute lease only after readback confirms the reviewed intent can safely continue. Deduplicate equivalent claims using the same request key until that lease expires. A new claim after expiry requires a new key.
+         * @description Only an approved ready binding with fresh preflight may acquire work. Bind team, runner, binding revision, original placement, approval digest and operation. Return one signed job and a fenced 120-second lease. An expired or disconnected started operation can only be claimed for reconciliation first, with no writes. Reissue an execute lease only after readback confirms the reviewed intent can safely continue. Deduplicate equivalent claims using the same request key until that lease expires. A new claim after expiry requires a new key. A profile-installed hub runner uses the issuer-scoped installation proof for the same target and binding. A spoke binding can never claim a hub placement.
          */
         post: operations["claimServerRunnerJob"];
         delete?: never;
@@ -1097,7 +1097,7 @@ export interface paths {
         put?: never;
         /**
          * Renew a lease and report bounded job progress
-         * @description Recheck the binding revision, active lease and monotonic event sequence before recording each progress event. An accepted started event is required before local writes, and renewals require a current lease. A reconciliation lease accepts readback only. Deduplicate an equivalent event without advancing the lease or repeating its transition. Revocation or expiry rejects new events and stops future starts. Preserve uncertain outcomes for started work; never infer success from loss of contact or from a heartbeat. Return only sanitized typed evidence through the operation journal.
+         * @description Recheck the binding revision, active lease and monotonic event sequence before recording each progress event. An accepted started event is required before local writes, and renewals require a current lease. A reconciliation lease accepts readback only. Deduplicate an equivalent event without advancing the lease or repeating its transition. Revocation or expiry rejects new events and stops future starts. Preserve uncertain outcomes for started work; never infer success from loss of contact or from a heartbeat. Return only sanitized typed evidence through the operation journal. A profile-installed hub runner uses the issuer-scoped installation proof for the same target and binding. A spoke binding can never claim a hub placement.
          */
         post: operations["reportServerRunnerJob"];
         delete?: never;
@@ -1504,7 +1504,7 @@ export interface paths {
         put?: never;
         /**
          * Validate an exact npm release in the owning spoke
-         * @description Verify package bytes and compatibility. Private npm access uses the locally authorized package grant. The release is not executed.
+         * @description Verify package bytes and compatibility. Private npm access uses the locally authorized package grant. Validate any declared native distribution descriptor and artifact signatures without executing them. Report local publisher trust separately from npm validation. The release is not executed.
          */
         post: operations["validateIntegrationPackage"];
         delete?: never;
@@ -1653,7 +1653,7 @@ export interface paths {
         put?: never;
         /**
          * Record a human hub integration review decision
-         * @description Require an interactive hub administrator. Match reviewed status and digest. Official admission requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes. Withdrawal blocks new hub use.
+         * @description Require an interactive hub administrator. Match reviewed status and digest. Official admission requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes. Withdrawal blocks new hub use. When a release declares a native distribution, bind its descriptor digest and verified artifact evidence to the same review. An npm approval does not grant local native installer trust.
          */
         post: operations["decideIntegrationReview"];
         delete?: never;
@@ -1714,7 +1714,7 @@ export interface paths {
         put?: never;
         /**
          * Start a scoped integration connection from a saved action
-         * @description Hub connections cover hub functions such as launching the dedicated spoke. App, registry, repository and backup grants are configured and kept on the responsible spoke.
+         * @description Hub connections cover hub functions such as launching the dedicated spoke. App, registry, repository and backup grants are configured and kept on the responsible spoke. For runner DNS-01, resolve the requested Marketplace release and supported consent flow on the owning installation. Keep the resource grant and credential in that installation’s Vault and return to the saved TLS settings.
          */
         post: operations["beginConnection"];
         delete?: never;
@@ -2716,6 +2716,382 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/server-runner-tls-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the team TLS default
+         * @description Return the effective default, revision and eligible admitted DNS challenge adapters. Include a capability and zone match or an actionable blocker. Check current team ownership before reading.
+         */
+        get: operations["getServerRunnerTlsPolicy"];
+        /**
+         * Save the team TLS default
+         * @description Require interactive owner step-up and the current revision. Resolve the exact binding, DNS zone and approved package. A change affects subsequent rollout reviews. Existing hosts retain the last applied policy until a reviewed rollout succeeds.
+         */
+        put: operations["setServerRunnerTlsPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runners/{runnerId}/tls-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read effective and applied TLS policy for a runner
+         * @description Resolve an existing legacy hub runner or issuer-owned managed runner. Return the desired preference and its source beside the last applied pin and observed TLS state. Pending new hosts are covered by the rollout target.
+         */
+        get: operations["getServerRunnerTlsOverride"];
+        /**
+         * Save or clear a runner TLS override
+         * @description Require interactive owner step-up. Compare this override revision and the runner binding revision. A clear resumes inheritance in the next review. Commit no DNS, timer or listener changes until an exact rollout applies.
+         */
+        put: operations["setServerRunnerTlsOverride"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runners/{runnerId}/binding-revocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a managed runner at its issuing installation
+         * @description Require fresh interactive team-owner step-up and the exact binding revision. Atomically fence new setup, placement and job claims, revoke unused downloads and outstanding leases for this binding, and retain placement and authorization evidence. Reconcile started work on its original placement. The runner disables managed DNS writes after observing revocation. Preserve existing services and certificates.
+         */
+        post: operations["revokeServerRunnerProfileBinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-fabrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the team’s Server fabrics
+         * @description List only the addressed installation and team’s private network fabrics. Bind cursors to actor, authority and filters.
+         */
+        get: operations["listServerFabrics"];
+        put?: never;
+        /**
+         * Create a Server fabric
+         * @description Record the operator-owned network description and address allowances. Establish no network peering or placement authority for any enrolled host.
+         */
+        post: operations["createServerFabric"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-fabrics/{fabricId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a fabric and its runner inventory
+         * @description Return observed per-host capacity, current work and valid placement purposes. Missing, stale and unreachable evidence keeps a runner ineligible. Do not infer shared disk, storage or spare capacity across the group.
+         */
+        get: operations["getServerFabric"];
+        /**
+         * Update the fabric settings
+         * @description Compare the current revision. A changed network fence invalidates affected unapplied reviews. Reconcile active membership before accepting a narrower range that excludes any bound runner.
+         */
+        put: operations["updateServerFabric"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a Server runner rollout
+         * @description Resolve exact reviewed release artifacts, target and issuer scope, TLS revisions, capacity preconditions and ordered waves. On a hub require approved official releases. On a spoke native fork admission additionally requires local operator publisher trust. Report blockers without creating installation profiles or enrollment credentials. Approve and apply through the shared plan journal.
+         */
+        post: operations["planServerRunnerRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runner-rollouts/{rolloutId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Server runner rollout status
+         * @description The rollout ID equals its applied operation ID. Return the recorded per-target progress, current wave, blockers, expected pins and observed readiness. The issuer advances the wave only after verified readiness for every target in the preceding wave.
+         */
+        get: operations["getServerRunnerRollout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runner-rollouts/{rolloutId}/installers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare configured installer downloads for the open wave
+         * @description Require interactive owner step-up and the exact rollout revision. Validate all selected targets before creating the individual signed profiles and one-use enrollment credentials. Assemble protected per-host downloads that run with zero arguments. Keep credentials out of URLs, logs and MCP. Reissuing an unused download replaces only that host's credential. Equivalent retries return safe issuance status without disclosing credentials again. An expired unused download has no effect on any submitted registration. Existing bindings use registered key proof instead of a new enrollment credential.
+         */
+        post: operations["prepareServerRunnerInstallers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject the target’s runner fingerprint
+         * @description Require current interactive owner step-up and the exact pending review digest. Compare the fingerprint through an operator-controlled channel. An independently pre-reviewed key match can satisfy this decision as part of the applied rollout. A mismatch requires a new reviewed setup. Reject and approval outcomes are recorded per target. A submitted registration has no approval deadline. Recheck current reviewed authority and evidence at decision. Download and challenge expiry do not expire the pending record.
+         */
+        post: operations["decideServerRunnerRolloutTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/enrollment-challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Challenge a runner presenting an exact install profile
+         * @description Accept the per-target enrollment credential for the addressed issuer only. Recheck the signed profile digest, current rollout wave, expiry, permitted platform, reviewed private listener address and expected host or previously registered key before returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at enrollment.
+         */
+        post: operations["challengeServerRunnerProfileEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a runner for the reviewed profile and target
+         * @description Verify the enrollment credential, exact signed challenge bytes, wire audience and key proof. Consume the credential atomically with registration journal creation. While the original challenge is valid, an identical signed request with the same credential and request key returns the original receipt. Reject other attempts to reuse the credential. A registration outside its approved wave or pending owner approval cannot publish DNS or accept jobs.
+         */
+        post: operations["registerServerRunnerProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/bindings/{runnerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the machine’s own runner registration and binding
+         * @description Verify possession of the exact submitted key. Pending registrants can read their own registration status. Approved runners can read their own binding and currently actionable signed update profile. Revoked runners may read their terminal receipt only. Return no other runner data or credentials.
+         */
+        get: operations["getServerRunnerProfileBinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/bindings/{runnerId}/heartbeats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify approved profile, capacity and TLS evidence
+         * @description Verify the exact binding and installed package, current rollout target and profile digest. Mark ready only when required observed checks and TLS evidence pass. Fence stale bindings, stopped waves and revoked registrations. A certificate renewal can update evidence without a new enrollment. Publish regular capacity samples. A staged reconfiguration binds the old key and revision to the new approved profile. Promote the candidate only after its ready evidence passes.
+         */
+        post: operations["recordServerRunnerProfileHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/bindings/{runnerId}/dns-challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish, verify or remove a runner DNS-01 challenge
+         * @description Require approved issuer binding, applied TLS pin or exact approved candidate TLS pin, and current connection and zone authorization. Resolve the pinned Cordis adapter and Vault credential at the issuer. Resolve the exact reviewed challenge owner and verified delegation. Present may publish only a bounded TXT value for that owner. Read and remove require the opaque proof ID recorded for this runner and its exact value. Leave unrelated TXT values intact. Use retained verified adapter bytes and recheck disable and revocation on each call.
+         */
+        post: operations["applyServerRunnerDnsChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-fabrics/{fabricId}/placement-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview automatic placement for an unplaced workload
+         * @description The hub accepts a private workspace launch and the spoke accepts an unplaced app environment. Resolve exact artifacts, adapter and service plan, required reservations and compatible approved candidate binding revisions. Resolve workload ownership, canonical requirements and capacity before saving. Return first blockers and exclusions. Bind all reviewed data into the plan digest. Create no offers or reservations until interactive apply.
+         */
+        post: operations["planServerFabricPlacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/bindings/{runnerId}/placement-offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read current automatic placement offers for a runner
+         * @description Publish each current round over the existing outbound runner channel to its reviewed eligible bindings. Return bounded unexpired offers only. Include declared services and resources and exact plan digest, without provider grants, deployment secrets or execution authority.
+         */
+        get: operations["listServerFabricPlacementOffers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/bindings/{runnerId}/placement-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim one placement round with a current local capacity sample
+         * @description Recheck live approval, fabric and binding revision, compatibility, sample freshness, active reservations and sufficient headroom. Atomically accept the first eligible claim, reserve capacity and issue a fenced 120-second signed execution lease. All later claims receive conflict. Equivalent requests return the same lease only while it remains current. Only the winner receives the exact approved execution intent.
+         */
+        post: operations["claimServerFabricPlacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/server-runner-installations/bindings/{runnerId}/placement-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record fenced execution and verified placement progress
+         * @description Require the current lease and monotonic event sequence. A recorded start acknowledgement precedes any writes. Return a refreshed signed assignment only while the lease is current. Verify final workload, exact artifact and recorded placement before settling the reservation. On safe pre-start failure or verified cleanup release it and open a new round within the approved candidate set. A lost started lease retains its placement and reservation until original-host reconciliation proves the outcome. Allow only readback under reconciliation authority.
+         */
+        post: operations["recordServerFabricPlacementProgress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plans/{planId}": {
         parameters: {
             query?: never;
@@ -2747,7 +3123,7 @@ export interface paths {
         put?: never;
         /**
          * Record human approval bound to the exact plan and digest
-         * @description Require the authorized human to confirm through the first-party review flow. Check step-up when required and bind the approval record to the intended executor and current authority. A spoke-initiated workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review. Approval ID is not independent authority.
+         * @description Require the authorized human to confirm through the first-party review flow. Check step-up when required and bind the approval record to the intended executor and current authority. A spoke-initiated workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review. A Server runner rollout requires fresh step-up by the team owner at the installation that issued the review. Automatic Server fabric placement requires the issuing installation’s interactive team owner. Bind acceptance of any displayed ACME agreement to its exact version in the review. An approval authorizes only the reviewed DNS challenge scope. Approval ID is not independent authority.
          */
         post: operations["approvePlan"];
         delete?: never;
@@ -2767,7 +3143,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay. Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay. Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job. Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID to this operation and fence the reviewed package, fabric, team TLS default, each runner TLS override and each existing binding before opening a wave. For automatic fabric placement require interactive team-owner execution and recheck the reviewed fabric, workload pin and candidate set before creating an offer.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -2807,7 +3183,7 @@ export interface paths {
         put?: never;
         /**
          * Resume only a reconciled and retryable stage of the saved operation
-         * @description Use the same operation and durable request intent. Resolve uncertain provider outcomes first. If authority, target, expected state or approved inputs changed, require a new plan. Server runner operation retries require an interactive hub owner and reconciliation on the original runner and placement. Spoke-initiated workspace update retries require an interactive local owner.
+         * @description Use the same operation and durable request intent. Resolve uncertain provider outcomes first. If authority, target, expected state or approved inputs changed, require a new plan. Server workspace job retries require an interactive hub owner and reconciliation on the original runner and placement. Spoke-initiated workspace update retries require an interactive local owner. Server runner rollout retries require an interactive owner at the original issuer. Reconcile affected targets with the same authorized pins and preserve ready targets. Keep later waves closed until the current wave is verified. Automatic placement retries are interactive and retain the reviewed candidate set. Reconcile uncertain starts before a new round.
          */
         post: operations["retryOperation"];
         delete?: never;
@@ -2827,7 +3203,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel an operation before its irreversible boundary
-         * @description For a Server runner job require an interactive hub team owner. Cancellation atomically fences an unstarted lease. Once the job's start has been acknowledged, require reconciliation through the recorded operation and reject cancellation.
+         * @description For a Server runner job require an interactive hub team owner. Cancellation atomically fences an unstarted lease. Once the job's start has been acknowledged, require reconciliation through the recorded operation and reject cancellation. For a Server runner rollout require an interactive team owner at its issuer. Revoke unused enrollment credentials and prevent new setup in remaining waves. Preserve ready targets and reconcile started changes through the recorded operation before resolving cancellation. Automatic placement cancellation fences unstarted claims. Started work requires reconciliation.
          */
         post: operations["cancelOperation"];
         delete?: never;
@@ -4743,6 +5119,17 @@ export interface components {
             package: string;
             version: string;
         };
+        /** @description Immutable digest and signature evidence for an integration-owned native distribution. The exact npm artifact binds the descriptor digest. Verify all referenced signatures, digests and publisher proof without executing binaries. Omit private source locators and credentials from projections. Marketplace review and host-native publisher trust are independent requirements. */
+        IntegrationNativeDistributionEvidence: {
+            descriptorDigest: components["schemas"]["Digest"];
+            publisherKeyId: components["schemas"]["Id"];
+            targets: {
+                target: components["schemas"]["Id"];
+                launcherDigest: components["schemas"]["Digest"];
+                artifactDigest: components["schemas"]["Digest"];
+                protocol: components["schemas"]["Id"];
+            }[];
+        };
         IntegrationPackageRelease: {
             id: components["schemas"]["Id"];
             package: string;
@@ -4755,6 +5142,7 @@ export interface components {
             /** Format: date-time */
             publishedAt: string;
             publisher: string;
+            nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
         };
         IntegrationPackageReleasePage: {
             items: components["schemas"]["IntegrationPackageRelease"][];
@@ -4791,6 +5179,12 @@ export interface components {
             capabilities: string[];
             /** Format: date-time */
             expiresAt: string;
+            nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
+            /**
+             * @description Installation-local native publisher status. It is separate from npm package validation and is present only for a declared native distribution.
+             * @enum {string}
+             */
+            nativePublisherTrust?: "trusted" | "operator_trust_required";
         };
         IntegrationActivationPreview: {
             package: string;
@@ -4824,6 +5218,7 @@ export interface components {
             /** Format: date-time */
             submittedAt: string;
             releaseId?: components["schemas"]["Id"];
+            nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
         };
         IntegrationSubmissionPage: {
             items: components["schemas"]["IntegrationSubmission"][];
@@ -4833,6 +5228,8 @@ export interface components {
             /** @enum {string} */
             action: "request_changes" | "approve_and_publish" | "withdraw";
             expectedDigest: string;
+            /** @description Required to approve and publish a submission with native distribution evidence. It must match the exact descriptor in review. */
+            expectedNativeDescriptorDigest?: components["schemas"]["Digest"];
             reason: string;
             /** @enum {string} */
             expectedStatus: "in_review" | "published";
@@ -5088,6 +5485,468 @@ export interface components {
             /** @enum {string} */
             registry?: "unconfigured" | "verifying" | "ready" | "failed";
             next?: components["schemas"]["Link"];
+        };
+        /** @description Resolve issuer and team from the addressed installation and verified authority. Hub runner bindings authorize hub workspace placements. A spoke owns its local runner bindings and app authority. */
+        ServerRunnerIssuerScope: {
+            installationId: components["schemas"]["Id"];
+            installationRole: components["schemas"]["InstallationRole"];
+            teamId: components["schemas"]["Id"];
+        };
+        /** @description Canonical challenge name for the exact reviewed workspace suffix. Resolve any verified challenge delegation through the scoped DNS connection. */
+        ServerRunnerChallengeOwner: string;
+        /** @description Resolve record type, canonical challenge owner, zone, adapter and grant from the approved TLS binding. A caller cannot choose a different record or grant. */
+        ServerRunnerDnsChallengeWrite: {
+            /** @constant */
+            action: "present";
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            installProfileDigest: components["schemas"]["Digest"];
+            challengeValue: string;
+        } | {
+            /** @enum {string} */
+            action: "read" | "remove";
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            installProfileDigest: components["schemas"]["Digest"];
+            proofId: components["schemas"]["Id"];
+        };
+        ServerRunnerDnsChallengeReceipt: {
+            proofId: components["schemas"]["Id"];
+            /** @enum {string} */
+            state: "pending_propagation" | "observed" | "removed";
+            checkedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Opaque inventory ID per device. Allocatable accounts for compatible runtime and operator policy. Absent usage means unknown. */
+        ServerRunnerGpuObservation: {
+            deviceId: components["schemas"]["Id"];
+            model: string;
+            memoryBytes: number;
+            memoryUsedBytes?: number;
+            utilizationPermille?: number;
+            allocatable: boolean;
+        };
+        /** @description Hard reservation requirements derived from the approved service plan and any explicit operator input. Reserve compatible devices distinctly. */
+        ServerFabricPlacementResources: {
+            cpuMillis: number;
+            memoryBytes: number;
+            storageBytes: number;
+            gpu?: {
+                count: number;
+                minMemoryPerDeviceBytes: number;
+                model?: string;
+            };
+        };
+        ServerFabricPlacementSubject: {
+            /** @constant */
+            kind: "workspace";
+            name: components["schemas"]["Slug"];
+            packageReleaseId: components["schemas"]["Id"];
+            packageEvidenceDigest?: components["schemas"]["Digest"];
+        } | {
+            /** @constant */
+            kind: "app_environment";
+            appId: components["schemas"]["Id"];
+            environment: components["schemas"]["Slug"];
+            releaseId: components["schemas"]["Id"];
+        };
+        ServerFabricPlacementInput: {
+            expectedFabricRevision: components["schemas"]["ServerRunnerRevision"];
+            subject: components["schemas"]["ServerFabricPlacementSubject"];
+            /** @description An explicit reservation when needed. It cannot reduce requirements from the pinned workload. */
+            resources?: components["schemas"]["ServerFabricPlacementResources"];
+        };
+        /** @description Immutable owner-reviewed candidate set and workload requirements. Runtime checks can narrow but never broaden eligibility without a new approved review. */
+        ServerFabricPlacementPlan: {
+            fabricId: components["schemas"]["Id"];
+            fabricRevision: components["schemas"]["ServerRunnerRevision"];
+            subject: components["schemas"]["ServerFabricPlacementSubject"];
+            /** @constant */
+            policy: "first_eligible";
+            resources: components["schemas"]["ServerFabricPlacementResources"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            integrationDigest: components["schemas"]["Digest"];
+            serviceNames: components["schemas"]["Slug"][];
+            candidates: {
+                runnerId: components["schemas"]["Id"];
+                bindingRevision: components["schemas"]["ServerRunnerRevision"];
+                /** @enum {string} */
+                state: "eligible" | "excluded";
+                capacity?: components["schemas"]["ServerRunnerObservedCapacity"];
+                blocker?: components["schemas"]["Issue"];
+            }[];
+        };
+        /** @description Offer execute only to eligible reviewed bindings. A reconcile offer is visible only to the original placement after a started lease became uncertain. */
+        ServerFabricOffer: {
+            id: components["schemas"]["Id"];
+            round: components["schemas"]["ServerRunnerRevision"];
+            planDigest: components["schemas"]["Digest"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            resources: components["schemas"]["ServerFabricPlacementResources"];
+            serviceNames: components["schemas"]["ServerFabricPlacementPlan"]["serviceNames"];
+            /** @enum {string} */
+            mode: "execute" | "reconcile";
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ServerFabricOfferPage: {
+            items: components["schemas"]["ServerFabricOffer"][];
+        };
+        /** @description Use a fresh sample and exact signed request. A reconciliation claim retains the original reservation and may only read back. */
+        ServerFabricPlacementClaim: {
+            offerId: components["schemas"]["Id"];
+            round: components["schemas"]["ServerRunnerRevision"];
+            planDigest: components["schemas"]["Digest"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            capacity: components["schemas"]["ServerRunnerObservedCapacity"];
+        };
+        /** @description Resolve the exact retained workspace installer or app release and its immutable service plan by the reviewed pin and digest. Guard the local placement and writes with the recorded lease. Resolve installation-owned workload credentials through the existing scoped artifact and deployment paths. */
+        ServerFabricAssignment: {
+            id: components["schemas"]["Id"];
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            operationId: components["schemas"]["Id"];
+            offerId: components["schemas"]["Id"];
+            round: components["schemas"]["ServerRunnerRevision"];
+            placementId: components["schemas"]["Id"];
+            runnerId: components["schemas"]["Id"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            planDigest: components["schemas"]["Digest"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            pin: components["schemas"]["Pin"];
+            subject: components["schemas"]["ServerFabricPlacementSubject"];
+            resources: components["schemas"]["ServerFabricPlacementResources"];
+            /** @enum {string} */
+            mode: "execute" | "reconcile";
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ServerFabricPlacementLease: {
+            /** @description Compact issuer JWS. Require Ed25519, the approved issuer key, and protected type platfolio-server-fabric-assignment+jwt. */
+            signedAssignment: string;
+        };
+        /** @description Each report is fenced by assignment, revision and sequence. Verify completion through independent typed readback. DNS, infrastructure resources and volumes are part of reconciliation before reassignment when touched. */
+        ServerFabricPlacementEvent: {
+            assignmentId: components["schemas"]["Id"];
+            sequence: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            state: "started" | "running" | "no_writes" | "cleaned_up" | "uncertain" | "verified";
+            observedDigest?: components["schemas"]["Digest"];
+            blocker?: components["schemas"]["Issue"];
+        } & unknown;
+        ServerFabricPlacementProgress: {
+            round: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            state: "offering" | "reserved" | "started" | "reconciling" | "blocked" | "verified";
+            runnerId?: components["schemas"]["Id"];
+            placementId?: components["schemas"]["Id"];
+            leaseExpiresAt?: components["schemas"]["Timestamp"];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        ServerFabricPlacementMachineReceipt: {
+            progress: components["schemas"]["ServerFabricPlacementProgress"];
+            renewedLease?: components["schemas"]["ServerFabricPlacementLease"];
+        };
+        /** @description Issuer-approved ACME directory and exact subscriber agreement version shown in review. Do not fetch a user-supplied directory during preview. Save acceptance for this certificate order and policy. */
+        ServerRunnerAcmeAuthority: {
+            directory: components["schemas"]["ServerRunnerHttpsUrl"];
+            agreement: components["schemas"]["ServerRunnerHttpsUrl"];
+            agreementDigest: components["schemas"]["Digest"];
+        };
+        /** @description An exact RFC 1918 IPv4 or unique local IPv6 address assigned to the destination host. A fabric review validates membership and rejects wildcard, loopback, public and ambiguous addresses. */
+        ServerRunnerPrivateAddress: string;
+        /** @description Operator-defined name of protected material on the runner. Resolve it through the local broker. Do not accept a secret or filesystem path in this field. */
+        ServerRunnerLocalSlot: string;
+        /** @description Pin the admitted DNS release and activated capability for this issuer and runner. Match the authoritative zone or a verified delegation before writes. The issuing installation resolves the approved DNS capability and provider credential from its own connection and Vault. The existing-certificate mode resolves local files on the host. The installed certificate and issuer policy survive a desired preference edit until a new rollout is applied. */
+        ServerRunnerTlsPreference: {
+            /** @constant */
+            mode: "existing_certificate";
+            certificateSlot: components["schemas"]["ServerRunnerLocalSlot"];
+            keySlot: components["schemas"]["ServerRunnerLocalSlot"];
+        } | {
+            /** @constant */
+            mode: "dns_01";
+            connectionId: components["schemas"]["Id"];
+            connectionRevision: components["schemas"]["ServerRunnerRevision"];
+            dnsReleaseId: components["schemas"]["Id"];
+            bundleDigest: components["schemas"]["Digest"];
+            zoneId: components["schemas"]["Id"];
+            zoneName: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+        };
+        /** @description A team-visible DNS connection backed by a Marketplace release declaring the runner ACME challenge capability. Check connection authorization and zone before use. */
+        ServerRunnerDnsChoice: {
+            connectionId: components["schemas"]["Id"];
+            connectionRevision: components["schemas"]["ServerRunnerRevision"];
+            releaseId: components["schemas"]["Id"];
+            packageName: string;
+            bundleDigest: components["schemas"]["Digest"];
+            /** @enum {string} */
+            state: "available" | "activation_required" | "authorization_required" | "withdrawn" | "incompatible";
+            /** @description Zones visible under this exact scoped grant. Confirm the authoritative challenge owner during review. */
+            zones?: {
+                id: components["schemas"]["Id"];
+                name: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+            }[];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        /** @description Zero means no saved policy or override revision. Compare the exact current revision on write. */
+        ServerRunnerPolicyRevision: number;
+        /** @description With no saved default use existing_certificate and conventional certificate and key slot names. Only new reviews resolve this default automatically. */
+        ServerRunnerTlsPolicy: {
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            revision: components["schemas"]["ServerRunnerPolicyRevision"];
+            defaultPreference: components["schemas"]["ServerRunnerTlsPreference"];
+            dnsChoices: components["schemas"]["ServerRunnerDnsChoice"][];
+        };
+        ServerRunnerTlsPolicyWrite: {
+            expectedRevision: components["schemas"]["ServerRunnerPolicyRevision"];
+            preference: components["schemas"]["ServerRunnerTlsPreference"];
+        };
+        ServerRunnerTlsOverrideWrite: {
+            expectedRevision: components["schemas"]["ServerRunnerPolicyRevision"];
+            expectedBindingRevision: components["schemas"]["ServerRunnerRevision"];
+            /** @description Null inherits the current team default in the next reviewed rollout. */
+            override: null | components["schemas"]["ServerRunnerTlsPreference"];
+        };
+        /** @description Record observed ingress certificate metadata. Return typed status and redacted blockers. Omit certificate contents, challenges, tokens and provider logs. */
+        ServerRunnerTlsEvidence: {
+            /** @enum {string} */
+            state: "pending" | "verified" | "expiring" | "renewal_blocked" | "invalid";
+            checkedAt: components["schemas"]["Timestamp"];
+            certificateFingerprint?: components["schemas"]["Digest"];
+            validUntil?: components["schemas"]["Timestamp"];
+            firstBlocker?: components["schemas"]["Issue"];
+        } & unknown;
+        ServerRunnerTlsOverride: {
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            runnerId: components["schemas"]["Id"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            revision: components["schemas"]["ServerRunnerPolicyRevision"];
+            teamRevision: components["schemas"]["ServerRunnerPolicyRevision"];
+            /** @enum {string} */
+            source: "team_default" | "runner_override";
+            override: null | components["schemas"]["ServerRunnerTlsPreference"];
+            desired: components["schemas"]["ServerRunnerTlsPreference"];
+            applied?: components["schemas"]["ServerRunnerTlsPreference"];
+            observed?: components["schemas"]["ServerRunnerTlsEvidence"];
+        };
+        ServerFabricSettings: {
+            name: string;
+            /** @enum {string} */
+            network: "vpn" | "lan";
+            /** @description Canonical private IPv4 or unique local IPv6 CIDRs routed by the operator. Validate network family, prefix and overlap before saving. */
+            privateRanges: string[];
+        };
+        ServerFabricUpdate: {
+            expectedRevision: components["schemas"]["ServerRunnerRevision"];
+            settings: components["schemas"]["ServerFabricSettings"];
+        };
+        ServerFabric: {
+            id: components["schemas"]["Id"];
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            settings: components["schemas"]["ServerFabricSettings"];
+            runnerCount: number;
+        };
+        ServerFabricPage: {
+            items: components["schemas"]["ServerFabric"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        /** @description Periodic signed host observation for compute and the placement filesystem. Validate used and available values against capacity. Enforce issuer-clock freshness and account for current reservations separately. Unknown or stale capacity cannot satisfy a required resource. */
+        ServerRunnerObservedCapacity: {
+            observedAt: components["schemas"]["Timestamp"];
+            sampleWindowSeconds: number;
+            cpuCores: number;
+            /** @description Average consumed millicores over the sample. */
+            cpuUsedMillis: number;
+            memoryUsedBytes: number;
+            storageUsedBytes: number;
+            /** @description Omit if GPU inventory could not be measured. An empty list means the host measured no GPUs. */
+            gpus?: components["schemas"]["ServerRunnerGpuObservation"][];
+            memoryBytes: number;
+            storageBytes: number;
+            availableStorageBytes: number;
+        };
+        ServerFabricMember: {
+            runnerId: components["schemas"]["Id"];
+            label: components["schemas"]["Slug"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            host: components["schemas"]["ServerRunnerHost"];
+            privateAddress: components["schemas"]["ServerRunnerPrivateAddress"];
+            /** @enum {string} */
+            state: "checking" | "ready" | "offline" | "held" | "revoked";
+            placementCount: number;
+            observedCapacity?: components["schemas"]["ServerRunnerObservedCapacity"];
+            lastHeartbeatAt?: components["schemas"]["Timestamp"];
+            tls?: components["schemas"]["ServerRunnerTlsEvidence"];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        ServerFabricDetail: {
+            fabric: components["schemas"]["ServerFabric"];
+            members: components["schemas"]["ServerFabricMember"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        /** @enum {string} */
+        ServerRunnerInstallerPlatform: "debian-x86_64" | "debian-arm64" | "rhel-x86_64" | "rhel-arm64";
+        /** @description Pins from admitted Server integration release evidence. Prove native artifact and launcher signatures and confirm the publisher under local installation policy before executing. A community npm activation never implies native publisher trust. */
+        ServerRunnerNativePackage: {
+            integrationReleaseId: components["schemas"]["Id"];
+            bundleDigest: components["schemas"]["Digest"];
+            descriptorDigest: components["schemas"]["Digest"];
+            platform: components["schemas"]["ServerRunnerInstallerPlatform"];
+            launcher: components["schemas"]["ServerRunnerHttpsUrl"];
+            launcherDigest: components["schemas"]["Digest"];
+            artifact: components["schemas"]["ServerRunnerHttpsUrl"];
+            artifactDigest: components["schemas"]["Digest"];
+            publisherKeyId: components["schemas"]["Id"];
+            /** @constant */
+            protocol: "server-runner-profile-v1";
+        };
+        /** @description Existing placements require the current runner ID and binding revision. A proposed key for enrollment must be established through an operator-controlled host identity channel. Use a separate unique listener and suffix per target. Setting an override here uses the exact saved plan; durable preference edits also have explicit versioned operations. */
+        ServerRunnerTargetIntent: {
+            label: components["schemas"]["Slug"];
+            hostname: components["schemas"]["ServerRunnerHost"]["hostname"];
+            privateAddress: components["schemas"]["ServerRunnerPrivateAddress"];
+            workspaceDomain: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+            platform: components["schemas"]["ServerRunnerInstallerPlatform"];
+            runnerId?: components["schemas"]["Id"];
+            expectedBindingRevision?: components["schemas"]["ServerRunnerRevision"];
+            expectedHostKey?: components["schemas"]["ServerRunnerFingerprint"];
+            override?: components["schemas"]["ServerRunnerTlsPreference"];
+        };
+        /** @description Waves use target labels which must be unique across targets. Every label appears in exactly one wave. An upgrade or reconfiguration addresses only an existing binding. A reconfiguration keeps the installed package pin. Current deployment compatibility, work and recovery are reviewed before opening an upgrade wave. */
+        ServerRunnerRolloutInput: {
+            /** @enum {string} */
+            action: "enroll" | "reconfigure" | "upgrade";
+            expectedFabricRevision: components["schemas"]["ServerRunnerRevision"];
+            expectedTlsPolicyRevision: components["schemas"]["ServerRunnerPolicyRevision"];
+            integrationReleaseId: components["schemas"]["Id"];
+            targets: components["schemas"]["ServerRunnerTargetIntent"][];
+            waves: components["schemas"]["Slug"][][];
+        };
+        /** @description Review target and preconfigured install settings. Pin the issuer-side DNS connection and exact challenge owner or the host-local certificate slots. The override revision is zero for a target without a saved override. Preserve the separate owner binding on each workspace launch. Do not place enrollment or DNS credential values or private keys in the signed target or plan. */
+        ServerRunnerProfileTarget: {
+            targetId: components["schemas"]["Id"];
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            fabricId: components["schemas"]["Id"];
+            label: components["schemas"]["Slug"];
+            hostname: components["schemas"]["ServerRunnerHost"]["hostname"];
+            privateAddress: components["schemas"]["ServerRunnerPrivateAddress"];
+            workspaceDomain: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+            issuer: components["schemas"]["ServerRunnerOrigin"];
+            api: components["schemas"]["ServerRunnerOrigin"];
+            package: components["schemas"]["ServerRunnerNativePackage"];
+            tls: components["schemas"]["ServerRunnerTlsPreference"];
+            /** @enum {string} */
+            tlsSource: "team_default" | "runner_override" | "rollout_override";
+            tlsPolicyRevision: components["schemas"]["ServerRunnerPolicyRevision"];
+            tlsOverrideRevision: components["schemas"]["ServerRunnerPolicyRevision"];
+            acmeAuthority?: components["schemas"]["ServerRunnerAcmeAuthority"];
+            challengeOwner?: components["schemas"]["ServerRunnerChallengeOwner"];
+            expectedBindingRevision?: components["schemas"]["ServerRunnerRevision"];
+            expectedHostKey?: components["schemas"]["ServerRunnerFingerprint"];
+            runnerId?: components["schemas"]["Id"];
+        } & unknown;
+        /** @description Bind the resolved configuration and exact reviewed evidence in the plan digest. The browser review records ACME agreement acceptance and the exact connection and authorized proof scope. The managed installer takes zero arguments. */
+        ServerRunnerRolloutPlanDetails: {
+            fabricId: components["schemas"]["Id"];
+            fabricRevision: components["schemas"]["ServerRunnerRevision"];
+            action: components["schemas"]["ServerRunnerRolloutInput"]["action"];
+            targets: components["schemas"]["ServerRunnerProfileTarget"][];
+            waves: components["schemas"]["ServerRunnerRolloutInput"]["waves"];
+        };
+        ServerRunnerRolloutTarget: {
+            target: components["schemas"]["ServerRunnerProfileTarget"];
+            /** @enum {string} */
+            state: "waiting_wave" | "eligible" | "installer_prepared" | "pending_approval" | "checking" | "ready" | "failed" | "rejected" | "revoked";
+            installProfileDigest?: components["schemas"]["Digest"];
+            downloadExpiresAt?: components["schemas"]["Timestamp"];
+            completedAt?: components["schemas"]["Timestamp"];
+            runnerId?: components["schemas"]["Id"];
+            fingerprint?: components["schemas"]["ServerRunnerFingerprint"];
+            reviewDigest?: components["schemas"]["Digest"];
+            tls?: components["schemas"]["ServerRunnerTlsEvidence"];
+            observedCapacity?: components["schemas"]["ServerRunnerObservedCapacity"];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        ServerRunnerRollout: {
+            id: components["schemas"]["Id"];
+            planId: components["schemas"]["Id"];
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            fabricId: components["schemas"]["Id"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            state: "awaiting_install" | "checking" | "paused" | "succeeded" | "cancelled";
+            currentWave: number;
+            waves: components["schemas"]["ServerRunnerRolloutInput"]["waves"];
+            targets: components["schemas"]["ServerRunnerRolloutTarget"][];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        ServerRunnerInstallProfile: {
+            /** @constant */
+            format: "platfolio-server-install-profile-v1";
+            signerId: components["schemas"]["Id"];
+            /** @description Unpadded base64url of the exact UTF-8 ServerRunnerInstallProfilePayload bytes. Do not reserialize for verification. */
+            payload: string;
+            installProfileDigest: components["schemas"]["Digest"];
+            /** @description Ed25519 signature over the ASCII profile format, a zero byte and the decoded payload bytes. Validate the issuer's trusted profile signer and SHA-256 of the decoded payload. */
+            signature: string;
+        };
+        /** @description The signed non-secret host configuration is immutable. Check the exact issuer, target, artifact and valid rollout. Its lifetime is at most 24 hours and may be ended by revocation, replacement or cancellation. Resolve fresh setup before first use when stale. An expired profile envelope does not expire the pending approval record after redemption. */
+        ServerRunnerInstallProfilePayload: {
+            rolloutId: components["schemas"]["Id"];
+            rolloutRevision: components["schemas"]["ServerRunnerRevision"];
+            planDigest: components["schemas"]["Digest"];
+            action: components["schemas"]["ServerRunnerRolloutInput"]["action"];
+            target: components["schemas"]["ServerRunnerProfileTarget"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ServerRunnerInstallerWrite: {
+            expectedRolloutRevision: components["schemas"]["ServerRunnerRevision"];
+            targetIds: components["schemas"]["Id"][];
+        };
+        /** @description One machine-specific installer per target. Equivalent retries may return an empty installers list with the recorded revision. Do not redisclose credentials. */
+        ServerRunnerInstallBatch: {
+            rolloutRevision: components["schemas"]["ServerRunnerRevision"];
+            installers: components["schemas"]["ServerRunnerConfiguredInstaller"][];
+        };
+        /** @description The interactive UI assembles a private, zero-argument installer with the verified launcher, exact signed profile and any one-use enrollment credential. Destroy or protect the artifact after use. */
+        ServerRunnerConfiguredInstaller: {
+            targetId: components["schemas"]["Id"];
+            profile: components["schemas"]["ServerRunnerInstallProfile"];
+            fileName: string;
+            /** @description Required for an enrollment download only. Incorporate in the protected download for that host outside the signed profile. Never put this value in command text, URLs, audit evidence or MCP. */
+            enrollmentCredential?: string;
+        };
+        ServerRunnerProfileEnrollment: {
+            installProfileDigest: components["schemas"]["Digest"];
+            signingPublicKey: components["schemas"]["ServerRunnerEnrollmentRequest"]["signingPublicKey"];
+            host: components["schemas"]["ServerRunnerHost"];
+            privateAddress: components["schemas"]["ServerRunnerPrivateAddress"];
+        };
+        ServerRunnerProfileChallenge: {
+            id: components["schemas"]["Id"];
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            targetId: components["schemas"]["Id"];
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @description Unpadded base64url of the exact domain-separated enrollment transcript. Bind issuer API origin and scope, target, profile digest, rollout revision, challenge, expiry, request nonce and proposed public key and host evidence. Expire within 120 seconds and no later than the unused enrollment credential. The runner validates these bytes before signing. For an existing binding use its approved key fingerprint. */
+            signingBytes: string;
+        };
+        ServerRunnerProfileReceipt: {
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            targetId: components["schemas"]["Id"];
+            runnerId: components["schemas"]["Id"];
+            fingerprint: components["schemas"]["ServerRunnerFingerprint"];
+            installProfileDigest: components["schemas"]["Digest"];
+            /** @enum {string} */
+            state: "pending_approval" | "checking" | "ready" | "failed" | "rejected" | "revoked";
+            bindingRevision?: components["schemas"]["ServerRunnerRevision"];
+            /** @description Approved staged change for this binding and currently open wave. Require a request signed by the existing registered runner key. The original placement remains authoritative while checking. */
+            pendingChangeProfile?: components["schemas"]["ServerRunnerInstallProfile"];
+        } & unknown;
+        /** @description Report fresh evidence over registered key proof. Bind the capacity measurement and leaf certificate observation to the exact installed profile. Validate private ingress HTTPS and the expected certificate identity before reporting passed. Use the issuer clock for freshness and wave advancement. */
+        ServerRunnerProfileHeartbeat: {
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            installProfileDigest: components["schemas"]["Digest"];
+            artifactDigest: components["schemas"]["Digest"];
+            privateAddress: components["schemas"]["ServerRunnerPrivateAddress"];
+            preflight: components["schemas"]["ServerRunnerPreflight"];
+            capacity: components["schemas"]["ServerRunnerObservedCapacity"];
+            tls: components["schemas"]["ServerRunnerTlsEvidence"];
         };
         ServerRunnerScope: {
             hubId: components["schemas"]["Id"];
@@ -5608,6 +6467,8 @@ export interface components {
             label: string;
             continuation: components["schemas"]["Id"];
             resource?: string;
+            /** @description For runner DNS-01, begin the selected admitted provider release’s authorized connection flow. Confirm the exact adapter and role and use a saved TLS settings continuation. */
+            runnerDnsReleaseId?: components["schemas"]["Id"];
         };
         ConnectionPlan: {
             /** @enum {string} */
@@ -6372,6 +7233,8 @@ export interface components {
         };
         Plan: {
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
+            serverRunnerRollout?: components["schemas"]["ServerRunnerRolloutPlanDetails"];
+            serverFabricPlacement?: components["schemas"]["ServerFabricPlacementPlan"];
             /** @description The exact evidence recorded for a custom private Platfolio build. */
             spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
@@ -6396,10 +7259,12 @@ export interface components {
             restorePointId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"][];
             review?: components["schemas"]["Link"];
-        } & (unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown);
         ApprovalWrite: {
             digest: components["schemas"]["Digest"];
             intendedExecutorGrantId?: components["schemas"]["Id"];
+            /** @description For a Server runner rollout with automated TLS, require explicit owner acceptance of the exact agreement digests in the reviewed targets. Omit for the existing-certificate choice and unrelated plan actions. */
+            acceptedAcmeAgreements?: components["schemas"]["Digest"][];
         };
         Approval: {
             id: components["schemas"]["Id"];
@@ -6413,6 +7278,7 @@ export interface components {
         };
         Operation: {
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
+            serverFabricPlacement?: components["schemas"]["ServerFabricPlacementProgress"];
             /** @description The exact evidence recorded for a custom private Platfolio build. */
             spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
@@ -13494,6 +14360,782 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServerRunnerTlsPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerTlsPolicy"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setServerRunnerTlsPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerTlsPolicyWrite"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerTlsPolicy"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServerRunnerTlsOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerTlsOverride"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setServerRunnerTlsOverride: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerTlsOverrideWrite"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerTlsOverride"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revokeServerRunnerProfileBinding: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerRevocation"];
+            };
+        };
+        responses: {
+            /** @description Revoked binding evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerProfileReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listServerFabrics: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabricPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createServerFabric: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFabricSettings"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabric"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServerFabric: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                fabricId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabricDetail"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateServerFabric: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                fabricId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFabricUpdate"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabric"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planServerRunnerRollout: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                fabricId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerRolloutInput"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServerRunnerRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                rolloutId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerRollout"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    prepareServerRunnerInstallers: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                rolloutId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerInstallerWrite"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerInstallBatch"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    decideServerRunnerRolloutTarget: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                rolloutId: components["schemas"]["Id"];
+                targetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerRegistrationDecision"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerRolloutTarget"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    challengeServerRunnerProfileEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerProfileEnrollment"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerProfileChallenge"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    registerServerRunnerProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerEnrollmentProof"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerProfileReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServerRunnerProfileBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerProfileReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordServerRunnerProfileHeartbeat: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerProfileHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerProfileReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    applyServerRunnerDnsChallenge: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerDnsChallengeWrite"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerDnsChallengeReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planServerFabricPlacement: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                fabricId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFabricPlacementInput"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listServerFabricPlacementOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabricOfferPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    claimServerFabricPlacement: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFabricPlacementClaim"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabricPlacementLease"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordServerFabricPlacementProgress: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFabricPlacementEvent"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabricPlacementMachineReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

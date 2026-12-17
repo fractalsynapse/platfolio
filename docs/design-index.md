@@ -244,6 +244,8 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 Open the [interactive Server runner preview](design/mockups/marketplace/integrations/preview.html#hub/server-runners). The [proposed journey](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) covers setup, team approval, host eligibility, and deployment evidence. The installer command and registration code in these mockups are illustrative.
 
+The [draft fabric and DNS-01 revision](design/31-server-runner-fabric.md) covers Connections-backed certificate policy, zero-argument installer downloads, durable registration approval and automatic placement with periodic host telemetry. The screens below show the prior single-host setup. Review the proposed states alongside the matched [sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml).
+
 The [approved contract](design/30-integration-journeys.md#contract-review-scope) binds the hub Connections, Launch and journal pages to runner inventory, interactive enrollment and the Server spoke plan preview. The runner enrollment and job channel has separate HTTP authority. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
 
 | State | Desktop light | Desktop dark | 360 px light | 360 px dark |

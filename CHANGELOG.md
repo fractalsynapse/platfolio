@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Draft — Marketplace DNS and Server runner fabrics
+
+Propose Connections-backed runner TLS defaults and overrides, zero-argument
+installer downloads, durable registration approval, fleet telemetry, and
+automatic placement of reviewed new workloads.
+
 ### Added — Automatic TLS for private Server runners
 
 The Linux installer can issue a wildcard certificate through Cloudflare DNS-01
