@@ -385,7 +385,7 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
 const managedReview = managed && reviewed ? reviewed.data : undefined;
 ---
 {(serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
-  <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} description={serverSpoke?.origins.site} />
+  <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} {...(serverSpoke ? { description: serverSpoke.origins.site } : {})} />
   <section class="workspace-block workspace-full">
     <p><StatusChip tone={ready ? 'success' : operation.state === 'uncertain' ? 'attention' : 'info'}>{operation.state}</StatusChip></p>
     {fabricPlacement && <p>{fabricPlacement.state === 'offering' ? 'Waiting for a reviewed runner to claim the deployment.' :

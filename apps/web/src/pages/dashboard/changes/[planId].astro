@@ -203,7 +203,7 @@ if (Astro.request.method === 'POST') {
 }
 ---
 {placement ? <Workspace title="Review automatic placement" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
-  <WorkspaceHeading title="Review automatic placement" description={plan.changes[0]} />
+  <WorkspaceHeading title="Review automatic placement" {...(plan.changes[0] ? { description: plan.changes[0] } : {})} />
   <section class="workspace-block workspace-full">
     <WorkspaceFacts>
       <div><dt>Installer release</dt><dd>{plan.proposed?.sourceTag ?? plan.proposed?.releaseId}</dd></div>
