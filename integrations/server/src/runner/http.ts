@@ -1,17 +1,22 @@
 import { createPrivateKey } from 'node:crypto';
+import { request as localRequest } from 'node:http';
 import { validateResponse, type SpecDocument } from '@platfolio/api-contract';
-import { writeRunnerProof, type RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import { writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import { paths } from './config.ts';
 
 const channel = '/api/v2/bridge/server-runners/';
-export function runnerHttp(api: string, contract: SpecDocument, identity?: {
+type Identity = {
   hubId: string; teamId: string; runnerId: string; privateKey: string;
-}) {
+} | { privateKey: string; receipt: Pick<Model['ServerRunnerProfileReceipt'], 'scope' | 'targetId' | 'runnerId' | 'installProfileDigest'> };
+
+export function runnerHttp(api: string, contract: SpecDocument, identity?: Identity) {
   const key = identity && createPrivateKey({ key: Buffer.from(identity.privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
   return async <T>(name: string, endpoint: string, method: 'GET' | 'POST', options: { input?: object; requestKey?: string; code?: string } = {}) => {
     const path = channel + endpoint;
     const body = options.input ? JSON.stringify(options.input) : '';
-    const proof = key && identity && writeRunnerProof({ method, path, body, ...(options.requestKey ? { requestKey: options.requestKey } : {}) },
-      { hubId: identity.hubId, teamId: identity.teamId }, identity.runnerId, api, key);
+    const target = { method, path, body, ...(options.requestKey ? { requestKey: options.requestKey } : {}) };
+    const proof = key && identity && ('receipt' in identity ? writeInstallationRunnerProof(target, identity.receipt, api, key) :
+      writeRunnerProof(target, { hubId: identity.hubId, teamId: identity.teamId }, identity.runnerId, api, key));
     const credential = options.code ?? proof;
     if (!credential) throw new Error('Complete Server runner enrollment first');
     const response = await fetch(api + path, {
@@ -26,6 +31,20 @@ export function runnerHttp(api: string, contract: SpecDocument, identity?: {
     if (!validateResponse(contract, name, response.status, value).ok) throw new Error('Hub returned an invalid ' + name + ' response');
     return value as T;
   };
+}
+
+export function engineRequest(path: string, body?: string) {
+  return new Promise<string>((resolve, reject) => {
+    const request = localRequest({ socketPath: paths.socket, path, method: body ? 'POST' : 'GET', timeout: 12_000 }, response => {
+      let result = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => { result += chunk; if (result.length > 131072) request.destroy(new Error('Engine response limit exceeded')); });
+      response.once('end', () => response.statusCode && response.statusCode < 300 ? resolve(result) : reject(new Error('Local runner engine is unavailable')));
+    });
+    request.once('error', reject);
+    request.once('timeout', () => request.destroy(new Error('Local engine timed out')));
+    request.end(body);
+  });
 }
 
 export const enrollmentPath = 'enrollment-challenges';

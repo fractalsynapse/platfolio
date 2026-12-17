@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Automatic private workspace placement
+
+Review a Server fabric and resource reservation before launching a private
+workspace. The winning runner pulls the approved job over HTTPS and runs it
+through its local Docker executor. The placement holds during reconciliation.
+
 ### Draft — Marketplace DNS and Server runner fabrics
 
 Propose Connections-backed runner TLS defaults and overrides, zero-argument

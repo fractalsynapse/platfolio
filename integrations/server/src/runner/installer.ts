@@ -7,7 +7,7 @@ type Installer = Model['ServerRunnerConfiguredInstaller'];
 type Payload = Model['ServerRunnerInstallProfilePayload'];
 
 export function renderConfiguredRunnerInstaller(installer: Installer, spec: SpecDocument, launcher: string,
-  trust: { issuerKey: string; publisherKey: string; issuer: string }, now = Date.now()) {
+  trust: { issuerKey: string; publisherKey: string; issuer: string; ownerEmail?: string }, now = Date.now()) {
   const payload = verifyRunnerInstallProfile(installer.profile, trust.issuerKey);
   if (!validateAgainst(spec, { $ref: '#/components/schemas/ServerRunnerInstallProfilePayload' }, payload).ok) {
     throw new Error('The installer profile signature or payload is invalid');
@@ -19,7 +19,8 @@ export function renderConfiguredRunnerInstaller(installer: Installer, spec: Spec
       target.package.publisherKeyId !== 'ed25519-' + runnerFingerprint(trust.publisherKey).slice('SHA256:'.length) ||
       (action === 'enroll') !== Boolean(installer.enrollmentCredential)) throw new Error('The installer no longer matches this target');
   const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
-  const config = Buffer.from(JSON.stringify({ profile: installer.profile, issuerKey: trust.issuerKey,
+  const config = Buffer.from(JSON.stringify({ profile: installer.profile, issuerKey: trust.issuerKey, publisherKey: trust.publisherKey,
+    ...(trust.ownerEmail ? { ownerEmail: trust.ownerEmail } : {}),
     ...(installer.enrollmentCredential ? { credential: installer.enrollmentCredential } : {}) })).toString('base64');
   return [
     '#!/bin/sh',

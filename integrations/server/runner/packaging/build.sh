@@ -51,7 +51,6 @@ METADATA
       echo 'Release: 1'
       echo 'Summary: Platfolio private Server runner and local execution broker'
       echo 'License: Apache-2.0'
-      echo 'BuildArch: '"$rpmarch"
       echo 'Requires: systemd, ca-certificates, shadow-utils'
       echo 'AutoReqProv: no'
       echo

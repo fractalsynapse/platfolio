@@ -97,7 +97,8 @@ const installationProofClaims = proofClaims.omit({ hubId: true }).extend({
   installProfileDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 });
 
-export function writeInstallationRunnerProof(target: ProofTarget, receipt: RunnerSchemas['ServerRunnerProfileReceipt'],
+export function writeInstallationRunnerProof(target: ProofTarget,
+  receipt: Pick<RunnerSchemas['ServerRunnerProfileReceipt'], 'scope' | 'targetId' | 'runnerId' | 'installProfileDigest'>,
   api: string, key: KeyObject, now = Date.now()) {
   const iat = Math.floor(now / 1000);
   return writeToken(installationProofType, { ...receipt.scope, targetId: receipt.targetId,

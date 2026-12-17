@@ -47,6 +47,10 @@ const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFraction
 <Workspace title={fabric.settings.name} {team} {teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics'}>Server fabrics</a> / <span aria-current="page">{fabric.settings.name}</span></nav>
   <WorkspaceHeading title={fabric.settings.name} description={fabric.settings.privateRanges.join(', ')} />
+  {fabric.scope.installationRole === 'hub' && members.some(runner => runner.state === 'ready') &&
+    <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/new?' + new URLSearchParams({
+      provider: 'server', fabric: fabric.id, revision: String(fabric.revision),
+    })}>Launch a workspace on this fabric</a>}
   {members.length === 0 && <p class="workspace-block">No enrolled servers in this fabric.</p>}
   {members.map(runner => <section class="workspace-block workspace-full">
     <h2>{runner.label}</h2>

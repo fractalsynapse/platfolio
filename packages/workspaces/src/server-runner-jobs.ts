@@ -21,6 +21,7 @@ export type RunnerWork = {
   sequence?: number;
   reports?: Record<string, { intent: string; receipt: Receipt }>;
   report?: Report;
+  fabricPlacement?: boolean;
 };
 const leaseTime = 120_000;
 const final = (job: RunnerWork) => ['succeeded', 'cancelled'].includes(job.state);
@@ -53,11 +54,12 @@ export function revokeRunner(ledger: RunnerLedger, runner: Model['ServerRunner']
   }
 }
 
-export function queueRunnerJob(ledger: RunnerLedger, intent: WorkIntent, adapterRevision: string, now: number) {
+export function queueRunnerJob(ledger: RunnerLedger, intent: WorkIntent, adapterRevision: string, now: number,
+  target = ledger.runners[intent.runnerId]?.runner) {
   const previous = ledger.jobs[intent.id];
   if (previous) return previous;
-  const target = ledger.runners[intent.runnerId]?.runner;
-  if (!target || presentRunner(target, now).state !== 'ready' || target.bindingRevision !== intent.reviewed.bindingRevision) return;
+  if (!target || target.id !== intent.runnerId || presentRunner(target, now).state !== 'ready' ||
+      target.bindingRevision !== intent.reviewed.bindingRevision) return;
   const busy = Object.values(ledger.jobs).some(job => !final(job) &&
     (job.intent.spokeId === intent.spokeId || job.intent.reviewed.origins.site === intent.reviewed.origins.site));
   if (busy) return;
@@ -66,25 +68,29 @@ export function queueRunnerJob(ledger: RunnerLedger, intent: WorkIntent, adapter
   return work;
 }
 
-export function claimRunnerJob(ledger: RunnerLedger, runner: Model['ServerRunner'], adapter: { digest: string; revision: string } | undefined, requestKey: string, now: number):
+export function claimRunnerJob(ledger: RunnerLedger, runner: Model['ServerRunner'], adapter: { digest: string; revision: string } | undefined,
+  requestKey: string, now: number, placement?: { jobId: string; deadline: number; mode: Job['lease']['mode'] }):
     RunnerResult<Job> | { status: 204 } {
   if (presentRunner(runner, now).state !== 'ready') return forbidden;
-  const jobs = Object.values(ledger.jobs).filter(job => runnerJob(job, runner));
+  const jobs = Object.values(ledger.jobs).filter(job => runnerJob(job, runner) &&
+    (placement ? job.intent.id === placement.jobId : !job.fabricPlacement));
   const replay = jobs.find(job => job.claimKey === requestKey);
   if (replay) {
     if (!replay.grant || !replay.deadline || replay.deadline <= now || final(replay)) return { status: 409 };
     return { status: 200, body: replay.grant };
   }
-  if (jobs.some(work => !final(work) && (work.deadline ?? 0) > now)) return { status: 204 };
+  if (Object.values(ledger.jobs).some(work => runnerJob(work, runner) && !final(work) && (work.deadline ?? 0) > now)) return { status: 204 };
   const work = jobs.filter(job => !final(job) && job.state !== 'failed')
     .sort((left, right) => Number(Boolean(right.started)) - Number(Boolean(left.started)) || left.createdAt - right.createdAt)[0];
   if (!work) return { status: 204 };
   const mode = work.started ? 'reconcile' : 'execute';
+  if (placement && (placement.deadline <= now || placement.mode !== mode)) return { status: 412 };
   if (mode === 'execute' && (work.intent.reviewed.integrationDigest !== adapter?.digest || work.adapterRevision !== adapter.revision)) return { status: 409, reason: 'The reviewed Server adapter is no longer active.' };
-  const lease: Job['lease'] = { revision: ++work.leaseRevision, expiresAt: stamp(now + leaseTime), mode };
+  const deadline = Math.min(now + leaseTime, placement?.deadline ?? Infinity);
+  const lease: Job['lease'] = { revision: ++work.leaseRevision, expiresAt: stamp(deadline), mode };
   const job = { ...work.intent, issuedAt: stamp(now), lease };
   work.claimKey = requestKey;
-  work.deadline = now + leaseTime;
+  work.deadline = deadline;
   work.grant = job;
   work.sequence = 0;
   work.reports = {};

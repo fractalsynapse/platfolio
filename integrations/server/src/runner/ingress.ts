@@ -7,10 +7,10 @@ export type Destinations = Record<string, number>;
 
 type IngressSettings = Pick<ServerConfig, 'domain' | 'certificate' | 'certificateKey' | 'listenAddress'>;
 
-export async function openIngress(settings: IngressSettings, destinations: Destinations, listenPort = 443) {
+export async function openIngress(settings: IngressSettings, destinations: Destinations | (() => Destinations), listenPort = 443) {
   const proxy: RequestListener = (request, response) => {
     const host = request.headers.host?.toLowerCase();
-    const port = host && destinations[host];
+    const port = host && (typeof destinations === 'function' ? destinations() : destinations)[host];
     if (!host || typeof port !== 'number' || !request.url?.startsWith('/') || request.url.startsWith('//')) {
       response.writeHead(404).end();
       return;

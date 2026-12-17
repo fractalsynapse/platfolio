@@ -47,6 +47,7 @@ if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const serverSpoke = plan.serverSpoke;
 const rollout = plan.serverRunnerRollout;
+const placement = plan.serverFabricPlacement;
 const runnerBase = teamPath + '/connections/server-runners';
 const terms = new Map(rollout?.targets.flatMap(({ acmeAuthority }) =>
   acmeAuthority ? [[acmeAuthority.agreementDigest, acmeAuthority.agreement] as const] : []));
@@ -195,13 +196,38 @@ if (Astro.request.method === 'POST') {
         return redirect(domain ? operationPath + '?from=verification' : withDeploymentReturn(operationPath, returnTo?.href));
       }
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
-    } else if ((managed || serverSpoke || rollout) && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
+    } else if ((managed || serverSpoke || rollout || placement) && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
       return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
     } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
   }
 }
 ---
-{rollout ? <Workspace title="Review Server rollout" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
+{placement ? <Workspace title="Review automatic placement" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
+  <WorkspaceHeading title="Review automatic placement" description={plan.changes[0]} />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Installer release</dt><dd>{plan.proposed?.sourceTag ?? plan.proposed?.releaseId}</dd></div>
+      <div><dt>Services</dt><dd>{placement.serviceNames.join(', ')}</dd></div>
+      <div><dt>Reservation</dt><dd>{placement.resources.cpuMillis / 1000} cores · {placement.resources.memoryBytes / 1024 ** 3} GiB RAM · {placement.resources.storageBytes / 1024 ** 3} GiB disk</dd></div>
+    </WorkspaceFacts>
+    <h2>Reviewed runners</h2>
+    <ul>{placement.candidates.map(candidate => <li>
+      <a href={runnerBase + '/' + encodeURIComponent(candidate.runnerId)}>{candidate.runnerId}</a>
+      {' · ' + (candidate.blocker?.message ?? 'Eligible to claim')}
+    </li>)}</ul>
+    {plan.blockers.map(({ message }) => <p class="workspace-notice" role="status">{message}</p>)}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {expired && <p class="workspace-notice" role="status">This review expired. Prepare a new review.</p>}
+    <form method="post" class="workspace-actions">
+      {team.role === 'owner' && !expired && !plan.blockers.length && <>
+        <input type="hidden" name="digest" value={plan.digest} />
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" type="submit">Approve placement</button>
+      </>}
+      <a href={runnerBase + '/fabrics/' + encodeURIComponent(placement.fabricId)}>Back to fabric</a>
+    </form>
+  </section>
+</Workspace> : rollout ? <Workspace title="Review Server rollout" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
   <WorkspaceHeading title="Review Server rollout" description="Confirm each host, certificate policy and installer before opening the first wave." />
   {rollout.waves.map((wave, index) => <section class="workspace-block workspace-full">
     <h2>{'Wave ' + (index + 1)}</h2>

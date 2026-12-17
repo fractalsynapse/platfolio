@@ -11,6 +11,14 @@ type Event = Model['ServerFabricPlacementEvent'];
 type PlacementReview = Model['ServerFabricPlacementPlan'];
 type Pin = Model['Pin'];
 
+export type WorkspaceFabricExecution = {
+  spokeId: string;
+  approvalId: string;
+  adapterRevision: string;
+  installer: Model['ServerSpokeInstaller'];
+  origins: Record<string, Model['ServerSpokeOrigins']>;
+};
+
 const leaseLifetime = 120_000;
 const sampleLifetime = 90_000;
 const stamp = (time: number) => new Date(time).toISOString();
@@ -22,6 +30,7 @@ type OfferRecord = {
   planDigest: string;
   pin: Pin;
   review: PlacementReview;
+  workspace?: WorkspaceFabricExecution;
   expiresAt: number;
   round: number;
   excluded: string[];
@@ -38,19 +47,21 @@ type OfferRecord = {
 };
 
 export type ServerFabricPlacements = Record<string, OfferRecord>;
-type LiveBinding = {
+export type LiveFabricBinding = {
   id: string;
   revision: number;
   fabricId: string;
   ready: boolean;
   capacity: Capacity;
 };
+type LiveBinding = LiveFabricBinding;
 type Result<T> = { status: 200 | 201; body: T } | { status: 403 | 404 | 409 | 412 | 422 };
 type Review = {
   scope: Model['ServerRunnerIssuerScope'];
   planDigest: string;
   pin: Pin;
   review: PlacementReview;
+  workspace?: WorkspaceFabricExecution;
 };
 
 export function placementCapacityIsCurrent(capacity: Capacity, now: number) {
@@ -113,9 +124,13 @@ function offer(record: OfferRecord, binding: LiveBinding, now: number): Offer | 
     mode, expiresAt: stamp(mode === 'reconcile' ? now + leaseLifetime : record.expiresAt) };
 }
 
+export function expireFabricPlacements(placements: ServerFabricPlacements, now: number) {
+  for (const record of Object.values(placements)) refresh(record, now);
+}
+
 export function listFabricPlacementOffers(placements: ServerFabricPlacements, binding: LiveBinding, now: number): Offer[] {
+  expireFabricPlacements(placements, now);
   return Object.values(placements).flatMap(record => {
-    refresh(record, now);
     const available = offer(record, binding, now);
     return available ? [available] : [];
   }).slice(0, 100);
@@ -163,11 +178,13 @@ export function claimFabricPlacement(placements: ServerFabricPlacements, binding
   if (record.attempt?.requestDigest === requestDigest && Date.parse(record.attempt.assignment.expiresAt) > now) {
     return { status: 201, body: record.attempt.assignment };
   }
-  refresh(record, now);
+  expireFabricPlacements(placements, now);
   if (record.offerId !== claim.offerId) return { status: 412 };
   const current = offer(record, binding, now);
   if (!current) return { status: 409 };
   const previous = record.attempt;
+  if (record.workspace && Object.values(placements).some(other => other !== record && other.workspace &&
+      !other.cancelled && !other.verified && other.attempt?.assignment.runnerId === binding.id)) return { status: 409 };
   if (current.mode === 'execute' && (!placementCapacityIsCurrent(claim.capacity, now) ||
       Date.parse(claim.capacity.observedAt) < Date.parse(binding.capacity.observedAt))) return { status: 412 };
   const placement = previous?.placement ?? fits(placements, binding.id, claim.capacity, current.resources);

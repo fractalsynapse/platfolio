@@ -24,11 +24,14 @@ if (!target) return Astro.rewrite('/404');
 const targetId = target.target.targetId;
 const back = base + '/rollouts/' + encodeURIComponent(rollout.id);
 const canDownload = ['eligible', 'installer_prepared'].includes(target.state);
+const ownerEmail = Astro.locals.identity.state === 'authenticated' ? Astro.locals.identity.session.verifiedPrimaryEmail : undefined;
+const needsEmail = target.target.scope.installationRole === 'hub' && !ownerEmail;
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
   const action = form?.get('action');
+  if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
   if (action === 'download' && canDownload) {
     try {
       const settings = JSON.parse(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseOrigin: string; releaseKey: string; jobKey: string };
@@ -57,7 +60,8 @@ if (Astro.request.method === 'POST') {
       const installer = setup.data?.installers[0];
       if (!installer) throw new Error('Download preparation failed');
       const script = renderConfiguredRunnerInstaller(installer, loadSpec(runnerContract), Buffer.concat(parts).toString('utf8'),
-        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: settings.releaseKey });
+        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: settings.releaseKey,
+          ...(ownerEmail ? { ownerEmail } : {}) });
       return new Response(script, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
         'content-disposition': 'attachment; filename="' + installer.fileName + '"', 'x-content-type-options': 'nosniff' } });
     } catch {
@@ -89,7 +93,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     </WorkspaceFacts>
     {target.firstBlocker && <p class="workspace-notice" role="status">{target.firstBlocker.message}</p>}
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    {canDownload && <form method="post">
+    {canDownload && needsEmail && <p class="workspace-notice" role="status"><a href="/dashboard/account/emails">Verify your primary email</a> to prepare this download.</p>}
+    {canDownload && !needsEmail && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <p>Copy the private download to the reviewed host and run it there.</p>
       <pre><code>{'sudo sh ./platfolio-runner-' + target.target.label + '.sh'}</code></pre>

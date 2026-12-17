@@ -45,6 +45,7 @@ if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const operation = result.data;
 const serverSpoke = operation.serverSpoke;
+const fabricPlacement = operation.serverFabricPlacement;
 const managed = operation.workspaceUpdate;
 const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
 const managedBack = managedHub && operation.evidence.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
@@ -383,17 +384,21 @@ const publicationTitle = publicationComplete ? 'Service contract published' : 'P
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 const managedReview = managed && reviewed ? reviewed.data : undefined;
 ---
-{serverSpoke && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
-  <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} description={serverSpoke.origins.site} />
+{(serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
+  <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} description={serverSpoke?.origins.site} />
   <section class="workspace-block workspace-full">
     <p><StatusChip tone={ready ? 'success' : operation.state === 'uncertain' ? 'attention' : 'info'}>{operation.state}</StatusChip></p>
+    {fabricPlacement && <p>{fabricPlacement.state === 'offering' ? 'Waiting for a reviewed runner to claim the deployment.' :
+      fabricPlacement.state === 'reconciling' ? 'Waiting for the original runner to verify the placement.' : 'Placement round ' + fabricPlacement.round}
+      {fabricPlacement.runnerId && <> · <a href={base + '/connections/server-runners/' + encodeURIComponent(fabricPlacement.runnerId)}>Runner details</a></>}
+    </p>}
     <OperationProgress {working} {revision} watch={operation.state === 'uncertain'} />
     {operation.blockers.map(item => <p class="workspace-notice" role="status">{item.message}</p>)}
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {ready && <p>The runner verified the site, API, identity and registry from the server. Open the workspace from the LAN or VPN.</p>}
     <div class="workspace-actions">
-      {ready && <a class="button primary" href={serverSpoke.origins.site}>Open private workspace</a>}
-      <a href={base + '/spokes/' + encodeURIComponent(operation.scope.spokeId!)}>Workspace details</a>
+      {ready && serverSpoke && <a class="button primary" href={serverSpoke.origins.site}>Open private workspace</a>}
+      {serverSpoke && <a href={base + '/spokes/' + encodeURIComponent(operation.scope.spokeId!)}>Workspace details</a>}
     </div>
     {team.role === 'owner' && (operation.cancellable || operation.retryable) && <form class="workspace-actions" method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />

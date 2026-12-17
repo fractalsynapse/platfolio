@@ -4,6 +4,8 @@ import {
   claimFabricPlacement, listFabricPlacementOffers, openFabricPlacement, recordFabricPlacement, type ServerFabricPlacements,
 } from '../src/server-fabric-placement.ts';
 import type { RunnerSchemas as Model } from '../src/server-runner-wire.ts';
+import { claimFabricWorkspaceJob, reportFabricWorkspaceJob } from '../src/server-fabric-workspace.ts';
+import { runnerLedger } from '../src/server-runner-state.ts';
 
 const now = Date.parse('2026-12-17T16:00:00Z');
 const digest = 'sha256:' + 'a'.repeat(64);
@@ -73,4 +75,53 @@ test('stale telemetry and mismatched binding revisions cannot claim deployment',
   const [offer] = listFabricPlacementOffers(state, binding('cp1'), now);
   assert.equal(claimFabricPlacement(state, binding('cp1'), request(offer!, capacity(now - 90_000)), 'old-capacity', now).status, 412);
   assert.equal(claimFabricPlacement(state, { ...binding('cp1'), revision: 2 }, request(offer!), 'old-binding', now).status, 412);
+});
+
+test('the winning workspace runner gets the exact job and a lost start keeps both fences on that runner', () => {
+  const ledger = runnerLedger(undefined);
+  const state = ledger.managed.placements;
+  const reviewed = review('workspace');
+  const adapter = { revision: 'enabled-release', digest };
+  const installer = { packageReleaseId: 'fixture-workspace', artifact: 'https://releases.example/install.json', installerDigest: digest,
+    profileDigest: digest, pin: reviewed.pin };
+  const origins = { site: 'https://workspace.cp1.example', api: 'https://workspace-api.cp1.example',
+    identity: 'https://workspace-id.cp1.example', registry: 'https://workspace-registry.cp1.example' };
+  ledger.managed.fabrics.fabric = { id: 'fabric', scope: reviewed.scope, revision: 1, runnerCount: 3,
+    settings: { name: 'Test fabric', privateRanges: ['10.0.0.0/8'], network: 'vpn' } };
+  openFabricPlacement(state, 'operation', { ...reviewed, workspace: { installer, spokeId: 'workspace', approvalId: 'approval',
+    adapterRevision: adapter.revision, origins: { cp1: origins } } }, now);
+  const host = { hostname: 'cp1.example', workspaceDomain: 'cp1.example', distribution: 'debian', distributionVersion: '13',
+    runnerVersion: '0.1.0', architecture: 'x86_64' } as const;
+  const runner: Model['ServerRunner'] = { id: 'cp1', bindingRevision: 1, canLaunch: true, host, approvedAt: new Date(now).toISOString(),
+    keyFingerprint: 'fixture', scope: { hubId: reviewed.scope.installationId, teamId: reviewed.scope.teamId }, state: 'ready', workspaceCount: 0 };
+  const [offer] = listFabricPlacementOffers(state, binding('cp1'), now);
+  const claim = claimFabricPlacement(state, binding('cp1'), request(offer!), 'claim-workspace', now);
+  assert.ok('body' in claim);
+  assert.equal(claimFabricWorkspaceJob(ledger, { ...runner, id: 'cp2' }, adapter, claim.body.id, now).status, 204);
+  assert.equal(claimFabricWorkspaceJob(ledger, runner, { ...adapter, revision: 'new-adapter' }, claim.body.id, now).status, 412);
+  const job = claimFabricWorkspaceJob(ledger, runner, adapter, claim.body.id, now);
+  assert.ok('body' in job);
+  assert.equal(job.body.id, claim.body.placementId);
+  assert.deepEqual(job.body.reviewed.installer, installer);
+  assert.deepEqual(job.body.reviewed.origins, origins);
+  assert.equal(job.body.lease.expiresAt, claim.body.expiresAt);
+  const start = { leaseRevision: job.body.lease.revision, sequence: 1, phase: 'started' as const };
+  assert.equal(reportFabricWorkspaceJob(ledger, binding('cp1'), runner, job.body.id, start, adapter, 'start-job', now).status, 200);
+  const later = now + 121_000;
+  assert.deepEqual(listFabricPlacementOffers(state, binding('cp2', later), later), []);
+  const [reconcile] = listFabricPlacementOffers(state, binding('cp1', later), later);
+  assert.equal(reconcile?.mode, 'reconcile');
+  const reconciled = claimFabricPlacement(state, binding('cp1', later), request(reconcile!, capacity(later)), 'claim-reconcile', later);
+  assert.ok('body' in reconciled);
+  assert.equal(reconciled.body.placementId, job.body.id);
+  const readback = claimFabricWorkspaceJob(ledger, runner, undefined, reconciled.body.id, later);
+  assert.ok('body' in readback);
+  assert.equal(readback.body.lease.mode, 'reconcile');
+  assert.equal(reportFabricWorkspaceJob(ledger, binding('cp1', later), runner, job.body.id, start, adapter, 'old-start', later).status, 412);
+  const report = { leaseRevision: readback.body.lease.revision, sequence: 1, phase: 'reconciled' as const, reconciled: 'candidate_release' as const,
+    observed: { placementId: job.body.id, installerDigest: digest, profileDigest: digest,
+      services: { site: 'passed', api: 'passed', identity: 'passed', registry: 'passed' } as const } };
+  assert.equal(reportFabricWorkspaceJob(ledger, binding('cp1', later), runner, job.body.id, report, undefined, 'verified-readback', later).status, 200);
+  assert.equal(state.operation?.verified, true);
+  assert.equal(ledger.jobs[job.body.id]?.state, 'succeeded');
 });

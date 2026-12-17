@@ -1,9 +1,10 @@
 import type { KeyObject } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
+import { claimFabricWorkspaceJob, liveFabricBinding, reportFabricWorkspaceJob, workspaceFabricRunner } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
 import { claimRunnerJob, reportRunnerJob } from '../../../packages/workspaces/src/server-runner-jobs.ts';
 import { runnerHeartbeat, runnerReceipt, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { readInstallationRunnerProof, readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import { operationPath, type Groups } from './public-operations.ts';
 import { productProblem } from './product-problem.ts';
 
@@ -49,8 +50,44 @@ export function serverRunnerBridge(contract: ProductContract, state: ReturnType<
             challenges.set(verifier, now + 500);
             return reply(await state.challenge(token, payload as Model['ServerRunnerEnrollmentRequest'], teamName));
           }
-          const proof = readRunnerProof(token, { method: request.method as 'GET' | 'POST', path: new URL(request.url).pathname, body,
-            ...(requestKey ? { requestKey } : {}) }, hubId, api, clock());
+          const target = { method: request.method as 'GET' | 'POST', path: new URL(request.url).pathname, body,
+            ...(requestKey ? { requestKey } : {}) };
+          const proof = readRunnerProof(token, target, hubId, api, clock());
+          if (!proof && (name === 'claimServerRunnerJob' || name === 'reportServerRunnerJob')) {
+            const installed = readInstallationRunnerProof(token, target, { installationId: hubId, installationRole: 'hub' }, api, clock());
+            if (!installed) return productProblem(401);
+            const { teamId, sub, targetId, installProfileDigest, exp, jti } = installed.claims;
+            const row = (await state.read(teamId)).managed.runners[sub];
+            if (!row || !verifyRunnerProof(installed, row.key)) return productProblem(401);
+            const report = payload as Model['ServerRunnerJobReport'] | undefined;
+            const active = !report || report.phase === 'started' ? await adapter(teamId) : undefined;
+            const result = await state.change(teamId, undefined, (ledger, now): { status: number; body?: object } => {
+              const current = ledger.managed.runners[sub];
+              if (!current || current.key !== row.key || current.receipt.targetId !== targetId ||
+                  current.receipt.installProfileDigest !== installProfileDigest || exp * 1000 <= now || Object.hasOwn(ledger.nonces, jti)) {
+                return { status: 401 };
+              }
+              ledger.nonces[jti] = exp * 1000;
+              const binding = liveFabricBinding(current, now);
+              const runner = workspaceFabricRunner(current, now);
+              if (!binding || !runner) return { status: 403 };
+              if (report) {
+                const jobId = String(params.path.jobId);
+                const job = ledger.jobs[jobId];
+                if (job?.fabricPlacement) return reportFabricWorkspaceJob(ledger, binding, runner, jobId, report, active, requestKey!, now);
+                const original = job && ledger.jobs[job.intent.reviewed.placement.placementId];
+                if (!original?.fabricPlacement || original.state !== 'succeeded' || original.intent.spokeId !== job?.intent.spokeId ||
+                    original.intent.runnerId !== runner.id) return { status: 404 };
+                return reportRunnerJob(ledger, runner, jobId, report, active, requestKey!, now);
+              }
+              const assigned = Object.values(ledger.managed.placements).some(row => row.attempt && row.attempt.assignment.id === requestKey &&
+                row.attempt.assignment.runnerId === sub);
+              const claim = assigned ? claimFabricWorkspaceJob(ledger, runner, active, requestKey!, now) :
+                claimRunnerJob(ledger, runner, active, requestKey!, now);
+              return 'body' in claim ? { status: 200, body: { signedJob: signRunnerJob(claim.body, key) } } : claim;
+            });
+            return reply(result ?? { status: 401 });
+          }
           if (!proof) return productProblem(401);
           const team = proof.claims.teamId;
           const row = (await state.read(team)).runners[proof.claims.sub];

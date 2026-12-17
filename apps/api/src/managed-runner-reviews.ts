@@ -79,6 +79,9 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
         const pkg = await native(scope(team), input.integrationReleaseId, intent.platform);
         if (!pkg) return { status: 422, reason: 'Select an approved Server release with a verified installer for this host.' } as const;
         const tls = intent.override ?? managed.tls?.defaultPreference ?? certificate;
+        if (issuer.installationRole === 'hub' && tls.mode === 'dns_01') {
+          return { status: 422, reason: 'Choose an existing certificate. Hub-managed DNS-01 requires an independent DNS broker.' } as const;
+        }
         const proofOwner = tls.mode === 'dns_01' ? '_acme-challenge.' + intent.workspaceDomain : undefined;
         if (tls.mode === 'dns_01' && (!proofOwner?.endsWith('.' + tls.zoneName) ||
             !managed.tls?.dnsChoices.some(choice => choice.state === 'available' && choice.connectionId === tls.connectionId &&
@@ -137,7 +140,10 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
       const team = review.plan.scope.teamId;
       if (!team || review.plan.scope.installationId !== issuer.installationId) return;
       const rollout = (await ledger.read(team)).managed.rollouts[review.plan.id];
-      return rollout ? { status: 200, body: view(review, rollout) } as const : undefined;
+      if (rollout) {
+        const body = view(review, rollout);
+        return { status: 202, body, location: body.link.href } as const;
+      }
     },
   };
 }

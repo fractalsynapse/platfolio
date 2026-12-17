@@ -440,10 +440,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const managedServerRunners = (() => {
         if (!runnerSigningKey) return;
         try {
-          const dnsVault = env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT && integrationRuntime ?
+          const dnsVault = installation.role === 'spoke' && env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT && integrationRuntime ?
             runnerDnsVault(env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT, fetchKeys) : undefined;
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
+              ...(serverRunners ? { workspacePlacement: serverRunners.adapter } : {}),
               ...(nativeRunnerTrust ? { nativePublisher: nativeRunnerTrust.key } : {}),
               ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
                 useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),
@@ -498,7 +499,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
           requestBuild(personId, args, args.input as BuildDispatchInput, String(args.requestKey))) : undefined,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
-        planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, planServerSpokeChange: serverRunners?.tool, planServerRunnerRollout: managedServerRunners?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
+        planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, planServerSpokeChange: serverRunners?.tool, planServerRunnerRollout: managedServerRunners?.tool,
+        planServerFabricPlacement: serverRunners?.fabric.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
         planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool,
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };

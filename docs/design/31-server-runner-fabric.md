@@ -1,5 +1,26 @@
 # Server runner setup, certificates and fleet placement
 
+## Bootstrap with an independent DNS integration
+
+The hub and the runner fleet hold no DNS provider credentials. A spoke that
+will be hosted on the fleet cannot serve as that fleet's bootstrap DNS broker.
+For automated hub enrollment, the DNS connection must already run in an
+independently available installation or DNS service. That service holds the
+credential according to its Marketplace integration and authorizes the exact
+TXT challenge owner. The runner generates the ACME account and TLS private keys
+locally. Existing certificate files remain available for bootstrap.
+
+The approved machine contract authorizes DNS requests against the issuing
+installation. Using an independent broker for a hub-issued rollout requires a
+matched contract revision for the broker reference and scoped challenge proof.
+
+Cloudflare supports third-party OAuth consent with scoped API access. The hub
+can start a one-time consent flow for a reviewed DNS change without saving a
+provider token. For unattended renewal, the independently available DNS
+integration can hold the refresh grant. Confirm the selected Cloudflare account
+and zone before activation. Scope the broker to the delegated challenge names.
+[Cloudflare OAuth clients](https://developers.cloudflare.com/fundamentals/oauth/create-an-oauth-client/)
+
 Draft for exact maintainer review. This proposal extends the [approved private
 Server runner journey](30-integration-journeys.md#contract-review-scope). Review
 the [sitemap](../sitemap.yaml), [OpenAPI](../openapi.yaml) and [MCP](../mcp.yaml)

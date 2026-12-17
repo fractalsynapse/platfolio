@@ -5,15 +5,16 @@ import { join } from 'node:path';
 import { connect } from 'node:tls';
 import { networkInterfaces } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
+import { validateAgainst, validateResponse, type SpecDocument } from '@platfolio/api-contract';
 import {
-  runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerRawKey, verifyRunnerInstallProfile, writeInstallationRunnerProof,
+  runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerInstallProfile, writeInstallationRunnerProof,
   type RunnerSchemas as Model,
 } from '@platfolio/workspaces/server-runner-wire';
-import { atomicFile, jsonFile, paths } from './config.ts';
+import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, serverConfig, type ManagedEngineConfig } from './config.ts';
 import { docker, execute, hostSnapshot } from './preflight.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { openIngress } from './ingress.ts';
+import { engineRequest, runnerHttp } from './http.ts';
 import { activateRunnerCertificate, prepareRunnerCertificate, type CertificateMaterial } from './managed-certificates.ts';
 
 const directory = '/var/lib/platfolio-server-runner';
@@ -23,7 +24,7 @@ const managedPaths = {
   receipt: join(directory, 'managed-receipt.json'),
   preflight: '/run/platfolio-server-fabric/preflight.json',
 };
-type Setup = { issuerKey: string; profile: Model['ServerRunnerInstallProfile']; credential?: string };
+type Setup = { issuerKey: string; profile: Model['ServerRunnerInstallProfile']; credential?: string; publisherKey?: string; ownerEmail?: string };
 type Receipt = Model['ServerRunnerProfileReceipt'];
 type Settings = Model['ServerRunnerInstallProfilePayload'];
 type EnrollmentIntent = { privateKey: string; request?: { challengeId: string; signature: string; requestKey: string } };
@@ -83,6 +84,24 @@ export async function installManagedRunner(contract: SpecDocument) {
   await verifyHost(reviewed.target);
   const owner = await stat(directory);
   const { tls } = reviewed.target;
+  if (reviewed.target.scope.installationRole === 'hub') {
+    const config = await loadManagedEngineConfiguration().catch(error => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    });
+    if (config && config.installProfileDigest !== envelope.profile.installProfileDigest) throw new Error('Use the original configured download to resume this installation');
+    const settings = serverConfig.parse({ hub: reviewed.target.issuer, api: reviewed.target.api, teamId: reviewed.target.scope.teamId,
+      jobKey: envelope.issuerKey, releaseKey: envelope.publisherKey, ownerEmail: envelope.ownerEmail,
+      domain: reviewed.target.workspaceDomain, listenAddress: reviewed.target.privateAddress,
+      certificate: join(directory, 'listener-certificate.pem'), certificateKey: join(directory, 'listener-key.pem') });
+    if ('ed25519-' + runnerFingerprint(settings.releaseKey).slice('SHA256:'.length) !== reviewed.target.package.publisherKeyId) {
+      throw new Error('Installer publisher does not match the reviewed Server release');
+    }
+    const privateKey = config?.privateKey ?? generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+    await jsonFile(paths.managedEngine, { settings, privateKey, installationId: reviewed.target.scope.installationId,
+      targetId: reviewed.target.targetId, installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
+    await jsonFile(managedPaths.intent, { privateKey });
+    await lchown(managedPaths.intent, owner.uid, owner.gid);
+  }
   if (tls.mode === 'existing_certificate') {
     const stage = '/etc/platfolio-server-runner/provided-tls';
     await mkdir(stage, { recursive: true, mode: 0o700 });
@@ -107,7 +126,8 @@ export async function installManagedRunner(contract: SpecDocument) {
   }
   await atomicFile(managedPaths.setup, JSON.stringify(envelope));
   await lchown(managedPaths.setup, owner.uid, owner.gid);
-  await execute('/usr/bin/systemctl', ['enable', '--now', 'platfolio-server-fabric-preflight.timer', 'platfolio-server-runner-enrollment.service'], { timeout: 30_000 });
+  await execute('/usr/bin/systemctl', ['enable', '--now', 'platfolio-server-fabric-preflight.timer', 'platfolio-server-runner-enrollment.service',
+    ...(reviewed.target.scope.installationRole === 'hub' ? ['platfolio-server-engine.service'] : [])], { timeout: 30_000 });
   console.log('Started Server runner enrollment. Review its fingerprint in Server runners.');
 }
 
@@ -128,7 +148,43 @@ function managedHttp(target: Settings['target'], contract: SpecDocument) {
       headers: { authorization: 'Bearer ' + token, ...(raw ? { 'content-type': 'application/json' } : {}),
         ...(request.key ? { 'idempotency-key': request.key } : {}) }, ...(raw ? { body: raw } : {}) });
     if (!response.ok) throw new Error('Server runner request failed');
-    return response.json() as Promise<unknown>;
+    const value: unknown = await response.json();
+    if (!validateResponse(contract, name, response.status, value).ok) throw new Error('Invalid Server runner reply');
+    return value;
+  };
+}
+
+function workspaceDispatch(contract: SpecDocument, target: Settings['target'], issuerKey: string, privateKey: string) {
+  const http = managedHttp(target, contract);
+  let pending: { key: string; signed: string; expiresAt: number } | undefined;
+  return async (identity: { receipt: Receipt; key: ReturnType<typeof createPrivateKey> }, capacity: Model['ServerRunnerObservedCapacity']) => {
+    if (!identity.receipt.bindingRevision) return;
+    if (pending && pending.expiresAt <= Date.now()) pending = undefined;
+    if (!pending) {
+      const offers = await http('listServerFabricPlacementOffers', {}, identity) as Model['ServerFabricOfferPage'];
+      const offer = offers.items.find(item => item.mode === 'reconcile') ?? offers.items.find(({ resources }) =>
+        resources.cpuMillis <= capacity.cpuCores * 1000 - capacity.cpuUsedMillis &&
+        resources.memoryBytes <= capacity.memoryBytes - capacity.memoryUsedBytes && resources.storageBytes <= capacity.availableStorageBytes);
+      if (offer) {
+        const lease = await http('claimServerFabricPlacement', { key: randomUUID(), body: { offerId: offer.id, round: offer.round,
+          planDigest: offer.planDigest, bindingRevision: identity.receipt.bindingRevision, capacity } }, identity) as Model['ServerFabricPlacementLease'];
+        const value = verifyFabricAssignment(lease.signedAssignment, issuerKey);
+        if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerFabricAssignment' }, value).ok) throw new Error('Invalid Server placement assignment');
+        const assignment = value as Model['ServerFabricAssignment'];
+        if (assignment.runnerId !== identity.receipt.runnerId || assignment.bindingRevision !== identity.receipt.bindingRevision ||
+            runnerDocumentDigest(assignment.scope) !== runnerDocumentDigest(identity.receipt.scope) || assignment.offerId !== offer.id ||
+            assignment.round !== offer.round || assignment.planDigest !== offer.planDigest || Date.parse(assignment.expiresAt) <= Date.now()) {
+          throw new Error('Server placement assignment does not match this runner');
+        }
+        pending = { key: assignment.id, signed: lease.signedAssignment, expiresAt: Date.parse(assignment.expiresAt) };
+      }
+    }
+    const jobs = runnerHttp(target.api, contract, { privateKey, receipt: identity.receipt });
+    const job = await jobs<Model['ServerRunnerClaim']>('claimServerRunnerJob', 'claims', 'POST', { requestKey: pending?.key ?? randomUUID() });
+    if (job) {
+      await engineRequest('/job', JSON.stringify({ ...(pending ? { assignment: pending.signed } : {}), job: job.signedJob }));
+      pending = undefined;
+    }
   };
 }
 
@@ -174,16 +230,37 @@ export async function runManagedRunner(contract: SpecDocument) {
     console.log('Submitted Server runner registration ' + result.fingerprint);
   }
   const capacity = runnerCapacity('/var/lib', nvidiaRunnerGpus);
+  const offerCapacity = runnerCapacity('/var/lib', nvidiaRunnerGpus);
+  const dispatch = workspaceDispatch(contract, target, managed.issuerKey, privateKey);
   let listener: Awaited<ReturnType<typeof openIngress>> | undefined;
   let active: X509Certificate | undefined;
   let activeMaterial: CertificateMaterial | undefined;
   let nextRenewal = 0;
   let renewalBlocked = false;
-  const destinations = Object.create(null);
+  const managedHub = target.scope.installationRole === 'hub';
+  let destinations: Record<string, number> = Object.create(null);
+  let ready: Receipt | undefined;
+  let polling = false;
+  let engineSeenAt = 0;
+  const workTimer = managedHub ? setInterval(async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      const ports = JSON.parse(await engineRequest('/destinations')) as Record<string, number>;
+      engineSeenAt = Date.now();
+      destinations = Object.assign(Object.create(null), ports);
+      if (ready) {
+        const observed = await offerCapacity();
+        if (observed) await dispatch({ receipt: ready, key }, observed);
+      }
+    } catch { /* The next poll retries discovery; the issuer owns each reservation and lease. */ }
+    finally { polling = false; }
+  }, 3500) : undefined;
   while (true) {
     try {
       const current = await http('getServerRunnerProfileBinding', {}, { receipt, key }) as Receipt;
       if (current.state === 'revoked' || current.state === 'rejected') {
+        clearInterval(workTimer);
         listener?.close();
         return;
       }
@@ -201,7 +278,7 @@ export async function runManagedRunner(contract: SpecDocument) {
               const changed = await activateRunnerCertificate(directory, candidate, async leaf => {
                 const staged = await stageCertificate(candidate, target);
                 if (listener) await listener.reload(staged);
-                else listener = await openIngress(staged, destinations);
+                else listener = await openIngress(staged, () => destinations);
                 if (await servesCertificate(target, leaf)) return true;
                 if (activeMaterial) await listener.reload(await stageCertificate(activeMaterial, target));
                 else { listener.close(); listener = undefined; }
@@ -222,10 +299,10 @@ export async function runManagedRunner(contract: SpecDocument) {
         const preflight = await readOptional<{ compose: Model['ServerRunnerCheck']; checkedAt: string }>(managedPaths.preflight);
         if (observation) {
           const ingress = active && Date.parse(active.validTo) > Date.now() && await servesCertificate(target, active);
-          await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: {
+          const heartbeat = await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: {
             bindingRevision, installProfileDigest: current.installProfileDigest, artifactDigest: target.package.artifactDigest,
             privateAddress: target.privateAddress, capacity: observation, preflight: {
-              service: 'passed',
+              service: !managedHub || Date.now() - engineSeenAt < 15_000 ? 'passed' : 'failed',
               compose: preflight && Date.now() - Date.parse(preflight.checkedAt) < 90_000 ? preflight.compose : 'failed',
               storage: observation.availableStorageBytes >= 2147483648 ? 'passed' : 'failed',
               registry: await registryReachable() ? 'passed' : 'failed',
@@ -235,10 +312,12 @@ export async function runManagedRunner(contract: SpecDocument) {
               ...(active ? { certificateFingerprint: runnerDigest(active.raw), validUntil: new Date(active.validTo).toISOString() } : {}),
               ...(renewalBlocked ? { firstBlocker: { code: 'provider_unavailable', message: 'Check the reviewed TLS authorization and provider availability.' } } : {}),
             },
-          } satisfies Model['ServerRunnerProfileHeartbeat'] }, identity);
+          } satisfies Model['ServerRunnerProfileHeartbeat'] }, identity) as Receipt;
+          ready = heartbeat.state === 'ready' ? heartbeat : undefined;
         }
-      }
+      } else ready = undefined;
     } catch {
+      ready = undefined;
       // Keep the last certificate and registration while the issuing installation is unreachable.
     }
     await delay(30_000);

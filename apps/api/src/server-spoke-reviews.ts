@@ -6,6 +6,7 @@ import type { BootConfig } from '@platfolio/control-plane';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { cancelRunnerJob, queueRunnerJob, runnerJobState, runnerWorkspace, type RunnerWork } from '../../../packages/workspaces/src/server-runner-jobs.ts';
+import { workspaceFabricRunner } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
 import { missing, presentRunner, stamp, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -78,7 +79,8 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     }
     const prior = input.action === 'launch' ? undefined : runnerWorkspace(ledger, input.spokeId);
     const runnerId = input.action === 'launch' ? input.runnerId : prior?.intent.runnerId;
-    const runner = runnerId && ledger.runners[runnerId]?.runner;
+    const managed = runnerId && input.action !== 'launch' && ledger.managed.runners[runnerId];
+    const runner = runnerId && (ledger.runners[runnerId]?.runner ?? (managed ? workspaceFabricRunner(managed, clock()) : undefined));
     if (!runner) return missing;
     if (presentRunner(runner, clock()).state !== 'ready') return unavailable;
     if (input.action === 'launch' ? runner.bindingRevision !== input.expectedBindingRevision :
@@ -127,7 +129,9 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     if (plan.scope.installationId !== hubId || await owner(team, operator.person.id) !== 200) return missing;
     if (!fresh(operator)) return { status: 403 as const, code: 'verification_required' as const, reason: 'Confirm your Platfolio sign-in before approving this Server job.' };
     const rows = await state.read(team);
-    const selected = rows.runners[plan.serverSpoke.placement.runnerId]?.runner;
+    const runnerId = plan.serverSpoke.placement.runnerId;
+    const managed = plan.serverSpoke.action !== 'launch' && rows.managed.runners[runnerId];
+    const selected = rows.runners[runnerId]?.runner ?? (managed ? workspaceFabricRunner(managed, clock()) : undefined);
     const active = await adapter(team);
     const installer = installers.get(plan.serverSpoke.installer.packageReleaseId);
     const pkg = await packages.get({ teamId: team, personId: operator.person.id }, plan.serverSpoke.installer.packageReleaseId);
@@ -186,10 +190,13 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
       const work = await state.change(teamId, operator.person.id, (rows, now) => {
         const current = runnerWorkspace(rows, plan.scope.spokeId!);
         if (plan.expected && current?.intent.reviewed.installer.pin.digest !== plan.expected.digest) return;
+        const runnerId = plan.serverSpoke.placement.runnerId;
+        const managed = plan.serverSpoke.action !== 'launch' && rows.managed.runners[runnerId];
+        const target = rows.runners[runnerId]?.runner ?? (managed ? workspaceFabricRunner(managed, now) : undefined);
         return queueRunnerJob(rows, {
           id: plan.id, operationId: plan.id, scope: { hubId, teamId }, spokeId: plan.scope.spokeId!, runnerId: plan.serverSpoke.placement.runnerId,
           planDigest: plan.digest, approvalId: approval, reviewed: plan.serverSpoke, ...(plan.expected ? { expected: plan.expected } : {}),
-        }, review.adapterRevision, now);
+        }, review.adapterRevision, now, target);
       });
       return work ? operationReply(work) : unavailable;
     },

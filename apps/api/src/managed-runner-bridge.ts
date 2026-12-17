@@ -3,11 +3,11 @@ import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import {
   challengeManagedRunner, heartbeatManagedRunner, registerManagedRunner,
-  type ManagedServerRunners,
 } from '../../../packages/workspaces/src/managed-server-runners.ts';
 import {
   claimFabricPlacement, listFabricPlacementOffers, recordFabricPlacement,
 } from '../../../packages/workspaces/src/server-fabric-placement.ts';
+import { liveFabricBinding } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
 import type { serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
 import {
   readInstallationRunnerProof, runnerDigest, signFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
@@ -15,26 +15,20 @@ import {
 import { operationPath, type Groups } from './public-operations.ts';
 import { productProblem } from './product-problem.ts';
 import type { managedRunnerDns } from './managed-runner-dns.ts';
+import type { ServerAdapter } from './server-runner-bridge.ts';
 
 type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
 type Bindings = {
   dns?: ReturnType<typeof managedRunnerDns>;
   teamForCredential(verifier: string): Promise<string | undefined>;
-  verifyPlacement?(event: Model['ServerFabricPlacementEvent'], runnerId: string, teamId: string): Promise<boolean>;
+  workspacePlacement?: ServerAdapter;
 };
 const enrollmentOps = ['challengeServerRunnerProfileEnrollment', 'registerServerRunnerProfile'] as const;
-
-function liveBinding(runnerId: string, runner: ManagedServerRunners['runners'][string], now: number) {
-  if (!runner.observed || !runner.receipt.bindingRevision || !runner.receiptEvidenceAt) return;
-  return { id: runnerId, revision: runner.receipt.bindingRevision, fabricId: runner.target.fabricId,
-    ready: runner.receipt.state === 'ready' && now - runner.receiptEvidenceAt < 90_000 &&
-      Date.parse(runner.observed.tls.validUntil ?? '') > now, capacity: runner.observed.capacity };
-}
 
 export function managedRunnerBridge(contract: ProductContract, ledger: ReturnType<typeof serverRunnerState>,
   issuer: Issuer, api: string, signer: KeyObject, dependencies: Bindings, clock = Date.now) {
   const names = [...enrollmentOps, 'getServerRunnerProfileBinding', 'recordServerRunnerProfileHeartbeat',
-    ...(dependencies.verifyPlacement ? ['listServerFabricPlacementOffers', 'claimServerFabricPlacement', 'recordServerFabricPlacementProgress'] as const : []),
+    ...(dependencies.workspacePlacement ? ['listServerFabricPlacementOffers', 'claimServerFabricPlacement', 'recordServerFabricPlacementProgress'] as const : []),
     ...(dependencies.dns ? ['applyServerRunnerDnsChallenge' as const] : [])] as const;
   return names.map(name => {
     const op = contract.operations.get(name)!;
@@ -85,9 +79,9 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           return respond(await dependencies.dns!(teamId, runnerId, body as Model['ServerRunnerDnsChallengeWrite'], requestKey!, now));
         }
         const event = name === 'recordServerFabricPlacementProgress' ? body as Model['ServerFabricPlacementEvent'] : undefined;
-        const observed = event && ['cleaned_up', 'verified'].includes(event.state)
-          ? await dependencies.verifyPlacement!(event, runnerId, teamId) : false;
-        const result = await ledger.change(teamId, undefined, ({ managed, nonces }, at): { status: number; body?: object } => {
+        const selectedAdapter = name === 'listServerFabricPlacementOffers' || name === 'claimServerFabricPlacement'
+          ? await dependencies.workspacePlacement?.(teamId) : undefined;
+        const result = await ledger.change(teamId, undefined, ({ managed, nonces, jobs }, at): { status: number; body?: object } => {
           const current = managed.runners[runnerId];
           if (!current || current.key !== row.key || current.receipt.targetId !== targetId ||
               current.receipt.installProfileDigest !== installProfileDigest || exp * 1000 <= at || Object.hasOwn(nonces, jti)) return { status: 401 };
@@ -97,16 +91,22 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
             return heartbeatManagedRunner(managed, runnerId, body as Model['ServerRunnerProfileHeartbeat'], at);
           }
           if (current.receipt.state !== 'ready') return { status: 403 };
-          const binding = liveBinding(runnerId, current, at);
+          const binding = liveFabricBinding(current, at);
           if (!binding) return { status: 412 };
+          const placements = Object.fromEntries(Object.entries(managed.placements).filter(([, placement]) => placement.workspace &&
+            (event || placement.attempt?.started || managed.fabrics[placement.review.fabricId]?.revision === placement.review.fabricRevision &&
+              selectedAdapter?.digest === placement.review.integrationDigest && selectedAdapter.revision === placement.workspace.adapterRevision)));
           if (name === 'listServerFabricPlacementOffers') {
-            return { status: 200, body: { items: listFabricPlacementOffers(managed.placements, binding, at) } };
+            return { status: 200, body: { items: listFabricPlacementOffers(placements, binding, at) } };
           }
           if (name === 'claimServerFabricPlacement') {
-            const claim = claimFabricPlacement(managed.placements, binding, body as Model['ServerFabricPlacementClaim'], requestKey!, at);
+            const claim = claimFabricPlacement(placements, binding, body as Model['ServerFabricPlacementClaim'], requestKey!, at);
             return 'body' in claim ? { status: claim.status, body: { signedAssignment: signFabricAssignment(claim.body, signer) } } : claim;
           }
-          const update = recordFabricPlacement(managed.placements, binding, event!, observed, at);
+          // All workspace writes and verification go through the exact Server job and its typed readback.
+          if (event?.state !== 'no_writes' || Object.values(placements).some(row => row.attempt?.assignment.id === event.assignmentId &&
+              Object.hasOwn(jobs, row.attempt.assignment.placementId))) return { status: 409 };
+          const update = recordFabricPlacement(placements, binding, event, false, at);
           return 'body' in update ? { status: update.status, body: { progress: update.body.progress,
             ...(update.body.assignment ? { renewedLease: { signedAssignment: signFabricAssignment(update.body.assignment, signer) } } : {}) } } : update;
         });

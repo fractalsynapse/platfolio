@@ -1,29 +1,14 @@
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { request as localRequest } from 'node:http';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '@platfolio/workspaces/server-runner-wire';
 import { ServerCertificateError } from './certificates.ts';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
-import { startServerEngine } from './engine.ts';
-import { enrollmentPath, runnerHttp, type Model } from './http.ts';
+import { startManagedServerEngine, startServerEngine } from './engine.ts';
+import { engineRequest, enrollmentPath, runnerHttp, type Model } from './http.ts';
 import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
 import { hostSnapshot, runnerVersion } from './preflight.ts';
-
-function engineRequest(path: string, body?: string) {
-  return new Promise<string>((resolve, reject) => {
-    const request = localRequest({ socketPath: paths.socket, path, method: body ? 'POST' : 'GET', timeout: 12_000 }, response => {
-      let result = '';
-      response.setEncoding('utf8');
-      response.on('data', chunk => { result += chunk; if (result.length > 16384) request.destroy(new Error('Engine response limit exceeded')); });
-      response.once('end', () => response.statusCode && response.statusCode < 300 ? resolve(result) : reject(new Error('Local runner engine is unavailable')));
-    });
-    request.once('error', reject);
-    request.once('timeout', () => request.destroy(new Error('Local engine timed out')));
-    request.end(body);
-  });
-}
 
 async function stdinCode() {
   let value = '';
@@ -82,6 +67,14 @@ async function main([command, ...args]: string[]) {
   if (command === 'managed-run') {
     if (process.getuid?.() === 0) throw new Error('Run this command as the dedicated Platfolio runner user');
     await runManagedRunner(await loadRunnerContract());
+    return;
+  }
+  if (command === 'engine' && await readFile(paths.managedEngine).then(() => true, error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return false;
+  })) {
+    if (process.getuid?.() !== 0) throw new Error('The execution broker needs the local installation authority');
+    await startManagedServerEngine(await loadRunnerContract());
     return;
   }
   const config = await loadConfiguration();
