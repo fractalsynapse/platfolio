@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Integration store walkthroughs
+
+Add storefront, scoped activation and management, provider work, and publisher
+review mockups for the integration marketplace.
+
 ### Added — First-party integration journey reference
 
 Document where to enable Railway, GitHub, Cloudflare, Codex, and Server, how

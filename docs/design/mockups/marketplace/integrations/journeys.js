@@ -128,28 +128,84 @@ function journeyLink(id, event, label, kind = 'primary') {
   return `<a class="button ${kind}" href="${path('journey', id)}?event=${event}">${escapeText(label)}</a>`;
 }
 
+function journeyScope(id) {
+  if (route.context !== 'spoke') return contexts[route.context].team;
+  if (id.startsWith('server-') || ['railway-backup', 'railway-recovery'].includes(id)) return 'Starter Worker';
+  if (id.startsWith('codex-')) return 'Entire workspace';
+  return 'Starter Web';
+}
+
+function journeyAccess(journey, id) {
+  const resource = {
+    'railway-launch': 'Internal Platfolio · Railway workspace',
+    'railway-update': 'Studio Sandbox · Original Railway project',
+    'railway-hosting': 'Starter Web · Railway staging project',
+    'railway-backup': 'Starter Worker · job-state volume',
+    'railway-recovery': 'Starter Worker · Verified job-state checkpoint',
+    'github-identity': 'Starter Web · GitHub OAuth callback',
+    'github-registry': 'GHCR · Starter Web image package',
+    'cloudflare-dns': 'Cloudflare · example.net zone',
+    'cloudflare-r2': 'R2 · starter-web-staging bucket',
+    'codex-worker': 'Platfolio · Support worker account',
+    'server-deploy': 'Starter Worker · Approved SSH host and Compose project',
+    'server-hosting': 'Starter Worker · Earlier pin and recovery evidence',
+  }[id] ?? journey.target[0][1];
+  const method = id === 'server-deploy' ? '<label class="field">SSH authentication<select name="method"><option>SSH key</option><option>Password</option></select></label>' :
+    id === 'railway-hosting' ? '<label class="field">Railway authorization<select name="method"><option>Project-scoped OAuth</option><option>Workspace token</option></select></label>' : '';
+  return `<form class="stack" data-form="journey-access">
+    ${section('Verify the selected resource', `<div class="panel panel-pad fields">
+      <label class="field">Access to use<select name="resource"><option value="expected">${escapeText(resource)} · Requested scope</option><option value="other">Choose a different resource</option></select></label>
+      ${method}
+      <p>Reuse verified access or continue through the provider setup for the displayed scope.</p>
+    </div>`)}
+    ${route.event === 'scope-mismatch' ? notice('attention', 'This access does not cover the selected task', 'Choose the original resource or return to setup to change the task scope.') : ''}
+    <div class="actions"><button type="submit" class="button primary">Verify access and continue</button>
+    ${journeyLink(id, 'setup', 'Back to task', 'secondary')}</div>
+  </form>`;
+}
+
 function integrationJourney() {
   const journey = integrationJourneys[route.id];
   if (!journey || journey.context !== contexts[route.context].kind) return journeyDirectory();
   const release = releases[journey.provider];
-  const event = ['review', 'verified'].includes(route.event) ? route.event : 'setup';
+  const scope = journeyScope(route.id);
+  const entries = Object.entries(state.activations[route.context] ?? {});
+  const resolved = [scope, 'Entire workspace'].map(target =>
+    entries.find(([id, scopes]) => releases[id]?.name === release.name && scopes[target] && !scopes[target].superseded)).find(Boolean);
+  const pin = resolved && (resolved[1][scope] ?? resolved[1]['Entire workspace']);
+  const withdrawn = route.context !== 'spoke' && resolved && state.withdrawn[resolved[0]];
+  const event = route.event ?? 'setup';
   const verified = event === 'verified';
   const reviewing = event === 'review';
-  const [title, body] = verified ? journey.done : reviewing ? journey.review : journey.blocker;
-  const action = verified ? journeyLink(route.id, 'setup', 'View setup', 'secondary') :
-    reviewing ? journeyLink(route.id, 'verified', journey.apply) : journeyLink(route.id, 'review', journey.connect);
+  const verifying = event === 'verifying';
+  const failed = event === 'failed';
+  const declined = event === 'declined';
+  const accessing = ['authorize', 'scope-mismatch'].includes(event);
+  const disabled = !pin?.enabled || withdrawn;
+  const [title, body] = withdrawn ? ['Hub approval for the active release was withdrawn', 'Select a reviewed eligible version to resume this task.'] : disabled ? ['Enable the integration for this task', 'Review the exact release at this scope, then resume here.'] :
+    verified ? journey.done : reviewing ? journey.review :
+    verifying ? ['Verifying the provider result', 'Keep this task open or return from operation history. Platfolio checks the exact scope and result before reporting success.'] :
+    declined ? ['Tool call declined', 'The requested action was skipped. The run and decision evidence stay available.'] :
+    failed ? ['Provider verification needs attention', 'Check the selected resource and its access. Start a fresh review if the scope changed.'] : journey.blocker;
+  const action = withdrawn ? link('manage', 'Manage active release', { id: resolved[0], kind: 'primary' }) : disabled ? button('journey-enable', `Review ${release.title} activation`, 'primary', route.id) :
+    verified ? journeyLink(route.id, 'setup', 'View setup', 'secondary') :
+    verifying ? journeyLink(route.id, 'verified', 'View verification') :
+    declined ? link('journey', 'Return to support agent', { id: 'codex-worker', kind: 'secondary' }) :
+    failed ? journeyLink(route.id, 'authorize', 'Review provider access') :
+    reviewing ? journeyLink(route.id, 'verifying', journey.apply) : journeyLink(route.id, 'authorize', journey.connect);
   return `<nav class="crumb eyeline" aria-label="Task location">${link('journeys', 'Integration journeys')} / ${escapeText(release.title)}</nav>` +
     header(journey.label, journey.location) +
     `<div class="split"><div class="stack">
-      ${notice(verified ? 'success' : reviewing ? 'info' : 'attention', title, body)}
-      ${verified ? section('Verification evidence', `<div class="panel panel-pad">${facts(journey.evidence.map(([label, value]) => [label, escapeText(value)]))}</div>`) : ''}
-      <div class="actions">${action}
+      ${notice(!disabled && verified ? 'success' : !disabled && (reviewing || verifying) ? 'info' : 'attention', title, body)}
+      ${!disabled && verified ? section('Verification evidence', `<div class="panel panel-pad">${facts(journey.evidence.map(([label, value]) => [label, escapeText(value)]))}</div>`) : ''}
+      ${!disabled && accessing ? journeyAccess(journey, route.id) : `<div class="actions">${action}
         ${route.id === 'cloudflare-dns' && event === 'setup' ? link('workspace-domains', 'Enter DNS records manually', { id: 'app', kind: 'secondary' }) : ''}
-        ${verified && route.id === 'railway-launch' ? link('connections', 'Open private workspace', { context: 'spoke', kind: 'primary' }) : ''}
-        ${verified && route.id === 'server-deploy' ? link('journey', 'Open rollback', { id: 'server-hosting', kind: 'primary' }) : ''}
-      </div>
+        ${reviewing && route.id === 'codex-approval' ? journeyLink(route.id, 'declined', 'Decline tool call', 'secondary') : ''}
+        ${verified && !disabled && route.id === 'railway-launch' ? link('connections', 'Open private workspace', { context: 'spoke', kind: 'primary' }) : ''}
+        ${verified && !disabled && route.id === 'server-deploy' ? link('journey', 'Open rollback', { id: 'server-hosting', kind: 'primary' }) : ''}
+      </div>`}
     </div><aside class="panel panel-pad"><h2>${verified ? 'Applied scope' : 'Task scope'}</h2>
-      ${facts([...journey.target, ['Integration', release.name + '@' + release.version]].map(([label, value]) => [label, escapeText(value)]))}
+      ${facts([...journey.target, ['Activation scope', scope], ['Integration', release.name]].map(([label, value]) => [label, escapeText(value)]))}
     </aside></div>`;
 }
 
@@ -192,3 +248,61 @@ function hubConnections() {
       <p>Open a private workspace to manage its app connections and provider grants.</p>
     </div>`;
 }
+
+Object.assign(integrationJourneys, {
+  'railway-update': {
+    context: 'hub', provider: 'railway', label: 'Update a private workspace',
+    location: 'Fractal Synapse · Studio Sandbox · Workspace update',
+    target: [['Private workspace', 'Studio Sandbox'], ['Placement', 'Original Railway project'], ['Installer', 'Reviewed update release']],
+    blocker: ['Renew access to this Railway workspace', 'Use the original Railway workspace grant to resume the saved update.'],
+    connect: 'Reconnect Railway',
+    review: ['Review the workspace update', 'Compare the current and proposed installer pins. Keep the project, volumes, and local Vault in place.'],
+    apply: 'Apply reviewed update',
+    done: ['Workspace update verified', 'The site and API report the selected installer identity and the local setup checks passed.'],
+    evidence: [['Installer pin', 'Matches reviewed release'], ['Site and API', 'Ready'], ['Local Vault and identity', 'Verified']],
+  },
+  'railway-backup': {
+    context: 'spoke', provider: 'railway', label: 'Create a Railway volume backup',
+    location: 'Starter Worker · Staging · Lifecycle',
+    target: [['Railway project', 'Starter Worker'], ['Environment', 'Staging'], ['Volume', 'job-state']],
+    blocker: ['Verify access to the selected volume', 'Confirm the Railway connection can read and back up the mounted volume.'],
+    connect: 'Check backup access',
+    review: ['Review the volume backup', 'Record a recovery point for this mounted volume under the stated retention policy.'],
+    apply: 'Create reviewed backup',
+    done: ['Backup recorded and verified', 'The verification ties the checkpoint to the original volume. Restore is a separate reviewed operation.'],
+    evidence: [['Volume and environment', 'Matched'], ['Recovery point', 'Retained'], ['Destination access', 'Verified']],
+  },
+  'github-build': {
+    context: 'spoke', provider: 'github', label: 'Run GitHub Actions with workload identity',
+    location: 'Starter Web · Staging · Deployments',
+    target: [['Repository', 'fractalsynapse/platfolio-starter-web'], ['Workflow', 'Managed build'], ['Environment', 'Staging']],
+    blocker: ['Authorize this workflow and repository', 'A verified GitHub App grant must cover the repository that owns the selected workflow.'],
+    connect: 'Review GitHub workflow access',
+    review: ['Review Actions dispatch', 'Confirm the workflow and source revision. Accept build evidence only from the matching GitHub Actions OIDC claims.'],
+    apply: 'Dispatch reviewed build',
+    done: ['Build evidence verified', 'The run matches the selected repository, workflow and source revision.'],
+    evidence: [['Workflow run', 'Matched'], ['Workload OIDC', 'Issuer, repository and run verified'], ['Build output', 'Image digest recorded']],
+  },
+  'github-registry': {
+    context: 'spoke', provider: 'github', label: 'Pull a pinned image from GHCR',
+    location: 'Starter Web · Staging · Configuration',
+    target: [['Registry', 'GitHub Container Registry'], ['Resource', 'Starter Web image package'], ['Pull target', 'Reviewed image digest']],
+    blocker: ['GHCR pull access needed', 'Authorize read access to the image package used by this deployment.'],
+    connect: 'Authorize GHCR pull',
+    review: ['Review image access', 'Bind a scoped read grant to this exact repository and digest.'],
+    apply: 'Verify the pinned pull',
+    done: ['GHCR image verified', 'The spoke read the authorized image and verified the digest.'],
+    evidence: [['Repository', 'Matched'], ['Image digest', 'Verified'], ['Grant', 'Read only']],
+  },
+  'codex-approval': {
+    context: 'spoke', provider: 'codex', label: 'Review a Codex tool request',
+    location: 'Platfolio · Support · Support agent',
+    target: [['Support run', 'Feedback triage'], ['Proposed action', 'Save a support reply draft'], ['Project', 'Platfolio']],
+    blocker: ['Codex is waiting for a decision', 'The tool is paused. Review the exact project and proposed action before authorizing it.'],
+    connect: 'Review tool request',
+    review: ['Approve a single tool call', 'Review the draft and the action that writes it to this support project. You can decline and keep the evidence.'],
+    apply: 'Approve tool call',
+    done: ['Tool call completed', 'The approved draft was recorded for the selected run. Sending the reply needs its own approval.'],
+    evidence: [['Tool grant', 'Bound to this action'], ['Run state', 'Resumed'], ['Result', 'Draft saved']],
+  },
+});

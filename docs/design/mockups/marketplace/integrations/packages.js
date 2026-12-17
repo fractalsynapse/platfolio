@@ -3,8 +3,8 @@ const releases = {
   railway: {
     title: 'Railway', name: '@platfolio/railway', version: '0.13.1', publisher: 'Platfolio', mark: 'railway', official: true, hub: true,
     summary: 'Launch private workspaces from the hub. Deploy apps and protect volumes on a spoke.',
-    category: 'Hosting', capabilities: [
-      ['Private workspace management', 'Launch and update a private workspace from the hub.'],
+    category: 'Hosting', categories: ['Backup & storage'], capabilities: [
+      ['Private workspace management', 'Launch and update a private workspace from the hub.', ['hub']],
       ['App hosting', 'Deploy pinned images and attach domains to spoke apps.'],
       ['Volume backups', 'List, schedule and restore backups for Railway volumes.'],
     ],
@@ -13,11 +13,11 @@ const releases = {
   github: {
     title: 'GitHub', name: '@platfolio/github', version: '0.13.0', publisher: 'Platfolio', mark: 'GH', tint: 'ink', official: true, hub: true,
     summary: 'Connect repositories, run Actions and use GitHub Container Registry.',
-    category: 'Source control & CI', capabilities: [
-      ['Repositories', 'Read source and release metadata from approved repositories.'],
+    category: 'Source control & CI', categories: ['Container registries', 'Identity'], capabilities: [
+      ['Repositories', 'Read source and release metadata from approved repositories.', ['hub', 'spoke']],
       ['GitHub Actions', 'Dispatch approved workflows and read their results.'],
       ['Container registry', 'Pull authorized OCI images from GHCR.'],
-      ['Workload identity', 'Verify GitHub Actions OIDC claims for approved jobs.'],
+      ['Workload identity', 'Verify GitHub Actions OIDC claims for approved jobs.', ['hub', 'spoke']],
       ['GitHub sign-in', 'Offer GitHub OAuth to identify a signed-in person.'],
     ],
     destination: 'api.github.com · ghcr.io', scope: 'Selected repositories or image packages',
@@ -25,7 +25,7 @@ const releases = {
   cloudflare: {
     title: 'Cloudflare', name: '@platfolio/cloudflare', version: '0.13.0', publisher: 'Platfolio', mark: 'CF', tint: 'gold', official: true,
     summary: 'Manage DNS records and give apps access to R2 object storage.',
-    category: 'DNS & domains', capabilities: [
+    category: 'DNS & domains', categories: ['Backup & storage'], capabilities: [
       ['Managed DNS', 'Read and update records in the zone you authorize.'],
       ['R2 object storage', 'Bind an S3-compatible bucket to an eligible app.'],
     ],
@@ -65,7 +65,7 @@ const contexts = {
   reviewer: { name: 'Hub administration', team: 'Hub administration', initials: 'PF', subtitle: 'Hub · Installation operator', kind: 'reviewer' },
 };
 
-const categories = ['Hosting', 'Source control & CI', 'DNS & domains', 'Container registries', 'Identity', 'Support & AI'];
+const categories = ['Hosting', 'Source control & CI', 'DNS & domains', 'Container registries', 'Identity', 'Backup & storage', 'Support & AI'];
 const artwork = {
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>',
   arrows: '<path d="m8 10 4 4 4-4"/>',
@@ -98,6 +98,24 @@ const exampleDigests = {
   '@northline/dns@0.9.2': 'sha256:20cafd2330ae980438cb0e11c01783ae40443a7b8e3c597a453b8e6317fef03a',
   '@northline/dns@1.0.0': 'sha256:49496ce0d3eed76bfc7672dbae623fe93cf5337550434b1c48d41d519e55df26',
   '@northline/zone-sync@0.4.0': 'sha256:1aaee2edaeedc5324e2ee8ea1939541d5addd8f9c23ba41a23ae731ad64426a1',
+  '@platfolio/railway@0.13.0': 'sha256:8c1668396f32a00e8a83c1a33421db22f21d0037c6392f4c0104372e625073c0',
+  '@platfolio/railway@0.13.1': 'sha256:f2d23dc3b6fc8871bd1e0523565e0a6d8729e7dea1b33710264b87c84718a519',
+  '@platfolio/railway@0.14.0': 'sha256:844916733a4dcde26ca0e1252125405a997918173c74881d300bcae2c4fda087',
+  '@platfolio/github@0.13.0': 'sha256:0a1d7f8ce47bc529e85d60ab85768fe957afe6ea1c244c7645b829e0b5efdfc2',
+  '@platfolio/github@0.13.1': 'sha256:69274bdb6dcf03c9101a84482365180f4148a58de2e59b30213fe8e5c705a467',
+  '@platfolio/github@0.14.0': 'sha256:aa5b3df5027f0a805b29b1577eab122a5e3de10aed96049e1c562aa67d83ade2',
+  '@platfolio/cloudflare@0.13.0': 'sha256:8032f000790d3741215d4043ca720c9753b56240f493230968378146d87c2097',
+  '@platfolio/cloudflare@0.13.1': 'sha256:fbf47debf7a34e6c9dc009e7b84793cc7f46e868784821d3fcf99f8ea1416ce3',
+  '@platfolio/cloudflare@0.14.0': 'sha256:6da1536bab4792d4b644144cd7dd13178496ba598f68d1f5e7bd13bfc137ae35',
+  '@platfolio/codex@0.13.0': 'sha256:26a9a2db4226245191ad17c98fe3880c5d9f608e4a15d75dbf56086dfff7a7c5',
+  '@platfolio/codex@0.13.1': 'sha256:314513a253a93449586ee85941e1c5165651aebb6c05cb1c5af89e41a8395dcc',
+  '@platfolio/codex@0.14.0': 'sha256:9e9332f66a5babcfcef53ece8309631d322da02d3807a2bd1d6723befa38ed14',
+  '@platfolio/server@0.13.0': 'sha256:e168d7a1c1d8b3d84205c166f9ff86294efd64ef242a17952caa49f067cee892',
+  '@platfolio/server@0.13.1': 'sha256:c7f5b4c566b9c632df5f4e467f8708ac955b0d3bcde97bdd2d9ddc64e7855a5e',
+  '@platfolio/server@0.14.0': 'sha256:2c376d4872feeaf3b745c3528c5fdd226bd19a8cae346ec90fa1230a5ed52d0e',
+  '@northline/zone-tools@1.0.0': 'sha256:fcbdb33ee9e26d3ebb9c07b3b0994c4d73734229ff71a57a376078daa4f058a0',
+  '@northline/zone-tools@1.0.1': 'sha256:cee4fd429ce29f242d22d48c024ce604370040ed7238570c95449c9a382aeef3',
+  '@northline/zone-tools@1.1.0': 'sha256:2e4e2fe0c5e9021f54f6da4ac2d0625e1d34a42519d92fcc85cced5acf8df9cf',
 };
 
 function releaseDigest(release) {
