@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Draft — Marketplace DNS and Server runner fabrics
+
+Propose a team TLS default, runner overrides, preconfigured host setup from the
+owning installation, and per-host enrollment with reviewed rollout waves.
+
 ### Added — Automatic TLS for private Server runners
 
 The Linux installer can issue a wildcard certificate through Cloudflare DNS-01

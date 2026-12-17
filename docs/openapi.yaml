@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.35
+  version: 0.1.36
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2362,10 +2362,12 @@ paths:
         Reissue an execute lease only after readback confirms the reviewed intent can safely continue. Deduplicate
         equivalent claims using the same request key until that lease expires. A new claim after expiry requires a
         new key.
+        A profile-installed hub runner uses the issuer-scoped installation proof for the same target and binding. A spoke binding can never claim a hub placement.
       tags: [ Server runners ]
       x-installation: hub
       security:
         - ServerRunnerProof: []
+        - ServerRunnerInstallationProof: []
       x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
       parameters:
         - { $ref: "#/components/parameters/Idempotency" }
@@ -2399,10 +2401,12 @@ paths:
         repeating its transition. Revocation or expiry rejects new events and stops future starts. Preserve
         uncertain outcomes for started work; never infer success from loss of contact or from a heartbeat. Return
         only sanitized typed evidence through the operation journal.
+        A profile-installed hub runner uses the issuer-scoped installation proof for the same target and binding. A spoke binding can never claim a hub placement.
       tags: [ Server runners ]
       x-installation: hub
       security:
         - ServerRunnerProof: []
+        - ServerRunnerInstallationProof: []
       x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
       parameters:
         - name: jobId
@@ -3375,7 +3379,8 @@ paths:
       operationId: validateIntegrationPackage
       summary: Validate an exact npm release in the owning spoke
       description: Verify package bytes and compatibility. Private npm access uses the locally authorized package
-        grant. The release is not executed.
+        grant. Validate any declared native distribution descriptor and artifact signatures without executing them.
+        Report local publisher trust separately from npm validation. The release is not executed.
       tags:
         - Integrations
       x-installation: spoke
@@ -3788,7 +3793,8 @@ paths:
       summary: Record a human hub integration review decision
       description: Require an interactive hub administrator. Match reviewed status and digest. Official admission
         requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes.
-        Withdrawal blocks new hub use.
+        Withdrawal blocks new hub use. When a release declares a native distribution, bind its descriptor digest
+        and verified artifact evidence to the same review. An npm approval does not grant local native installer trust.
       tags:
         - Integrations
       x-installation: hub
@@ -6421,6 +6427,666 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-tls-policy:
+    get:
+      operationId: getServerRunnerTlsPolicy
+      summary: Read the team TLS default
+      description: >-
+        Return the effective default, revision and eligible admitted DNS challenge adapters. Include a capability
+        and zone match or an actionable blocker. Check current team ownership before reading.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerTlsPolicy" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: setServerRunnerTlsPolicy
+      summary: Save the team TLS default
+      description: >-
+        Require interactive owner step-up and the current revision. Resolve the exact binding, DNS zone and
+        approved package. A change affects subsequent rollout reviews. Existing hosts retain the last applied
+        policy until a reviewed rollout succeeds.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:configure, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerTlsPolicyWrite" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerTlsPolicy" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runners/{runnerId}/tls-policy:
+    get:
+      operationId: getServerRunnerTlsOverride
+      summary: Read effective and applied TLS policy for a runner
+      description: >-
+        Resolve an existing legacy hub runner or issuer-owned managed runner. Return the desired preference and its
+        source beside the last applied pin and observed TLS state. Pending new hosts are covered by the rollout
+        target.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerTlsOverride" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: setServerRunnerTlsOverride
+      summary: Save or clear a runner TLS override
+      description: >-
+        Require interactive owner step-up. Compare this override revision and the runner binding revision. A clear
+        resumes inheritance in the next review. Commit no DNS, timer or listener changes until an exact rollout
+        applies.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:configure, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerTlsOverrideWrite" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerTlsOverride" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runners/{runnerId}/binding-revocation:
+    post:
+      operationId: revokeServerRunnerProfileBinding
+      summary: Revoke a managed runner at its issuing installation
+      description: >-
+        Require fresh interactive team-owner step-up and the exact binding revision. Atomically fence new
+        setup, placement and job claims, revoke outstanding tickets and leases for this binding, and retain
+        placement and authorization evidence. Reconcile started work on its original placement. The runner
+        disables managed DNS writes after observing revocation. Preserve existing services and certificates.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:manage, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerRevocation" }
+      responses:
+        "200":
+          description: Revoked binding evidence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerProfileReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-fabrics:
+    get:
+      operationId: listServerFabrics
+      summary: List the team’s Server fabrics
+      description: >-
+        List only the addressed installation and team’s private network fabrics. Bind cursors to actor, authority
+        and filters.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: cursor, in: query, schema: { $ref: "#/components/schemas/Cursor" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerFabricPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: createServerFabric
+      summary: Create a Server fabric
+      description: >-
+        Record the operator-owned network description and address allowances. Establish no network peering or
+        placement authority for any enrolled host.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:configure, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerFabricSettings" }
+      responses:
+        "201":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerFabric" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-fabrics/{fabricId}:
+    get:
+      operationId: getServerFabric
+      summary: Read a fabric and its runner inventory
+      description: >-
+        Return observed per-host capacity, current work and valid placement purposes. Missing, stale and
+        unreachable evidence keeps a runner ineligible. Do not infer shared disk, storage or spare capacity across
+        the group.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: fabricId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: cursor, in: query, schema: { $ref: "#/components/schemas/Cursor" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerFabricDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: updateServerFabric
+      summary: Update the fabric settings
+      description: >-
+        Compare the current revision. A changed network fence invalidates affected unapplied reviews. Reconcile
+        active membership before accepting a narrower range that excludes any bound runner.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:configure, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: fabricId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerFabricUpdate" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerFabric" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans:
+    post:
+      operationId: planServerRunnerRollout
+      summary: Preview a Server runner rollout
+      description: >-
+        Resolve exact reviewed release artifacts, target and issuer scope, TLS revisions, capacity preconditions
+        and ordered waves. On a hub require approved official releases. On a spoke native fork admission
+        additionally requires local operator publisher trust. Report blockers without creating installation
+        profiles or tickets. Approve and apply through the shared plan journal.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:plan, effect: preview }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: fabricId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerRolloutInput" }
+      responses:
+        "201":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}:
+    get:
+      operationId: getServerRunnerRollout
+      summary: Read Server runner rollout status
+      description: >-
+        The rollout ID equals its applied operation ID. Return the recorded per-target progress, current wave,
+        blockers, expected pins and observed readiness. The issuer advances the wave only after verified readiness
+        for every target in the preceding wave.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRollout" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/setup:
+    get:
+      operationId: downloadServerRunnerHostSetup
+      summary: Download a preconfigured host setup
+      description: >-
+        First-party owner download for an active reviewed target whose wave permits setup. Verify current
+        authority, exact artifact and profile freshness before issuing a signed envelope. The browser can bundle
+        the signed profile with the attested launcher and generated command. The response and download contain no
+        enrollment ticket or credential values.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:setup, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: targetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerHostSetup" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/setup-tickets:
+    post:
+      operationId: issueServerRunnerTargetTicket
+      summary: Reveal a one-use setup ticket for this target
+      description: >-
+        Require fresh owner step-up and an open wave. Bind the ticket verifier to exactly this target, profile
+        digest, issuer, rollout revision and allowed action. Issue for at most 15 minutes. A reset invalidates only
+        this target’s unused ticket. An idempotent retry cannot disclose the ticket again. For upgrades require
+        proof of the already registered runner key during redemption.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:setup, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: targetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerTicketWrite" }
+      responses:
+        "201":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerTargetTicket" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}/wave-tickets:
+    post:
+      operationId: issueServerRunnerWaveTickets
+      summary: Deliver separate setup tickets for selected hosts in the open wave
+      description: >-
+        Require interactive team-owner step-up and the exact rollout revision. Validate every selected target and
+        signed profile digest in the current wave before issuing any ticket. Atomically issue distinct one-use
+        tickets with the same constraints as single-host setup. Keep them out of commands, setup downloads,
+        audit logs and MCP. An idempotent retry does not disclose ticket values again.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:setup, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerWaveTicketWrite" }
+      responses:
+        "201":
+          description: Separate host tickets for protected operator delivery
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ tickets ]
+                properties:
+                  tickets: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunnerTargetTicket" } }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision:
+    post:
+      operationId: decideServerRunnerRolloutTarget
+      summary: Approve or reject the target’s runner fingerprint
+      description: >-
+        Require current interactive owner step-up and the exact pending review digest. Compare the fingerprint
+        through an operator-controlled channel. An independently pre-reviewed key match can satisfy this decision
+        as part of the applied rollout. A mismatch requires a new reviewed setup. Reject and approval outcomes are
+        recorded per target.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:approve, effect: approval }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: targetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerRegistrationDecision" }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRolloutTarget" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runner-installations/enrollment-challenges:
+    post:
+      operationId: challengeServerRunnerProfileEnrollment
+      summary: Challenge a runner presenting an exact install profile
+      description: >-
+        Accept the per-target setup ticket for the addressed issuer only. Recheck the signed profile digest,
+        current rollout wave, expiry, permitted platform, reviewed private listener address and expected host
+        or previously registered key before
+        returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at
+        enrollment.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - ServerRunnerSetupTicket: []
+      x-policy: { actor: server_runner_bootstrap, scope: runner_target, capability: server-runners:enroll, effect: record }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerProfileEnrollment" }
+      responses:
+        "201":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerProfileChallenge" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runner-installations/registrations:
+    post:
+      operationId: registerServerRunnerProfile
+      summary: Register a runner for the reviewed profile and target
+      description: >-
+        Verify ticket, exact signed challenge bytes, wire audience, proof and rollover history. Consume the ticket
+        atomically with binding or registration journal creation. While the original challenge is valid, an
+        identical signed request with the same ticket and request key returns the original receipt. Reject other
+        attempts to reuse the ticket. A registration outside its approved wave cannot publish DNS or accept jobs.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - ServerRunnerSetupTicket: []
+      x-policy: { actor: server_runner_bootstrap, scope: runner_target, capability: server-runners:enroll, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerEnrollmentProof" }
+      responses:
+        "201":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerProfileReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runner-installations/bindings/{runnerId}:
+    get:
+      operationId: getServerRunnerProfileBinding
+      summary: Read the machine’s own approved runner binding
+      description: >-
+        Verify the registered signature for the exact issuer, target and request. Return the current rollout
+        approval, binding or revocation evidence. No access to other runners, DNS credentials or pending setup
+        tickets.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - ServerRunnerInstallationProof: []
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: read }
+      parameters:
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerProfileReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runner-installations/bindings/{runnerId}/heartbeats:
+    post:
+      operationId: recordServerRunnerProfileHeartbeat
+      summary: Verify approved profile, capacity and TLS evidence
+      description: >-
+        Verify the exact binding and installed package, current rollout target and profile digest. Mark ready only
+        when required observed checks and TLS evidence pass. Fence stale bindings, stopped waves and revoked
+        registrations. A certificate renewal can update evidence for the same applied profile without reissuing a
+        setup ticket.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - ServerRunnerInstallationProof: []
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
+      parameters:
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerProfileHeartbeat" }
+      responses:
+        "200":
+          description: Result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerProfileReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /plans/{planId}:
     get:
       operationId: getPlan
@@ -6458,6 +7124,8 @@ paths:
       description: Require the authorized human to confirm through the first-party review flow. Check step-up when
         required and bind the approval record to the intended executor and current authority. A spoke-initiated
         workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review.
+        A Server runner rollout requires fresh step-up by the team owner at the installation that issued the review.
+        Bind acceptance of any displayed ACME agreement to its exact version in the review. An approval authorizes only the reviewed DNS challenge scope.
         Approval ID is not independent authority.
       x-installation: both
       security:
@@ -6507,6 +7175,9 @@ paths:
         review mediates the signed Hub application and retains the same journaled operation on replay.
         Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact
         runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job.
+        Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID
+        to this operation and fence the reviewed package, fabric, team TLS default, each runner TLS override and
+        each existing binding before opening a wave.
       x-installation: both
       security:
         - Operator: []
@@ -6586,7 +7257,9 @@ paths:
       description: Use the same operation and durable request intent. Resolve uncertain provider outcomes first.
         If authority, target, expected state or approved inputs changed, require a new plan. Server runner operation
         retries require an interactive hub owner and reconciliation on the original runner and placement. Spoke-initiated
-        workspace update retries require an interactive local owner.
+        workspace update retries require an interactive local owner. Server runner rollout retries require an
+        interactive owner at the original issuer. Reconcile affected targets with the same authorized pins.
+        Preserve ready targets and keep later waves closed until the current wave is verified.
       x-installation: both
       security:
         - Operator: []
@@ -6621,7 +7294,9 @@ paths:
       summary: Cancel an operation before its irreversible boundary
       description: For a Server runner job require an interactive hub team owner. Cancellation atomically fences
         an unstarted lease. Once the job's start has been acknowledged, require reconciliation through the
-        recorded operation and reject cancellation.
+        recorded operation and reject cancellation. For a Server runner rollout require an interactive team owner
+        at its issuer. Revoke unused setup tickets and prevent new setup in remaining waves. Preserve ready
+        targets and reconcile started changes through the recorded operation before resolving cancellation.
       tags: [ Change journal ]
       x-installation: both
       security:
@@ -11197,6 +11872,16 @@ components:
       scheme: bearer
       description: Opaque high-entropy one-time setup code for this hub and team. Use only for challenge and registration
         over HTTPS. Check the expiry, setup revision and one-way verifier. Never treat it as an Operator or runner proof.
+    ServerRunnerSetupTicket:
+      type: http
+      scheme: bearer
+      description: Opaque per-target setup bearer used only for challenge and registration. Bind the verifier to the issuer installation, team, exact reviewed target and profile digest, approved wave, setup revision and expiry. Never grant Operator or runner channel access with the ticket.
+    ServerRunnerInstallationProof:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Require protected type platfolio-server-runner-installation-proof+jwt and alg Ed25519. Resolve the registered key by runner subject within the addressed issuer installation. Bind aud to the exact issuer API origin, iss and sub to the runner ID, issuer role, installation ID, team ID, target ID, and registered install profile digest. Bind HTTP method, exact encoded request path, SHA-256 of the body bytes and the Idempotency-Key when present. Allow at most 60 seconds between iat and exp and reject reused jti. Recheck rollout and binding state before any state change. Keep the legacy hub proof type distinct.
     ServerRunnerProof:
       type: http
       scheme: bearer
@@ -11353,6 +12038,27 @@ components:
       required:
         - package
         - version
+    IntegrationNativeDistributionEvidence:
+      type: object
+      additionalProperties: false
+      required: [ descriptorDigest, publisherKeyId, targets ]
+      properties:
+        descriptorDigest: { $ref: "#/components/schemas/Digest" }
+        publisherKeyId: { $ref: "#/components/schemas/Id" }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [ target, launcherDigest, artifactDigest, protocol ]
+            properties:
+              target: { $ref: "#/components/schemas/Id" }
+              launcherDigest: { $ref: "#/components/schemas/Digest" }
+              artifactDigest: { $ref: "#/components/schemas/Digest" }
+              protocol: { $ref: "#/components/schemas/Id" }
+      description: Immutable digest and signature evidence for an integration-owned native distribution. The exact npm artifact binds the descriptor digest. Verify all referenced signatures, digests and publisher proof without executing binaries. Omit private source locators and credentials from projections. Marketplace review and host-native publisher trust are independent requirements.
     IntegrationPackageRelease:
       type: object
       additionalProperties: false
@@ -11386,6 +12092,7 @@ components:
           type: string
           minLength: 1
           maxLength: 160
+        nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
       required:
         - id
         - package
@@ -11485,6 +12192,11 @@ components:
             minLength: 1
             maxLength: 80
         expiresAt: *a5
+        nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
+        nativePublisherTrust:
+          type: string
+          enum: [ trusted, operator_trust_required ]
+          description: Installation-local native publisher status. It is separate from npm package validation and is present only for a declared native distribution.
       required:
         - id
         - package
@@ -11573,6 +12285,7 @@ components:
           maxLength: 4000
         submittedAt: *a5
         releaseId: *a3
+        nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
       required:
         - id
         - package
@@ -11604,6 +12317,9 @@ components:
             - approve_and_publish
             - withdraw
         expectedDigest: *a4
+        expectedNativeDescriptorDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Required to approve and publish a submission with native distribution evidence. It must match the exact descriptor in review.
         reason:
           type: string
           minLength: 1
@@ -12057,6 +12773,449 @@ components:
           type: string
           enum: [ unconfigured, verifying, ready, failed ]
         next: { $ref: "#/components/schemas/Link" }
+    ServerRunnerIssuerScope:
+      type: object
+      additionalProperties: false
+      required: [ installationId, installationRole, teamId ]
+      properties:
+        installationId: { $ref: "#/components/schemas/Id" }
+        installationRole: { $ref: "#/components/schemas/InstallationRole" }
+        teamId: { $ref: "#/components/schemas/Id" }
+      description: Resolve issuer and team from the addressed installation and verified authority. Hub runner bindings authorize hub workspace placements. A spoke owns its local runner bindings and app authority.
+    ServerRunnerAcmeAuthority:
+      type: object
+      additionalProperties: false
+      required: [ directory, agreement, agreementDigest ]
+      properties:
+        directory: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        agreement: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        agreementDigest: { $ref: "#/components/schemas/Digest" }
+      description: Issuer-approved ACME directory and exact subscriber agreement version shown in review. Do not fetch a user-supplied directory during preview. Save acceptance for this certificate order and policy.
+    ServerRunnerPrivateAddress:
+      type: string
+      maxLength: 45
+      description: An exact RFC 1918 IPv4 or unique local IPv6 address assigned to the destination host. A fabric review validates membership and rejects wildcard, loopback, public and ambiguous addresses.
+    ServerRunnerLocalSlot:
+      type: string
+      pattern: '^[a-z][a-z0-9_-]{0,62}$'
+      description: Operator-defined name of protected material on the runner. Resolve it through the local broker. Do not accept a secret or filesystem path in this field.
+    ServerRunnerTlsPreference:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ mode, certificateSlot, keySlot ]
+          properties:
+            mode: { const: existing_certificate }
+            certificateSlot: { $ref: "#/components/schemas/ServerRunnerLocalSlot" }
+            keySlot: { $ref: "#/components/schemas/ServerRunnerLocalSlot" }
+        - type: object
+          additionalProperties: false
+          required: [ mode, dnsReleaseId, bundleDigest, zoneId, zoneName, credentialSlot ]
+          properties:
+            mode: { const: dns_01 }
+            dnsReleaseId: { $ref: "#/components/schemas/Id" }
+            bundleDigest: { $ref: "#/components/schemas/Digest" }
+            zoneId: { $ref: "#/components/schemas/Id" }
+            zoneName: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+            credentialSlot: { $ref: "#/components/schemas/ServerRunnerLocalSlot" }
+      description: Pin the admitted DNS release and activated capability for this issuer and runner. Match the authoritative zone or a verified delegation before writes. The host resolves both modes locally. The installed certificate and issuer policy survive a desired preference edit until a new rollout is applied.
+    ServerRunnerDnsChoice:
+      type: object
+      additionalProperties: false
+      required: [ releaseId, packageName, bundleDigest, state ]
+      properties:
+        releaseId: { $ref: "#/components/schemas/Id" }
+        packageName: { type: string, minLength: 1, maxLength: 214 }
+        bundleDigest: { $ref: "#/components/schemas/Digest" }
+        state: { type: string, enum: [ available, activation_required, withdrawn, incompatible ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      description: A visibility-filtered Marketplace DNS release with the declared runner ACME challenge capability. A visible release conveys no authorization to edit a DNS zone.
+    ServerRunnerPolicyRevision:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+      description: Zero means no saved policy or override revision. Compare the exact current revision on write.
+    ServerRunnerTlsPolicy:
+      type: object
+      additionalProperties: false
+      required: [ scope, revision, defaultPreference, dnsChoices ]
+      properties:
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        revision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        defaultPreference: { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+        dnsChoices: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunnerDnsChoice" } }
+      description: With no saved default use existing_certificate and conventional certificate and key slot names. Only new reviews resolve this default automatically.
+    ServerRunnerTlsPolicyWrite:
+      type: object
+      additionalProperties: false
+      required: [ expectedRevision, preference ]
+      properties:
+        expectedRevision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        preference: { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+    ServerRunnerTlsOverrideWrite:
+      type: object
+      additionalProperties: false
+      required: [ expectedRevision, expectedBindingRevision, override ]
+      properties:
+        expectedRevision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        override:
+          oneOf:
+            - { type: 'null' }
+            - { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+          description: Null inherits the current team default in the next reviewed rollout.
+    ServerRunnerTlsEvidence:
+      type: object
+      additionalProperties: false
+      required: [ state, checkedAt ]
+      properties:
+        state: { type: string, enum: [ pending, verified, expiring, renewal_blocked, invalid ] }
+        checkedAt: { $ref: "#/components/schemas/Timestamp" }
+        certificateFingerprint: { $ref: "#/components/schemas/Digest" }
+        validUntil: { $ref: "#/components/schemas/Timestamp" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      allOf:
+        - if: { properties: { state: { const: verified } } }
+          then: { required: [ certificateFingerprint, validUntil ] }
+      description: Record observed ingress certificate metadata. Return typed status and redacted blockers. Omit certificate contents, challenges, tokens and provider logs.
+    ServerRunnerTlsOverride:
+      type: object
+      additionalProperties: false
+      required: [ scope, runnerId, bindingRevision, revision, teamRevision, source, desired, override ]
+      properties:
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        revision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        teamRevision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        source: { type: string, enum: [ team_default, runner_override ] }
+        override:
+          oneOf:
+            - { type: 'null' }
+            - { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+        desired: { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+        applied: { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+        observed: { $ref: "#/components/schemas/ServerRunnerTlsEvidence" }
+    ServerFabricSettings:
+      type: object
+      additionalProperties: false
+      required: [ name, network, privateRanges ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        network: { type: string, enum: [ vpn, lan ] }
+        privateRanges:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items: { type: string, pattern: '^[A-Fa-f0-9:.]+/[0-9]{1,3}$', maxLength: 49 }
+          description: Canonical private IPv4 or unique local IPv6 CIDRs routed by the operator. Validate network family, prefix and overlap before saving.
+    ServerFabricUpdate:
+      type: object
+      additionalProperties: false
+      required: [ expectedRevision, settings ]
+      properties:
+        expectedRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        settings: { $ref: "#/components/schemas/ServerFabricSettings" }
+    ServerFabric:
+      type: object
+      additionalProperties: false
+      required: [ id, scope, revision, settings, runnerCount ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        settings: { $ref: "#/components/schemas/ServerFabricSettings" }
+        runnerCount: { type: integer, minimum: 0 }
+    ServerFabricPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerFabric" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServerRunnerObservedCapacity:
+      type: object
+      additionalProperties: false
+      required: [ observedAt, cpuCores, memoryBytes, storageBytes, availableStorageBytes ]
+      properties:
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        cpuCores: { type: integer, minimum: 1, maximum: 65536 }
+        memoryBytes: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        storageBytes: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        availableStorageBytes: { type: integer, minimum: 0, maximum: 9007199254740991 }
+      description: Signed host observation for the placement filesystem and compute resources. Available storage cannot exceed total storage. Use with fresh readiness and known reservations, with each placement resolved to one eligible host.
+    ServerFabricMember:
+      type: object
+      additionalProperties: false
+      required: [ runnerId, label, bindingRevision, host, privateAddress, state, placementCount ]
+      properties:
+        runnerId: { $ref: "#/components/schemas/Id" }
+        label: { $ref: "#/components/schemas/Slug" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        host: { $ref: "#/components/schemas/ServerRunnerHost" }
+        privateAddress: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+        state: { type: string, enum: [ checking, ready, offline, held, revoked ] }
+        placementCount: { type: integer, minimum: 0 }
+        observedCapacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
+        lastHeartbeatAt: { $ref: "#/components/schemas/Timestamp" }
+        tls: { $ref: "#/components/schemas/ServerRunnerTlsEvidence" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+    ServerFabricDetail:
+      type: object
+      additionalProperties: false
+      required: [ fabric, members ]
+      properties:
+        fabric: { $ref: "#/components/schemas/ServerFabric" }
+        members: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerFabricMember" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServerRunnerInstallerPlatform:
+      type: string
+      enum: [ debian-x86_64, debian-arm64, rhel-x86_64, rhel-arm64 ]
+    ServerRunnerNativePackage:
+      type: object
+      additionalProperties: false
+      required: [ integrationReleaseId, bundleDigest, descriptorDigest, platform, launcher, launcherDigest, artifact, artifactDigest, publisherKeyId, protocol ]
+      properties:
+        integrationReleaseId: { $ref: "#/components/schemas/Id" }
+        bundleDigest: { $ref: "#/components/schemas/Digest" }
+        descriptorDigest: { $ref: "#/components/schemas/Digest" }
+        platform: { $ref: "#/components/schemas/ServerRunnerInstallerPlatform" }
+        launcher: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        launcherDigest: { $ref: "#/components/schemas/Digest" }
+        artifact: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        artifactDigest: { $ref: "#/components/schemas/Digest" }
+        publisherKeyId: { $ref: "#/components/schemas/Id" }
+        protocol: { const: server-runner-profile-v1 }
+      description: Pins from admitted Server integration release evidence. Prove native artifact and launcher signatures and confirm the publisher under local installation policy before executing. A community npm activation never implies native publisher trust.
+    ServerRunnerTargetIntent:
+      type: object
+      additionalProperties: false
+      required: [ label, hostname, privateAddress, workspaceDomain, platform ]
+      properties:
+        label: { $ref: "#/components/schemas/Slug" }
+        hostname: { $ref: "#/components/schemas/ServerRunnerHost/properties/hostname" }
+        privateAddress: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+        workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        platform: { $ref: "#/components/schemas/ServerRunnerInstallerPlatform" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        expectedHostKey: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        override: { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+      dependentRequired:
+        runnerId: [ expectedBindingRevision ]
+        expectedBindingRevision: [ runnerId ]
+      description: Existing placements require the current runner ID and binding revision. A proposed key for enrollment must be established through an operator-controlled host identity channel. Use a separate unique listener and suffix per target. Setting an override here uses the exact saved plan; durable preference edits also have explicit versioned operations.
+    ServerRunnerRolloutInput:
+      type: object
+      additionalProperties: false
+      required: [ action, expectedFabricRevision, expectedTlsPolicyRevision, integrationReleaseId, targets, waves ]
+      properties:
+        action: { type: string, enum: [ enroll, reconfigure, upgrade ] }
+        expectedFabricRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        expectedTlsPolicyRevision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        integrationReleaseId: { $ref: "#/components/schemas/Id" }
+        targets: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunnerTargetIntent" } }
+        waves:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: "#/components/schemas/Slug" } }
+      description: Waves use target labels which must be unique across targets. Every label appears in exactly one wave. An upgrade or reconfiguration addresses only an existing binding. A reconfiguration keeps the installed package pin. Current deployment compatibility, work and recovery are reviewed before opening an upgrade wave.
+    ServerRunnerProfileTarget:
+      type: object
+      additionalProperties: false
+      required: [ targetId, scope, fabricId, label, hostname, privateAddress, workspaceDomain, issuer, api, package, tls, tlsSource, tlsPolicyRevision, tlsOverrideRevision ]
+      properties:
+        targetId: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        fabricId: { $ref: "#/components/schemas/Id" }
+        label: { $ref: "#/components/schemas/Slug" }
+        hostname: { $ref: "#/components/schemas/ServerRunnerHost/properties/hostname" }
+        privateAddress: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+        workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        issuer: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        api: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        package: { $ref: "#/components/schemas/ServerRunnerNativePackage" }
+        tls: { $ref: "#/components/schemas/ServerRunnerTlsPreference" }
+        tlsSource: { type: string, enum: [ team_default, runner_override, rollout_override ] }
+        tlsPolicyRevision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        tlsOverrideRevision: { $ref: "#/components/schemas/ServerRunnerPolicyRevision" }
+        acmeAuthority: { $ref: "#/components/schemas/ServerRunnerAcmeAuthority" }
+        expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        expectedHostKey: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+      allOf:
+        - if: { properties: { tls: { properties: { mode: { const: dns_01 } } } } }
+          then: { required: [ acmeAuthority ] }
+      description: Review target and preconfigured install settings. Pair the selected certificate mode with the required local slots. The override revision is zero for a target without a saved override. Preserve the separate owner binding on each workspace launch. Do not place credential, ticket or private key values here.
+    ServerRunnerRolloutPlanDetails:
+      type: object
+      additionalProperties: false
+      required: [ fabricId, fabricRevision, action, targets, waves ]
+      properties:
+        fabricId: { $ref: "#/components/schemas/Id" }
+        fabricRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        action: { $ref: "#/components/schemas/ServerRunnerRolloutInput/properties/action" }
+        targets: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunnerProfileTarget" } }
+        waves: { $ref: "#/components/schemas/ServerRunnerRolloutInput/properties/waves" }
+      description: Bind the resolved configuration and exact reviewed evidence in the plan digest. The browser review records acceptance of applicable ACME terms for managed issuance and separately authorizes the DNS scope. Legacy flags are outside this profile flow.
+    ServerRunnerRolloutTarget:
+      type: object
+      additionalProperties: false
+      required: [ target, state ]
+      properties:
+        target: { $ref: "#/components/schemas/ServerRunnerProfileTarget" }
+        state: { type: string, enum: [ waiting_wave, eligible, ticket_issued, pending_approval, checking, ready, failed, rejected, revoked ] }
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        ticketExpiresAt: { $ref: "#/components/schemas/Timestamp" }
+        completedAt: { $ref: "#/components/schemas/Timestamp" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        fingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        reviewDigest: { $ref: "#/components/schemas/Digest" }
+        tls: { $ref: "#/components/schemas/ServerRunnerTlsEvidence" }
+        observedCapacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+    ServerRunnerRollout:
+      type: object
+      additionalProperties: false
+      required: [ id, planId, scope, fabricId, revision, state, currentWave, waves, targets ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        planId: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        fabricId: { $ref: "#/components/schemas/Id" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        state: { type: string, enum: [ awaiting_install, checking, paused, succeeded, cancelled ] }
+        currentWave: { type: integer, minimum: 1, maximum: 100 }
+        waves: { $ref: "#/components/schemas/ServerRunnerRolloutInput/properties/waves" }
+        targets: { type: array, minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunnerRolloutTarget" } }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+    ServerRunnerInstallProfile:
+      type: object
+      additionalProperties: false
+      required: [ format, signerId, payload, installProfileDigest, signature ]
+      properties:
+        format: { const: platfolio-server-install-profile-v1 }
+        signerId: { $ref: "#/components/schemas/Id" }
+        payload:
+          type: string
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 65536
+          description: Unpadded base64url of the exact UTF-8 ServerRunnerInstallProfilePayload bytes. Do not reserialize for verification.
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        signature:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{86}$'
+          description: Ed25519 signature over the ASCII profile format, a zero byte and the decoded payload bytes. Validate the issuer's trusted profile signer and SHA-256 of the decoded payload.
+    ServerRunnerInstallProfilePayload:
+      type: object
+      additionalProperties: false
+      required: [ rolloutId, rolloutRevision, planDigest, action, target, expiresAt ]
+      properties:
+        rolloutId: { $ref: "#/components/schemas/Id" }
+        rolloutRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        planDigest: { $ref: "#/components/schemas/Digest" }
+        action: { $ref: "#/components/schemas/ServerRunnerRolloutInput/properties/action" }
+        target: { $ref: "#/components/schemas/ServerRunnerProfileTarget" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+      description: The signed non-secret host configuration is immutable. Check the exact issuer, target, artifact and valid rollout. Its lifetime is at most 24 hours and may be ended by revocation, replacement or cancellation. Resolve a fresh reviewed setup before continuing when stale.
+    ServerRunnerHostSetup:
+      type: object
+      additionalProperties: false
+      required: [ profile, target, profileFileName ]
+      properties:
+        profile: { $ref: "#/components/schemas/ServerRunnerInstallProfile" }
+        target: { $ref: "#/components/schemas/ServerRunnerProfileTarget" }
+        profileFileName: { type: string, pattern: '^[a-z0-9-]{1,100}\.json$' }
+      description: The first-party browser can serialize this signed envelope and verified launcher into its host setup download. The profile remains unchanged. The generated install command references that file and reads its separate ticket from a prompt or protected input. The command contains no ticket value.
+    ServerRunnerTicketWrite:
+      type: object
+      additionalProperties: false
+      required: [ expectedRolloutRevision, installProfileDigest ]
+      properties:
+        expectedRolloutRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+    ServerRunnerWaveTicketWrite:
+      type: object
+      additionalProperties: false
+      required: [ expectedRolloutRevision, targets ]
+      properties:
+        expectedRolloutRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [ targetId, installProfileDigest ]
+            properties:
+              targetId: { $ref: "#/components/schemas/Id" }
+              installProfileDigest: { $ref: "#/components/schemas/Digest" }
+      description: Each target ID appears once and must resolve to the exact profile and current wave of this rollout.
+    ServerRunnerTargetTicket:
+      type: object
+      additionalProperties: false
+      required: [ targetId, installProfileDigest, expiresAt, ticket ]
+      properties:
+        targetId: { $ref: "#/components/schemas/Id" }
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        ticket: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      description: The one-time delivery response is owner interactive and no-store. Keep this value out of URL parameters, profile downloads, arguments, audit logs and MCP.
+    ServerRunnerProfileEnrollment:
+      type: object
+      additionalProperties: false
+      required: [ installProfileDigest, signingPublicKey, host, privateAddress ]
+      properties:
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        signingPublicKey: { $ref: "#/components/schemas/ServerRunnerEnrollmentRequest/properties/signingPublicKey" }
+        host: { $ref: "#/components/schemas/ServerRunnerHost" }
+        privateAddress: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+    ServerRunnerProfileChallenge:
+      type: object
+      additionalProperties: false
+      required: [ id, scope, targetId, expiresAt, signingBytes ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        targetId: { $ref: "#/components/schemas/Id" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        signingBytes:
+          type: string
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 8192
+          description: Unpadded base64url of the exact domain-separated enrollment transcript. Bind issuer API origin and scope, target, profile digest, rollout revision, challenge, expiry, request nonce and proposed public key and host evidence. Expire within 120 seconds and no later than the setup ticket. The runner validates these bytes before signing. For an existing binding use its approved key fingerprint.
+    ServerRunnerProfileReceipt:
+      type: object
+      additionalProperties: false
+      required: [ scope, targetId, runnerId, fingerprint, installProfileDigest, state ]
+      properties:
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        targetId: { $ref: "#/components/schemas/Id" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        fingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        state: { type: string, enum: [ pending_approval, checking, ready, failed, rejected, revoked ] }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+      allOf:
+        - if: { properties: { state: { enum: [ checking, ready ] } } }
+          then: { required: [ bindingRevision ] }
+    ServerRunnerProfileHeartbeat:
+      type: object
+      additionalProperties: false
+      required: [ bindingRevision, installProfileDigest, artifactDigest, privateAddress, preflight, capacity, tls ]
+      properties:
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        artifactDigest: { $ref: "#/components/schemas/Digest" }
+        privateAddress: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+        preflight: { $ref: "#/components/schemas/ServerRunnerPreflight" }
+        capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
+        tls: { $ref: "#/components/schemas/ServerRunnerTlsEvidence" }
+      description: Report fresh evidence over registered key proof. Bind the capacity measurement and leaf certificate observation to the exact installed profile. Validate private ingress HTTPS and the expected certificate identity before reporting passed. Use the issuer clock for freshness and wave advancement.
     ServerRunnerScope:
       type: object
       additionalProperties: false
@@ -14335,6 +15494,7 @@ components:
       required: [ id, digest, scope, action, approval, expiresAt, blockers, changes ]
       properties:
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
+        serverRunnerRollout: { $ref: "#/components/schemas/ServerRunnerRolloutPlanDetails" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"
           description: The exact evidence recorded for a custom private Platfolio build.
@@ -14376,6 +15536,13 @@ components:
           items: { $ref: "#/components/schemas/Observation" }
         review: { $ref: "#/components/schemas/Link" }
       allOf:
+        - if: { required: [ serverRunnerRollout ] }
+          then:
+            required: [ review ]
+            properties:
+              action: { const: roll_out_server_runners }
+              approval: { const: human_step_up }
+              scope: { required: [ teamId ] }
         - if: { required: [ serverSpoke ] }
           then:
             required: [ proposed, review ]
@@ -14414,6 +15581,12 @@ components:
       properties:
         digest: { $ref: "#/components/schemas/Digest" }
         intendedExecutorGrantId: { $ref: "#/components/schemas/Id" }
+        acceptedAcmeAgreements:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Digest" }
+          description: For a Server runner rollout with automated TLS, require explicit owner acceptance of the exact agreement digests in the reviewed targets. Omit for the existing-certificate choice and unrelated plan actions.
     Approval:
       type: object
       additionalProperties: false

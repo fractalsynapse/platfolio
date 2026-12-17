@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.12
+version: 0.1.13
 governance:
   state: locked
   approval:
@@ -459,7 +459,7 @@ routes:
     roleOperations:
       spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
     description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
-      holds its private connection secrets. On the hub, link to the team's Server runner inventory.
+      holds its private connection secrets. Link to the owning installation's Server runner inventory on both roles.
   server-runner-installer:
     label: Server runner installer
     path: /install/server-runner.sh
@@ -474,11 +474,67 @@ routes:
     label: Server runners
     path: /dashboard/teams/{teamSlug}/connections/server-runners
     parent: connections
-    role: hub
+    role: both
     access: team_owner
-    operations: [ listServerRunners, listServerRunnerRegistrations ]
-    description: Show approved and revoked server inventory separately from registration requests. Display
-      eligibility, heartbeat, the first actionable blocker and existing workspace count. Offer Add server runner.
+    operations: [ getServerRunnerTlsPolicy, listServerFabrics ]
+    roleOperations:
+      hub: [ listServerRunners, listServerRunnerRegistrations ]
+    description: Show the team's fabrics, approved and revoked servers, and pending registrations in one inventory.
+      Display eligibility, heartbeat, observed capacity and the first actionable blocker. Existing hub inventory
+      stays reachable. Offer TLS settings, Add server runner and fleet setup at the addressed installation.
+  server-runner-tls-policy:
+    label: Runner TLS settings
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerTlsPolicy, setServerRunnerTlsPolicy ]
+    description: Choose existing certificate files or an admitted DNS-01 adapter and authoritative zone. Show the
+      selected team default, eligible releases and missing grants. A save requires fresh interactive owner
+      confirmation and affects the next rollout review.
+  server-runner-fabrics:
+    label: Server fabrics
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ listServerFabrics, createServerFabric ]
+    description: Group the team's runners by their operator-managed VPN or LAN. Show the owning installation
+      and private address ranges. Creating a group requires interactive owner confirmation.
+  server-runner-fabric:
+    label: Server fabric
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics/{fabricId}
+    parent: server-runner-fabrics
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerFabric, updateServerFabric, planServerRunnerRollout ]
+    description: Show each host's readiness, current placements, observed capacity and TLS. Review setup for
+      one host or an ordered rollout. Display the resolved package, certificate choice and first blocker for each target.
+  server-runner-rollout:
+    label: Server rollout
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerRollout, issueServerRunnerWaveTickets ]
+    description: Show approved waves, per-target progress, certificate readiness, blockers and the operation journal.
+      Open the actionable host setup only when the preceding wave is verified. Offer one interactive step-up
+      to deliver separate host tickets for the selected wave. Preserve finished hosts on retry.
+  server-runner-rollout-target:
+    label: Set up this server
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}/targets/{targetId}
+    parent: server-runner-rollout
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerRollout, downloadServerRunnerHostSetup, issueServerRunnerTargetTicket, decideServerRunnerRolloutTarget ]
+    description: Show the exact target and the signed setup profile. Offer the local install command and the setup
+      download. Reveal the separate per-host ticket and record a registration decision only after owner step-up.
+      Show blockers such as a held wave or unverified TLS. Show the verified certificate and ready state once observed.
   server-runner-setup:
     label: Add server runner
     path: /dashboard/teams/{teamSlug}/connections/server-runners/setup
@@ -505,12 +561,15 @@ routes:
     label: Server runner
     path: /dashboard/teams/{teamSlug}/connections/server-runners/{runnerId}
     parent: server-runners
-    role: hub
+    role: both
     access: team_owner
     navigation: false
-    operations: [ getServerRunner, revokeServerRunner ]
-    description: Review binding revision, host checks and affected workspaces before revoking with interactive
-      owner step-up. Revocation fences work assignment. Running services and volumes remain on the host.
+    operations: [ getServerRunnerTlsOverride, setServerRunnerTlsOverride, revokeServerRunnerProfileBinding ]
+    roleOperations:
+      hub: [ getServerRunner, revokeServerRunner ]
+    description: Show the runner's desired and applied TLS selection with its source, effective certificate status
+      and the first actionable blocker. Set or clear an override for the next reviewed rollout. Revoke a managed
+      binding at its issuer after owner step-up. The hub keeps its existing legacy binding review and revocation action.
   connection:
     label: Connection
     path: /dashboard/teams/{teamSlug}/connections/{connectionId}
@@ -549,6 +608,7 @@ routes:
       and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
       Hub review. Resolve a Railway handoff to the original provider connection in the managing Hub.
       The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
+      A Server runner rollout requires fresh interactive team-owner approval at its issuing installation.
     description: For a release, show the listing, tag, generated recipe, exact images, who can find the
       release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:

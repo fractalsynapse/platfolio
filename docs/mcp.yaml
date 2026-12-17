@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.23
+version: 0.1.24
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -76,6 +76,8 @@ bindings:
     Server runner plans may be previewed and their authorized evidence read. Applying them, and retrying or
     cancelling their operations, require an interactive hub team owner. Runner lifecycle decisions and job RPC never
     enter the generic journal mutation tools.
+    Marketplace-backed Server runner rollout previews may be inspected through MCP. Approval, apply, retry and
+    cancellation require interactive team ownership at the installation that issued the rollout.
   journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
     app access, payment, and account management plans and evidence out of product tool results. Use
     platfolio_get_workspace_updates for spoke update status. Omit managed workspace update plan and
@@ -83,13 +85,27 @@ bindings:
   credentialPolicy: Agent API keys authenticate the HTTP transport only. Never accept them in tool arguments or
     return them in tool results. Never accept passwords, provider credentials, payment data, registry keys,
     vault or recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP. Server
-    setup codes, runner key proofs and signed assignment envelopes stay off this surface.
+    setup codes, install profiles, host tickets, runner key proofs and signed assignment envelopes stay off this surface.
   serverRunnerProtocol:
     audience: Registered Linux Server runners over the hub HTTP bridge
     exposedToProductClients: false
     authorization: Team setup codes for enrollment, registered key proof for the runner channel, and
       signed target-bound leases for work. Product clients have no machine operation mapping.
+  serverRunnerInstallProtocol:
+    audience: Linux Server runner installing a reviewed target on its owning hub or spoke
+    exposedToProductClients: false
+    authorization: A one-use target ticket for profile enrollment and issuer-bound registered key proof for
+      authorization and readiness. The browser delivers profiles and tickets to the interactive owner.
   browserOnly:
+    - setServerRunnerTlsPolicy
+    - setServerRunnerTlsOverride
+    - createServerFabric
+    - updateServerFabric
+    - downloadServerRunnerHostSetup
+    - issueServerRunnerTargetTicket
+    - issueServerRunnerWaveTickets
+    - decideServerRunnerRolloutTarget
+    - revokeServerRunnerProfileBinding
     - getServerRunnerSetup
     - issueServerRunnerSetupCode
     - listServerRunnerRegistrations
@@ -2193,6 +2209,190 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runner
+  platfolio_get_server_runner_tls_policy:
+    description: Read the team TLS default
+    audience: product
+    operationId: getServerRunnerTlsPolicy
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerRunnerTlsPolicy }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner-tls-policy
+  platfolio_get_server_runner_tls_override:
+    description: Read effective and applied TLS policy for a runner
+    audience: product
+    operationId: getServerRunnerTlsOverride
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, runnerId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        runnerId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, runnerId: path:runnerId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerRunnerTlsOverride }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner
+  platfolio_list_server_fabrics:
+    description: List the team’s Server fabrics
+    audience: product
+    operationId: listServerFabrics
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerFabricPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner-fabrics
+  platfolio_get_server_fabric:
+    description: Read a fabric and its runner inventory
+    audience: product
+    operationId: getServerFabric
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, fabricId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        fabricId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, fabricId: path:fabricId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerFabricDetail }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner-fabric
+  platfolio_plan_server_runner_rollout:
+    description: Preview a Server runner rollout
+    audience: product
+    operationId: planServerRunnerRollout
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:plan, effect: preview }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, fabricId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        fabricId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ServerRunnerRolloutInput }
+    argumentBindings: { teamId: path:teamId, fabricId: path:fabricId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner-fabric
+  platfolio_get_server_runner_rollout:
+    description: Read Server runner rollout status
+    audience: product
+    operationId: getServerRunnerRollout
+    installation: both
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, rolloutId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        rolloutId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, rolloutId: path:rolloutId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerRunnerRollout }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner-rollout
   platfolio_plan_server_spoke_change:
     description: Preview a Server-hosted spoke launch, update or rollback. Return the immutable human review.
     audience: product
