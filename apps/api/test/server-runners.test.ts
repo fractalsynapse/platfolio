@@ -240,7 +240,8 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   assert.equal(revoked.response.status, 200);
   assert.equal((await send('claims')).status, 403);
 
-  const installCall = (pathname: string, method: 'POST' | 'GET', input?: object, requestKey = method === 'POST' ? randomUUID() : undefined) => {
+  const installCall = (pathname: string, method: 'POST' | 'GET', input?: object,
+    requestKey: string | undefined = method === 'POST' ? randomUUID() : undefined) => {
     const body = input ? JSON.stringify(input) : '';
     const proof = writeInstallationRunnerProof({ path: pathname, method, body, ...(requestKey ? { requestKey } : {}) }, managedReceipt, apiOrigin, managedKey);
     return fetch(local + pathname, { method, headers: { ...runnerHeaders, Authorization: 'Bearer ' + proof,
@@ -259,7 +260,9 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
       resources: { cpuMillis: 2000, memoryBytes: 4 * 1024 ** 3, storageBytes: 8 * 1024 ** 3 } },
   });
   assert.equal(placement.response.status, 201, JSON.stringify(placement.error));
-  assert.deepEqual((await (await installCall(statusPath + '/placement-offers', 'GET')).json()).items, []);
+  const before = await installCall(statusPath + '/placement-offers', 'GET');
+  assert.equal(before.status, 200);
+  assert.deepEqual((await before.json() as Model['ServerFabricOfferPage']).items, []);
   assert.equal((await approve(placement.data!.id, placement.data!.digest)).data?.serverFabricPlacement?.state, 'offering');
   const offers = await installCall(statusPath + '/placement-offers', 'GET');
   assert.equal(offers.status, 200);
