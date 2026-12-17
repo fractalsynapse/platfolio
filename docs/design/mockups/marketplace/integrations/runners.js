@@ -53,10 +53,12 @@ function runnerInventory(runner) {
 
 function runnerInstallPage(runner) {
   const expired = route.event === 'expired';
+  const unavailable = expired || runner.codeUsed;
   const code = runner.code === 2 ? 'EXAMPLE-7M4D' : 'EXAMPLE-3K9P';
   return header('Install a server runner', 'Run the installer on the Linux server that will host the workspace.') +
     `<div class="split"><div class="stack">
       ${expired ? notice('attention', 'Setup code expired', 'Reset the code and enter the replacement when the installer prompts for registration.') : ''}
+      ${runner.codeUsed && !expired ? notice('info', 'Setup code already used', 'Reset the code to start another registration. Review the original request in Server runners.') : ''}
       ${route.event === 'reset' ? notice('success', 'Setup code replaced', 'Any unused previous code has expired. Existing runner approvals are still valid.') : ''}
       ${section('Download and run', `<div class="panel panel-pad stack">
         <p>The installer detects Debian or RHEL, verifies the matching release, and sets up the systemd service.</p>
@@ -67,13 +69,13 @@ function runnerInstallPage(runner) {
       </div>`)}
       ${section('Register with this team', `<div class="panel panel-pad stack">
         <p>Enter the team setup code at the installer prompt. Then return here to review the request.</p>
-        ${expired ? '' : runnerCommand(code)}
-        ${runnerForm(`<div class="actions">${expired ? '' : runnerControl('register', 'Simulate registration')}
+        ${unavailable ? '' : runnerCommand(code)}
+        ${runnerForm(`<div class="actions">${unavailable ? '' : runnerControl('register', 'Simulate registration')}
           ${runnerControl('reset-code', 'Reset setup code', 'secondary')}</div>`)}
       </div>`)}
     </div><aside class="panel panel-pad"><h2>Enrollment</h2>${facts([
       ['Team', escapeText(contexts[route.context].team)], ['Hub', `<code>${runnerHub}</code>`],
-      ['Setup code', expired ? 'Expired' : 'One use · expires in 15 minutes'], ['Supported launch targets', 'Debian 12 and 13 · RHEL 9 and 10'],
+      ['Setup code', expired ? 'Expired' : runner.codeUsed ? 'Used' : 'One use · expires in 15 minutes'], ['Supported launch targets', 'Debian 12 and 13 · RHEL 9 and 10'],
       ['Network', 'Outbound HTTPS to hub and registry'],
     ])}</aside></div>`;
 }
@@ -197,8 +199,10 @@ function updateServerRunner(intent, form) {
   const move = event => go('server-runners', '', route.context, event);
   if (intent === 'reset-code') {
     runner.code = runner.code === 2 ? 1 : 2;
+    runner.codeUsed = false;
     move('reset');
-  } else if (intent === 'register' && [undefined, 'rejected', 'revoked'].includes(runner.status) && route.event !== 'expired') {
+  } else if (intent === 'register' && !runner.codeUsed && [undefined, 'rejected', 'revoked'].includes(runner.status) && route.event !== 'expired') {
+    runner.codeUsed = true;
     runner.status = 'pending';
     move();
   } else if (intent === 'approve' && runner.status === 'pending') {
