@@ -16,6 +16,8 @@ test('a private installation registers its exact callback once, then validates a
   let registrations = 0;
   let exchanges = 0;
   let challenge = '';
+  let projects = [{ id: projectId }];
+  let workspaces: { id: string }[] = [];
   const vault = {
     async readRailwayClient() { return { version: savedClient ? 1 : 0, grant: savedClient }; },
     async writeRailwayClient(value: RailwayOAuthClient, version: number) {
@@ -53,6 +55,10 @@ test('a private installation registers its exact callback once, then validates a
     assert.equal(url, railway + '/graphql/v2');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer local-access');
     const { query, variables } = JSON.parse(String(init.body));
+    if (query.includes('externalWorkspaces')) {
+      return Response.json({ data: { externalWorkspaces: [{ id: workspaceId, projects }] } });
+    }
+    if (query.includes('me { workspaces')) return Response.json({ data: { me: { workspaces } } });
     if (query.includes('project(id:')) {
       assert.equal(variables.id, projectId);
       return Response.json({ data: { project: { id: projectId, name: 'starter-web', workspaceId,
@@ -80,6 +86,11 @@ test('a private installation registers its exact callback once, then validates a
   assert.ok(savedGrant && 'refresh' in savedGrant);
   assert.equal(savedGrant.refresh, 'local-refresh');
   assert.deepEqual(await restarted.credential(), { token: 'local-access', projectId, workspaceId });
+  projects = [{ id: projectId }, { id: 'unrelated-project' }];
+  await assert.rejects(restarted.credential(), /Authorize only the configured Starter Web project/);
+  projects = [{ id: projectId }];
+  workspaces = [{ id: workspaceId }];
+  await assert.rejects(restarted.credential(), /project access only/);
 });
 
 test('registration waits for the vault, retries a failed save, and leaves configured clients compatible', async () => {

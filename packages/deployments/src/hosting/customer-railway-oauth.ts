@@ -1,7 +1,7 @@
 import { RAILWAY_AUTHORIZATION_CALLBACK } from '../../../contracts/src/customer-hosting-commands.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayIssuer as issuer, railwayToken, railwayAuthorizedWorkspaces } from '../../../contracts/src/railway-oauth.ts';
-import { HttpRailwayTransport } from '../../../contracts/src/railway-transport.ts';
-import { customerRailway, type CustomerRailwayGrant } from './customer-railway.ts';
+import { HttpRailwayTransport, RailwayAuthorizationDenied } from '../../../contracts/src/railway-transport.ts';
+import { starterWebRailwayPlacement, type CustomerRailwayGrant } from './customer-railway.ts';
 import { customerRailwayWorkspaceTokens } from './customer-railway-workspace-token.ts';
 import type { customerOpenBao, RailwayGrant, RailwayOAuthClient } from './customer-openbao.ts';
 
@@ -113,6 +113,26 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     return url;
   }
 
+  async function verifyProjectAccess(access: string, expectedProject: string) {
+    const transport = new HttpRailwayTransport({ fetch: request });
+    const { externalWorkspaces: [workspace, ...others] } = await transport.graphql<{
+      externalWorkspaces: { id: string; projects: { id: string }[] }[];
+    }>({
+      operation: 'authorizedProjects', credential: { kind: 'workspace', token: access },
+      query: 'query { externalWorkspaces { id projects { id } } }',
+    });
+    if (others.length || workspace?.id !== workspaceId || workspace.projects.length !== 1 ||
+        workspace.projects[0]?.id !== expectedProject) {
+      throw new Error('Authorize only the configured Starter Web project');
+    }
+    const workspaces = await railwayAuthorizedWorkspaces(access, transport).catch((error: unknown) => {
+      if (error instanceof RailwayAuthorizationDenied) return [];
+      throw error;
+    });
+    if (workspaces.length) throw new Error('Use Railway consent with project access only');
+    await starterWebRailwayPlacement(forProvider(access), transport);
+  }
+
   async function complete(input: { code: string; state: string; issuer: string; error: string }) {
     const pending = session.pending;
     if (!pending || pending.release !== release || pending.state !== input.state || pending.until < Date.now()) return false;
@@ -123,9 +143,9 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
       const exchanged = await exchangeRailwayCode(request, await resolveClientId(), callback, verifier, input, providerScope);
       if (!exchanged.refresh) return false;
       const grant: RailwayGrant = { ...exchanged, refresh: exchanged.refresh };
-      const transport = new HttpRailwayTransport({ fetch: request });
-      if (projectId) await customerRailway({ kind: 'app', name: 'starter-web', id: projectId }, undefined, forProvider(grant.access), transport);
-      else if (!(await railwayAuthorizedWorkspaces(grant.access, transport)).some(({ id }) => id === workspaceId)) return false;
+      if (projectId) await verifyProjectAccess(grant.access, projectId);
+      else if (!(await railwayAuthorizedWorkspaces(grant.access, new HttpRailwayTransport({ fetch: request })))
+        .some(({ id }) => id === workspaceId)) return false;
       await bao.writeGrant(grant, version);
       refreshing = undefined;
       retryConnectionAfter = 0;
@@ -140,8 +160,12 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
       if (await workspaceTokens?.readAccess(version, grant) !== 'connected') throw new Error('Check the workspace token in Connections.');
       return forProvider(grant.token);
     }
-    if (grant.expires > Date.now() + 10 * 60_000) return forProvider(grant.access);
+    if (grant.expires > Date.now() + 10 * 60_000) {
+      if (projectId) await verifyProjectAccess(grant.access, projectId);
+      return forProvider(grant.access);
+    }
     const renewed = await railwayToken(request, await resolveClientId(), { grant_type: 'refresh_token', refresh_token: grant.refresh }, providerScope);
+    if (projectId) await verifyProjectAccess(renewed.access, projectId);
     const fresh = { ...renewed, refresh: renewed.refresh ?? grant.refresh };
     await bao.writeGrant(fresh, version);
     return forProvider(fresh.access);

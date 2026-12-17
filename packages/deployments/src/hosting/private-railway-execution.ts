@@ -17,6 +17,7 @@ import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedepl
 import { workerReportGrants, workerReportVariables } from '../../../contracts/src/worker-report-grant.ts';
 import { isPreparedRailwayService } from '../../../contracts/src/railway-prepared-service.ts';
 import type { IdentityActivationInputs, SuccessorIdentityInputs } from '../../../contracts/src/service-binding-peer.ts';
+import { starterWebRailwayPlacement } from './customer-railway.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -89,8 +90,14 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
 
   async function provider(target: HostingTarget, credentials?: Map<string, RegistryCredential>, requestTransport = transport): Promise<RailwayInfraProvider> {
     const grant = await readGrant().catch(() => { throw new Error('The connected workspace grant is unavailable.'); });
-    if (grant.projectId) throw new Error('Connect a workspace grant to manage this instance');
-    if (target.workspaceId && target.workspaceId !== grant.workspaceId) throw new Error('The approved workspace changed.');
+    if (grant.projectId
+      ? target.name !== 'starter-web' || target.workspaceId !== grant.projectId
+      : target.workspaceId && target.workspaceId !== grant.workspaceId) {
+      throw new Error('The approved Railway target changed.');
+    }
+    const project = { instanceId: target.id, name: target.name, ...(grant.projectId ? {
+      existingId: grant.projectId, environment: await starterWebRailwayPlacement(grant, requestTransport, target.id),
+    } : {}) };
     const credential = { kind: 'workspace' as const, token: grant.token };
     const delivery = target.workerReport;
     if (delivery && !workerKey) throw new Error('Worker report delivery is unavailable.');
@@ -98,7 +105,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     return new RailwayInfraProvider({
       transport: requestTransport, workspaceId: grant.workspaceId,
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
-      project: { instanceId: target.id, name: target.name },
+      project,
       deployAfterResources: Boolean(target.artifact || target.build),
       ...(sources.refreshAppSecret ? { refreshAppSecret: (input) => sources.refreshAppSecret!(target.id, input) } : {}),
       ...(sources.appSecret ? { appSecret: (input) => sources.appSecret!(target.id, input) } : {}),

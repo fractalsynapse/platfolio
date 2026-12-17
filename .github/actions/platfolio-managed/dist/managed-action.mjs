@@ -22857,6 +22857,9 @@ var RailwayInfraProvider = class {
     return this.readDeploymentState(instanceId);
   }
   async deleteInstance(instanceId, options) {
+    if (this.project?.existingId && this.project.environment) {
+      throw new Error("An adapter bound to one Railway environment cannot remove the project");
+    }
     const data = options && "data" in options ? options.data : options?.retainMounts?.length ? "keep" : "wipe";
     const credential = await this.credentials.workspace();
     const project = await this.findProject(this.projectName({ instanceId }));
@@ -23360,7 +23363,10 @@ var RailwayInfraProvider = class {
   }
   async findProject(name) {
     const compact = compactRailwayProjectName(name);
-    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name || project2.name === compact);
+    const credential = await this.credentials.workspace();
+    const existingId = this.project?.existingId;
+    const inventory = existingId ? [await this.readBoundProject(existingId, credential)].filter((project2) => project2 !== null) : await this.workspaceProjects(credential);
+    const projects = inventory.filter((project2) => project2.name === name || project2.name === compact);
     if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
     const project = this.toProject(projects[0]);
     if (this.project?.existingId && project?.id !== this.project.existingId) {
@@ -23368,6 +23374,15 @@ var RailwayInfraProvider = class {
     }
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
     return project;
+  }
+  async readBoundProject(id6, credential) {
+    const { project } = await this.transport.graphql({
+      operation: "project",
+      credential,
+      variables: { id: id6 },
+      query: "query ($id: String!) { project(id: $id) { id name workspaceId description } }"
+    });
+    return project?.id === id6 && project.workspaceId === this.workspaceId ? project : null;
   }
   async findProjectById(id6) {
     const credential = await this.credentials.workspace();

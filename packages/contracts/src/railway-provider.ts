@@ -1394,6 +1394,9 @@ export class RailwayInfraProvider implements InfraProvider {
   async deleteInstance(instanceId: string, options?: { retainMounts?: string[] }): Promise<DeleteResult>;
   async deleteInstance(instanceId: string, options: DeleteOptions): Promise<DeleteResult>;
   async deleteInstance(instanceId: string, options?: DeleteOptions | { retainMounts?: string[] }): Promise<DeleteResult> {
+    if (this.project?.existingId && this.project.environment) {
+      throw new Error('An adapter bound to one Railway environment cannot remove the project');
+    }
     // A legacy request to retain any mount now preserves the entire project and all storage.
     const data = options && 'data' in options ? options.data : options?.retainMounts?.length ? 'keep' : 'wipe';
     const credential = await this.credentials.workspace();
@@ -1981,8 +1984,12 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async findProject(name: string): Promise<ProjectNode | null> {
     const compact = compactRailwayProjectName(name);
-    const projects = (await this.workspaceProjects(await this.credentials.workspace()))
-      .filter((project) => project.name === name || project.name === compact);
+    const credential = await this.credentials.workspace();
+    const existingId = this.project?.existingId;
+    const inventory = existingId
+      ? [await this.readBoundProject(existingId, credential)].filter((project) => project !== null)
+      : await this.workspaceProjects(credential);
+    const projects = inventory.filter((project) => project.name === name || project.name === compact);
     if (projects.length > 1) throw new Error('More than one Railway project matches this instance');
     const project = this.toProject(projects[0]);
     if (this.project?.existingId && project?.id !== this.project.existingId) {
@@ -1990,6 +1997,16 @@ export class RailwayInfraProvider implements InfraProvider {
     }
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error('The named Railway project belongs to another instance');
     return project;
+  }
+
+  private async readBoundProject(id: string, credential: RailwayCredential) {
+    const { project } = await this.transport.graphql<{ project: {
+      id: string; name: string; workspaceId: string; description: string | null;
+    } | null }>({
+      operation: 'project', credential, variables: { id },
+      query: 'query ($id: String!) { project(id: $id) { id name workspaceId description } }',
+    });
+    return project?.id === id && project.workspaceId === this.workspaceId ? project : null;
   }
 
   private async findProjectById(id: string): Promise<ProjectNode | null> {
