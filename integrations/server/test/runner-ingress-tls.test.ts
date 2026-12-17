@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from 'node:tls';
 import test from 'node:test';
-import type { ServerConfig } from '../src/config.ts';
-import { openIngress } from '../src/ingress.ts';
+import type { ServerConfig } from '../src/runner/config.ts';
+import { openIngress } from '../src/runner/ingress.ts';
 
 test('Server ingress replaces a valid certificate on the same local endpoint and retains it after a failed reload', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-ingress-tls-'));

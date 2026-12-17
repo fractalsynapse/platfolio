@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import bootstrap from '../../server/server-runner-bootstrap.sh?raw';
+import bootstrap from '../../../../../integrations/server/runner/packaging/legacy-installer.sh?raw';
 
 function https(value: unknown, originOnly: boolean) {
   if (typeof value !== 'string') return;

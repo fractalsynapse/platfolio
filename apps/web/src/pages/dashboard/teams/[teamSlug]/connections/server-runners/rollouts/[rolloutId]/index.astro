@@ -1,0 +1,34 @@
+---
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import ConnectionRows from '../../../../../../../../features/account/ConnectionRows.astro';
+import { readTeamPage } from '../../../../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id, rolloutId: Astro.params.rolloutId! };
+const result = await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const rollout = result.data;
+const states = { waiting_wave: 'Held for earlier wave', eligible: 'Ready to install', installer_prepared: 'Installer prepared',
+  pending_approval: 'Pending approval', checking: 'Checking host', ready: 'Ready', failed: 'Failed', rejected: 'Rejected', revoked: 'Revoked' };
+---
+<Workspace title="Server rollout" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics/' + encodeURIComponent(rollout.fabricId)}>Server fabric</a> / <span aria-current="page">Rollout</span></nav>
+  <WorkspaceHeading title="Server rollout" description={'Current wave ' + rollout.currentWave + ' of ' + rollout.waves.length} />
+  {rollout.firstBlocker && <p class="workspace-notice" role="status">{rollout.firstBlocker.message}</p>}
+  {rollout.waves.map((wave, index) => <section class="workspace-block workspace-full">
+    <h2>{'Wave ' + (index + 1)}</h2>
+    <ConnectionRows items={rollout.targets.filter(row => wave.includes(row.target.label)).map(row => ({
+      name: row.target.label, glyph: '▣', description: row.firstBlocker?.message ?? row.target.hostname,
+      status: states[row.state], tone: row.state === 'ready' ? 'success' : row.state === 'failed' ? 'attention' : 'info',
+      action: 'View server', accessibleAction: 'View ' + row.target.label,
+      href: base + '/rollouts/' + encodeURIComponent(rollout.id) + '/targets/' + encodeURIComponent(row.target.targetId),
+    }))} />
+  </section>)}
+</Workspace>

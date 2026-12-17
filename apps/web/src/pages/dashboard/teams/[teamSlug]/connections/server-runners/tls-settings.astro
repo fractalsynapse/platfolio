@@ -1,0 +1,61 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id };
+const result = await client.GET('/teams/{teamId}/server-runner-tls-policy', { params: { path } }).catch(() => null);
+if (!result?.data) return sessionUnavailable();
+const policy = result.data;
+const choices = policy.dnsChoices.filter(choice => choice.state === 'available').flatMap(choice =>
+  (choice.zones ?? []).map(zone => ({ choice, zone, id: choice.connectionId + '/' + zone.id })));
+const current = policy.defaultPreference;
+const selected = current.mode === 'existing_certificate' ? 'existing' : current.connectionId + '/' + current.zoneId;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const option = form?.get('mode');
+  const target = choices.find(choice => choice.id === option);
+  const preference: components['schemas']['ServerRunnerTlsPreference'] | undefined = option === 'existing' ? {
+    mode: 'existing_certificate', certificateSlot: String(form?.get('certificate') ?? ''), keySlot: String(form?.get('privateKey') ?? ''),
+  } : target ? { mode: 'dns_01', connectionId: target.choice.connectionId, connectionRevision: target.choice.connectionRevision,
+    dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name } : undefined;
+  if (!preference) error = 'Choose a certificate policy and an authorized DNS zone if required.';
+  if (preference) {
+    const saved = await client.PUT('/teams/{teamId}/server-runner-tls-policy', {
+      params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+      body: { preference, expectedRevision: policy.revision },
+    }).catch(() => null);
+    if (saved?.data) return redirect(Astro.url.pathname);
+    if (saved?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    error = saved?.error?.detail ?? 'Platfolio couldn’t save the certificate policy.';
+  }
+}
+---
+<Workspace title="Runner TLS settings" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">TLS settings</span></nav>
+  <WorkspaceHeading title="Runner TLS settings" description="Choose the default certificate policy for new rollout reviews." />
+  <section class="workspace-block workspace-full">
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <p><label>Certificate policy <select name="mode">
+        <option value="existing" selected={selected === 'existing'}>Existing certificate files</option>
+        {choices.map(row => <option value={row.id} selected={selected === row.id}>{row.choice.packageName + ' · ' + row.zone.name}</option>)}
+      </select></label></p>
+      <p><label>Existing certificate slot <input name="certificate" value={current.mode === 'existing_certificate' ? current.certificateSlot : 'server-cert'} /></label></p>
+      <p><label>Existing key slot <input name="privateKey" value={current.mode === 'existing_certificate' ? current.keySlot : 'server-key'} /></label></p>
+      {!choices.length && <p class="workspace-notice">Connect a Marketplace DNS provider with an authorized certificate challenge zone to enable automatic renewal.</p>}
+      <button type="submit" class="button primary">Save default</button>
+      <a class="button secondary" href={base + '/fabrics'}>Server fabrics</a>
+    </form>
+  </section>
+</Workspace>

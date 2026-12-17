@@ -36,6 +36,20 @@ const capability = z.strictObject({
   }
 });
 
+const nativeDigest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const nativeUrl = z.url().max(2048).refine(value => {
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+});
+const nativePlatform = z.enum(['debian-x86_64', 'debian-arm64', 'rhel-x86_64', 'rhel-arm64']);
+export const serverNativeDistribution = z.strictObject({
+  publisherKeyId: z.string().regex(/^ed25519-[A-Za-z0-9_-]{43}$/),
+  targets: z.array(z.strictObject({
+    platform: nativePlatform, launcher: nativeUrl, launcherDigest: nativeDigest,
+    artifact: nativeUrl, artifactDigest: nativeDigest, protocol: z.literal('server-runner-profile-v1'),
+  })).min(1).max(4),
+}).refine(({ targets }) => new Set(targets.map(target => target.platform)).size === targets.length, 'Native targets must be unique');
+
 export const runtimeIntegrationManifest = z.object({
   name: integrationPackageName,
   version: integrationVersion,
@@ -45,6 +59,7 @@ export const runtimeIntegrationManifest = z.object({
     entry: z.string().max(160).regex(/^\.\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.mjs$/),
     capabilities: z.array(capability).min(1).max(16),
     settings: z.record(identifier, z.enum(['string', 'boolean', 'number', 'credentialRef'])).default({}),
+    nativeDistribution: serverNativeDistribution.optional(),
   }),
 }).superRefine(({ platfolioIntegration }, context) => {
   const names = platfolioIntegration.capabilities.map(({ name }) => name);

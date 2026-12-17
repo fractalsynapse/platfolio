@@ -5,7 +5,9 @@ import type { ServerConfig } from './config.ts';
 
 export type Destinations = Record<string, number>;
 
-export async function openIngress(settings: ServerConfig, destinations: Destinations, listenPort = 443) {
+type IngressSettings = Pick<ServerConfig, 'domain' | 'certificate' | 'certificateKey' | 'listenAddress'>;
+
+export async function openIngress(settings: IngressSettings, destinations: Destinations, listenPort = 443) {
   const proxy: RequestListener = (request, response) => {
     const host = request.headers.host?.toLowerCase();
     const port = host && destinations[host];
@@ -42,7 +44,7 @@ export async function openIngress(settings: ServerConfig, destinations: Destinat
   return {
     port,
     close: () => listener.close(),
-    async reload(next: ServerConfig) {
+    async reload(next: IngressSettings) {
       const replacement = await readIngressCertificate(next);
       if (address === next.listenAddress && active.cert.equals(replacement.cert) && active.key.equals(replacement.key)) return false;
       // Bun does not support replacing a node:https TLS context in place. Stop accepting new

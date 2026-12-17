@@ -2,7 +2,7 @@ import { createHash, pbkdf2Sync, randomBytes, randomUUID, verify } from 'node:cr
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { installationOwnerHash } from '../../identity/src/installation-owner-policy.ts';
+import { installationOwnerHash } from '../../../../apps/identity/src/installation-owner-policy.ts';
 import { runnerDocumentDigest, runnerPublicKey } from '@platfolio/workspaces/server-runner-wire';
 import { atomicFile, jsonFile, password, type ServerConfig } from './config.ts';
 import { docker, execute } from './preflight.ts';

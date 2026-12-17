@@ -46,6 +46,10 @@ const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const serverSpoke = plan.serverSpoke;
+const rollout = plan.serverRunnerRollout;
+const runnerBase = teamPath + '/connections/server-runners';
+const terms = new Map(rollout?.targets.flatMap(({ acmeAuthority }) =>
+  acmeAuthority ? [[acmeAuthority.agreementDigest, acmeAuthority.agreement] as const] : []));
 const managed = plan.workspaceUpdate;
 const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
 const managedBack = managedHub && plan.evidence?.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
@@ -181,22 +185,45 @@ if (Astro.request.method === 'POST') {
   } else if (removing && (!removalTarget || form?.get('removeTarget') !== removalTarget)) {
     error = 'Enter the exact app and environment to confirm removal.';
   } else {
-    const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest } }).catch(() => null);
+    const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest, ...(rollout ? { acceptedAcmeAgreements: form?.getAll('acmeAgreement').map(String) ?? [] } : {}) } }).catch(() => null);
     if (approval?.data) {
       const executor = appDomain || retiring || appAccessChange ? productClient(Astro.request, identity.access, 52000) : client;
       const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
       if (applied?.data) {
+        if (rollout) return redirect(runnerBase + '/rollouts/' + encodeURIComponent(applied.data.id));
         const operationPath = '/dashboard/operations/' + encodeURIComponent(applied.data.id);
         return redirect(domain ? operationPath + '?from=verification' : withDeploymentReturn(operationPath, returnTo?.href));
       }
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
-    } else if ((managed || serverSpoke) && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
+    } else if ((managed || serverSpoke || rollout) && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
       return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
     } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
   }
 }
 ---
-{serverSpoke ? <Workspace title="Review Server workspace change" {team} teams={teams ?? [team]} navigationPath={teamPath + '/connections/server-runners'}>
+{rollout ? <Workspace title="Review Server rollout" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
+  <WorkspaceHeading title="Review Server rollout" description="Confirm each host, certificate policy and installer before opening the first wave." />
+  {rollout.waves.map((wave, index) => <section class="workspace-block workspace-full">
+    <h2>{'Wave ' + (index + 1)}</h2>
+    {rollout.targets.filter(target => wave.includes(target.label)).map(target => <WorkspaceFacts>
+      <div><dt>Host</dt><dd>{target.hostname} · {target.privateAddress}</dd></div>
+      <div><dt>Certificate</dt><dd>{target.workspaceDomain} · {target.tls.mode === 'dns_01' ? 'Marketplace DNS-01' : 'Existing certificate'}</dd></div>
+      <div><dt>Installer</dt><dd>{target.package.platform} · <code class="workspace-wrap-code">{target.package.artifactDigest}</code></dd></div>
+    </WorkspaceFacts>)}
+  </section>)}
+  {plan.blockers.map(({ message }) => <p class="workspace-notice">{message}</p>)}
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {expired && <p class="workspace-notice" role="status">This review expired. Prepare a new review.</p>}
+  <form method="post" class="workspace-block workspace-full">
+    {team.role === 'owner' && !expired && !plan.blockers.length && <>
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      {[...terms].map(([digest, agreement]) => <p><label><input type="checkbox" name="acmeAgreement" value={digest} required /> I accept the <a href={agreement}>certificate authority subscriber agreement</a></label></p>)}
+      <button class="button primary" type="submit">Approve rollout</button>
+    </>}
+    <a href={runnerBase + '/fabrics/' + encodeURIComponent(rollout.fabricId)}>Back to fabric</a>
+  </form>
+</Workspace> : serverSpoke ? <Workspace title="Review Server workspace change" {team} teams={teams ?? [team]} navigationPath={teamPath + '/connections/server-runners'}>
   <WorkspaceHeading title={'Review Server workspace ' + serverSpoke.action} description="Confirm the private destination, installer and placement before approving." />
   <section class="workspace-block workspace-full">
     <WorkspaceFacts>

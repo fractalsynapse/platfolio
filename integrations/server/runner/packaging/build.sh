@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/../../.."
+cd "$(dirname "$0")/../../../.."
 version=${1:?Set the runner version}
 output=${2:?Set the output directory}
 architecture=${3:?Use x86_64 or arm64}
@@ -21,10 +21,10 @@ install -d "$root/usr/bin" "$root/usr/lib/systemd/system" "$root/usr/share/platf
 if [ -n "${RUNNER_BINARY:-}" ]; then
   install -m 0755 "$RUNNER_BINARY" "$root/usr/bin/platfolio-server-runner"
 else
-  "${BUN_BIN:-bun}" build apps/server-runner/src/main.ts --compile --target="bun-linux-$bunarch" \
+  "${BUN_BIN:-bun}" build integrations/server/src/runner/main.ts --compile --target="bun-linux-$bunarch" \
   --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio-server-runner"
 fi
-install -m 0644 apps/server-runner/packaging/*.service apps/server-runner/packaging/*.timer "$root/usr/lib/systemd/system/"
+install -m 0644 integrations/server/runner/packaging/*.service integrations/server/runner/packaging/*.timer "$root/usr/lib/systemd/system/"
 install -m 0644 docs/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
 
 case "$format" in
@@ -40,7 +40,7 @@ Maintainer: Platfolio maintainers
 Depends: systemd, ca-certificates, passwd
 Description: Platfolio private Server runner and local execution broker
 METADATA
-    install -m 0755 apps/server-runner/packaging/install-service-user.sh "$root/DEBIAN/postinst"
+    install -m 0755 integrations/server/runner/packaging/install-service-user.sh "$root/DEBIAN/postinst"
     dpkg-deb --root-owner-group --build "$root" "$output/platfolio-server-runner-$architecture.deb"
     ;;
   rpm)
@@ -61,10 +61,13 @@ METADATA
       echo '%install'
       printf 'cp -a %s/. %%{buildroot}/\n' "$root"
       echo '%post'
-      tail -n +2 apps/server-runner/packaging/install-service-user.sh
+      tail -n +2 integrations/server/runner/packaging/install-service-user.sh
       echo '%files'
       echo '/usr/bin/platfolio-server-runner'
       echo '/usr/lib/systemd/system/platfolio-server-runner.service'
+      echo '/usr/lib/systemd/system/platfolio-server-runner-enrollment.service'
+      echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.service'
+      echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.timer'
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'
       echo '/usr/lib/systemd/system/platfolio-server-certificate.service'
       echo '/usr/lib/systemd/system/platfolio-server-certificate.timer'

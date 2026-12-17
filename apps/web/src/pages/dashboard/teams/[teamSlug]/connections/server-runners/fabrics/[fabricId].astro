@@ -1,0 +1,85 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id, fabricId: Astro.params.fabricId! };
+const [detail, tls, releases] = await Promise.all([
+  client.GET('/teams/{teamId}/server-fabrics/{fabricId}', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/server-runner-tls-policy', { params: { path: { teamId: team.id } } }).catch(() => null),
+  client.GET('/integrations/{integrationId}/releases', { params: { path: { integrationId: 'server' } } }).catch(() => null),
+]);
+if (detail?.response.status === 404) return Astro.rewrite('/404');
+if (!detail?.data) return sessionUnavailable();
+const { fabric, members } = detail.data;
+const installers = releases?.data?.items.filter(release => release.nativeDistribution) ?? [];
+type Target = components['schemas']['ServerRunnerTargetIntent'];
+let error: string | undefined;
+if (Astro.request.method === 'POST' && tls?.data) {
+  const form = await Astro.request.formData().catch(() => null);
+  const labels = form?.getAll('label').map(String) ?? [];
+  const field = (name: string, index: number) => String(form?.getAll(name)[index] ?? '').trim();
+  const slots = labels.flatMap((label, index) => label ? [{
+    label, hostname: field('host', index), privateAddress: field('address', index), workspaceDomain: field('suffix', index),
+    platform: field('platform', index) as Target['platform'], wave: Number(field('wave', index)),
+  }] : []);
+  const waves = [...new Set(slots.map(slot => slot.wave))].sort((a, b) => a - b).map(wave =>
+    slots.filter(slot => slot.wave === wave).map(slot => slot.label));
+  const result = await client.POST('/teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans', {
+    params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+    body: { action: 'enroll', expectedFabricRevision: fabric.revision, expectedTlsPolicyRevision: tls.data.revision,
+      integrationReleaseId: String(form?.get('release') ?? ''), targets: slots.map(({ wave: _wave, ...target }) => target), waves },
+  }).catch(() => null);
+  if (result?.data?.review) return redirect(new URL(result.data.review.href).pathname);
+  error = result?.error?.detail ?? 'Platfolio couldn’t prepare the rollout. Check each server and its installer.';
+}
+const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(size / 1024 ** 3) + ' GiB';
+---
+<Workspace title={fabric.settings.name} {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics'}>Server fabrics</a> / <span aria-current="page">{fabric.settings.name}</span></nav>
+  <WorkspaceHeading title={fabric.settings.name} description={fabric.settings.privateRanges.join(', ')} />
+  {members.length === 0 && <p class="workspace-block">No enrolled servers in this fabric.</p>}
+  {members.map(runner => <section class="workspace-block workspace-full">
+    <h2>{runner.label}</h2>
+    <WorkspaceFacts>
+      <div><dt>Status</dt><dd>{runner.state}</dd></div>
+      <div><dt>Address</dt><dd>{runner.privateAddress}</dd></div>
+      <div><dt>Hosted workloads</dt><dd>{runner.placementCount}</dd></div>
+      {runner.observedCapacity && <>
+        <div><dt>CPU</dt><dd>{runner.observedCapacity.cpuUsedMillis / 1000} / {runner.observedCapacity.cpuCores} cores</dd></div>
+        <div><dt>Memory</dt><dd>{bytes(runner.observedCapacity.memoryUsedBytes)} / {bytes(runner.observedCapacity.memoryBytes)}</dd></div>
+        <div><dt>Disk</dt><dd>{bytes(runner.observedCapacity.availableStorageBytes)} available</dd></div>
+        <div><dt>GPUs</dt><dd>{runner.observedCapacity.gpus?.map(gpu => gpu.model + ' · ' + bytes(gpu.memoryBytes)).join(', ') || (runner.observedCapacity.gpus ? 'None detected' : 'Unknown')}</dd></div>
+      </>}
+    </WorkspaceFacts>
+    <a href={base + '/' + encodeURIComponent(runner.runnerId)}>Runner settings</a>
+  </section>)}
+  <section class="workspace-block workspace-full">
+    <h2>Plan enrollment</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {installers.length && tls?.data ? <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <p><label>Server release <select name="release">{installers.map(release => <option value={release.id}>{release.version}</option>)}</select></label></p>
+      {[0, 1, 2].map(index => <fieldset>
+        <legend>{index === 0 ? 'Canary server' : 'Additional server'}</legend>
+        <p><label>Label <input name="label" required={index === 0} /></label></p>
+        <p><label>Hostname <input name="host" required={index === 0} /></label></p>
+        <p><label>Private IP address <input name="address" required={index === 0} /></label></p>
+        <p><label>Workspace DNS suffix <input name="suffix" required={index === 0} /></label></p>
+        <p><label>Platform <select name="platform"><option>debian-x86_64</option><option>debian-arm64</option><option>rhel-x86_64</option><option>rhel-arm64</option></select></label></p>
+        <p><label>Wave <input name="wave" type="number" min="1" max="100" value={index === 0 ? 1 : 2} /></label></p>
+      </fieldset>)}
+      <button class="button primary" type="submit">Review enrollment</button>
+    </form> : <p class="workspace-notice" role="status">An approved Server release with verified native installer downloads is required.</p>}
+    <a href={base + '/tls-settings'}>Runner TLS settings</a>
+  </section>
+</Workspace>

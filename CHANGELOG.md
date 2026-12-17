@@ -11,6 +11,12 @@ Propose Connections-backed runner TLS defaults and overrides, zero-argument
 installer downloads, durable registration approval, fleet telemetry, and
 automatic placement of reviewed new workloads.
 
+### Added — Configured Server runner enrollment
+
+Prepare signed per-host downloads for reviewed enrollment waves. Track pending
+approval separately from download expiry. The Server integration owns the native
+runner and packaging. Add scoped DNS-01 and fenced capacity reservation foundations.
+
 ### Added — Automatic TLS for private Server runners
 
 The Linux installer can issue a wildcard certificate through Cloudflare DNS-01

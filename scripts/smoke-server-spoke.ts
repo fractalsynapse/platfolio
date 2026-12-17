@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parse } from 'yaml';
 import { readReleaseCandidate } from '../packages/manifest/src/platform-candidate.ts';
-import { composeCommand, localSpokeSecrets, projectName, serverCompose, type Bundle } from '../apps/server-runner/src/compose.ts';
-import { captureCheckpoint, restoreCheckpoint } from '../apps/server-runner/src/checkpoints.ts';
-import { jsonFile, type ServerConfig } from '../apps/server-runner/src/config.ts';
-import type { Model } from '../apps/server-runner/src/http.ts';
+import { composeCommand, localSpokeSecrets, projectName, serverCompose, type Bundle } from '../integrations/server/src/runner/compose.ts';
+import { captureCheckpoint, restoreCheckpoint } from '../integrations/server/src/runner/checkpoints.ts';
+import { jsonFile, type ServerConfig } from '../integrations/server/src/runner/config.ts';
+import type { Model } from '../integrations/server/src/runner/http.ts';
 
 const [candidatePath, databaseImage] = process.argv.slice(2);
 if (!candidatePath || !databaseImage || !/^postgres(?::[a-z0-9.-]+)?@sha256:[0-9a-f]{64}$/.test(databaseImage)) {

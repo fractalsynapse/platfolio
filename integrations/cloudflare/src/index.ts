@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { connectChallenge } from './dns-challenge.ts';
 import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 type ScopedRequest = (path: string, options?: { method: 'POST' | 'PATCH'; body: Record<string, unknown> }) => Promise<unknown>;
@@ -107,4 +108,4 @@ async function attachBucket(input: { accountId: string; bucketName: string; cred
   return { bucket: input.bucketName, endpoint, region: 'auto' as const, credentialRef: input.credentialRef };
 }
 
-export default defineRuntimeIntegration(() => ({ dns: { connect: dnsConnection }, 'object-storage': { bindBucket, attachBucket } }));
+export default defineRuntimeIntegration(() => ({ dns: { connect: dnsConnection, connectChallenge }, 'object-storage': { bindBucket, attachBucket } }));

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, verify } from 'node:crypto';
 import type { Store } from '@platfolio/contracts';
 import { runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type RunnerSchemas as Model } from './server-runner-wire.ts';
 import type { RunnerWork } from './server-runner-jobs.ts';
+import { managedCredentialDigests, managedServerRunners, type ManagedServerRunners } from './managed-server-runners.ts';
 
 type Failure = { status: 401 | 403 | 404 | 409 | 412 | 422 | 429 | 503; reason?: string; code?: 'verification_required' | 'idempotency_conflict' };
 export type RunnerResult<T> = Failure | { status: 200 | 201 | 202; body: T };
@@ -15,6 +16,7 @@ type Setup = { revision: number; verifier: string; expiresAt: number; challenges
 type Redemption = { expiresAt: number; input: string; receipt: Model['ServerRunnerRegistrationReceipt'] };
 export type RunnerLedger = {
   setup?: Setup;
+  managed: ManagedServerRunners;
   redeemed: Record<string, Redemption>;
   runners: Record<string, RunnerRecord>;
   jobs: Record<string, RunnerWork>;
@@ -31,7 +33,8 @@ const conflict = { status: 409, code: 'idempotency_conflict' } as const;
 const expiry = 15 * 60_000;
 
 export function runnerLedger(document: unknown): RunnerLedger {
-  return { redeemed: {}, runners: {}, jobs: {}, revocations: {}, nonces: {}, requests: {}, ...(document as Partial<RunnerLedger> | undefined) };
+  const saved = document as Partial<RunnerLedger> | undefined;
+  return { redeemed: {}, runners: {}, jobs: {}, revocations: {}, nonces: {}, requests: {}, ...saved, managed: managedServerRunners(saved?.managed) };
 }
 
 function preflightPassed(value: Model['ServerRunnerPreflight']) {
@@ -58,7 +61,7 @@ export function serverRunnerState(store: Store['serverRunners'], hubId: string, 
       for (const [id, value] of Object.entries(ledger.requests)) if (value.expiresAt <= now) delete ledger.requests[id];
       const result = action(ledger, now);
       return { result, document: ledger,
-        codeDigests: [...Object.keys(ledger.redeemed), ...(ledger.setup && ledger.setup.expiresAt > now ? [ledger.setup.verifier] : [])] };
+        codeDigests: [...managedCredentialDigests(ledger.managed, now), ...Object.keys(ledger.redeemed), ...(ledger.setup && ledger.setup.expiresAt > now ? [ledger.setup.verifier] : [])] };
     });
   }
 

@@ -13,7 +13,7 @@ export const runnerVersion = typeof PLATFOLIO_RUNNER_BUILD_VERSION === 'undefine
 export const execute = promisify(execFile);
 export const docker = '/usr/bin/docker';
 
-export async function hostSnapshot(settings: ServerConfig): Promise<Model['ServerRunnerHost']> {
+export async function hostSnapshot(settings: Pick<ServerConfig, 'domain'>): Promise<Model['ServerRunnerHost']> {
   const release = Object.fromEntries((await readFile('/etc/os-release', 'utf8')).split('\n').filter(line => /^[A-Z_]+=/.test(line))
     .map(line => { const [key, ...value] = line.split('='); return [key, value.join('=').replace(/^["']|["']$/g, '')]; }));
   const arch = process.arch === 'x64' ? 'x86_64' : process.arch === 'arm64' ? 'arm64' : undefined;
@@ -25,7 +25,7 @@ export async function hostSnapshot(settings: ServerConfig): Promise<Model['Serve
     runnerVersion, workspaceDomain: settings.domain };
 }
 
-export async function hostPreflight(settings: ServerConfig, directory: string): Promise<Model['ServerRunnerPreflight']> {
+export async function hostPreflight(settings: Pick<ServerConfig, 'domain' | 'certificate'>, directory: string): Promise<Model['ServerRunnerPreflight']> {
   const checked = (result: boolean) => result ? 'passed' as const : 'failed' as const;
   const [compose, storage, registry, ingress] = await Promise.all([
     execute(docker, ['compose', 'version', '--short'], { timeout: 10_000 }).then(() =>

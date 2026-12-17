@@ -73,7 +73,7 @@ export function readRunnerProof(token: string, target: ProofTarget, hub: string,
   return { ...parsed, claims };
 }
 
-export function verifyRunnerProof(proof: NonNullable<ReturnType<typeof readRunnerProof>>, key: string) {
+export function verifyRunnerProof(proof: { signed: Uint8Array; signature: Uint8Array }, key: string) {
   return verify(null, proof.signed, runnerPublicKey(key), proof.signature);
 }
 
@@ -85,4 +85,69 @@ export function verifyRunnerJob(envelope: string, key: string) {
   const job = readToken(envelope, jobType, 131072);
   return job && job.header.kid === runnerFingerprint(key) && verify(null, job.signed, runnerPublicKey(key), job.signature)
     ? job.payload : undefined;
+}
+
+const installationProofType = 'platfolio-server-runner-installation-proof+jwt';
+const assignmentType = 'platfolio-server-fabric-assignment+jwt';
+const installFormat = 'platfolio-server-install-profile-v1';
+const installationProofClaims = proofClaims.omit({ hubId: true }).extend({
+  installationId: z.string().min(1).max(160),
+  installationRole: z.enum(['hub', 'spoke']),
+  targetId: z.string().min(1).max(160),
+  installProfileDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+});
+
+export function writeInstallationRunnerProof(target: ProofTarget, receipt: RunnerSchemas['ServerRunnerProfileReceipt'],
+  api: string, key: KeyObject, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  return writeToken(installationProofType, { ...receipt.scope, targetId: receipt.targetId,
+    installProfileDigest: receipt.installProfileDigest, iss: receipt.runnerId, sub: receipt.runnerId, aud: api,
+    iat, exp: iat + 60, jti: randomUUID(), method: target.method, path: target.path, bodyDigest: runnerDigest(target.body),
+    ...(target.requestKey ? { requestKey: target.requestKey } : {}) }, key);
+}
+
+export function readInstallationRunnerProof(token: string, target: ProofTarget,
+  issuer: Omit<RunnerSchemas['ServerRunnerIssuerScope'], 'teamId'>, api: string, now: number) {
+  const parsed = readToken(token, installationProofType, 4096);
+  const proof = installationProofClaims.safeParse(parsed?.payload);
+  if (!parsed || !proof.success || parsed.header.kid) return;
+  const claims = proof.data;
+  const timestamp = Math.floor(now / 1000);
+  if (claims.installationId !== issuer.installationId || claims.installationRole !== issuer.installationRole ||
+      claims.aud !== api || claims.iss !== claims.sub || claims.iat > timestamp || claims.exp <= timestamp ||
+      claims.exp - claims.iat > 60 || claims.method !== target.method || claims.path !== target.path ||
+      claims.requestKey !== target.requestKey || claims.bodyDigest !== runnerDigest(target.body)) return;
+  return { ...parsed, claims };
+}
+
+const profileTranscript = (body: Uint8Array) => Buffer.concat([Buffer.from(installFormat), Buffer.of(0), body]);
+
+export function signRunnerInstallProfile(payload: RunnerSchemas['ServerRunnerInstallProfilePayload'],
+  key: KeyObject): RunnerSchemas['ServerRunnerInstallProfile'] {
+  const bytes = Buffer.from(canonicalJson(payload));
+  return { format: installFormat, signerId: 'ed25519-' + runnerFingerprint(runnerRawKey(key)).slice('SHA256:'.length),
+    payload: bytes.toString('base64url'), installProfileDigest: runnerDigest(bytes),
+    signature: sign(null, profileTranscript(bytes), key).toString('base64url') };
+}
+
+export function verifyRunnerInstallProfile(profile: RunnerSchemas['ServerRunnerInstallProfile'], trustedKey: string) {
+  if (profile.format !== installFormat || profile.payload.length > 65536 ||
+      profile.signerId !== 'ed25519-' + runnerFingerprint(trustedKey).slice('SHA256:'.length)) return;
+  const bytes = Buffer.from(profile.payload, 'base64url');
+  const signature = Buffer.from(profile.signature, 'base64url');
+  if (bytes.toString('base64url') !== profile.payload || signature.length !== 64 ||
+      signature.toString('base64url') !== profile.signature || runnerDigest(bytes) !== profile.installProfileDigest ||
+      !verify(null, profileTranscript(bytes), runnerPublicKey(trustedKey), signature)) return;
+  return JSON.parse(bytes.toString('utf8')) as unknown;
+}
+
+export function signFabricAssignment(assignment: RunnerSchemas['ServerFabricAssignment'], key: KeyObject) {
+  return writeToken(assignmentType, assignment, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyFabricAssignment(envelope: string, key: string) {
+  const assignment = readToken(envelope, assignmentType, 65536);
+  if (assignment && assignment.header.kid === runnerFingerprint(key) && verify(null, assignment.signed, runnerPublicKey(key), assignment.signature)) {
+    return assignment.payload;
+  }
 }

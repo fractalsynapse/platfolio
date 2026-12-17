@@ -8,6 +8,7 @@ import { issueCloudflareCertificate, managedCertificate, renewCloudflareCertific
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
 import { startServerEngine } from './engine.ts';
 import { enrollmentPath, runnerHttp, type Model } from './http.ts';
+import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
 import { hostSnapshot, runnerVersion } from './preflight.ts';
 
 function engineRequest(path: string, body?: string) {
@@ -88,6 +89,13 @@ async function main([command, ...args]: string[]) {
     await rename(path, once);
     try { console.log('Username: owner\nTemporary password: ' + (await readFile(once, 'utf8')).trim()); }
     finally { await rm(once); }
+    return;
+  }
+  if (command === 'managed-preflight') { await managedRunnerPreflight(); return; }
+  if (command === 'managed-install') { await installManagedRunner(await loadRunnerContract()); return; }
+  if (command === 'managed-run') {
+    if (process.getuid?.() === 0) throw new Error('Run this command as the dedicated Platfolio runner user');
+    await runManagedRunner(await loadRunnerContract());
     return;
   }
   const config = await loadConfiguration();

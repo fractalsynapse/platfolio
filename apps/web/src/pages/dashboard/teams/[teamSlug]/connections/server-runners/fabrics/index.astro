@@ -1,0 +1,49 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id };
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const result = await client.POST('/teams/{teamId}/server-fabrics', {
+    params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+    body: { name: String(form?.get('name') ?? '').trim(), network: form?.get('network') === 'lan' ? 'lan' : 'vpn',
+      privateRanges: String(form?.get('ranges') ?? '').split(/[\s,]+/).filter(Boolean) },
+  }).catch(() => null);
+  if (result?.data) return redirect(base + '/fabrics/' + encodeURIComponent(result.data.id));
+  if (result?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+  error = result?.error?.detail ?? 'Platfolio couldn’t create the fabric. Check the name and private IP ranges.';
+}
+const fabrics = await client.GET('/teams/{teamId}/server-fabrics', { params: { path,
+  query: { ...(Astro.url.searchParams.has('cursor') ? { cursor: Astro.url.searchParams.get('cursor')! } : {}) } } }).catch(() => null);
+---
+<Workspace title="Server fabrics" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fabrics</span></nav>
+  <WorkspaceHeading title="Server fabrics" description="Group Linux servers that your installation can reach over a VPN or LAN." />
+  <section class="workspace-block workspace-full">
+    {!fabrics?.data ? <p class="workspace-notice" role="status">Fabric management is unavailable on this installation.</p> :
+      fabrics.data.items.length ? <ul>{fabrics.data.items.map(fabric => <li><a href={base + '/fabrics/' + encodeURIComponent(fabric.id)}>{fabric.settings.name}</a> · {fabric.runnerCount} runners</li>)}</ul> :
+        <p>No server fabrics yet.</p>}
+    {fabrics?.data?.nextCursor && <a href={'?cursor=' + encodeURIComponent(fabrics.data.nextCursor)}>Next fabrics</a>}
+  </section>
+  {fabrics?.data && <section class="workspace-block workspace-full">
+    <h2>Create a fabric</h2>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <p><label>Name <input name="name" required maxlength="100" /></label></p>
+      <p><label>Network <select name="network"><option value="vpn">VPN</option><option value="lan">LAN</option></select></label></p>
+      <p><label>Private IP ranges <input name="ranges" required placeholder="10.10.10.0/24" /></label></p>
+      <button type="submit" class="button primary">Create fabric</button>
+    </form>
+  </section>}
+</Workspace>

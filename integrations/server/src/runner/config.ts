@@ -52,6 +52,7 @@ export async function atomicFile(file: string, body: string | Uint8Array, permis
   const descriptor = await open(temporary, 'wx', permissions);
   try {
     await descriptor.writeFile(body);
+    await descriptor.chmod(permissions);
     await descriptor.sync();
   } finally { await descriptor.close(); }
   await rename(temporary, file);

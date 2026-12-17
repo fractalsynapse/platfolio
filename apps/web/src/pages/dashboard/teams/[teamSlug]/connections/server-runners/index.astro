@@ -5,7 +5,7 @@ import ConnectionRows from '../../../../../../features/account/ConnectionRows.as
 import { readTeamPage } from '../../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 
-if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const hub = Astro.locals.gateway.role === 'hub';
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -15,9 +15,10 @@ const base = teamPath + '/connections/server-runners';
 const params = { path: { teamId: team.id } };
 const runnerCursor = Astro.url.searchParams.get('servers');
 const requestCursor = Astro.url.searchParams.get('requests');
-const [inventory, registrations] = await Promise.all([
-  client.GET('/teams/{teamId}/server-runners', { params: { ...params, query: { ...(runnerCursor ? { cursor: runnerCursor } : {}) } } }).catch(() => null),
-  client.GET('/teams/{teamId}/server-runner-registrations', { params: { ...params, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null),
+const [inventory, registrations, fabrics] = await Promise.all([
+  hub ? client.GET('/teams/{teamId}/server-runners', { params: { ...params, query: { ...(runnerCursor ? { cursor: runnerCursor } : {}) } } }).catch(() => null) : null,
+  hub ? client.GET('/teams/{teamId}/server-runner-registrations', { params: { ...params, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null) : null,
+  client.GET('/teams/{teamId}/server-fabrics', { params }).catch(() => null),
 ]);
 const status = { checking: 'Checking host', ready: 'Ready', offline: 'Offline', needs_attention: 'Needs attention', revoked: 'Revoked' } as const;
 const tone = { checking: 'info', ready: 'success', offline: 'attention', needs_attention: 'attention', revoked: 'neutral' } as const;
@@ -26,9 +27,12 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
 <Workspace title="Server runners" {team} {teams} navigationPath={teamPath + '/connections'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/connections'}>Connections</a> / <span aria-current="page">Server runners</span></nav>
   <WorkspaceHeading title="Server runners" description="Register and review the private Linux servers that can host this team’s workspaces.">
-    {inventory?.data && <a class="button primary" href={base + '/setup'}>Add server runner</a>}
+    {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
+    {fabrics?.data && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
+    {inventory?.data && <a class="button secondary" href={base + '/setup'}>Legacy installer</a>}
   </WorkspaceHeading>
-  {!inventory?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this hub.</p>}
+  {!inventory?.data && !fabrics?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this installation.</p>}
+  {hub && <>
   <section class="workspace-block workspace-full">
     <h2>Server inventory</h2>
     {inventory?.data?.items.length ? <ConnectionRows items={inventory.data.items.map(runner => ({
@@ -49,4 +53,5 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
     {registrations?.data?.nextCursor && <a href={base + '?requests=' + encodeURIComponent(registrations.data.nextCursor)}>Next requests</a>}
   </section>
   <a class="button secondary" href={teamPath + '/spokes/new?provider=server'}>Launch private workspace</a>
+  </>}
 </Workspace>
