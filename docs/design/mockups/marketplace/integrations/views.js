@@ -54,13 +54,17 @@ function contextShell(body) {
   const publicView = context.kind === 'public';
   const admin = context.kind === 'reviewer';
   const publishing = ['publishing', 'submit', 'submitted'].includes(route.view);
-  const connecting = ['connections', 'connected'].includes(route.view);
-  const domains = ['domains', 'domain-review', 'domain-verified'].includes(route.view);
+  const spokeTask = context.kind === 'spoke' && route.view === 'journey';
+  const supporting = spokeTask && route.id === 'codex-worker';
+  const connecting = ['connections', 'connected'].includes(route.view) ||
+    context.kind === 'hub' && ['workspace-domains', 'journey'].includes(route.view);
+  const apps = (spokeTask && !supporting) || context.kind === 'spoke' &&
+    ['domains', 'domain-review', 'domain-verified', 'workspace-domains'].includes(route.view);
   const sideItems = admin ? [
     ['Review queue', 'queue', 'shield', true],
   ] : [
-    ...(context.kind === 'spoke' ? [['Apps', 'domains', 'apps', domains]] : []),
-    ['Marketplace', 'catalog', 'marketplace', !publishing && !connecting && !domains],
+    ...(context.kind === 'spoke' ? [['Apps', 'domains', 'apps', apps], ['Support', 'journeys', 'connections', supporting]] : []),
+    ['Marketplace', 'catalog', 'marketplace', !publishing && !connecting && !apps && !supporting],
     ['Publishing', 'publishing', 'publish', publishing],
     ['Connections', 'connections', 'connections', connecting],
   ];
@@ -99,7 +103,7 @@ function contextShell(body) {
 }
 
 function badge(release) {
-  return release.official ? status('Official', 'success', 'shield') :
+  return release.official ? status(release.hub ? 'Official' : 'Official · Spoke', 'success', 'shield') :
     release.local ? status('Local package', 'attention') : status('Spokes only', 'info');
 }
 
@@ -143,13 +147,14 @@ function catalog() {
       <select id="publisher" aria-label="Publisher"><option value="">All publishers</option><option value="official"${filters.publisher === 'official' ? ' selected' : ''}>Official</option>
       <option value="community"${filters.publisher === 'community' ? ' selected' : ''}>Community</option></select>
     </div><div id="results">${catalogResults()}</div></section>
-    <p>Built an integration? ${link('submit', 'Submit an npm release for review', { context: context.kind === 'public' ? 'hub' : route.context })}.</p></div>`;
+    <div class="actions">${context.kind === 'public' ? '' : link('journeys', 'Explore integration tasks', { kind: 'secondary' })}
+    ${link('submit', 'Submit an npm release for review', { context: context.kind === 'public' ? 'hub' : route.context })}</div></div>`;
 }
 
 function targetSelector() {
   if (route.context !== 'spoke') return '';
   return `<label class="scope-field"><span id="platform-picker-label">Platform</span>
-    <select id="catalog-target" aria-labelledby="platform-picker-label">${['Starter Web', 'Workbench', 'Entire workspace'].map(target =>
+    <select id="catalog-target" aria-labelledby="platform-picker-label">${['Starter Web', 'Starter Worker', 'Entire workspace'].map(target =>
       `<option${currentTarget() === target ? ' selected' : ''}>${target}</option>`).join('')}</select></label>`;
 }
 
@@ -180,15 +185,22 @@ function detail(release, id) {
   const isPublic = route.context === 'public';
   const blocked = !canEnable(release, id) && !isPublic;
   const canConnect = activation?.enabled;
-  const mainAction = isPublic ? link('choose', 'Choose where to enable', { id, kind: 'primary' }) :
-    blocked ? '' : canConnect ? link(connectionDestination(id), connectionLabel(id), { id, kind: 'primary' }) :
-      link('enable', activation ? 'Review re-enable' : 'Review enable', { id, kind: 'primary' });
+  const tasks = Object.entries(integrationJourneys).filter(([, example]) => example.provider === id);
+  const firstTask = tasks.find(([, example]) => example.context === contexts[route.context].kind);
+  const firstSpokeTask = tasks.find(([, example]) => example.context === 'spoke');
+  let mainAction = '';
+  if (isPublic) mainAction = link('choose', 'Choose where to use', { id, kind: 'primary' });
+  else if (blocked && firstSpokeTask) mainAction = link('journey', 'Open private workspace', { id: firstSpokeTask[0], context: 'spoke', kind: 'primary' });
+  else if (canConnect && firstTask) mainAction = link('journey', firstTask[1].label, { id: firstTask[0], kind: 'primary' });
+  else if (canConnect) mainAction = link(connectionDestination(id), connectionLabel(id), { id, kind: 'primary' });
+  else if (!blocked) mainAction = link('enable', activation ? 'Review re-enable' : 'Review enable', { id, kind: 'primary' });
   const inherited = canConnect && activation.target !== currentTarget();
   const otherAction = !canConnect ? '' : inherited ?
     button('manage-target', 'Manage workspace activation', 'secondary', JSON.stringify([id, activation.target])) :
     link('disable', 'Review disable', { id, kind: 'secondary' });
-  const topNotice = blocked ? notice('attention', 'Unavailable on the hub',
-    'Only approved @platfolio releases can be enabled on hub teams. This release can run in a compatible private workspace.') :
+  const topNotice = blocked ? notice('info', 'Use in a private workspace',
+    release.official ? 'This capability runs in the private workspace where you use it.'
+      : 'Hub teams can enable approved @platfolio releases. This community package can run in a compatible spoke.') :
     canConnect ? notice('success', `Enabled for ${activation.target}`,
       getConnection(id) ? 'The provider connection is available to eligible tasks in this scope.' : 'Connect a provider account before using capabilities that need access.') :
       activation ? notice('info', 'Integration disabled', 'New operations cannot use this integration. Its release pin and connection records are retained.') : '';
@@ -198,21 +210,24 @@ function detail(release, id) {
     <div class="split"><div class="stack">${targetSelector()}${topNotice}
       <p>${escapeText(release.summary)}</p>
       ${section('Capabilities', capabilityRows(release))}
+      ${tasks.length ? section('Start a task', `<div class="panel divided">${tasks.map(([task, example]) =>
+        `<div class="record"><div><h3>${link('journey', example.label, { id: task, context: example.context })}</h3>
+          <p>${example.context === 'hub' ? 'Hub team' : 'Private workspace'}</p></div></div>`).join('')}</div>`) : ''}
       ${section('Release details', `<div class="panel panel-pad">${facts([
         ['Version', `<code>${escapeText(release.version)}</code>`],
         ['Bundle digest', `<code>${releaseDigest(release)}</code>`],
-        ['Review status', release.official ? 'Approved for hub and spokes' : release.local ? 'Validated by this workspace' : 'Approved for spokes'],
+        ['Review status', release.official ? 'Approved official package' : release.local ? 'Validated by this workspace' : 'Approved for spokes'],
       ])}</div>`)}
     </div><aside class="panel panel-pad" aria-label="Package and scope"><h2>Integration details</h2>${facts([
       ['Publisher', escapeText(release.publisher)], ['Category', escapeText(release.category)],
-      ['Package source', 'npm'], ['Available on', release.official ? 'Hub and private workspaces' : 'Private workspaces'],
+      ['Package source', 'npm'], ['Available on', release.hub ? 'Hub and private workspaces' : 'Private workspaces'],
       ['Current team', escapeText(contexts[route.context].team ?? 'Choose a team to enable')],
       ['Connection scope', escapeText(release.scope)],
     ])}</aside></div>`;
 }
 
 function chooseScope(release, id) {
-  const choices = release.official ? ['hub', 'hub-alt', 'spoke'] : ['spoke'];
+  const choices = release.hub ? ['hub', 'hub-alt', 'spoke'] : ['spoke'];
   return header(`Choose where to enable ${release.title}`, 'Select a team or private workspace you own.') +
     section('Eligible destinations', `<div class="panel divided">${choices.map(key => {
       const context = contexts[key];
@@ -236,7 +251,7 @@ function enable(release, id) {
       ${section('Activation scope', spoke ?
         `<div class="panel panel-pad"><label class="field"><span id="platform-label">Hosted platform</span><select name="target" aria-labelledby="platform-label" aria-describedby="platform-help">
         <option${scope === 'Starter Web' ? ' selected' : ''}>Starter Web</option>
-        <option${scope === 'Workbench' ? ' selected' : ''}>Workbench</option>
+        <option${scope === 'Starter Worker' ? ' selected' : ''}>Starter Worker</option>
         <option${scope === 'Entire workspace' ? ' selected' : ''}>Entire workspace</option>
         </select><small id="platform-help">Platform scope applies to its eligible environments.</small></label></div>` :
         `<div class="panel panel-pad"><strong>${escapeText(scope)}</strong><p>Hub team · Team-wide activation</p><input type="hidden" name="target" value="${escapeText(scope)}"></div>`)}

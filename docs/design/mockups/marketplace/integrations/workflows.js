@@ -8,6 +8,7 @@ function connectionLabel(id) {
 }
 
 function connections() {
+  if (contexts[route.context].kind === 'hub') return hubConnections();
   const active = Object.entries(releases).filter(([id]) => getActivation(id)?.enabled);
   return header('Connections', 'Authorize specific accounts or resources for enabled integrations.', link('catalog', 'Browse integrations', { kind: 'primary' })) +
     section('Connected providers', active.length ? `<div class="panel divided">${active.map(([id, release]) => {
@@ -15,7 +16,8 @@ function connections() {
       return `<div class="record"><div class="record-description">${logo(release)}<div><h3>${escapeText(release.title)}</h3>
         <p>${escapeText(connection?.label ?? release.scope)}</p></div></div><div class="record-evidence">${connection ? status('Verified', 'success', 'check') : status('Needs connection', 'attention')}
         ${link(connection ? 'connected' : 'connect', connection ? 'View connection' : 'Connect ' + release.title, { id, kind: 'secondary' })}</div></div>`;
-    }).join('')}</div>` : `<div class="panel panel-pad"><p>Enable an integration to connect a provider in this scope.</p></div>`);
+    }).join('')}</div>` : `<div class="panel panel-pad"><p>Choose a task to connect its provider or reuse an existing grant.</p>
+      <div>${link('journeys', 'Choose a task', { kind: 'secondary' })}</div></div>`);
 }
 
 function connect(release, id) {
