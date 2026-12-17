@@ -71,7 +71,7 @@ function contextShell(body) {
   const spokeTask = context.kind === 'spoke' && route.view === 'journey';
   const supporting = spokeTask && route.id === 'codex-worker';
   const connecting = ['connections', 'connected'].includes(route.view) ||
-    context.kind === 'hub' && ['workspace-domains', 'journey'].includes(route.view);
+    context.kind === 'hub' && ['workspace-domains', 'journey', 'server-runners'].includes(route.view);
   const apps = (spokeTask && !supporting) || context.kind === 'spoke' &&
     ['domains', 'domain-review', 'domain-verified', 'workspace-domains'].includes(route.view);
   const sideItems = admin ? [
