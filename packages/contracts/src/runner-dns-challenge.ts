@@ -34,3 +34,20 @@ export interface RunnerDnsBinding {
     broker: RunnerDnsBroker;
   }): RunnerDnsChallengeAdapter;
 }
+
+export const runnerDnsConnectionId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const endpoint = z.url().refine(value => {
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+});
+export const runnerDnsVaultConfig = z.strictObject({ origin: endpoint, token: z.string().min(1).max(1024) });
+export const runnerDnsVaultGrant = z.strictObject({
+  id: runnerDnsConnectionId, releaseId: runnerDnsConnectionId, packageName: z.string().min(1).max(214), bundleDigest: digest, zone: runnerDnsZone,
+  providerBase: endpoint, recordsPath: z.string().regex(/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/),
+  providerToken: z.string().min(1).max(1024),
+  delegatedOwners: z.record(runnerDnsOwner, runnerDnsOwner).optional(),
+});
+export const runnerDnsVaultDocument = z.object({ data: z.object({ metadata: z.object({ version: z.number().int().positive() }),
+  data: z.object({ grants: z.array(runnerDnsVaultGrant).max(100) }) }) });
+export type RunnerDnsVaultGrant = z.infer<typeof runnerDnsVaultGrant>;

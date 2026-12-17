@@ -1,39 +1,23 @@
 import { Resolver } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { z } from 'zod';
-import { runnerDnsOwner, runnerDnsZone, type RunnerDnsBroker, type RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
+import { runnerDnsConnectionId, runnerDnsVaultConfig, runnerDnsVaultDocument, type RunnerDnsBroker, type RunnerDnsChallengeRecord, type RunnerDnsVaultGrant } from '../../../packages/contracts/src/runner-dns-challenge.ts';
 import type { RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 
-const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
-const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
-const endpoint = z.url().refine(value => {
-  const url = new URL(value);
-  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
-});
-const vaultConfig = z.strictObject({ origin: endpoint, token: z.string().min(1).max(1024) });
-const grant = z.strictObject({
-  id, releaseId: id, packageName: z.string().min(1).max(214), bundleDigest: digest, zone: runnerDnsZone,
-  providerBase: endpoint, recordsPath: z.string().regex(/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/),
-  providerToken: z.string().min(1).max(1024),
-  delegatedOwners: z.record(runnerDnsOwner, runnerDnsOwner).optional(),
-});
-const document = z.object({ data: z.object({ metadata: z.object({ version: z.number().int().positive() }),
-  data: z.object({ grants: z.array(grant).max(100) }) }) });
 type Policy = Extract<Model['ServerRunnerTlsPreference'], { mode: 'dns_01' }>;
 export type DnsProofScope = { value?: string; record?: RunnerDnsChallengeRecord };
 
 export function runnerDnsVault(config: string, request: typeof fetch = fetch) {
-  const vault = vaultConfig.parse(JSON.parse(config));
+  const vault = runnerDnsVaultConfig.parse(JSON.parse(config));
   const origin = new URL(vault.origin);
   async function grants(scope: Model['ServerRunnerIssuerScope']) {
     const path = 'v1/customer-launch/data/server-runner-dns/' +
-      [scope.installationRole, scope.installationId, scope.teamId].map(value => encodeURIComponent(id.parse(value))).join('/');
+      [scope.installationRole, scope.installationId, scope.teamId].map(value => encodeURIComponent(runnerDnsConnectionId.parse(value))).join('/');
     const response = await request(new URL(origin.pathname.replace(/\/$/, '') + '/' + path, origin.origin), {
       headers: { 'X-Vault-Token': vault.token }, redirect: 'error', signal: AbortSignal.timeout(5000),
     });
-    if (response.status === 404) return { version: 0, grants: [] as Array<z.infer<typeof grant>> };
+    if (response.status === 404) return { version: 0, grants: [] as RunnerDnsVaultGrant[] };
     if (!response.ok) throw new Error('The installation Vault rejected the runner DNS connection read');
-    const { data } = document.parse(await response.json());
+    const { data } = runnerDnsVaultDocument.parse(await response.json());
     return { version: data.metadata.version, grants: data.data.grants };
   }
 
