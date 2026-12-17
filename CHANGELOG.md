@@ -1037,6 +1037,15 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.13.2]
+
+### Added — Server workspace installation on the hub
+
+`@platfolio/server` adds the hub installation capability for launching and
+managing private workspaces on approved outbound Server runners. Teams can
+enable the reviewed release on staging. The package retains spoke-side SSH
+hosting for apps under its separate authorization.
+
 ## [0.13.1]
 
 ### Fixed — Deploy Starter Web with Railway project access

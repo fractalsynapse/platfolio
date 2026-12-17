@@ -1,10 +1,24 @@
 # @platfolio/server
 
-Scoped Compose deployment adapter for an operator-owned server runner.
+Deploy private workspaces from the hub and deploy apps from a spoke to
+operator-owned Compose hosts.
 
 The release build bundles this workspace and sets its npm version from the
-stable Platfolio repository tag. Install the matching package on the Linux host
-to provide `platfolio-compose-agent`. Restrict the dedicated SSH identity to
+stable Platfolio repository tag.
+
+## Launch a private workspace from the hub
+
+Enable an approved release for the hub team. In **Connections → Server
+runners**, issue a setup code and install the signed systemd runner on the
+destination host. Approve the fingerprint shown by the runner. A fresh
+verified heartbeat makes the server selectable under **Launch private
+workspace → Server**. The runner connects outbound using its host-local
+registration key. [Installer setup](https://github.com/fractalsynapse/platfolio/blob/main/docs/MAINTAINING.md#private-server-runner)
+
+## Deploy an app environment from a spoke
+
+Install the matching package on the Linux host to provide
+`platfolio-compose-agent`. Restrict the dedicated SSH identity to
 that command, with no forwarding or interactive session. The user needs access
 to Docker Compose and to its provisioned project directories. The spoke
 verifies the host key fingerprint against the operator's grant before use.
