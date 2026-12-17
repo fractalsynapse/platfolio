@@ -1,6 +1,6 @@
 import { createPrivateKey } from 'node:crypto';
-import { validateResponse, type SpecDocument } from '../../../packages/api-contract/src/index.ts';
-import { writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { validateResponse, type SpecDocument } from '@platfolio/api-contract';
+import { writeRunnerProof, type RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
 
 const channel = '/api/v2/bridge/server-runners/';
 export function runnerHttp(api: string, contract: SpecDocument, identity?: {

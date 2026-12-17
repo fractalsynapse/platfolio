@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { runnerDocumentDigest } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerDocumentDigest } from '@platfolio/workspaces/server-runner-wire';
 import { composeCommand, volumeNames, type Bundle } from './compose.ts';
 import { jsonFile, secureDirectory } from './config.ts';
 import { docker, execute } from './preflight.ts';

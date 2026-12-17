@@ -1,9 +1,9 @@
 import { createHash, pbkdf2Sync, randomBytes, randomUUID, verify } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { validateAgainst, type SpecDocument } from '../../../packages/api-contract/src/index.ts';
+import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { installationOwnerHash } from '../../identity/src/installation-owner-policy.ts';
-import { runnerDocumentDigest, runnerPublicKey } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerDocumentDigest, runnerPublicKey } from '@platfolio/workspaces/server-runner-wire';
 import { atomicFile, jsonFile, password, type ServerConfig } from './config.ts';
 import { docker, execute } from './preflight.ts';
 import type { Model } from './http.ts';

@@ -3,7 +3,7 @@ import { request as localRequest } from 'node:http';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '@platfolio/workspaces/server-runner-wire';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
 import { startServerEngine } from './engine.ts';
 import { enrollmentPath, runnerHttp, type Model } from './http.ts';

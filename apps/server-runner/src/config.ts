@@ -3,7 +3,7 @@ import { mkdir, open, readFile, rename, stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { loadSpec } from '../../../packages/api-contract/src/index.ts';
+import { loadSpec } from '@platfolio/api-contract';
 
 const httpsOrigin = z.url().refine(value => {
   const origin = new URL(value);
