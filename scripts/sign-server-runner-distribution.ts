@@ -1,0 +1,53 @@
+import { createPrivateKey, sign, verify } from 'node:crypto';
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { serverNativeDistribution } from '../packages/contracts/src/runtime-integration.ts';
+import { runnerDigest, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../packages/workspaces/src/server-runner-wire.ts';
+
+const [packages, signer, outputArgument, address] = process.argv.slice(2);
+if (!packages || !signer || !outputArgument || !address) throw new Error('Pass a native package directory, private PEM path, new output directory and artifact HTTPS base');
+const output = resolve(outputArgument);
+const base = new URL(address);
+if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || !base.pathname.endsWith('/')) {
+  throw new Error('Use an immutable HTTPS artifact directory ending in a slash');
+}
+const permissions = await stat(signer);
+if (!permissions.isFile() || permissions.mode & 0o077) throw new Error('Protect the release signing key file');
+const key = createPrivateKey(await readFile(signer));
+if (key.asymmetricKeyType !== 'ed25519') throw new Error('Use an Ed25519 release signing key');
+const publicKey = runnerRawKey(key);
+
+const launcherFile = 'configured-installer.sh';
+const launcher = new URL('../integrations/server/runner/packaging/' + launcherFile, import.meta.url);
+const builds = [
+  { platform: 'debian-x86_64', file: 'platfolio-server-runner-x86_64.deb' },
+  { platform: 'debian-arm64', file: 'platfolio-server-runner-arm64.deb' },
+  { platform: 'rhel-x86_64', file: 'platfolio-server-runner-x86_64.rpm' },
+  { platform: 'rhel-arm64', file: 'platfolio-server-runner-arm64.rpm' },
+] as const;
+for (const { file } of builds) {
+  const info = await stat(join(packages, file));
+  if (!info.isFile() || info.size <= 0 || info.size > 134217728) throw new Error('Invalid native package size for ' + file);
+}
+
+await mkdir(output, { mode: 0o755 });
+async function signFile(source: string | URL, file: string) {
+  const path = join(output, file);
+  await copyFile(source, path);
+  const bytes = await readFile(path);
+  const signature = sign(null, bytes, key);
+  if (!verify(null, bytes, runnerPublicKey(publicKey), signature)) throw new Error('Signature did not verify for ' + file);
+  await writeFile(path + '.sig', signature, { flag: 'wx' });
+  return { url: new URL(file, base).href, digest: runnerDigest(bytes) };
+}
+
+const signedLauncher = await signFile(launcher, launcherFile);
+const targets = [];
+for (const { platform, file } of builds) {
+  const artifact = await signFile(join(packages, file), file);
+  targets.push({ platform, launcher: signedLauncher.url, launcherDigest: signedLauncher.digest,
+    artifact: artifact.url, artifactDigest: artifact.digest, protocol: 'server-runner-profile-v1' });
+}
+const descriptor = serverNativeDistribution.parse({ publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length), targets });
+await writeFile(join(output, 'server-native-distribution.json'), JSON.stringify(descriptor, null, 2) + '\n', { flag: 'wx' });
+await writeFile(join(output, 'server-native-publisher.txt'), publicKey + '\n', { flag: 'wx' });

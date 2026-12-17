@@ -14,6 +14,9 @@ const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const path = { teamId: team.id };
 const server = Astro.url.searchParams.get('provider') === 'server';
+const fabricId = server ? Astro.url.searchParams.get('fabric') : undefined;
+const fabricRevision = Number(Astro.url.searchParams.get('revision'));
+const automatic = Boolean(fabricId && Number.isSafeInteger(fabricRevision) && fabricRevision > 0);
 const draftKey = 'platfolio-server-launch-' + team.slug;
 const previousDraft = (() => {
   try { return Astro.cookies.get(draftKey)?.json() as { name?: string; installer?: string } | undefined; } catch { return; }
@@ -42,7 +45,17 @@ if (server && Astro.request.method === 'POST') {
     return redirect(base + '/connections/server-runners/setup');
   }
   const target = runners.find(runner => runner.id === form?.get('runner'));
-  if (target && installer) {
+  if (automatic && fabricId && installer) {
+    const resources = { cpuMillis: Math.round(Number(form?.get('cpu')) * 1000), memoryBytes: Math.round(Number(form?.get('memory')) * 1024 ** 3),
+      storageBytes: Math.round(Number(form?.get('storage')) * 1024 ** 3) };
+    const result = await client.POST('/teams/{teamId}/server-fabrics/{fabricId}/placement-plans', {
+      params: { path: { ...path, fabricId }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+      body: { expectedFabricRevision: fabricRevision, subject: { kind: 'workspace', name, packageReleaseId: installer.id,
+        ...(installer.buildEvidence ? { packageEvidenceDigest: installer.buildEvidence.digest } : {}) }, resources },
+    }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t prepare placement. Check the fabric and workspace installer.';
+  } else if (target && installer) {
     const reviewed = await client.POST('/teams/{teamId}/server-spoke-plans', { params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
       body: { action: 'launch', name, runnerId: target.id, expectedBindingRevision: target.bindingRevision, packageReleaseId: installer.id,
         ...(installer.buildEvidence ? { packageEvidenceDigest: installer.buildEvidence.digest } : {}) } }).catch(() => null);
@@ -90,17 +103,24 @@ if (server && Astro.request.method === 'POST') {
   </nav>
   {server ? <section class="workspace-block workspace-full">
     <h2>Server destination</h2>
-    {!inventory?.data ? <p class="workspace-notice">Server runner access is unavailable on this hub.</p> :
-      !runners.length && <p class="workspace-notice">Approve a runner and wait for its first verified heartbeat and host checks.</p>}
-    {standard && inventory?.data ? <form class="workspace-form" method="post">
+    {!automatic && (!inventory?.data ? <p class="workspace-notice">Server runner access is unavailable on this hub.</p> :
+      !runners.length && <p class="workspace-notice">Approve a runner and wait for its first verified heartbeat and host checks.</p>)}
+    {standard && (automatic || inventory?.data) ? <form class="workspace-form" method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Workspace name <input name="name" required minlength="2" maxlength="63" value={name} /></label>
       <SpokeInstallerSelect {packages} {...(previousDraft?.installer ? { selected: previousDraft.installer } : {})} />
-      {runners.length ? <>
+      {automatic ? <>
+        <p>Platfolio offers this workspace to the reviewed runners. The first eligible runner to claim it gets the placement.</p>
+        <label>CPU reservation in cores <input name="cpu" type="number" min="0.1" step="0.1" required /></label>
+        <label>RAM reservation in GiB <input name="memory" type="number" min="1" step="1" required /></label>
+        <label>Disk reservation in GiB <input name="storage" type="number" min="2" step="1" required /></label>
+        <button class="button primary" type="submit">Review automatic placement</button>
+      </> : runners.length ? <>
         <label>Server<select name="runner" required>{runners.map(item => <option value={item.id}>{item.host.hostname}</option>)}</select></label>
         <button class="button primary" type="submit">Review launch</button>
       </> : <button class="button primary" name="action" value="setup" type="submit">Save draft and set up runner</button>}
     </form> : <a href={base + '/connections/server-runners'}>Manage server runners</a>}
+    <a href={base + '/connections/server-runners/fabrics'}>Choose a Server fabric</a>
   </section> : !standard || !connected?.data ? <p class="workspace-error" role="status">
     {!standard ? 'The hub has no verified installer available. Try again once a release is ready.' : 'Platfolio couldn’t load your Railway connections. Refresh to try again.'}
   </p> : <section class="workspace-launch-layout" aria-label="Private workspace configuration">

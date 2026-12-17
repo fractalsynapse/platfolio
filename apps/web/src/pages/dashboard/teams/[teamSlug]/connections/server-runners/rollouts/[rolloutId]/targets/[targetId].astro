@@ -1,0 +1,111 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../../../../features/account/WorkspaceFacts.astro';
+import { readTeamPage } from '../../../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../../server/session.ts';
+import { loadSpec } from '@platfolio/api-contract';
+import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
+import runnerContract from '../../../../../../../../../../../../docs/openapi.yaml?raw';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id, rolloutId: Astro.params.rolloutId! };
+const result = await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const rollout = result.data;
+const target = rollout.targets.find(row => row.target.targetId === Astro.params.targetId);
+if (!target) return Astro.rewrite('/404');
+const targetId = target.target.targetId;
+const back = base + '/rollouts/' + encodeURIComponent(rollout.id);
+const canDownload = ['eligible', 'installer_prepared'].includes(target.state);
+const ownerEmail = Astro.locals.identity.state === 'authenticated' ? Astro.locals.identity.session.verifiedPrimaryEmail : undefined;
+const needsEmail = target.target.scope.installationRole === 'hub' && !ownerEmail;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  const action = form?.get('action');
+  if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
+  if (action === 'download' && canDownload) {
+    try {
+      const settings = JSON.parse(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseOrigin: string; releaseKey: string; jobKey: string };
+      const origin = new URL(settings.releaseOrigin);
+      const launcher = new URL(target.target.package.launcher);
+      const directory = origin.pathname.replace(/\/$/, '') + '/';
+      if (origin.protocol !== 'https:' || launcher.origin !== origin.origin || !launcher.pathname.startsWith(directory) ||
+          launcher.username || launcher.password || launcher.search || launcher.hash) throw new Error('Launcher is outside the trusted release origin');
+      const response = await fetch(launcher, { redirect: 'error', signal: AbortSignal.timeout(7000) });
+      if (!response.ok || Number(response.headers.get('Content-Length') ?? '0') > 65536) throw new Error('Launcher download failed');
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('Launcher download failed');
+      const parts: Uint8Array[] = [];
+      let size = 0;
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > 65536) { await reader.cancel(); throw new Error('Launcher download exceeded its limit'); }
+        parts.push(chunk.value);
+      }
+      const setup = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/installers', {
+        params: { path, header }, body: { expectedRolloutRevision: rollout.revision, targetIds: [targetId] },
+      });
+      if (setup.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      const installer = setup.data?.installers[0];
+      if (!installer) throw new Error('Download preparation failed');
+      const script = renderConfiguredRunnerInstaller(installer, loadSpec(runnerContract), Buffer.concat(parts).toString('utf8'),
+        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: settings.releaseKey,
+          ...(ownerEmail ? { ownerEmail } : {}) });
+      return new Response(script, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="' + installer.fileName + '"', 'x-content-type-options': 'nosniff' } });
+    } catch {
+      error = 'Platfolio couldn’t prepare the verified installer. Check that the signed Server release is available.';
+    }
+  }
+  if ((action === 'approve' || action === 'reject') && target.state === 'pending_approval' && target.reviewDigest) {
+    const decision = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision', {
+      params: { path: { ...path, targetId }, header }, body: action === 'approve'
+        ? { action, expectedDigest: target.reviewDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+        : { action, expectedDigest: target.reviewDigest, reason: String(form?.get('reason') ?? '').trim() },
+    }).catch(() => null);
+    if (decision?.data) return redirect(Astro.url.pathname);
+    if (decision?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    error = decision?.error?.detail ?? 'Platfolio couldn’t record the decision. Confirm the runner fingerprint.';
+  }
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<Workspace title={target.target.label} {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Server rollout</a> / <span aria-current="page">{target.target.label}</span></nav>
+  <WorkspaceHeading title={target.target.label} description={target.target.hostname + ' · ' + target.target.privateAddress} />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Status</dt><dd>{target.state.replaceAll('_', ' ')}</dd></div>
+      <div><dt>Certificate suffix</dt><dd>{target.target.workspaceDomain}</dd></div>
+      <div><dt>Platform</dt><dd>{target.target.package.platform}</dd></div>
+      {target.fingerprint && <div><dt>Runner fingerprint</dt><dd><code class="workspace-wrap-code">{target.fingerprint}</code></dd></div>}
+    </WorkspaceFacts>
+    {target.firstBlocker && <p class="workspace-notice" role="status">{target.firstBlocker.message}</p>}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {canDownload && needsEmail && <p class="workspace-notice" role="status"><a href="/dashboard/account/emails">Verify your primary email</a> to prepare this download.</p>}
+    {canDownload && !needsEmail && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <p>Copy the private download to the reviewed host and run it there.</p>
+      <pre><code>{'sudo sh ./platfolio-runner-' + target.target.label + '.sh'}</code></pre>
+      <button type="submit" class="button primary" name="action" value="download">Download installer</button>
+    </form>}
+    {target.state === 'pending_approval' && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <p><label>Fingerprint observed on this server <input name="fingerprint" /></label></p>
+      <button type="submit" class="button primary" name="action" value="approve">Approve registration</button>
+      <p><label>Rejection reason <input name="reason" /></label></p>
+      <button type="submit" class="button secondary" name="action" value="reject">Reject registration</button>
+    </form>}
+  </section>
+</Workspace>

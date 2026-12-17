@@ -1,7 +1,7 @@
 import { createPrivateKey, sign, createHash } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import type { Bundle } from '../apps/server-runner/src/compose.ts';
+import type { Bundle } from '../integrations/server/src/runner/compose.ts';
 
 /** Sign approved installer metadata locally. This command never publishes an artifact. */
 const [input, signer, output, address] = process.argv.slice(2);

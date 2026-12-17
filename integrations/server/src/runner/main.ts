@@ -1,28 +1,14 @@
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { request as localRequest } from 'node:http';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '@platfolio/workspaces/server-runner-wire';
-import { issueCloudflareCertificate, managedCertificate, renewCloudflareCertificate, ServerCertificateError } from './certificates.ts';
+import { ServerCertificateError } from './certificates.ts';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
-import { startServerEngine } from './engine.ts';
-import { enrollmentPath, runnerHttp, type Model } from './http.ts';
+import { startManagedServerEngine, startServerEngine } from './engine.ts';
+import { engineRequest, enrollmentPath, runnerHttp, type Model } from './http.ts';
+import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
 import { hostSnapshot, runnerVersion } from './preflight.ts';
-
-function engineRequest(path: string, body?: string) {
-  return new Promise<string>((resolve, reject) => {
-    const request = localRequest({ socketPath: paths.socket, path, method: body ? 'POST' : 'GET', timeout: 12_000 }, response => {
-      let result = '';
-      response.setEncoding('utf8');
-      response.on('data', chunk => { result += chunk; if (result.length > 16384) request.destroy(new Error('Engine response limit exceeded')); });
-      response.once('end', () => response.statusCode && response.statusCode < 300 ? resolve(result) : reject(new Error('Local runner engine is unavailable')));
-    });
-    request.once('error', reject);
-    request.once('timeout', () => request.destroy(new Error('Local engine timed out')));
-    request.end(body);
-  });
-}
 
 async function stdinCode() {
   let value = '';
@@ -39,29 +25,21 @@ function argumentsForConfiguration(args: string[]) {
   const fields = { '--hub': 'hub', '--api': 'api', '--team': 'teamId', '--job-key': 'jobKey', '--release-key': 'releaseKey',
     '--domain': 'domain', '--listen-address': 'listenAddress', '--owner': 'ownerEmail', '--certificate': 'certificate', '--certificate-key': 'certificateKey' } as const;
   const input: Record<string, string> = {};
-  let credentials: string | undefined;
-  let agreed = false;
   for (let i = 0; i < args.length;) {
     const flag = args[i++]!;
-    if (flag === '--agree-acme-terms') { agreed = true; continue; }
     const value = args[i++];
     if (!value) throw new Error('Invalid runner configuration argument');
-    if (flag === '--cloudflare-credentials') { credentials = value; continue; }
     if (!Object.hasOwn(fields, flag)) throw new Error('Invalid runner configuration argument');
     input[fields[flag as keyof typeof fields]] = value;
   }
-  if (credentials && (!credentials.startsWith('/') || !agreed || input.certificate || input.certificateKey)) {
-    throw new Error('For Cloudflare TLS, use an absolute credentials path and accept the Let’s Encrypt Subscriber Agreement.');
-  }
-  const settings = serverConfig.parse(credentials ? { ...input, ...managedCertificate, tlsMode: 'cloudflare' } : input);
-  return { settings, credentials };
+  return serverConfig.parse(input);
 }
 
 async function main([command, ...args]: string[]) {
   if (command === '--version') { console.log('platfolio-server-runner ' + runnerVersion); return; }
   if (command === 'configure') {
     if (process.getuid?.() !== 0) throw new Error('Configure the runner as root');
-    const { settings, credentials } = argumentsForConfiguration(args);
+    const settings = argumentsForConfiguration(args);
     const existing = await loadConfiguration().catch(error => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw error;
@@ -70,13 +48,7 @@ async function main([command, ...args]: string[]) {
       existing.jobKey !== settings.jobKey || existing.releaseKey !== settings.releaseKey || existing.domain !== settings.domain)) {
       throw new Error('Use a separate verified installation to change the enrolled hub, team, domain or trust keys.');
     }
-    if (credentials) await issueCloudflareCertificate(settings, credentials);
     await atomicFile(paths.configuration, JSON.stringify(settings) + '\n', 0o644);
-    return;
-  }
-  if (command === 'renew-certificate') {
-    if (process.getuid?.() !== 0) throw new Error('Renew the certificate as root');
-    await renewCloudflareCertificate(await loadConfiguration());
     return;
   }
   if (command === 'first-login') {
@@ -88,6 +60,21 @@ async function main([command, ...args]: string[]) {
     await rename(path, once);
     try { console.log('Username: owner\nTemporary password: ' + (await readFile(once, 'utf8')).trim()); }
     finally { await rm(once); }
+    return;
+  }
+  if (command === 'managed-preflight') { await managedRunnerPreflight(); return; }
+  if (command === 'managed-install') { await installManagedRunner(await loadRunnerContract()); return; }
+  if (command === 'managed-run') {
+    if (process.getuid?.() === 0) throw new Error('Run this command as the dedicated Platfolio runner user');
+    await runManagedRunner(await loadRunnerContract());
+    return;
+  }
+  if (command === 'engine' && await readFile(paths.managedEngine).then(() => true, error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return false;
+  })) {
+    if (process.getuid?.() !== 0) throw new Error('The execution broker needs the local installation authority');
+    await startManagedServerEngine(await loadRunnerContract());
     return;
   }
   const config = await loadConfiguration();

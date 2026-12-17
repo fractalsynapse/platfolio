@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { serverNativeDistribution } from '../packages/contracts/src/runtime-integration.ts';
 import {
   IntegrationPackageUnavailable, inspectIntegrationTarball, integrationTarballIntegrity, officialIntegrations,
   readPublishedVersions, selectIntegrationReleases, stableIntegrationVersion,
@@ -26,7 +27,7 @@ interface Candidate {
   releases: Array<IntegrationReleaseSelection & { packed?: PackedRelease }>;
 }
 
-export async function packIntegration(integration: OfficialIntegration, version: string, commit: string, output: string): Promise<PackedRelease> {
+export async function packIntegration(integration: OfficialIntegration, version: string, commit: string, output: string, nativeDescriptor?: unknown): Promise<PackedRelease> {
   const source = resolve('integrations', integration);
   const workspace = await mkdtemp(join(tmpdir(), 'platfolio-integration-pack-'));
   const destination = join(workspace, 'package');
@@ -34,8 +35,12 @@ export async function packIntegration(integration: OfficialIntegration, version:
   try {
     await Promise.all([mkdir(join(destination, 'dist'), { recursive: true }), mkdir(clean)]);
     const name = '@platfolio/' + integration;
-    const { private: _, dependencies, scripts: _scripts, ...manifest } = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+    const { private: _, dependencies, devDependencies: _dev, scripts: _scripts, ...manifest } = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
     if (manifest.name !== name) throw new Error('Unexpected integration package name');
+    if (nativeDescriptor !== undefined) {
+      if (integration !== 'server') throw new Error('Native runner distribution is supported by the Server packer');
+      manifest.platfolioIntegration.nativeDistribution = serverNativeDistribution.parse(nativeDescriptor);
+    }
     await Promise.all([
       build({
         entryPoints: integration === 'server' ? { index: join(source, 'src/index.ts'), 'compose-agent': join(source, 'src/compose-agent.ts') }
@@ -96,9 +101,12 @@ async function prepare(tag: string, output: string, rehearsal: boolean) {
   }
   const selections = await selectTaggedReleases(tag, commit);
   const candidate: Candidate = { tag, commit, releases: [] };
+  const descriptorPath = process.env.PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR;
+  const descriptor: unknown = descriptorPath ? JSON.parse(await readFile(descriptorPath, 'utf8')) : undefined;
   for (const selection of selections) {
     const packed = rehearsal || selection.action !== 'skip'
-      ? await packIntegration(selection.integration, rehearsal ? '0.0.0-rehearsal' : tag, commit, output) : undefined;
+      ? await packIntegration(selection.integration, rehearsal ? '0.0.0-rehearsal' : tag, commit, output,
+        selection.integration === 'server' ? descriptor : undefined) : undefined;
     if (selection.publishedIntegrity && packed?.integrity !== selection.publishedIntegrity) {
       throw new Error(`Existing registry integrity differs for ${selection.name}@${tag}`);
     }

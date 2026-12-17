@@ -133,8 +133,10 @@ async function main() {
   if (target === 'preview' && oauth) throw new Error('Preview does not provision private workspaces.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
   const runtimeIntegrations = target === 'staging' ? (process.env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? 'on' : 'off') : undefined;
-  const serverRunner = runtimeIntegrations === 'on' && process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS && process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP
-    ? { installers: process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS, bootstrap: process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP } : undefined;
+  const runnerBootstrap = process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP;
+  const runnerInstallers = process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
+  const serverRunner = runtimeIntegrations === 'on' && runnerBootstrap
+    ? { bootstrap: runnerBootstrap, ...(runnerInstallers ? { installers: runnerInstallers } : {}) } : undefined;
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;

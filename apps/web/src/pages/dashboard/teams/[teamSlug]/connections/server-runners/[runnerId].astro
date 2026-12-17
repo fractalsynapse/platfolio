@@ -6,7 +6,9 @@ import WorkspaceFacts from '../../../../../../features/account/WorkspaceFacts.as
 import { readTeamPage } from '../../../../../../server/team.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
 
-if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+import type { components } from '@platfolio/api-contract/product-types';
+
+const hub = Astro.locals.gateway.role === 'hub';
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
@@ -14,12 +16,48 @@ const { team, teams, client } = scope;
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/connections/server-runners';
 const path = { teamId: team.id, runnerId: Astro.params.runnerId! };
-const result = await client.GET('/teams/{teamId}/server-runners/{runnerId}', { params: { path } }).catch(() => null);
-if (result?.response.status === 404) return Astro.rewrite('/404');
-if (!result?.data) return sessionUnavailable();
-const runner = result.data;
+const [result, managed] = await Promise.all([
+  hub ? client.GET('/teams/{teamId}/server-runners/{runnerId}', { params: { path } }).catch(() => null) : null,
+  client.GET('/teams/{teamId}/server-runners/{runnerId}/tls-policy', { params: { path } }).catch(() => null),
+]);
+if (!result?.data && managed?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data && !managed?.data) return sessionUnavailable();
+const runner = result?.data;
+const policy = managed?.data;
+const defaults = policy ? await client.GET('/teams/{teamId}/server-runner-tls-policy', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
+const choices = defaults?.data?.dnsChoices.flatMap(choice => (choice.state === 'available' ? choice.zones ?? [] : []).map(zone =>
+  ({ choice, zone, id: choice.connectionId + '/' + zone.id }))) ?? [];
 let error: string | undefined;
-if (Astro.request.method === 'POST' && runner.state !== 'revoked') {
+if (Astro.request.method === 'POST' && policy) {
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form?.get('action');
+  const header = { 'Idempotency-Key': String(form?.get('key') ?? '') };
+  if (action === 'revoke') {
+    const response = await client.POST('/teams/{teamId}/server-runners/{runnerId}/binding-revocation', {
+      params: { path, header }, body: { expectedBindingRevision: policy.bindingRevision, reason: String(form?.get('reason') ?? '').trim() },
+    }).catch(() => null);
+    if (response?.data) return redirect(base + '/fabrics');
+    if (response?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    error = response?.error?.detail ?? 'Platfolio couldn’t revoke the runner.';
+  } else {
+    const selected = form?.get('mode');
+    const target = choices.find(row => row.id === selected);
+    const override: components['schemas']['ServerRunnerTlsPreference'] | null | undefined = selected === 'inherit' ? null :
+      selected === 'existing' ? { mode: 'existing_certificate', certificateSlot: String(form?.get('certificate') ?? ''), keySlot: String(form?.get('privateKey') ?? '') } :
+        target ? { mode: 'dns_01', connectionId: target.choice.connectionId, connectionRevision: target.choice.connectionRevision,
+          dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name } : undefined;
+    if (override === undefined) error = 'Choose a supported certificate policy.';
+    else {
+      const response = await client.PUT('/teams/{teamId}/server-runners/{runnerId}/tls-policy', {
+        params: { path, header }, body: { expectedRevision: policy.revision, expectedBindingRevision: policy.bindingRevision, override },
+      }).catch(() => null);
+      if (response?.data) return redirect(Astro.url.pathname);
+      if (response?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      error = response?.error?.detail ?? 'Platfolio couldn’t save the certificate policy.';
+    }
+  }
+}
+if (Astro.request.method === 'POST' && runner && runner.state !== 'revoked') {
   const form = await Astro.request.formData().catch(() => null);
   const revoked = await client.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', {
     params: { path, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } },
@@ -34,7 +72,35 @@ if (Astro.request.method === 'POST' && runner.state !== 'revoked') {
 const statuses = { checking: 'Waiting for verified heartbeat', ready: 'Ready for deployment', offline: 'Runner unreachable',
   needs_attention: 'Host checks need attention', revoked: 'Runner revoked' };
 ---
-<Workspace title={runner.host.hostname} {team} {teams} navigationPath={base}>
+{policy ? <Workspace title="Runner TLS settings" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Runner settings</span></nav>
+  <WorkspaceHeading title="Runner settings" description="Review the applied certificate and choose the TLS preference for the next rollout." />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Desired policy</dt><dd>{policy.desired.mode === 'dns_01' ? 'Marketplace DNS-01' : 'Existing certificate'} · {policy.source === 'team_default' ? 'Team default' : 'Runner override'}</dd></div>
+      <div><dt>Applied policy</dt><dd>{policy.applied?.mode === 'dns_01' ? 'Marketplace DNS-01' : policy.applied ? 'Existing certificate' : 'Awaiting verification'}</dd></div>
+      {policy.observed && <div><dt>Observed certificate</dt><dd>{policy.observed.state.replaceAll('_', ' ')}{policy.observed.validUntil && ' · Expires ' + new Date(policy.observed.validUntil).toLocaleDateString()}</dd></div>}
+    </WorkspaceFacts>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <p><label>Certificate policy <select name="mode">
+        <option value="inherit" selected={!policy.override}>Inherit team default</option>
+        <option value="existing" selected={policy.override?.mode === 'existing_certificate'}>Existing certificate files</option>
+        {choices.map(row => <option value={row.id} selected={policy.override?.mode === 'dns_01' &&
+          policy.override.connectionId === row.choice.connectionId && policy.override.zoneId === row.zone.id}>{row.choice.packageName + ' · ' + row.zone.name}</option>)}
+      </select></label></p>
+      <p><label>Existing certificate slot <input name="certificate" value={policy.desired.mode === 'existing_certificate' ? policy.desired.certificateSlot : 'server-cert'} /></label></p>
+      <p><label>Existing key slot <input name="privateKey" value={policy.desired.mode === 'existing_certificate' ? policy.desired.keySlot : 'server-key'} /></label></p>
+      <button class="button primary" type="submit">Save TLS policy</button>
+    </form>
+    <details><summary>Revoke runner</summary><form method="post" class="workspace-form">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <label>Reason <input name="reason" required maxlength="400" /></label>
+      <button type="submit" class="button secondary" name="action" value="revoke">Revoke runner</button>
+    </form></details>
+  </section>
+</Workspace> : runner && <Workspace title={runner.host.hostname} {team} {teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">{runner.host.hostname}</span></nav>
   <WorkspaceHeading title={runner.host.hostname} description={statuses[runner.state]}>
     {runner.canLaunch && <a class="button primary" href={teamPath + '/spokes/new?provider=server'}>Launch private workspace</a>}
@@ -53,4 +119,4 @@ const statuses = { checking: 'Waiting for verified heartbeat', ready: 'Ready for
       <label>Reason <input name="reason" required maxlength="400" /></label><button type="submit" class="button secondary">Revoke runner</button>
     </form></details>}
   </section>
-</Workspace>
+</Workspace>}

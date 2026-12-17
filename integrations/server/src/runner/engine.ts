@@ -3,10 +3,10 @@ import { chmod, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { verifyRunnerJob } from '@platfolio/workspaces/server-runner-wire';
+import { runnerDocumentDigest, verifyFabricAssignment, verifyRunnerJob } from '@platfolio/workspaces/server-runner-wire';
 import { captureCheckpoint, restoreCheckpoint } from './checkpoints.ts';
 import { composeCommand, fetchSpokeBundle, localSpokeSecrets, projectName, serverCompose, type Bundle } from './compose.ts';
-import { jsonFile, loadConfiguration, paths, readIdentity, secureDirectory, type ServerConfig } from './config.ts';
+import { jsonFile, loadConfiguration, loadManagedEngineConfiguration, paths, readIdentity, secureDirectory, type ManagedEngineConfig, type ServerConfig } from './config.ts';
 import { runnerHttp, type Model } from './http.ts';
 import { openIngress, type Destinations } from './ingress.ts';
 import { docker, execute, hostPreflight } from './preflight.ts';
@@ -76,7 +76,7 @@ function observed(job: Job, record: LocalRecord) {
     services: { site: 'passed', api: 'passed', identity: 'passed', registry: 'passed' } } satisfies NonNullable<Report['observed']>;
 }
 
-function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: RunnerIdentity, signed: string) {
+function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: Pick<RunnerIdentity, 'runnerId' | 'hubId' | 'teamId'>, signed: string) {
   const value = verifyRunnerJob(signed, settings.jobKey);
   if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerRunnerJob' }, value).ok) return;
   const job = value as Job;
@@ -93,14 +93,13 @@ function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: R
 }
 
 async function runJob(job: Job, settings: ServerConfig, contract: SpecDocument,
-  identity: RunnerIdentity & { runnerId: string; hubId: string; teamId: string }, destinations: Destinations) {
+  http: ReturnType<typeof runnerHttp>, destinations: Destinations) {
   const location = join(paths.engine, job.reviewed.placement.placementId);
   const project = projectName(job.reviewed.placement.placementId);
   const activeFile = join(location, 'active.json');
   const attemptFile = join(location, 'attempt.json');
   const active = await readRecord<LocalRecord>(activeFile);
   const previous = await readRecord<Attempt>(attemptFile);
-  const http = runnerHttp(settings.api, contract, identity);
   const fence = new AbortController();
   let sequence = 0;
   let renewal: Promise<unknown> | undefined;
@@ -121,6 +120,7 @@ async function runJob(job: Job, settings: ServerConfig, contract: SpecDocument,
   try {
     if (job.lease.mode === 'reconcile') {
       const record = active?.installerDigest === job.reviewed.installer.installerDigest ? active : previous?.jobId === job.id ? previous.record : undefined;
+      if (record) Object.assign(destinations, await localDestinations(location, project, record, fence.signal).catch(() => ({})));
       if (record && record.installerDigest === job.reviewed.installer.installerDigest && await verifyLocal(location, project, record, fence.signal)) {
         await jsonFile(activeFile, record);
         await report('reconciled', { reconciled: 'candidate_release', observed: observed(job, record),
@@ -196,7 +196,7 @@ async function envelope(request: IncomingMessage) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export async function startServerEngine(settings: ServerConfig, contract: SpecDocument) {
+async function restoreDestinations() {
   await secureDirectory(paths.engine);
   const destinations: Destinations = Object.create(null);
   for (const id of await readdir(paths.engine)) {
@@ -205,26 +205,45 @@ export async function startServerEngine(settings: ServerConfig, contract: SpecDo
     const record = await readRecord<LocalRecord>(join(directory, 'active.json'));
     if (record) Object.assign(destinations, await localDestinations(directory, projectName(id), record).catch(() => ({})));
   }
-  const ingress = await openIngress(settings, destinations);
+  return destinations;
+}
+
+type SelectedJob = { job: Job; http: ReturnType<typeof runnerHttp> };
+
+async function listenEngine(settings: ServerConfig, contract: SpecDocument, destinations: Destinations,
+  select: (input: string) => Promise<SelectedJob | undefined>, legacyHealth = false) {
   let work: Promise<unknown> | undefined;
   await unlink(paths.socket).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const server = createServer({ requestTimeout: 12000, maxHeaderSize: 4096 }, async (request, response) => {
     try {
-      if (request.url === '/health' && request.method === 'GET') {
+      if (legacyHealth && request.url === '/health' && request.method === 'GET') {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(await hostPreflight(settings, paths.engine)));
+      } else if (request.url === '/destinations' && request.method === 'GET') {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(destinations));
       } else if (request.url === '/job' && request.method === 'POST') {
         if (work) { response.writeHead(409).end(); return; }
-        const identity = await readIdentity();
-        const job = eligibleJob(contract, settings, identity, await envelope(request));
-        if (!job || !identity.runnerId || !identity.hubId || !identity.teamId || work) { response.writeHead(403).end(); return; }
-        work = runJob(job, settings, contract, { runnerId: identity.runnerId, hubId: identity.hubId,
-          teamId: identity.teamId, privateKey: identity.privateKey }, destinations).finally(() => { work = undefined; });
+        const selected = await select(await envelope(request));
+        if (!selected || work) { response.writeHead(403).end(); return; }
+        work = runJob(selected.job, settings, contract, selected.http, destinations).finally(() => { work = undefined; });
         response.writeHead(202).end();
       } else response.writeHead(404).end();
     } catch { response.writeHead(422).end(); }
   });
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(paths.socket, resolve));
   await chmod(paths.socket, 0o660);
+}
+
+export async function startServerEngine(settings: ServerConfig, contract: SpecDocument) {
+  const destinations = await restoreDestinations();
+  const ingress = await openIngress(settings, destinations);
+  await listenEngine(settings, contract, destinations, async input => {
+    const identity = await readIdentity();
+    const job = eligibleJob(contract, settings, identity, input);
+    if (!job || !identity.runnerId || !identity.hubId || !identity.teamId) return;
+    const http = runnerHttp(settings.api, contract, { runnerId: identity.runnerId, hubId: identity.hubId,
+      teamId: identity.teamId, privateKey: identity.privateKey });
+    return { job, http };
+  }, true);
   let tlsReload = Promise.resolve();
   process.on('SIGHUP', () => {
     tlsReload = tlsReload.then(async () => {
@@ -235,4 +254,37 @@ export async function startServerEngine(settings: ServerConfig, contract: SpecDo
       settings.certificateKey = configured.certificateKey;
     }).catch(() => console.error('Server HTTPS reload failed. Check the private listen address and certificate files.'));
   });
+}
+
+export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngineConfig, input: string): SelectedJob | undefined {
+  const { assignment: signedAssignment, job: signedJob } = JSON.parse(input) as { assignment?: string; job?: string };
+  if (typeof signedJob !== 'string') return;
+  const { settings, installationId } = config;
+  const value = verifyRunnerJob(signedJob, settings.jobKey);
+  if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerRunnerJob' }, value).ok) return;
+  const { runnerId } = value as Job;
+  const job = eligibleJob(contract, settings, { runnerId, hubId: installationId, teamId: settings.teamId }, signedJob);
+  if (!job) return;
+  if (job.reviewed.action === 'launch') {
+    if (typeof signedAssignment !== 'string') return;
+    const payload = verifyFabricAssignment(signedAssignment, settings.jobKey);
+    if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerFabricAssignment' }, payload).ok) return;
+    const assignment = payload as Model['ServerFabricAssignment'];
+    if (assignment.scope.installationRole !== 'hub' || assignment.scope.installationId !== installationId ||
+        assignment.scope.teamId !== settings.teamId || assignment.subject.kind !== 'workspace' || assignment.runnerId !== runnerId ||
+        job.id !== assignment.placementId || job.operationId !== assignment.operationId || job.planDigest !== assignment.planDigest ||
+        job.reviewed.bindingRevision !== assignment.bindingRevision || job.reviewed.placement.placementId !== assignment.placementId ||
+        job.lease.mode !== assignment.mode || Date.parse(job.lease.expiresAt) > Date.parse(assignment.expiresAt) ||
+        job.reviewed.installer.packageReleaseId !== assignment.subject.packageReleaseId ||
+        runnerDocumentDigest(job.reviewed.installer.pin) !== runnerDocumentDigest(assignment.pin)) return;
+  } else if (signedAssignment !== undefined || !job.expected) return;
+  const receipt = { scope: { installationRole: 'hub' as const, installationId, teamId: settings.teamId }, targetId: config.targetId, runnerId,
+    installProfileDigest: config.installProfileDigest };
+  return { job, http: runnerHttp(settings.api, contract, { receipt, privateKey: config.privateKey }) };
+}
+
+export async function startManagedServerEngine(contract: SpecDocument) {
+  const config = await loadManagedEngineConfiguration();
+  const destinations = await restoreDestinations();
+  await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input));
 }

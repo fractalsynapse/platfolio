@@ -13,6 +13,7 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import type { Groups } from './public-operations.ts';
 import { serverRunnerBridge } from './server-runner-bridge.ts';
 import { activeServerAdapter, bindServerSpokeReviews, runnerInstallers } from './server-spoke-reviews.ts';
+import { workspaceFabricReviews } from './server-fabric-workspace-reviews.ts';
 
 function page<T extends { id: string }>(rows: T[], query: Groups['query'], scope: string[]) {
   return paginateById(rows.sort((a, b) => a.id.localeCompare(b.id)), typeof query.limit === 'number' ? query.limit : 30,
@@ -30,7 +31,9 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
   clock = Date.now) {
   const state = serverRunnerState(context.store.serverRunners, hubId, site, api, clock);
   const adapter = activeServerAdapter(runtime);
-  const reviews = bindServerSpokeReviews(contract, context, config, state, hubId, site, adapter, runnerInstallers(contract, inventory), clock);
+  const installers = runnerInstallers(contract, inventory);
+  const reviews = bindServerSpokeReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
+  const fabric = workspaceFabricReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
   const teamName = async (id: string) => {
     const team = await context.store.getTeam(id);
     return team.ok ? team.value.name : undefined;
@@ -107,12 +110,12 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
     const releaseLink = recovery && new URL('/dashboard/operations/' + work.intent.id, site);
     releaseLink && releaseLink.searchParams.set('release', recovery.sourceReleaseId);
     return { id: work.intent.spokeId, name: new URL(work.intent.reviewed.origins.site).hostname.split('.')[0]!, state: live,
-      packageReleaseId: work.intent.reviewed.installer.packageReleaseId, launchOperationId: latest.intent.id, serverRunner: placement,
+      packageReleaseId: work.intent.reviewed.installer.packageReleaseId, launchOperationId: latest.intent.operationId, serverRunner: placement,
       ...(work.state === 'succeeded' ? { site: work.intent.reviewed.origins.site } : {}),
       ...(releaseLink ? { evidence: [{ source: 'provider' as const, freshness: 'current' as const, result: 'verified' as const,
         reference: 'Verified recovery point', link: { rel: 'server-rollback', href: releaseLink.href } }] } : {}) };
   }
-  return { ...reviews, reads, routes: [...routes, reviews.route], bridge: serverRunnerBridge(contract, state, hubId, api, key, adapter, teamName, clock),
+  return { ...reviews, adapter, fabric, reads, routes: [...routes, reviews.route, fabric.route], bridge: serverRunnerBridge(contract, state, hubId, api, key, adapter, teamName, clock),
     async spokes(teamId: string, person: string, id?: string) {
       const permitted = await access(teamId, person);
       if (permitted === 404) return [];

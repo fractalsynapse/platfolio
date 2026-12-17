@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { serverConfig } from '../../../apps/server-runner/src/config.ts';
+import { serverConfig } from '../../../integrations/server/src/runner/config.ts';
 import { runnerLedger, runnerHeartbeat } from '../src/server-runner-state.ts';
 import { cancelRunnerJob, claimRunnerJob, queueRunnerJob, reportRunnerJob, revokeRunner, runnerJobState } from '../src/server-runner-jobs.ts';
 import { readRunnerProof, runnerRawKey, verifyRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../src/server-runner-wire.ts';

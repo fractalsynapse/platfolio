@@ -12,3 +12,7 @@ export function defineRuntimeIntegration<T extends Partial<Record<import('../../
 }
 
 export type { IntegrationRpcValue, IntegrationBrokerRequest, ScopedIntegrationBroker } from '../../contracts/src/integration-rpc.ts';
+
+export type {
+  RunnerDnsBinding, RunnerDnsBroker, RunnerDnsChallengeAdapter, RunnerDnsChallengeRecord,
+} from '../../contracts/src/runner-dns-challenge.ts';

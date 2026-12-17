@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodically verify the Server fabric deployment engine
+
+[Timer]
+OnActiveSec=2s
+OnUnitActiveSec=30s
+
+[Install]
+WantedBy=timers.target

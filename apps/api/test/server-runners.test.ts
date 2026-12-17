@@ -8,19 +8,25 @@ import { tmpdir } from 'node:os';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
+import { loadSpec } from '@platfolio/api-contract';
+import { managedWorkspaceJob } from '../../../integrations/server/src/runner/engine.ts';
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
-import { runnerFingerprint, runnerRawKey, verifyRunnerJob, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import { productGateway } from '../src/product.ts';
 
-async function serverAdapter() {
+async function serverAdapter(publisher: string) {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-server-adapter-'));
   try {
     const name = '@platfolio/server';
     const version = '1.0.0';
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
-      format: 1, sdk: '1.0.0', entry: './index.mjs', capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }],
+      format: 1, sdk: '1.0.0', entry: './index.mjs', nativeDistribution: {
+        publisherKeyId: 'ed25519-' + runnerFingerprint(publisher).slice('SHA256:'.length),
+        targets: [{ platform: 'debian-x86_64', launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: 'sha256:' + 'b'.repeat(64),
+          artifact: 'https://fixtures.example.test/runner/package.deb', artifactDigest: 'sha256:' + 'b'.repeat(64), protocol: 'server-runner-profile-v1' }],
+      }, capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }],
         permissions: [{ operation: 'manage-installation', resource: 'server-runner', access: 'write' }] }],
     } }));
     await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
@@ -32,8 +38,9 @@ async function serverAdapter() {
 
 test('assembled hub enrolls an owner-approved runner, fences its jobs, and verifies a Server spoke by readback', async t => {
   const identity = createIdentityFixture();
-  const adapter = await serverAdapter();
   const signingKey = generateKeyPairSync('ed25519');
+  const publisher = runnerRawKey(signingKey.publicKey);
+  const adapter = await serverAdapter(publisher);
   const runnerKey = generateKeyPairSync('ed25519');
   const apiOrigin = 'https://server-hub-api.example.test';
   const digest = 'sha256:' + 'b'.repeat(64);
@@ -52,6 +59,8 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0',
     PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: signingKey.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: 'https://fixtures.example.test/runner',
+      releaseKey: publisher, jobKey: publisher }),
     PLATFOLIO_SERVER_RUNNER_INSTALLERS: JSON.stringify([{ packageReleaseId: releaseId, artifact: 'https://fixtures.example.test/installer.json',
       installerDigest: digest, profileDigest: digest }]),
   };
@@ -103,6 +112,57 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
       body: { digest: planDigest, approvalId: approval.data!.id } });
   };
   assert.equal((await approve(activation.data!.id, activation.data!.digest)).response.status, 202);
+  const managedKey = generateKeyPairSync('ed25519').privateKey;
+  const fabric = await rest.POST('/teams/{teamId}/server-fabrics', { headers: owner, params: write(),
+    body: { name: 'Private test fabric', network: 'vpn', privateRanges: ['10.10.10.0/24'] } });
+  assert.equal(fabric.response.status, 201, JSON.stringify(fabric.error));
+  assert.equal((await rest.GET('/teams/{teamId}/server-fabrics', { headers: auth('outsider'), params: { path } })).response.status, 404);
+  const newHost = { label: 'managed-one', hostname: 'managed-one.example.test', privateAddress: '10.10.10.101',
+    workspaceDomain: 'managed.example.test', platform: 'debian-x86_64' as const };
+  const rollout = await rest.POST('/teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans', {
+    headers: owner, params: { path: { ...path, fabricId: fabric.data!.id }, header: header() },
+    body: { action: 'enroll', expectedFabricRevision: fabric.data!.revision, expectedTlsPolicyRevision: 0,
+      integrationReleaseId: adapterId!, targets: [newHost], waves: [[newHost.label]] },
+  });
+  assert.equal(rollout.response.status, 201, JSON.stringify(rollout.error));
+  assert.equal((await approve(rollout.data!.id, rollout.data!.digest)).response.status, 202);
+  const rolloutPath = { ...path, rolloutId: rollout.data!.id };
+  const targetId = rollout.data!.serverRunnerRollout!.targets[0]!.targetId;
+  const prepared = await rest.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/installers', {
+    headers: owner, params: { path: rolloutPath, header: header() }, body: { expectedRolloutRevision: 1, targetIds: [targetId] },
+  });
+  assert.equal(prepared.response.status, 201, JSON.stringify(prepared.error));
+  const configured = prepared.data!.installers[0]!;
+  const managedPath = '/api/v2/bridge/server-runner-installations';
+  const modern = async (endpoint: string, body: object, credential: string, idem?: string) => fetch(local + managedPath + '/' + endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + credential, ...(idem ? { 'Idempotency-Key': idem } : {}) },
+    body: JSON.stringify(body),
+  });
+  const managedChallenge = await modern('enrollment-challenges', {
+    installProfileDigest: configured.profile.installProfileDigest, signingPublicKey: runnerRawKey(managedKey), privateAddress: newHost.privateAddress,
+    host: { hostname: newHost.hostname, workspaceDomain: newHost.workspaceDomain, distribution: 'debian', distributionVersion: '12',
+      architecture: 'x86_64', runnerVersion: '0.1.1' },
+  }, configured.enrollmentCredential!);
+  assert.equal(managedChallenge.status, 201, await managedChallenge.clone().text());
+  const nonce = await managedChallenge.json() as Model['ServerRunnerProfileChallenge'];
+  const managedProof = { challengeId: nonce.id, signature: sign(null, Buffer.from(nonce.signingBytes, 'base64url'), managedKey).toString('base64url') };
+  const managedRegistered = await modern('registrations', managedProof, configured.enrollmentCredential!, randomUUID());
+  assert.equal(managedRegistered.status, 201);
+  const managedReceipt = await managedRegistered.json() as Model['ServerRunnerProfileReceipt'];
+  assert.equal(managedReceipt.state, 'pending_approval');
+  const pendingRollout = await rest.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { headers: owner, params: { path: rolloutPath } });
+  assert.equal(pendingRollout.data?.targets[0]?.state, 'pending_approval');
+  const chosen = await rest.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision', {
+    headers: owner, params: { path: { ...rolloutPath, targetId }, header: header() },
+    body: { action: 'approve', expectedDigest: pendingRollout.data!.targets[0]!.reviewDigest!, keyFingerprint: managedReceipt.fingerprint },
+  });
+  assert.equal(chosen.response.status, 200);
+  const statusPath = managedPath + '/bindings/' + managedReceipt.runnerId;
+  const statusProof = writeInstallationRunnerProof({ method: 'GET', path: statusPath, body: '' }, managedReceipt, apiOrigin, managedKey);
+  const managedStatus = await fetch(local + statusPath, { headers: { Authorization: 'Bearer ' + statusProof } });
+  assert.equal(managedStatus.status, 200);
+  assert.equal((await managedStatus.json() as Model['ServerRunnerProfileReceipt']).state, 'checking');
+
   assert.equal((await rest.POST('/teams/{teamId}/server-runner-setup', { headers: auth('owner', false), params: write(),
     body: { expectedRevision: 0 } })).response.status, 403);
   const issue = (expectedRevision: number) => rest.POST('/teams/{teamId}/server-runner-setup', { headers: owner, params: write(), body: { expectedRevision } });
@@ -179,4 +239,66 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
     body: { reason: 'Runner was retired', expectedBindingRevision: 1 } });
   assert.equal(revoked.response.status, 200);
   assert.equal((await send('claims')).status, 403);
+
+  const installCall = (pathname: string, method: 'POST' | 'GET', input?: object,
+    requestKey: string | undefined = method === 'POST' ? randomUUID() : undefined) => {
+    const body = input ? JSON.stringify(input) : '';
+    const proof = writeInstallationRunnerProof({ path: pathname, method, body, ...(requestKey ? { requestKey } : {}) }, managedReceipt, apiOrigin, managedKey);
+    return fetch(local + pathname, { method, headers: { ...runnerHeaders, Authorization: 'Bearer ' + proof,
+      ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(body ? { body } : {}) });
+  };
+  const capacity = { observedAt: new Date().toISOString(), sampleWindowSeconds: 30, cpuCores: 10, cpuUsedMillis: 1000,
+    memoryBytes: 64 * 1024 ** 3, memoryUsedBytes: 6 * 1024 ** 3, storageBytes: 512 * 1024 ** 3,
+    storageUsedBytes: 32 * 1024 ** 3, availableStorageBytes: 480 * 1024 ** 3 };
+  const managedHeartbeat = await installCall(statusPath + '/heartbeats', 'POST', { bindingRevision: 1,
+    installProfileDigest: configured.profile.installProfileDigest, artifactDigest: digest, privateAddress: newHost.privateAddress, preflight, capacity,
+    tls: { state: 'verified', checkedAt: new Date().toISOString(), validUntil: new Date(Date.now() + 86400_000).toISOString(), certificateFingerprint: digest } });
+  assert.equal(managedHeartbeat.status, 200, await managedHeartbeat.clone().text());
+  const placement = await rest.POST('/teams/{teamId}/server-fabrics/{fabricId}/placement-plans', {
+    headers: owner, params: { path: { ...path, fabricId: fabric.data!.id }, header: header() }, body: { expectedFabricRevision: fabric.data!.revision,
+      subject: { kind: 'workspace', name: 'fleet-lab', packageReleaseId: releaseId },
+      resources: { cpuMillis: 2000, memoryBytes: 4 * 1024 ** 3, storageBytes: 8 * 1024 ** 3 } },
+  });
+  assert.equal(placement.response.status, 201, JSON.stringify(placement.error));
+  const before = await installCall(statusPath + '/placement-offers', 'GET');
+  assert.equal(before.status, 200);
+  assert.deepEqual((await before.json() as Model['ServerFabricOfferPage']).items, []);
+  assert.equal((await approve(placement.data!.id, placement.data!.digest)).data?.serverFabricPlacement?.state, 'offering');
+  const offers = await installCall(statusPath + '/placement-offers', 'GET');
+  assert.equal(offers.status, 200);
+  const [offer] = (await offers.json() as Model['ServerFabricOfferPage']).items;
+  assert.ok(offer);
+  const reserved = await installCall(statusPath + '/placement-claims', 'POST', { bindingRevision: 1,
+    offerId: offer.id, round: offer.round, planDigest: offer.planDigest, capacity });
+  assert.equal(reserved.status, 201, await reserved.clone().text());
+  const { signedAssignment } = await reserved.json() as Model['ServerFabricPlacementLease'];
+  const assignment = verifyFabricAssignment(signedAssignment, publisher) as Model['ServerFabricAssignment'];
+  const runnerJobs = '/api/v2/bridge/server-runners/';
+  assert.equal((await installCall(runnerJobs + 'claims', 'POST')).status, 204);
+  const exact = await installCall(runnerJobs + 'claims', 'POST', undefined, assignment.id);
+  assert.equal(exact.status, 200, await exact.clone().text());
+  const { signedJob } = await exact.json() as Model['ServerRunnerClaim'];
+  const managedJob = verifyRunnerJob(signedJob, publisher) as Model['ServerRunnerJob'];
+  assert.equal(managedJob.operationId, placement.data!.id);
+  assert.equal(managedJob.id, assignment.placementId);
+  assert.equal(managedJob.reviewed.installer.packageReleaseId, releaseId);
+  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId,
+    installProfileDigest: configured.profile.installProfileDigest,
+    privateKey: managedKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    settings: { hub: env.PLATFOLIO_SITE_ORIGIN, api: apiOrigin, teamId: path.teamId, jobKey: publisher, releaseKey: publisher,
+      domain: newHost.workspaceDomain, listenAddress: newHost.privateAddress, ownerEmail: 'owner@example.test',
+      certificate: '/mock/certificate.pem', certificateKey: '/mock/certificate-key.pem' } };
+  assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ job: signedJob })), undefined);
+  assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ assignment: signedAssignment, job: envelope })), undefined);
+  assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ assignment: signedAssignment, job: signedJob }))?.job.id, managedJob.id);
+  const progress = runnerJobs + 'jobs/' + managedJob.id + '/progress';
+  const managedLease = { leaseRevision: managedJob.lease.revision };
+  assert.equal((await installCall(progress, 'POST', { ...managedLease, sequence: 1, phase: 'started' })).status, 200);
+  assert.equal((await installCall(progress, 'POST', { ...managedLease, sequence: 2, phase: 'succeeded',
+    observed: { ...observed, placementId: managedJob.id } })).status, 200);
+  const result = await rest.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: placement.data!.id } } });
+  assert.equal(result.response.status, 202, JSON.stringify(result.error));
+  assert.equal(result.data?.serverFabricPlacement?.state, 'verified');
+  assert.equal(result.data?.serverSpoke?.origins.site, 'https://fleet-lab-site.managed.example.test');
 });

@@ -17,7 +17,9 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "bin": { "platfolio-compose-agent": "dist/compose-agent.mjs" },
+  "bin": {
+    "platfolio-compose-agent": "dist/compose-agent.mjs"
+  },
   "exports": {
     "import": "./dist/index.mjs"
   },
@@ -31,8 +33,19 @@
     "capabilities": [
       {
         "name": "installation",
-        "targets": [{ "role": "hub", "process": "api" }],
-        "permissions": [{ "operation": "manage-installation", "resource": "server-runner", "access": "write" }]
+        "targets": [
+          {
+            "role": "hub",
+            "process": "api"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-installation",
+            "resource": "server-runner",
+            "access": "write"
+          }
+        ]
       },
       {
         "name": "hosting",
@@ -51,6 +64,11 @@
         ]
       }
     ]
+  },
+  "devDependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/workspaces": "workspace:*",
+    "acme-client": "5.4.0"
   },
   "dependencies": {
     "zod": "^4.6.7"

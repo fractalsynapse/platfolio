@@ -683,8 +683,43 @@ Choose **existing** TLS to use `--certificate` and `--certificate-key` with a tr
 For Cloudflare TLS, the installer runs a pinned Certbot image and keeps the credential and ACME state under `/var/lib/platfolio-server-acme` on the host. The systemd timer `platfolio-server-certificate.timer` checks twice daily with a randomized delay. View renewal status with `sudo systemctl status platfolio-server-certificate.timer` or run `sudo systemctl start platfolio-server-certificate.service` for an immediate check. After renewal the engine verifies the certificate and rebinds the HTTPS listener. The workspace containers keep running. A failed renewal leaves the previous certificate in service. The service journal reports failures and Certbot's detailed logs stay in the root-only ACME state directory.
 
 - Staging configuration supplies `PLATFOLIO_SERVER_RUNNER_BOOTSTRAP` to the site and `PLATFOLIO_SERVER_RUNNER_INSTALLERS` to the API. Bootstrap configuration has an immutable HTTPS `releaseOrigin`, the public Ed25519 `releaseKey` for package and installer artifact verification, and the public Ed25519 `jobKey` for this hub. Represent both public keys as raw 32-byte unpadded base64url. The API retains the base64url PKCS8 job signing key in `PLATFOLIO_SERVER_RUNNER_SIGNING_KEY`. Configure the public values together and keep the API signing key out of release artifacts. The Server integration release must include the hub `installation` capability and be approved and enabled for the team.
-- Build packages with `sh apps/server-runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` can point to the previously compiled binary for the selected architecture. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action.
+- Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` can point to the previously compiled binary for the selected architecture. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
+  `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
+  Pin the exact launcher and native artifact URLs and digests for each target. The admission review
+  verifies detached signatures for those files against the configured native publisher.
 - Prepare a reviewed installer JSON with `format: 1`, `release`, `profileDigest`, `pin`, and digest-pinned `images` for `api`, `site`, `identity`, `database`, `openbao` and `registry`. Use the `pin` from the team's admitted workspace package. `pnpm exec tsx scripts/sign-server-spoke-bundle.ts INPUT SIGNING_KEY OUTPUT HTTPS_ARTIFACT_URL` emits the signed artifact and its exact API inventory entry. The runner verifies the publisher signature, artifact digest, and reviewed image pins before applying Compose. Configure private image access in the engine's root-owned Docker configuration when required.
+The managed Server download takes no arguments. It bundles the signed host profile
+and a one-use enrollment credential in a private artifact. The installer starts a
+systemd enrollment service. Owner approval is recorded separately from download
+expiry. In legacy setups, leave the existing local certificate files and service
+units in place until their runner has a reviewed migration.
+
+For managed DNS-01 on an existing spoke, configure the issuing installation’s
+`PLATFOLIO_SERVER_RUNNER_DNS_VAULT` with its OpenBao HTTPS origin and scoped
+read token. The API reads `customer-launch/data/server-runner-dns/<role>/<installationId>/<teamId>`.
+Provision that document through the installation’s Vault administration. Its
+`grants` entries pin a connection ID, approved adapter release and digest, zone ID
+and name, provider base, record collection path and provider credential. Vault
+metadata supplies the connection revision. The TLS settings page shows choices
+available to the selected team. Renewals require the current applied grant and
+the issuing installation. For the Cloudflare adapter, the provider base is
+`https://api.cloudflare.com/client/v4` and the collection is
+`/zones/<zoneId>/dns_records`. Use a DNS credential limited to the reviewed
+zone. The runner keeps its account and certificate keys on the host.
+
+For hub enrollment, keep DNS provider credentials in an independently available
+DNS integration. The hub does not load a DNS Vault grant. A spoke hosted on
+that same fabric cannot provide its bootstrap DNS access. Until an independent
+broker is connected, choose existing certificate files when reviewing the hub
+rollout. [Server fabric design](design/31-server-runner-fabric.md)
+
+Run `pnpm exec tsx scripts/sign-server-runner-distribution.ts NATIVE_DIRECTORY PRIVATE_PEM NEW_OUTPUT_DIRECTORY HTTPS_BASE/`
+to sign the four native packages and their launcher. It verifies the signatures
+locally and writes `server-native-distribution.json` for the exact Server npm
+pack candidate. The artifact base must serve the exact files and detached `.sig`
+files over HTTPS. Protect the private publisher key separately from the staging
+hub’s installation signing key.
+
 - For first sign-in, the operator runs `sudo platfolio-server-runner first-login PLACEMENT_ID` at a private terminal and opens the verified spoke over the LAN or VPN. The engine keeps the temporary credential and data on that server. Complete spoke-local Vault and mail setup, then pair the marketplace. Use `runuser -u platfolio-runner -- platfolio-server-runner doctor` for preflight status. For update and rollback, review the exact release and compatible retained recovery point. A runner that loses the hub pauses new writes until the same placement has been reconciled.
 
 ### First-party integration packages
