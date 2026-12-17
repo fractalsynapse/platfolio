@@ -36,7 +36,7 @@ async function stdinCode() {
 
 function argumentsForConfiguration(args: string[]) {
   const fields = { '--hub': 'hub', '--api': 'api', '--team': 'teamId', '--job-key': 'jobKey', '--release-key': 'releaseKey',
-    '--domain': 'domain', '--owner': 'ownerEmail', '--certificate': 'certificate', '--certificate-key': 'certificateKey' } as const;
+    '--domain': 'domain', '--listen-address': 'listenAddress', '--owner': 'ownerEmail', '--certificate': 'certificate', '--certificate-key': 'certificateKey' } as const;
   const input: Record<string, string> = {};
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i]! as keyof typeof fields;

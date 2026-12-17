@@ -3,13 +3,14 @@ umask 077
 [ "$(id -u)" -eq 0 ] || { echo 'Run the installer with sudo.' >&2; exit 2; }
 [ -d /run/systemd/system ] || { echo 'Run the installer on a booted Linux server using systemd.' >&2; exit 2; }
 
-team= domain= owner= certificate= certificate_key= unattended=no code=
+team= domain= listen_address= owner= certificate= certificate_key= unattended=no code=
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --code-stdin ]; then unattended=yes; shift; continue; fi
   [ "$#" -ge 2 ] || exit 2
   case "$1" in
     --team) team=$2 ;;
     --domain) domain=$2 ;;
+    --listen-address) listen_address=$2 ;;
     --owner) owner=$2 ;;
     --certificate) certificate=$2 ;;
     --certificate-key) certificate_key=$2 ;;
@@ -24,13 +25,14 @@ prompt() {
   printf '%s' "$answer"
 }
 if [ "$unattended" = yes ]; then
-  [ -n "$team" ] && [ -n "$domain" ] && [ -n "$owner" ] && [ -n "$certificate" ] && [ -n "$certificate_key" ] || {
-    echo 'Supply the team, DNS domain, owner and TLS paths for unattended setup.' >&2; exit 2;
+  [ -n "$team" ] && [ -n "$domain" ] && [ -n "$listen_address" ] && [ -n "$owner" ] && [ -n "$certificate" ] && [ -n "$certificate_key" ] || {
+    echo 'Supply the team, DNS domain, private listen address, owner and TLS paths for unattended setup.' >&2; exit 2;
   }
   IFS= read -r code
 fi
 [ -n "$team" ] || team=$(prompt 'Hub team ID')
 [ -n "$domain" ] || domain=$(prompt 'Private DNS domain for workspaces')
+[ -n "$listen_address" ] || listen_address=$(prompt 'Private host address for HTTPS ingress')
 [ -n "$owner" ] || owner=$(prompt 'Local workspace owner email')
 [ -n "$certificate" ] || certificate=$(prompt 'Absolute path to the wildcard TLS certificate')
 [ -n "$certificate_key" ] || certificate_key=$(prompt 'Absolute path to the wildcard TLS private key')
@@ -94,7 +96,7 @@ download "$release_origin/$package.sig" "$work/$package.sig"
 openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/release.der" -rawin -in "$work/$package" -sigfile "$work/$package.sig"
 if [ "$format" = deb ]; then dpkg -i "$work/$package"; else rpm -U --replacepkgs "$work/$package"; fi
 
-platfolio-server-runner configure --hub "$hub_origin" --api "$hub_api" --team "$team" --domain "$domain" --owner "$owner" \
+platfolio-server-runner configure --hub "$hub_origin" --api "$hub_api" --team "$team" --domain "$domain" --listen-address "$listen_address" --owner "$owner" \
   --certificate "$certificate" --certificate-key "$certificate_key" --job-key "$job_key" --release-key "$release_key"
 systemctl enable --now docker.service
 systemctl start platfolio-server-engine.service

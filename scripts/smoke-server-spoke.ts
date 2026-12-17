@@ -40,7 +40,7 @@ const bundle: Bundle = { format: 1, release: installer.packageReleaseId, pin: in
     database: databaseImage, openbao: source.services.openbao.image, registry: source.services['artifact-backend'].image } };
 const config: ServerConfig = { hub: 'https://hub.example.test', api: 'https://hub-api.example.test', teamId: scope.teamId,
   releaseKey: 'a'.repeat(43), jobKey: 'a'.repeat(43), domain: 'lab.example.test', ownerEmail: 'owner@example.test',
-  certificate: '/fixture/cert.pem', certificateKey: '/fixture/key.pem' };
+  listenAddress: '127.0.0.1', certificate: '/fixture/cert.pem', certificateKey: '/fixture/key.pem' };
 const compose = (...args: string[]) => composeCommand(directory, project, args);
 
 async function probe(service: string, port: number, path: string, accepts = [200]) {

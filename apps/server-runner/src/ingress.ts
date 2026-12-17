@@ -26,6 +26,6 @@ export async function openIngress(settings: ServerConfig, destinations: Destinat
     response.on('close', () => upstream.destroy());
     request.pipe(upstream);
   });
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(443, resolve));
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(443, settings.listenAddress, resolve));
   return server;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { serverConfig } from '../../../apps/server-runner/src/config.ts';
 import { runnerLedger, runnerHeartbeat } from '../src/server-runner-state.ts';
 import { cancelRunnerJob, claimRunnerJob, queueRunnerJob, reportRunnerJob, revokeRunner, runnerJobState } from '../src/server-runner-jobs.ts';
 import { readRunnerProof, runnerRawKey, verifyRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../src/server-runner-wire.ts';
@@ -19,6 +20,16 @@ const host: Model['ServerRunnerHost'] = { hostname: 'lab', distribution: 'debian
   architecture: 'x86_64', runnerVersion: '0.1.0', workspaceDomain: 'example.test' };
 const checks = { compose: 'passed', service: 'passed', ingress: 'passed', registry: 'passed', storage: 'passed' } as const;
 const active = { digest, revision: 'fixture-activation' };
+
+test('Server ingress requires a specific private listen address', () => {
+  const listenAddress = serverConfig.shape.listenAddress;
+  for (const address of ['10.1.2.3', '172.31.1.1', '192.168.1.1', '127.0.0.1', 'fd01::5', '::1']) {
+    assert.equal(listenAddress.safeParse(address).success, true, address);
+  }
+  for (const address of ['0.0.0.0', '::', '172.32.1.1', '198.51.100.10', '2001:db8::1', 'example.test']) {
+    assert.equal(listenAddress.safeParse(address).success, false, address);
+  }
+});
 
 test('a lost lease on a started job authorizes only readback, and a revoked identity cannot restart it', () => {
   const ledger = runnerLedger(undefined);

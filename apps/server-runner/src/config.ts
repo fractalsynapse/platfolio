@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, stat } from 'node:fs/promises';
+import { isIP } from 'node:net';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { loadSpec } from '../../../packages/api-contract/src/index.ts';
@@ -12,6 +13,11 @@ export const serverConfig = z.strictObject({
   hub: httpsOrigin, api: httpsOrigin, teamId: z.string().min(1).max(160),
   jobKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/), releaseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   domain: z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/).max(190),
+  listenAddress: z.string().refine(value => {
+    const family = isIP(value);
+    return family === 4 ? /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(value)
+      : family === 6 && (/^f[cd][0-9a-f]{2}:/i.test(value) || value === '::1');
+  }, 'Use an exact private or loopback address for Server ingress'),
   ownerEmail: z.email(), certificate: z.string().startsWith('/'), certificateKey: z.string().startsWith('/'),
 });
 export type ServerConfig = z.infer<typeof serverConfig>;
