@@ -6,7 +6,7 @@ import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { verifyRunnerJob } from '@platfolio/workspaces/server-runner-wire';
 import { captureCheckpoint, restoreCheckpoint } from './checkpoints.ts';
 import { composeCommand, fetchSpokeBundle, localSpokeSecrets, projectName, serverCompose, type Bundle } from './compose.ts';
-import { jsonFile, paths, readIdentity, secureDirectory, type ServerConfig } from './config.ts';
+import { jsonFile, loadConfiguration, paths, readIdentity, secureDirectory, type ServerConfig } from './config.ts';
 import { runnerHttp, type Model } from './http.ts';
 import { openIngress, type Destinations } from './ingress.ts';
 import { docker, execute, hostPreflight } from './preflight.ts';
@@ -205,7 +205,7 @@ export async function startServerEngine(settings: ServerConfig, contract: SpecDo
     const record = await readRecord<LocalRecord>(join(directory, 'active.json'));
     if (record) Object.assign(destinations, await localDestinations(directory, projectName(id), record).catch(() => ({})));
   }
-  await openIngress(settings, destinations);
+  const ingress = await openIngress(settings, destinations);
   let work: Promise<unknown> | undefined;
   await unlink(paths.socket).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const server = createServer({ requestTimeout: 12000, maxHeaderSize: 4096 }, async (request, response) => {
@@ -225,4 +225,14 @@ export async function startServerEngine(settings: ServerConfig, contract: SpecDo
   });
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(paths.socket, resolve));
   await chmod(paths.socket, 0o660);
+  let tlsReload = Promise.resolve();
+  process.on('SIGHUP', () => {
+    tlsReload = tlsReload.then(async () => {
+      const configured = await loadConfiguration();
+      if (configured.domain !== settings.domain) throw new Error('Server workspace suffix changed.');
+      if (await ingress.reload(configured)) console.log('The Server HTTPS listener loaded its updated TLS configuration.');
+      settings.certificate = configured.certificate;
+      settings.certificateKey = configured.certificateKey;
+    }).catch(() => console.error('Server HTTPS reload failed. Check the private listen address and certificate files.'));
+  });
 }

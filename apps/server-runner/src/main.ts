@@ -4,6 +4,7 @@ import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '@platfolio/workspaces/server-runner-wire';
+import { issueCloudflareCertificate, managedCertificate, renewCloudflareCertificate, ServerCertificateError } from './certificates.ts';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
 import { startServerEngine } from './engine.ts';
 import { enrollmentPath, runnerHttp, type Model } from './http.ts';
@@ -38,19 +39,29 @@ function argumentsForConfiguration(args: string[]) {
   const fields = { '--hub': 'hub', '--api': 'api', '--team': 'teamId', '--job-key': 'jobKey', '--release-key': 'releaseKey',
     '--domain': 'domain', '--listen-address': 'listenAddress', '--owner': 'ownerEmail', '--certificate': 'certificate', '--certificate-key': 'certificateKey' } as const;
   const input: Record<string, string> = {};
-  for (let i = 0; i < args.length; i += 2) {
-    const flag = args[i]! as keyof typeof fields;
-    if (!Object.hasOwn(fields, flag) || !args[i + 1]) throw new Error('Invalid runner configuration argument');
-    input[fields[flag]] = args[i + 1]!;
+  let credentials: string | undefined;
+  let agreed = false;
+  for (let i = 0; i < args.length;) {
+    const flag = args[i++]!;
+    if (flag === '--agree-acme-terms') { agreed = true; continue; }
+    const value = args[i++];
+    if (!value) throw new Error('Invalid runner configuration argument');
+    if (flag === '--cloudflare-credentials') { credentials = value; continue; }
+    if (!Object.hasOwn(fields, flag)) throw new Error('Invalid runner configuration argument');
+    input[fields[flag as keyof typeof fields]] = value;
   }
-  return serverConfig.parse(input);
+  if (credentials && (!credentials.startsWith('/') || !agreed || input.certificate || input.certificateKey)) {
+    throw new Error('For Cloudflare TLS, use an absolute credentials path and accept the Let’s Encrypt Subscriber Agreement.');
+  }
+  const settings = serverConfig.parse(credentials ? { ...input, ...managedCertificate, tlsMode: 'cloudflare' } : input);
+  return { settings, credentials };
 }
 
 async function main([command, ...args]: string[]) {
   if (command === '--version') { console.log('platfolio-server-runner ' + runnerVersion); return; }
   if (command === 'configure') {
     if (process.getuid?.() !== 0) throw new Error('Configure the runner as root');
-    const settings = argumentsForConfiguration(args);
+    const { settings, credentials } = argumentsForConfiguration(args);
     const existing = await loadConfiguration().catch(error => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw error;
@@ -59,7 +70,13 @@ async function main([command, ...args]: string[]) {
       existing.jobKey !== settings.jobKey || existing.releaseKey !== settings.releaseKey || existing.domain !== settings.domain)) {
       throw new Error('Use a separate verified installation to change the enrolled hub, team, domain or trust keys.');
     }
+    if (credentials) await issueCloudflareCertificate(settings, credentials);
     await atomicFile(paths.configuration, JSON.stringify(settings) + '\n', 0o644);
+    return;
+  }
+  if (command === 'renew-certificate') {
+    if (process.getuid?.() !== 0) throw new Error('Renew the certificate as root');
+    await renewCloudflareCertificate(await loadConfiguration());
     return;
   }
   if (command === 'first-login') {
@@ -171,7 +188,7 @@ async function main([command, ...args]: string[]) {
 void main(process.argv.slice(2)).catch(error => {
   // Expose curated CLI errors only. Parser, HTTP and Docker errors can include privileged values.
   const message = error instanceof Error ? error.message : '';
-  console.error(/^(Use |Run |Configure |Complete |Enter |The setup code|Runner registration|Local runner|Register )[^\r\n]{0,200}$/.test(message)
+  console.error(error instanceof ServerCertificateError || /^(Use |Run |Configure |Complete |Enter |The setup code|Runner registration|Local runner|Register )[^\r\n]{0,200}$/.test(message)
     ? message : 'Server runner setup failed. Check the host configuration and service status.');
   process.exitCode = 1;
 });
