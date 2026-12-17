@@ -1,3 +1,4 @@
+import { postgresServerRunners } from './server-runner-store.ts';
 import { postgresIntegrationState } from './postgres-integration-state.ts';
 import { postgresSpokePackages } from './postgres-spoke-packages.ts';
 import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
@@ -140,6 +141,7 @@ export class PostgresStore implements Store {
   readonly registryHandovers: Store['registryHandovers'];
   readonly serviceDrafts: Store['serviceDrafts'];
   readonly serviceAdvertisements: Store['serviceAdvertisements'];
+  readonly serverRunners: Store['serverRunners'];
   readonly marketplacePairings: Store['marketplacePairings'];
   readonly serviceRelay: Store['serviceRelay'];
   readonly serviceRequests: Store['serviceRequests'];
@@ -206,6 +208,7 @@ export class PostgresStore implements Store {
     this.serviceAdvertisements = postgresServiceAdvertisements(this.pool, {
       advertisements: this.q('hub_service_advertisements'), links: this.q('marketplace_links'),
     });
+    this.serverRunners = postgresServerRunners(this.pool, this.q('server_runner_teams'), this.q('team_members'));
     this.marketplacePairings = postgresMarketplacePairing(this.pool, { pairings: this.q('marketplace_pairings'),
       links: this.q('marketplace_links'), members: this.q('team_members'), journals: this.q('installation_journals') });
     this.serviceRelay = postgresServiceRelay(this.pool, {

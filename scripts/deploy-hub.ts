@@ -133,6 +133,8 @@ async function main() {
   if (target === 'preview' && oauth) throw new Error('Preview does not provision private workspaces.');
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
   const runtimeIntegrations = target === 'staging' ? (process.env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? 'on' : 'off') : undefined;
+  const serverRunner = runtimeIntegrations === 'on' && process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS && process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP
+    ? { installers: process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS, bootstrap: process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP } : undefined;
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;
@@ -162,7 +164,7 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
   process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
-  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer, mail: mail?.settings });
+  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer, serverRunner, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!registry) return;

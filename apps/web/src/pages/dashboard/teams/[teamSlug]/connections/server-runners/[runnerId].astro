@@ -1,0 +1,56 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../features/account/WorkspaceFacts.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections/server-runners';
+const path = { teamId: team.id, runnerId: Astro.params.runnerId! };
+const result = await client.GET('/teams/{teamId}/server-runners/{runnerId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const runner = result.data;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && runner.state !== 'revoked') {
+  const form = await Astro.request.formData().catch(() => null);
+  const revoked = await client.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', {
+    params: { path, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } },
+    body: { expectedBindingRevision: Number(form?.get('revision')), reason: String(form?.get('reason') ?? '') },
+  }).catch(() => null);
+  if (revoked?.data) return redirect(Astro.url.pathname);
+  if (revoked?.response.status === 403 && revoked.error?.code === 'verification_required') {
+    return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+  }
+  error = revoked?.error?.title ?? 'Platfolio couldn’t revoke this runner.';
+}
+const statuses = { checking: 'Waiting for verified heartbeat', ready: 'Ready for deployment', offline: 'Runner unreachable',
+  needs_attention: 'Host checks need attention', revoked: 'Runner revoked' };
+---
+<Workspace title={runner.host.hostname} {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">{runner.host.hostname}</span></nav>
+  <WorkspaceHeading title={runner.host.hostname} description={statuses[runner.state]}>
+    {runner.canLaunch && <a class="button primary" href={teamPath + '/spokes/new?provider=server'}>Launch private workspace</a>}
+  </WorkspaceHeading>
+  <section class="workspace-block workspace-full">
+    {(runner.blockers ?? []).map(({ message }) => <p class="workspace-notice" role="status">{message}</p>)}
+    <WorkspaceFacts>{[
+      ['Operating system', runner.host.distribution + ' ' + runner.host.distributionVersion], ['Fingerprint', runner.keyFingerprint],
+      ['Last heartbeat', runner.lastHeartbeatAt ?? 'Waiting'], ['Hosted workspaces', String(runner.workspaceCount)],
+    ].map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</WorkspaceFacts>
+    <ul>{runner.workspaces?.map(workspace => <li><a href={teamPath + '/spokes/' + encodeURIComponent(workspace.id)}>{workspace.name}</a></li>)}</ul>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {runner.state !== 'revoked' && <details><summary>Revoke runner</summary><form method="post" class="workspace-form">
+      <p>Revocation stops new jobs and leaves workspaces and volumes on the host.</p>
+      <input type="hidden" name="key" value={randomUUID()} /><input type="hidden" name="revision" value={runner.bindingRevision} />
+      <label>Reason <input name="reason" required maxlength="400" /></label><button type="submit" class="button secondary">Revoke runner</button>
+    </form></details>}
+  </section>
+</Workspace>

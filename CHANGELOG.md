@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Private Server runner
+
+Enroll and approve a Linux server on the hub, then launch, update, and roll back
+a pinned private workspace through the server’s outbound runner. Build Debian
+and RHEL packages from the same runner and local deployment engine.
+
 ### Draft — Private Server runner contracts
 
 Propose matched browser routes, runner enrollment and job APIs, and scoped MCP

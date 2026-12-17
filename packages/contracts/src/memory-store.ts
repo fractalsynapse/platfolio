@@ -1,3 +1,4 @@
+import { memoryServerRunners } from './server-runner-store.ts';
 import { memoryIntegrationState } from './integration-state.ts';
 import { memorySpokePackages } from './memory-spoke-packages.ts';
 import type { MarketplacePairing } from './marketplace-pairing.ts';
@@ -112,6 +113,11 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  readonly serverRunners = memoryServerRunners(async (team, person) => {
+    const membership = await this.getTeamMember(team, person);
+    return !this.closed && membership.ok && membership.value.role === 'owner';
+  });
+
   readonly runtimeIntegrations = memoryIntegrationState();
   readonly spokePackages = memorySpokePackages((event) => this.appendAudit(event));
   readonly appCheckpoints = memoryAppCheckpoints();

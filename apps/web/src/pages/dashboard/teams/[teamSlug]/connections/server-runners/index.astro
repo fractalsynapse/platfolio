@@ -1,0 +1,52 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import ConnectionRows from '../../../../../../features/account/ConnectionRows.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../../server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections/server-runners';
+const params = { path: { teamId: team.id } };
+const runnerCursor = Astro.url.searchParams.get('servers');
+const requestCursor = Astro.url.searchParams.get('requests');
+const [inventory, registrations] = await Promise.all([
+  client.GET('/teams/{teamId}/server-runners', { params: { ...params, query: { ...(runnerCursor ? { cursor: runnerCursor } : {}) } } }).catch(() => null),
+  client.GET('/teams/{teamId}/server-runner-registrations', { params: { ...params, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null),
+]);
+const status = { checking: 'Checking host', ready: 'Ready', offline: 'Offline', needs_attention: 'Needs attention', revoked: 'Revoked' } as const;
+const tone = { checking: 'info', ready: 'success', offline: 'attention', needs_attention: 'attention', revoked: 'neutral' } as const;
+const registrationStatus = { pending: 'Pending approval', approved: 'Approved', rejected: 'Rejected' } as const;
+---
+<Workspace title="Server runners" {team} {teams} navigationPath={teamPath + '/connections'}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/connections'}>Connections</a> / <span aria-current="page">Server runners</span></nav>
+  <WorkspaceHeading title="Server runners" description="Register and review the private Linux servers that can host this team’s workspaces.">
+    {inventory?.data && <a class="button primary" href={base + '/setup'}>Add server runner</a>}
+  </WorkspaceHeading>
+  {!inventory?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this hub.</p>}
+  <section class="workspace-block workspace-full">
+    <h2>Server inventory</h2>
+    {inventory?.data?.items.length ? <ConnectionRows items={inventory.data.items.map(runner => ({
+      name: runner.host.hostname, glyph: '▣', description: runner.blockers?.[0]?.message ?? runner.workspaceCount + ' hosted workspaces',
+      status: status[runner.state], tone: tone[runner.state], action: 'View server', accessibleAction: 'View ' + runner.host.hostname,
+      href: base + '/' + encodeURIComponent(runner.id),
+    }))} /> : inventory?.data && <p>Approve a registered runner to add its server to the inventory.</p>}
+    {inventory?.data?.nextCursor && <a href={base + '?servers=' + encodeURIComponent(inventory.data.nextCursor)}>Next servers</a>}
+  </section>
+  <section class="workspace-block workspace-full">
+    <h2>Registration requests</h2>
+    {registrations?.data?.items.length ? <ConnectionRows items={registrations.data.items.map(row => ({
+      name: row.host.hostname, glyph: '↔', description: row.host.distribution + ' ' + row.host.distributionVersion + ' · ' + row.host.architecture,
+      status: registrationStatus[row.state], tone: row.state === 'pending' ? 'info' : row.state === 'approved' ? 'success' : 'neutral',
+      action: 'Review request', accessibleAction: 'Review ' + row.host.hostname,
+      href: base + '/registrations/' + encodeURIComponent(row.runnerId),
+    }))} /> : registrations?.data && <p>No registration requests.</p>}
+    {registrations?.data?.nextCursor && <a href={base + '?requests=' + encodeURIComponent(registrations.data.nextCursor)}>Next requests</a>}
+  </section>
+  <a class="button secondary" href={teamPath + '/spokes/new?provider=server'}>Launch private workspace</a>
+</Workspace>

@@ -1,0 +1,66 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, open, readFile, rename, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { z } from 'zod';
+import { loadSpec } from '../../../packages/api-contract/src/index.ts';
+
+const httpsOrigin = z.url().refine(value => {
+  const origin = new URL(value);
+  return origin.protocol === 'https:' && origin.origin === value;
+});
+export const serverConfig = z.strictObject({
+  hub: httpsOrigin, api: httpsOrigin, teamId: z.string().min(1).max(160),
+  jobKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/), releaseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  domain: z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/).max(190),
+  ownerEmail: z.email(), certificate: z.string().startsWith('/'), certificateKey: z.string().startsWith('/'),
+});
+export type ServerConfig = z.infer<typeof serverConfig>;
+
+export const runnerIdentity = z.strictObject({ privateKey: z.string().regex(/^[A-Za-z0-9_-]{64}$/),
+  hubId: z.string().min(1).max(160).optional(), runnerId: z.uuid().optional(), teamId: z.string().min(1).max(160).optional() });
+
+export const paths = {
+  configuration: '/etc/platfolio-server-runner/config.json',
+  contract: '/usr/share/platfolio-server-runner/openapi.yaml',
+  identity: '/var/lib/platfolio-server-runner/identity.json',
+  engine: '/var/lib/platfolio-server-engine',
+  socket: '/run/platfolio-server-engine/control.sock',
+};
+
+export async function loadConfiguration() {
+  return serverConfig.parse(JSON.parse(await readFile(paths.configuration, 'utf8')));
+}
+
+export async function loadRunnerContract() {
+  return loadSpec(await readFile(paths.contract, 'utf8'));
+}
+
+export async function readIdentity() {
+  if ((await stat(paths.identity)).mode & 0o077) throw new Error('Server runner identity permissions must be private');
+  return runnerIdentity.parse(JSON.parse(await readFile(paths.identity, 'utf8')));
+}
+
+export async function atomicFile(file: string, body: string | Uint8Array, permissions = 0o600) {
+  const temporary = file + '.' + randomUUID();
+  const descriptor = await open(temporary, 'wx', permissions);
+  try {
+    await descriptor.writeFile(body);
+    await descriptor.sync();
+  } finally { await descriptor.close(); }
+  await rename(temporary, file);
+  const directory = await open(dirname(file), 'r');
+  try { await directory.sync(); } finally { await directory.close(); }
+}
+
+export async function jsonFile(file: string, body: object) {
+  await atomicFile(file, JSON.stringify(body) + '\n');
+}
+
+export function password() {
+  return randomBytes(36).toString('base64url');
+}
+
+export async function secureDirectory(directory: string) {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  if ((await stat(directory)).mode & 0o077) throw new Error('Server placement directory permissions must be private');
+}

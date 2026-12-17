@@ -1,0 +1,62 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id };
+const current = await client.GET('/teams/{teamId}/server-runner-setup', { params: { path } }).catch(() => null);
+if (!current?.data) return sessionUnavailable();
+let setup = current.data;
+let code: components['schemas']['ServerRunnerSetupCode'] | undefined;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const issued = await client.POST('/teams/{teamId}/server-runner-setup', {
+    params: { path, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } },
+    body: { expectedRevision: Number(form?.get('revision')) },
+  }).catch(() => null);
+  if (issued?.response.status === 403 && issued.error?.code === 'verification_required') {
+    return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+  }
+  code = issued?.data;
+  if (code) setup = code.setup;
+  else error = issued?.error?.title ?? 'Platfolio couldn’t issue a setup code.';
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+const quoted = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+const command = 'sudo sh install-server-runner.sh --team ' + quoted(team.id);
+---
+<Workspace title="Add server runner" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Add runner</span></nav>
+  <WorkspaceHeading title="Install a server runner" description="Run the installer on the Linux server that will host the workspace." />
+  <section class="workspace-block workspace-full">
+    <h2>Download and run</h2>
+    <p>The installer detects Debian or RHEL, verifies the signed package, and sets up systemd. Have your private DNS domain and TLS certificate ready.</p>
+    <pre class="panel" tabindex="0"><code>{'curl -fsS ' + quoted(setup.bootstrapScript) + ' -o install-server-runner.sh && ' + command}</code></pre>
+    <details><summary>Use wget</summary><pre class="panel" tabindex="0"><code>{'wget -qO install-server-runner.sh ' + quoted(setup.bootstrapScript) + ' && ' + command}</code></pre></details>
+  </section>
+  <section class="workspace-block workspace-full">
+    <h2>Register with {setup.teamName}</h2>
+    <p>Enter the one-use setup code at the server’s terminal prompt. Compare the fingerprint shown there with the registration request in the hub.</p>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {code && <div class="panel"><label>Setup code <input readonly value={code.code} /></label><p>Expires {setup.expiresAt}.</p></div>}
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="revision" value={setup.revision} /><input type="hidden" name="key" value={randomUUID()} />
+      <button class="button primary" type="submit">{setup.state === 'none' ? 'Issue setup code' : 'Reset setup code'}</button>
+      <a class="button secondary" href={base}>Review registration requests</a>
+    </form>
+  </section>
+</Workspace>
+<style>
+pre { padding: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+input { max-width: 100%; width: 32rem; }
+</style>

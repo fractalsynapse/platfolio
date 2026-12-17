@@ -1,0 +1,215 @@
+import { randomUUID } from 'node:crypto';
+import { validateAgainst } from '@platfolio/api-contract';
+import type { ProductContract } from '@platfolio/api-contract/product';
+import type { KernelContext } from '@platfolio/kernel';
+import type { BootConfig } from '@platfolio/control-plane';
+import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
+import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
+import { cancelRunnerJob, queueRunnerJob, runnerJobState, runnerWorkspace, type RunnerWork } from '../../../packages/workspaces/src/server-runner-jobs.ts';
+import { missing, presentRunner, stamp, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
+import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import { bindProtectedOperation } from './protected-operation.ts';
+import { bindRecordTool } from './record-tool.ts';
+import type { Operator } from './operator.ts';
+
+export function activeServerAdapter(runtime: ReturnType<typeof runtimeIntegrations>) {
+  return (teamId: string) => runtime.use({ kind: 'team', teamId }, '@platfolio/server', 'api', 'installation', async (binding, pin) => {
+    const selected = binding as { workspaceOrigins?: (name: string, suffix: string) => Model['ServerSpokeOrigins'] };
+    if (typeof selected.workspaceOrigins !== 'function') return;
+    return { digest: pin.bundleDigest, revision: pin.changeId, origins: selected.workspaceOrigins };
+  }).catch(() => undefined);
+}
+
+type Installer = Omit<Model['ServerSpokeInstaller'], 'pin'>;
+export type ServerSpokeReview = { kind: 'server-spoke'; plan: Model['ServerSpokePlan']; actorId: string; adapterRevision: string };
+
+export function runnerInstallers(contract: ProductContract, text: string | undefined) {
+  const result = new Map<string, Installer>();
+  if (!text) return result;
+  const entries: unknown = JSON.parse(text);
+  if (!Array.isArray(entries) || entries.length > 100) throw new Error('Configure at most 100 Server installer releases');
+  for (const entry of entries) {
+    const { packageReleaseId, artifact, installerDigest, profileDigest } = entry as Installer;
+    const pin = { kind: 'release', digest: installerDigest, releaseId: packageReleaseId, recipeDigest: installerDigest };
+    if (result.has(packageReleaseId) || !validateAgainst(contract.api, { $ref: '#/components/schemas/ServerSpokeInstaller' }, { ...entry, pin }).ok) {
+      throw new Error('Server installer inventory contains an invalid or duplicate release');
+    }
+    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest });
+  }
+  return result;
+}
+
+export function bindServerSpokeReviews(contract: ProductContract, context: KernelContext, config: BootConfig,
+  state: ReturnType<typeof serverRunnerState>, hubId: string, site: string, adapter: ReturnType<typeof activeServerAdapter>,
+  installers: ReadonlyMap<string, Installer>, clock = Date.now) {
+  const packages = workspacePackages(context.store, config.installation?.configuration, config.build);
+  const owner = async (team: string, person: string) => {
+    const membership = await context.store.getTeamMember(team, person);
+    return !membership.ok ? 404 : membership.value.role === 'owner' ? 200 : 403;
+  };
+  const unavailable = { status: 409, reason: 'Choose an approved online Server runner and an admitted installer.' } as const;
+  const fresh = (operator: Operator) => operator.claims.clientId === 'platfolio-web' &&
+    Boolean(bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock()));
+
+  async function preview(personId: string, teamId: string, input: Model['ServerSpokePlanInput'], key: string) {
+    const access = await owner(teamId, personId);
+    if (access !== 200) return { status: access } as const;
+    const requestKey = runnerDocumentDigest(['server-spoke', key]);
+    const intent = runnerDocumentDigest([teamId, input]);
+    const existing = await context.store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
+    if (existing) {
+      const saved = existing.document as ServerSpokeReview;
+      return existing.teamId === teamId && existing.intentDigest === intent && saved.kind === 'server-spoke'
+        ? { status: 201 as const, body: saved.plan, location: saved.plan.review!.href } : { status: 409 as const };
+    }
+    const options = await adapter(teamId);
+    if (!options) return { status: 409, reason: 'Enable a reviewed Server release with hub installation support.' } as const;
+    const configured = installers.get(input.packageReleaseId);
+    const ledger = await state.read(teamId);
+    const retained = input.action === 'rollback' && !input.packageReleaseId.startsWith('spoke-custom-')
+      ? Object.values(ledger.jobs).find(work => work.state === 'succeeded' && work.intent.spokeId === input.spokeId &&
+        work.intent.reviewed.installer.packageReleaseId === input.packageReleaseId)?.intent.reviewed.installer.pin : undefined;
+    const selected = await packages.get({ teamId, personId }, input.packageReleaseId) ??
+      (retained ? { release: { id: input.packageReleaseId, version: retained.sourceTag ?? 'Retained release', pin: retained } } : undefined);
+    if (!configured || !selected || selected.release.buildEvidence?.digest !== input.packageEvidenceDigest ||
+        selected.release.buildEvidence && selected.release.buildEvidence.profileDigest !== configured.profileDigest) {
+      return { status: 409, reason: 'Select a Server installer admitted for this team and release.' } as const;
+    }
+    const prior = input.action === 'launch' ? undefined : runnerWorkspace(ledger, input.spokeId);
+    const runnerId = input.action === 'launch' ? input.runnerId : prior?.intent.runnerId;
+    const runner = runnerId && ledger.runners[runnerId]?.runner;
+    if (!runner) return missing;
+    if (presentRunner(runner, clock()).state !== 'ready') return unavailable;
+    if (input.action === 'launch' ? runner.bindingRevision !== input.expectedBindingRevision :
+        !prior || runner.bindingRevision !== prior.intent.reviewed.bindingRevision ||
+        prior.intent.reviewed.installer.packageReleaseId !== input.expectedReleaseId || input.packageReleaseId === input.expectedReleaseId) return unavailable;
+    const recovery = input.action === 'rollback' && prior?.report?.recoveryPoint;
+    if (input.action === 'rollback' && (!recovery || recovery.id !== input.recoveryPointId || recovery.sourceReleaseId !== input.packageReleaseId)) {
+      return { status: 422, reason: 'This placement has no verified recovery point for the selected release.' } as const;
+    }
+    let origins = prior?.intent.reviewed.origins;
+    if (input.action === 'launch') {
+      try { origins = options.origins(input.name, runner.host.workspaceDomain); } catch {
+        return { status: 422, reason: 'Use a shorter DNS-compatible workspace name.' } as const;
+      }
+    }
+    if (!origins) return unavailable;
+    if (input.action === 'launch' && Object.values(ledger.jobs).some(job => job.state !== 'cancelled' && job.intent.reviewed.origins.site === origins.site)) {
+      return { status: 409, reason: 'This address is already reserved for a Server workspace.' } as const;
+    }
+    const id = randomUUID();
+    const details: Model['ServerSpokePlanDetails'] = {
+      action: input.action, bindingRevision: runner.bindingRevision, origins, integrationDigest: options.digest,
+      placement: prior?.intent.reviewed.placement ?? { provider: 'server', runnerId: runner.id, placementId: randomUUID(), firstSignIn: 'local_owner_setup' },
+      installer: { ...configured, pin: selected.release.pin }, ...(recovery ? { recoveryPoint: recovery } : {}),
+    };
+    const link = { rel: 'review', href: site + '/dashboard/changes/' + id };
+    const data = { id, scope: { installationId: hubId, teamId, spokeId: prior?.intent.spokeId ?? randomUUID(), environment: 'production' },
+      approval: 'human_step_up' as const, action: input.action + '_private_workspace',
+      expiresAt: stamp(clock() + 15 * 60_000), blockers: [],
+      changes: [input.action === 'launch' ? 'Create private workspace services and volumes on ' + runner.host.hostname :
+        'Apply the reviewed release on ' + runner.host.hostname + ' using the original workspace placement.'],
+      proposed: selected.release.pin, ...(prior ? { expected: prior.intent.reviewed.installer.pin } : {}),
+      ...(selected.release.buildEvidence ? { spokePackage: selected.release.buildEvidence } : {}), review: link, serverSpoke: details };
+    const plan: Model['ServerSpokePlan'] = { ...data, digest: runnerDocumentDigest([data, options.revision]) };
+    const document: ServerSpokeReview = { kind: 'server-spoke', plan, actorId: personId, adapterRevision: options.revision };
+    const saved = await context.store.reserveWorkspaceReview({ id, teamId, actorId: personId, digest: plan.digest,
+      expiresAt: plan.expiresAt, requestKey, intentDigest: intent, document });
+    if (!saved) return { status: 409 } as const;
+    const recorded = (saved.document as ServerSpokeReview).plan;
+    return { status: 201 as const, body: recorded, location: recorded.review!.href };
+  }
+
+  async function canApprove(review: ServerSpokeReview, operator: Operator) {
+    const { plan } = review;
+    const team = plan.scope.teamId!;
+    if (plan.scope.installationId !== hubId || await owner(team, operator.person.id) !== 200) return missing;
+    if (!fresh(operator)) return { status: 403 as const, code: 'verification_required' as const, reason: 'Confirm your Platfolio sign-in before approving this Server job.' };
+    const rows = await state.read(team);
+    const selected = rows.runners[plan.serverSpoke.placement.runnerId]?.runner;
+    const active = await adapter(team);
+    const installer = installers.get(plan.serverSpoke.installer.packageReleaseId);
+    const pkg = await packages.get({ teamId: team, personId: operator.person.id }, plan.serverSpoke.installer.packageReleaseId);
+    const retained = plan.serverSpoke.action === 'rollback' && !plan.serverSpoke.installer.packageReleaseId.startsWith('spoke-custom-')
+      ? Object.values(rows.jobs).find(work => work.state === 'succeeded' && work.intent.spokeId === plan.scope.spokeId &&
+        work.intent.reviewed.installer.packageReleaseId === plan.serverSpoke.installer.packageReleaseId)?.intent.reviewed.installer.pin : undefined;
+    if (!selected || presentRunner(selected, clock()).state !== 'ready' || selected.bindingRevision !== plan.serverSpoke.bindingRevision ||
+        active?.digest !== plan.serverSpoke.integrationDigest || active.revision !== review.adapterRevision || installer?.installerDigest !== plan.serverSpoke.installer.installerDigest ||
+        installer.profileDigest !== plan.serverSpoke.installer.profileDigest || installer.artifact !== plan.serverSpoke.installer.artifact ||
+        (pkg?.release.pin ?? retained)?.digest !== plan.serverSpoke.installer.pin.digest) return unavailable;
+    if (plan.expected) {
+      const prior = runnerWorkspace(rows, plan.scope.spokeId!);
+      if (prior?.intent.reviewed.installer.pin.digest !== plan.expected.digest ||
+          plan.serverSpoke.recoveryPoint && plan.serverSpoke.recoveryPoint.evidenceDigest !== prior.report?.recoveryPoint?.evidenceDigest) {
+        return unavailable;
+      }
+    }
+  }
+
+  function operation(work: RunnerWork): Model['Operation'] {
+    const current = runnerJobState(work, clock());
+    return { id: work.intent.id, action: work.intent.reviewed.action + '_private_workspace', planId: work.intent.id,
+      scope: { installationId: hubId, teamId: work.intent.scope.teamId, spokeId: work.intent.spokeId, environment: 'production' },
+      state: current, createdAt: stamp(work.createdAt), updatedAt: stamp(work.updatedAt),
+      serverSpoke: work.intent.reviewed, cancellable: !work.everStarted && current === 'queued', retryable: current === 'uncertain',
+      ...(work.intent.expected ? { before: work.intent.expected } : {}),
+      ...(current === 'succeeded' ? { observed: work.intent.reviewed.installer.pin } : {}),
+      evidence: current === 'succeeded' ? [{ source: 'provider', freshness: 'current', reference: 'Site, API, identity and registry', result: 'verified' }] : [],
+      blockers: current === 'uncertain' ? [{ code: 'provider_state_uncertain', message: 'Wait for the original Server runner to reconnect and verify the local placement.' }] : [],
+      link: { rel: 'operation', href: site + '/dashboard/operations/' + work.intent.id } };
+  }
+
+  const operationReply = (work: RunnerWork) => {
+    const body = operation(work);
+    return { status: 202 as const, body, location: body.link.href };
+  };
+  return {
+    route: bindProtectedOperation(contract, context, 'planServerSpokeChange', ({ operator, path, headers, body }) => {
+      if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('spokes:plan')) {
+        return Promise.resolve({ status: 403 });
+      }
+      return preview(operator.person.id, String(path.teamId), body as Model['ServerSpokePlanInput'], headers.get('Idempotency-Key')!);
+    }),
+    tool: bindRecordTool(contract, 'planServerSpokeChange', (args, person) =>
+      preview(person, String(args.teamId), args.input as Model['ServerSpokePlanInput'], String(args.requestKey)), 'preview'),
+    canApprove,
+    async apply(review: ServerSpokeReview, approval: string, operator: Operator) {
+      const { plan } = review;
+      const teamId = plan.scope.teamId!;
+      if (operator.claims.clientId !== 'platfolio-web' || await owner(teamId, operator.person.id) !== 200) return missing;
+      const existing = (await state.read(teamId)).jobs[plan.id];
+      if (existing) return operationReply(existing);
+      const blocker = await canApprove(review, operator);
+      if (blocker) return blocker;
+      if (Date.parse(plan.expiresAt) <= clock()) return { status: 409 as const, reason: 'Review the expired Server plan again.' };
+      const work = await state.change(teamId, operator.person.id, (rows, now) => {
+        const current = runnerWorkspace(rows, plan.scope.spokeId!);
+        if (plan.expected && current?.intent.reviewed.installer.pin.digest !== plan.expected.digest) return;
+        return queueRunnerJob(rows, {
+          id: plan.id, operationId: plan.id, scope: { hubId, teamId }, spokeId: plan.scope.spokeId!, runnerId: plan.serverSpoke.placement.runnerId,
+          planDigest: plan.digest, approvalId: approval, reviewed: plan.serverSpoke, ...(plan.expected ? { expected: plan.expected } : {}),
+        }, review.adapterRevision, now);
+      });
+      return work ? operationReply(work) : unavailable;
+    },
+    async observe(review: ServerSpokeReview, person: string) {
+      if (review.plan.scope.installationId !== hubId || await owner(review.plan.scope.teamId!, person) !== 200) return;
+      const work = (await state.read(review.plan.scope.teamId!)).jobs[review.plan.id];
+      if (work) return operationReply(work);
+    },
+    async cancel(review: ServerSpokeReview, operator: Operator) {
+      if (operator.claims.clientId !== 'platfolio-web' || review.plan.scope.installationId !== hubId) return { status: 403 as const };
+      return await state.change(review.plan.scope.teamId!, operator.person.id, (rows, now) => {
+        const work = rows.jobs[review.plan.id];
+        return !work ? missing : cancelRunnerJob(work, now) ? operationReply(work) : { status: 409 as const };
+      }) ?? missing;
+    },
+    async retry(review: ServerSpokeReview, operator: Operator) {
+      if (operator.claims.clientId !== 'platfolio-web' || review.plan.scope.installationId !== hubId) return { status: 403 as const };
+      const work = await this.observe(review, operator.person.id);
+      if (!work) return missing;
+      return work.body.state === 'uncertain' ? work : { status: 409 as const, reason: 'The Server job is not awaiting reconciliation.' };
+    },
+  };
+}
