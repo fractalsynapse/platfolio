@@ -185,7 +185,7 @@ function detail(release, id) {
   const isPublic = route.context === 'public';
   const blocked = !canEnable(release, id) && !isPublic;
   const canConnect = activation?.enabled;
-  const tasks = Object.entries(integrationJourneys).filter(([, example]) => example.provider === id);
+  const tasks = Object.entries(integrationJourneys).filter(([, example]) => releases[example.provider]?.name === release.name);
   const firstTask = tasks.find(([, example]) => example.context === contexts[route.context].kind);
   const firstSpokeTask = tasks.find(([, example]) => example.context === 'spoke');
   let mainAction = '';
