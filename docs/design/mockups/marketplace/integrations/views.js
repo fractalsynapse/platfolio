@@ -20,11 +20,23 @@ function notice(tone, title, text = '') {
   return `<div class="notice ${tone}">${icon(glyph)}<div><strong>${escapeText(title)}</strong>${text ? `<p>${escapeText(text)}</p>` : ''}</div></div>`;
 }
 
+const marks = {
+  railway: ['railway-logo-light.webp', 'railway-logo-dark.webp'],
+  github: ['github-mark-light.svg', 'github-mark-dark.svg'],
+  cloudflare: ['cloudflare-lockup.png'],
+  codex: ['codex-lockup-light.svg', 'codex-lockup-dark.svg'],
+};
+
+function providerArtwork(name) {
+  const [light, dark] = marks[name] ?? [];
+  if (!light) return escapeText(name);
+  const file = (source, theme) => `<img class="provider-${theme}" src="../../assets/${source}" alt="">`;
+  return file(light, dark ? 'light' : 'any') + (dark ? file(dark, 'dark') : '');
+}
+
 function logo(release, size = '') {
-  const image = release.mark === 'railway'
-    ? '<img class="railway-light" src="../../assets/railway-logo-light.webp" alt=""><img class="railway-dark" src="../../assets/railway-logo-dark.webp" alt="">'
-    : escapeText(release.mark);
-  return `<span aria-hidden="true" class="mark ${release.tint ?? ''} ${size}">${image}</span>`;
+  const wordmark = ['cloudflare', 'codex'].includes(release.mark);
+  return `<span aria-hidden="true" class="mark ${release.tint ?? ''} ${size} ${wordmark ? 'provider-wordmark' : ''} ${release.mark === 'cloudflare' ? 'provider-on-white' : ''}">${providerArtwork(release.mark)}</span>`;
 }
 
 function facts(items) {
@@ -103,26 +115,43 @@ function contextShell(body) {
 }
 
 function badge(release) {
-  return release.official ? status(release.hub ? 'Official' : 'Official · Spoke', 'success', 'shield') :
-    release.local ? status('Local package', 'attention') : status('Spokes only', 'info');
+  return release.official ? status('Official', 'success', 'shield') :
+    release.local ? status('Local package', 'attention') : status('Community', 'info');
+}
+
+function supportsCatalog(release) {
+  const role = contexts[route.context].kind;
+  return role === 'spoke' || role === 'hub' && release.official && release.hub;
+}
+
+function releasableCapabilities(release) {
+  const role = contexts[route.context].kind;
+  return release.capabilities.filter(([, , targets = ['spoke']]) => role === 'public' || targets.includes(role));
 }
 
 function card(id, release) {
   const activation = getActivation(id);
   return `<article class="card"><div class="card-top">${logo(release)}${badge(release)}</div>
     <div><h2>${link('detail', release.title, { id })}</h2><code>${escapeText(release.name)}</code></div>
-    <p>${escapeText(release.summary)}</p><div class="card-bottom">
+    <p>${escapeText(contexts[route.context].kind === 'hub' ? releasableCapabilities(release)[0]?.[1] : release.summary)}</p><div class="card-bottom">
     <small>${escapeText(release.category)}</small>
     ${activation?.enabled ? status('Enabled', 'success', 'check') : `<small>v${escapeText(release.version)}</small>`}
     </div></article>`;
 }
 
+function catalogCategories(release) {
+  const hub = contexts[route.context].kind === 'hub';
+  const extra = hub && release.name === '@platfolio/github' ? ['Identity'] : hub ? [] : release.categories ?? [];
+  return [release.category, ...extra];
+}
+
 function catalogResults() {
   const matches = Object.entries(releases).filter(([id, release]) => {
-    const known = catalogVisible(id, release);
-    const text = [release.title, release.name, release.publisher, release.summary, release.category, ...release.capabilities.flat()].join(' ').toLowerCase();
+    const known = catalogVisible(id, release) && (route.context === 'public' || supportsCatalog(release));
+    const details = releasableCapabilities(release).flatMap(([name, summary]) => [name, summary]);
+    const text = [release.title, release.name, release.publisher, ...details].join(' ').toLowerCase();
     return known && text.includes(filters.query.trim().toLowerCase()) &&
-      (!filters.category || filters.category === release.category || release.categories?.includes(filters.category)) &&
+      (!filters.category || catalogCategories(release).includes(filters.category)) &&
       (!filters.publisher || filters.publisher === (release.official ? 'official' : 'community'));
   });
   return `<div class="results-line"><small role="status">${matches.length} integration${matches.length === 1 ? '' : 's'}</small>
@@ -133,16 +162,21 @@ function catalogResults() {
 
 function catalog() {
   const context = contexts[route.context];
+  const present = new Set(Object.entries(releases)
+    .filter(([id, release]) => catalogVisible(id, release) && (context.kind === 'public' || supportsCatalog(release)))
+    .flatMap(([, release]) => catalogCategories(release)));
+  const availableCategories = categories.filter(category => present.has(category));
   const importAction = context.kind === 'spoke' ? link('import', 'Add from npm', { kind: 'primary', glyph: 'box' }) : '';
   return header('Marketplace', 'Find platforms to deploy and integrations to use in Platfolio.', importAction) +
     catalogueTabs('catalog') +
-    `<div class="stack">${notice('info', context.kind === 'spoke' ? 'Available in this workspace' : 'Hub installation policy',
+    `<div class="stack">${notice('info', context.kind === 'spoke' ? 'Available in this workspace' : context.kind === 'hub' ? 'Available on this hub' : 'Browse approved integrations',
       context.kind === 'spoke' ? 'Browse reviewed releases or validate any compatible npm package for local use.' :
-      'Hub teams can enable only approved releases from the @platfolio npm organization. Community listings are available for spokes.')}
+      context.kind === 'hub' ? 'This catalog shows approved Platfolio integrations that can run on the hub.' :
+      'Check each listing for the installations and capabilities it supports.')}
     <section class="section" aria-labelledby="integration-list"><div class="section-heading"><h2 id="integration-list">Browse integrations</h2>${targetSelector()}</div>
     <div class="toolbar">
       <label class="search">${icon('search')}<input type="search" aria-label="Search integrations" id="search" placeholder="Search by name, package or publisher" value="${escapeText(filters.query)}"></label>
-      <select id="category" aria-label="Category"><option value="">All categories</option>${categories.map(category =>
+      <select id="category" aria-label="Category"><option value="">All categories</option>${availableCategories.map(category =>
         `<option${filters.category === category ? ' selected' : ''}>${escapeText(category)}</option>`).join('')}</select>
       <select id="publisher" aria-label="Publisher"><option value="">All publishers</option><option value="official"${filters.publisher === 'official' ? ' selected' : ''}>Official</option>
       <option value="community"${filters.publisher === 'community' ? ' selected' : ''}>Community</option></select>
@@ -182,10 +216,16 @@ function installed() {
 
 function detail(release, id) {
   const activation = getActivation(id);
+  if (contexts[route.context].kind === 'hub' && !supportsCatalog(release)) {
+    return header('Integration unavailable on this hub', 'Browse integrations that can run on this hub team.',
+      link('catalog', 'Browse hub integrations', { kind: 'primary' })) +
+      notice('info', 'Private workspace integrations', 'Open the marketplace inside your private workspace to find integrations available there.');
+  }
   const isPublic = route.context === 'public';
   const blocked = !canEnable(release, id) && !isPublic;
   const canConnect = activation?.enabled;
-  const tasks = Object.entries(integrationJourneys).filter(([, example]) => releases[example.provider]?.name === release.name);
+  const tasks = Object.entries(integrationJourneys).filter(([, example]) =>
+    releases[example.provider]?.name === release.name && (isPublic || example.context === contexts[route.context].kind));
   const firstTask = tasks.find(([, example]) => example.context === contexts[route.context].kind);
   const firstSpokeTask = tasks.find(([, example]) => example.context === 'spoke');
   let mainAction = '';
@@ -209,7 +249,8 @@ function detail(release, id) {
       <p><code>${escapeText(release.name)}</code> · ${escapeText(release.publisher)}</p></div></div><div class="actions">${mainAction}${otherAction}</div></div>
     <div class="split"><div class="stack">${targetSelector()}${topNotice}
       <p>${escapeText(release.summary)}</p>
-      ${section('Capabilities', capabilityRows(release))}
+      ${section('Capabilities', capabilityRows(release, isPublic ? undefined : contexts[route.context].kind))}
+      ${release.name === '@platfolio/github' && !isPublic ? section('Platfolio sign-in', `<div class="panel panel-pad stack"><p>Configure the GitHub identity provider for this installation.</p><div>${link('github-sso', 'Manage GitHub sign-in', { kind: 'secondary' })}</div></div>`) : ''}
       ${tasks.length ? section('Start a task', `<div class="panel divided">${tasks.map(([task, example]) =>
         `<div class="record"><div><h3>${link('journey', example.label, { id: task, context: example.context })}</h3>
           <p>${example.context === 'hub' ? 'Hub team' : 'Private workspace'}</p></div></div>`).join('')}</div>`) : ''}

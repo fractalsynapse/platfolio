@@ -208,3 +208,31 @@ footer select { min-height: 30px; width: auto; padding-block: 2px; }
 .section-heading { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
 .scope-field { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; justify-self: start; }
 .scope-field select { width: auto; }
+
+.mark .provider-dark, :root[data-theme="dark"] .mark .provider-light,
+.signin-provider .provider-dark, :root[data-theme="dark"] .signin-provider .provider-light { display: none; }
+:root[data-theme="dark"] .mark .provider-dark, :root[data-theme="dark"] .signin-provider .provider-dark { display: block; }
+.mark img { object-fit: contain; }
+.mark:has([src*="github-mark"]) { padding: 8px; }
+.mark.provider-wordmark { width: 96px; padding: 5px 7px; background: var(--surface); }
+.mark.provider-wordmark.large { width: 126px; }
+.mark.provider-on-white { background: #fff; border: 1px solid var(--line); }
+.auth-mockup { min-height: 100vh; background: var(--canvas); }
+.auth-mockup > header { border-bottom: 1px solid var(--line); padding: 17px 24px; background: var(--surface); }
+.auth-mockup > header .platfolio-wordmark { --platfolio-wordmark-size: 22px; }
+.auth-mockup-card { display: grid; gap: 15px; margin: clamp(22px, 10vh, 90px) auto 32px; padding: clamp(18px, 5vw, 30px); width: min(440px, calc(100% - 24px)); }
+.auth-mockup-card h1 { font-size: clamp(24px, 5vw, 28px); }
+.auth-mockup-card small { margin-top: 8px; }
+.signin-provider img { width: 20px; height: 20px; object-fit: contain; }
+.auth-divider { color: var(--muted); margin-block: 2px; font-size: 13px; }
+.auth-mockup > header { display:flex; justify-content:space-between; align-items:center; gap: 12px; }
+.auth-mockup > header .actions { flex-wrap: nowrap; }
+.auth-mockup > header .button { padding: 4px 7px; font-size: 12px; }
+.auth-mockup > header a { font-size: 13px; line-height: 1.2; }
+.auth-mockup-card { margin-top: clamp(14px, 6vh, 64px); }
+.auth-installation { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.auth-inline { display:flex; align-items:center; justify-content:space-between; flex-wrap: wrap; gap:8px; color:var(--muted); font-size: 13px; }
+.auth-inline.auth-create { border-top: 1px solid var(--line); padding-top: 10px; }
+.auth-return { display:grid; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--selected); }
+.auth-mockup > footer { text-align:center; color:var(--muted); font-size:13px; padding: 14px; }
+@media (max-width: 430px) { .auth-mockup > header { padding: 10px 12px; } .auth-mockup > header .platfolio-wordmark { --platfolio-wordmark-size: 18px; } }
