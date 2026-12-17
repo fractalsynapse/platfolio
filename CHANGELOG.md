@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Draft — Private Server runner contracts
+
+Propose matched browser routes, runner enrollment and job APIs, and scoped MCP
+inventory reads and plan previews for Server-hosted private workspaces.
+
 ### Added — Private Server runner mockups
 
 Show the proposed Linux installer, team registration and approval, server

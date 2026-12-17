@@ -244,6 +244,8 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 Open the [interactive Server runner preview](design/mockups/marketplace/integrations/preview.html#hub/server-runners). The [proposed journey](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) covers setup, team approval, host eligibility, and deployment evidence. The installer command and registration code in these mockups are illustrative.
 
+The [candidate contract](design/30-integration-journeys.md#contract-review-scope) binds the hub Connections, Launch and journal pages to runner inventory, interactive enrollment and the Server spoke plan preview. The runner enrollment and job channel has separate HTTP authority. Review the three interfaces together. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
+
 | State | Desktop light | Desktop dark | 360 px light | 360 px dark |
 | --- | --- | --- | --- | --- |
 | Inventory and registration queue | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-light.webp) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-dark.webp) |
