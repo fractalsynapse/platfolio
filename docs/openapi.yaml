@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.34
+  version: 0.1.35
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -50,6 +50,10 @@ x-design:
       normalized input. Replay of the same key and input returns the original result. A different intent
       using the same key gets idempotency_conflict. Reconcile unknown provider state before retry. Ingress
       deduplicates by verified provider event or assignment identity.
+    serverRunner: The active team and its approved Server integration pin determine eligibility for new Server
+      plans. Separate browser authority, enrollment codes, registered runner proofs and signed job authority.
+      The runner originates all connections. Hub services never connect to an address reported by a runner.
+      Server installations use local first-owner setup and the existing independent spoke marketplace pairing.
     planApproval: Preview persists an immutable scoped plan without applying. Approval records the human,
       digest, authorization, intended executor, and time. Recheck expected pin and other state at apply. A
       changed plan, stale target, or expired approval requires re-review. Workflow retries continue the same
@@ -62,7 +66,7 @@ x-design:
       access. Scope sandbox clocks and events to sandbox accounts and paid invoice periods. Stripe
       fulfillment depends on verified signed events and canonical provider readback, never a browser
       redirect.
-    bootstrapException: Temporary first-owner, registry, and agent API key credentials are narrowly scoped one-time browser
+    bootstrapException: Temporary first-owner, registry, agent API key and Server runner setup credentials are narrowly scoped one-time browser
       deliveries. Generic reads, events, search, errors, audit, caches, and MCP exclude all secret values.
       SMTP and application credentials are write-only in the approved custody boundary.
     agentApiKeys: An interactive team owner may issue expiring keys for an active grant. A key authenticates
@@ -94,6 +98,7 @@ tags:
   - { name: Teams }
   - { name: Private setup }
   - { name: Spokes }
+  - { name: Server runners }
   - { name: Identity }
   - { name: Integrations }
   - { name: Connections }
@@ -1799,6 +1804,8 @@ paths:
     get:
       operationId: getSpoke
       summary: Read the spoke launch journal, pin, and available workspace link
+      description: On a Server placement return the placement reference and local first-sign-in mode. Project
+        the eligible rollback recovery point only to an authorized team owner. Preserve the existing Railway view.
       tags: [ Spokes ]
       x-installation: hub
       security:
@@ -1833,6 +1840,7 @@ paths:
       description: Review the selected spoke package, private installation, provider workspace grant, and any
         removal. Require packageEvidenceDigest for a custom package admitted to this team and bind the
         selected evidence to the saved plan digest and operation. Withdrawal prevents new selections.
+        Server-hosted installations use planServerSpokeChange. This operation does not modify a Server placement.
         Resume an approved attempt with the original saved selection and reconcile before writing.
       x-installation: hub
       security:
@@ -1867,6 +1875,563 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runners:
+    get:
+      operationId: listServerRunners
+      summary: List the team’s approved Server runner inventory
+      description: >-
+        Return approved or revoked destinations and current eligibility derived from the verified heartbeat and
+        host checks. Include retained placement summaries, never enrollment requests or private keys.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Runner inventory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runners/{runnerId}:
+    get:
+      operationId: getServerRunner
+      summary: Read one Server runner and its current status
+      description: >-
+        Resolve the runner within this hub and team. Return its binding revision, readiness, public-key fingerprint
+        and retained workspace placement summaries. A pending or rejected request has no inventory resource.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: runnerId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Runner details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunner" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runners/{runnerId}/revocation:
+    post:
+      operationId: revokeServerRunner
+      summary: Revoke a team’s Server runner binding
+      description: >-
+        Require fresh interactive owner step-up and the reviewed binding revision. In one durable change fence new
+        claims and outstanding leases, retain the identity and placement audit, and mark started work with
+        unconfirmed outcomes uncertain. Running services and volumes stay on the host. Authorization of a
+        replacement requires its own setup and review.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: record }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: runnerId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerRevocation" }
+      responses:
+        "200":
+          description: Revoked runner
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunner" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-setup:
+    get:
+      operationId: getServerRunnerSetup
+      summary: Read enrollment availability and setup revision
+      description: >-
+        Return the current code status and expiry, hub address, team and public installer link without returning
+        the code. Require the first-party team owner session.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Enrollment setup
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerSetup" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: issueServerRunnerSetupCode
+      summary: Issue or reset the team’s one-time setup code
+      description: >-
+        Require fresh interactive team-owner step-up. Use expectedRevision zero for the first setup. Issue a high-
+        entropy one-use code bound to this hub and team, expiring in 15 minutes. Reset atomically rotates the setup
+        revision and invalidates unused codes and their challenges. Retain completed registrations, approved
+        identities and placements. Deliver the code only on the first successful response. A retry deduplicates
+        rotation and returns 409 verification_required with no secret; the owner may reset again. Never include the
+        code in URLs, logs, audit, caching, generic reads or MCP.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: handoff }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerSetupWrite" }
+      responses:
+        "201":
+          description: One-time setup code
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerSetupCode" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-registrations:
+    get:
+      operationId: listServerRunnerRegistrations
+      summary: List registration requests for review
+      description: >-
+        Return this team’s pending and decided requests, their review digests, and sanitized preflight summary.
+        Pending requests never appear in launch destinations.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Registration requests
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRegistrationPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-registrations/{runnerId}:
+    get:
+      operationId: getServerRunnerRegistration
+      summary: Read one team runner registration request
+      description: >-
+        Show the saved evidence and fingerprint to compare with the host terminal. Reauthorize team membership and
+        current owner role before projecting the request.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: runnerId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Registration review
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRegistration" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-registrations/{runnerId}/decision:
+    post:
+      operationId: decideServerRunnerRegistration
+      summary: Approve or reject a runner registration
+      description: >-
+        Require fresh first-party owner step-up and the exact unmodified pending review digest. Approval requires
+        matching the full public-key fingerprint supplied from the terminal. In one durable transaction fix the
+        approved team and key and create an inventory binding in checking state. Rejection requires a reason,
+        closes the request and grants no work authority.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: approval }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: runnerId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerRegistrationDecision" }
+      responses:
+        "200":
+          description: Recorded registration decision
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRegistration" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-spoke-plans:
+    post:
+      operationId: planServerSpokeChange
+      summary: Preview launch, update or rollback of a Server-hosted spoke
+      description: >-
+        Resolve the exact approved Server integration revision, immutable runner binding, fresh passing preflight,
+        admitted installer and private HTTPS origins before saving the plan. Require matching packageEvidenceDigest
+        for custom installers. Launch may allocate only a new local Compose placement. Update and rollback bind the
+        original runner and placement, expected installed release and candidate. Rollback also binds the compatible
+        verified recovery point. Set human_step_up approval. The digest binds the complete Server review. The
+        shared applyPlan checks interactive team-owner authority and the reviewed state again before queuing work.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: spokes:plan, effect: preview }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerSpokePlanInput" }
+      responses:
+        "201":
+          description: Saved installation plan
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerSpokePlan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runners/enrollment-challenges:
+    post:
+      operationId: challengeServerRunnerEnrollment
+      summary: Issue a proof challenge for a setup code and public key
+      description: >-
+        Authenticate only the one-time code, check expiry and match its hub and team. Bind a short-lived random
+        challenge to the current setup revision, proposed public key and submitted host snapshot. No inventory or
+        job authority is issued.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - ServerRunnerEnrollmentCode: []
+      x-policy: { actor: runner_enrollment, scope: runner_setup, capability: server-runners:enroll, effect: handoff }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerEnrollmentRequest" }
+      responses:
+        "201":
+          description: Enrollment challenge
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerEnrollmentChallenge" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runners/registrations:
+    post:
+      operationId: registerServerRunner
+      summary: Consume the code and submit a proved runner registration
+      description: >-
+        Verify the Ed25519 proof over the exact challenge bytes and the still-current enrollment revision.
+        Atomically consume the challenge and code and store a pending registration. Accept an exact same-code and
+        same-key retry of this completed redemption until the original code expiry and return the same receipt,
+        even if a reset followed redemption. Reject changed intent, unredeemed challenges from stale revisions
+        and other replay. The runner ID is reserved for this public identity.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - ServerRunnerEnrollmentCode: []
+      x-policy: { actor: runner_enrollment, scope: runner_setup, capability: server-runners:enroll, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerEnrollmentProof" }
+      responses:
+        "201":
+          description: Pending registration receipt
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRegistrationReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runners/registration:
+    get:
+      operationId: getServerRunnerEnrollmentStatus
+      summary: Read approval status for the authenticated runner
+      description: >-
+        Resolve the registered signing key and hub and team scope from the proof. Pending, rejected and revoked
+        identities may read only their own registration outcome on this route. They have no work authority.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - ServerRunnerProof: []
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: read }
+      responses:
+        "200":
+          description: Authenticated registration status
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerRegistrationReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runners/heartbeats:
+    post:
+      operationId: recordServerRunnerHeartbeat
+      summary: Record current health from an approved runner
+      description: >-
+        Resolve the approved binding from the proof. Report every 30 seconds. An authenticated heartbeat with
+        passing preflight under the current binding revision makes the runner eligible. Use server receipt time and
+        make it unavailable at 120 seconds without a heartbeat. A heartbeat can neither alter binding authority nor
+        renew a job lease. Changes to the host configuration or allowed origin suffix fence outstanding placement
+        plans and claims until the revised configuration is reviewed.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - ServerRunnerProof: []
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerHeartbeat" }
+      responses:
+        "200":
+          description: Heartbeat recorded
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerHeartbeatReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runners/claims:
+    post:
+      operationId: claimServerRunnerJob
+      summary: Claim a reviewed job for the authenticated runner
+      description: >-
+        Only an approved ready binding with fresh preflight may acquire work. Bind team, runner, binding revision,
+        original placement, approval digest and operation. Return one signed job and a fenced 120-second lease. An
+        expired or disconnected started operation can only be claimed for reconciliation first, with no writes.
+        Reissue an execute lease only after readback confirms the reviewed intent can safely continue. Deduplicate
+        equivalent claims using the same request key until that lease expires. A new claim after expiry requires a
+        new key.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - ServerRunnerProof: []
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "200":
+          description: Signed job and lease
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerClaim" }
+        "204":
+          description: No eligible work for the authenticated runner
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/server-runners/jobs/{jobId}/progress:
+    post:
+      operationId: reportServerRunnerJob
+      summary: Renew a lease and report bounded job progress
+      description: >-
+        Recheck the binding revision, active lease and monotonic event sequence before recording each progress
+        event. An accepted started event is required before local writes, and renewals require a current lease. A
+        reconciliation lease accepts readback only. Deduplicate an equivalent event without advancing the lease or
+        repeating its transition. Revocation or expiry rejects new events and stops future starts. Preserve
+        uncertain outcomes for started work; never infer success from loss of contact or from a heartbeat. Return
+        only sanitized typed evidence through the operation journal.
+      tags: [ Server runners ]
+      x-installation: hub
+      security:
+        - ServerRunnerProof: []
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerJobReport" }
+      responses:
+        "200":
+          description: Job progress receipt
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerProgressReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/spokes/{spokeId}/first-sign-in:
     post:
       operationId: revealSpokeBootstrap
@@ -1874,7 +2439,7 @@ paths:
       tags: [ Spokes ]
       description: Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse
         after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or
-        MCP binding.
+        MCP binding. Server-hosted placements use local owner setup and are unavailable on this route.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -1914,7 +2479,8 @@ paths:
       description: The original verified workspace owner must confirm their hub sign-in and return in the same
         browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind
         disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse
-        after the first password change. The console URL uses the verified active Identity origin. No MCP binding.
+        after the first password change. The console URL uses the verified active Identity origin. Server-hosted
+        placements use local Identity setup. No MCP binding.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -5939,6 +6505,8 @@ paths:
         scoped team or platform, or by the installation administrator for workspace defaults.
         A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local
         review mediates the signed Hub application and retains the same journaled operation on replay.
+        Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact
+        runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job.
       x-installation: both
       security:
         - Operator: []
@@ -5978,7 +6546,11 @@ paths:
       operationId: getOperation
       summary: Read status and verification evidence for a resumable operation
       description: Reauthorize the underlying action and scope before projection. Private payment, app-access,
-        and account security evidence stays within its authorized first-party views. The local journal for
+        and account security evidence stays within its authorized first-party views. Server runner operation evidence
+        is an owner-scoped projection of signed local observations. Treat the reported installer and profile digests,
+        local HTTPS verification, first sign-in and marketplace pairing as separate observations. Mark the operation
+        succeeded only when the approved placement, exact release and all required service checks match readback.
+        The local journal for
         spoke-initiated updates requires the scoped local owner browser session.
       tags: [ Change journal ]
       x-installation: both
@@ -6012,7 +6584,8 @@ paths:
       summary: Resume only a reconciled and retryable stage of the saved operation
       tags: [ Change journal ]
       description: Use the same operation and durable request intent. Resolve uncertain provider outcomes first.
-        If authority, target, expected state or approved inputs changed, require a new plan. Spoke-initiated
+        If authority, target, expected state or approved inputs changed, require a new plan. Server runner operation
+        retries require an interactive hub owner and reconciliation on the original runner and placement. Spoke-initiated
         workspace update retries require an interactive local owner.
       x-installation: both
       security:
@@ -6046,6 +6619,9 @@ paths:
     post:
       operationId: cancelOperation
       summary: Cancel an operation before its irreversible boundary
+      description: For a Server runner job require an interactive hub team owner. Cancellation atomically fences
+        an unstarted lease. Once the job's start has been acknowledged, require reconciliation through the
+        recorded operation and reject cancellation.
       tags: [ Change journal ]
       x-installation: both
       security:
@@ -10616,6 +11192,24 @@ components:
         bearerFormat: JWT,
         description: "Revocable bilateral hub–spoke grant tied to the spoke, team, operation class and resource."
       }
+    ServerRunnerEnrollmentCode:
+      type: http
+      scheme: bearer
+      description: Opaque high-entropy one-time setup code for this hub and team. Use only for challenge and registration
+        over HTTPS. Check the expiry, setup revision and one-way verifier. Never treat it as an Operator or runner proof.
+    ServerRunnerProof:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Per-request compact JWS signed with the registered runner key over HTTPS. Require protected type
+        platfolio-server-runner-proof+jwt and alg Ed25519. Resolve the key only from the registration identified by sub.
+        Require iss and sub to equal that runner ID, aud to equal the exact hub API origin, hubId and teamId to match
+        the registration, iat and exp as NumericDates no more than 60 seconds apart, and jti unique within the registration.
+        Bind method, exact encoded request path, and bodyDigest over the exact HTTP body bytes, empty when absent. Require requestKey
+        when Idempotency-Key is present and require equality. Reject replayed proofs. Equivalent mutation retries
+        use a fresh proof with the original Idempotency-Key and exact input. Check revocation and the specific
+        route's approval and lease requirements on each use. Never accept an Operator token on this channel.
     ManagedWorkspaceUpdatePeer:
       type: http
       scheme: bearer
@@ -11463,6 +12057,466 @@ components:
           type: string
           enum: [ unconfigured, verifying, ready, failed ]
         next: { $ref: "#/components/schemas/Link" }
+    ServerRunnerScope:
+      type: object
+      additionalProperties: false
+      required: [ hubId, teamId ]
+      properties:
+        hubId: { $ref: "#/components/schemas/Id" }
+        teamId: { $ref: "#/components/schemas/Id" }
+    ServerRunnerRevision:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    ServerRunnerHttpsUrl:
+      type: string
+      format: uri
+      pattern: '^https://[^/?#@]+(?:/[^?#]*)?$'
+      maxLength: 2048
+      description: HTTPS address with no user information, query or fragment. Apply the authorized origin and artifact rules at use.
+    ServerRunnerOrigin:
+      type: string
+      format: uri
+      pattern: '^https://[^/?#@]+$'
+      maxLength: 300
+      description: Canonical HTTPS origin with no path or explicit default port.
+    ServerRunnerFingerprint:
+      type: string
+      pattern: '^SHA256:[A-Za-z0-9_-]{43}$'
+      description: Unpadded base64url SHA-256 of the raw 32-byte Ed25519 public key, prefixed with SHA256.
+    ServerRunnerSetup:
+      type: object
+      additionalProperties: false
+      required: [ scope, teamName, hub, api, bootstrapScript, revision, state ]
+      properties:
+        scope: { $ref: "#/components/schemas/ServerRunnerScope" }
+        teamName: { type: string, minLength: 1, maxLength: 100 }
+        hub: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        api: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        bootstrapScript: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        revision: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        state: { type: string, enum: [ none, available, used, expired ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+      allOf:
+        - if: { properties: { state: { const: none } } }
+          then: { properties: { revision: { const: 0 } } }
+          else:
+            required: [ expiresAt ]
+            properties:
+              revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+    ServerRunnerSetupWrite:
+      type: object
+      additionalProperties: false
+      required: [ expectedRevision ]
+      properties:
+        expectedRevision: { type: integer, minimum: 0, maximum: 9007199254740991 }
+    ServerRunnerSetupCode:
+      type: object
+      additionalProperties: false
+      required: [ setup, code ]
+      properties:
+        setup: { $ref: "#/components/schemas/ServerRunnerSetup" }
+        code:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: One-time interactive delivery of 32 random bytes in unpadded base64url.
+    ServerRunnerHost:
+      type: object
+      additionalProperties: false
+      required: [ hostname, distribution, distributionVersion, architecture, runnerVersion, workspaceDomain ]
+      properties:
+        hostname: { type: string, minLength: 1, maxLength: 253 }
+        distribution: { type: string, enum: [ debian, rhel ] }
+        distributionVersion: { type: string, pattern: '^[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}$' }
+        architecture: { type: string, enum: [ x86_64, arm64 ] }
+        runnerVersion: { type: string, minLength: 1, maxLength: 80 }
+        workspaceDomain:
+          type: string
+          maxLength: 253
+          pattern: '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$'
+          description: Operator-configured domain suffix for this runner's private HTTPS origins. Review binds this suffix.
+    ServerRunnerCheck:
+      type: string
+      enum: [ passed, failed ]
+    ServerRunnerPreflight:
+      type: object
+      additionalProperties: false
+      required: [ service, compose, storage, registry, ingress ]
+      properties:
+        service: { $ref: "#/components/schemas/ServerRunnerCheck" }
+        compose: { $ref: "#/components/schemas/ServerRunnerCheck" }
+        storage: { $ref: "#/components/schemas/ServerRunnerCheck" }
+        registry: { $ref: "#/components/schemas/ServerRunnerCheck" }
+        ingress: { $ref: "#/components/schemas/ServerRunnerCheck" }
+      description: Runner reports typed checks only. The hub presents its own redacted blocker for a failed check.
+    ServerRunnerEnrollmentRequest:
+      type: object
+      additionalProperties: false
+      required: [ signingPublicKey, host, preflight ]
+      properties:
+        signingPublicKey:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Raw Ed25519 public key in unpadded base64url.
+        host: { $ref: "#/components/schemas/ServerRunnerHost" }
+        preflight: { $ref: "#/components/schemas/ServerRunnerPreflight" }
+    ServerRunnerEnrollmentChallenge:
+      type: object
+      additionalProperties: false
+      required: [ id, scope, teamName, expiresAt, signingBytes ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerScope" }
+        teamName: { type: string, minLength: 1, maxLength: 100 }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        signingBytes:
+          type: string
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 8192
+          description: Unpadded base64url of the exact server-generated bytes to sign directly with Ed25519.
+            The domain-separated transcript includes the purpose, hub API origin, hub and team IDs, challenge ID,
+            expiry, nonce, setup revision, proposed key and host evidence digest. Expires within 120 seconds and
+            never later than the setup code. The client confirms the intended hub and team before signing.
+    ServerRunnerEnrollmentProof:
+      type: object
+      additionalProperties: false
+      required: [ challengeId, signature ]
+      properties:
+        challengeId: { $ref: "#/components/schemas/Id" }
+        signature:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{86}$'
+          description: Raw Ed25519 signature in unpadded base64url over the decoded challenge signingBytes.
+    ServerRunnerRegistrationReceipt:
+      type: object
+      additionalProperties: false
+      required: [ runnerId, scope, state, keyFingerprint ]
+      properties:
+        runnerId: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerScope" }
+        state: { type: string, enum: [ pending, approved, rejected, revoked ] }
+        keyFingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+      allOf:
+        - if: { properties: { state: { const: approved } } }
+          then: { required: [ bindingRevision ] }
+    ServerRunnerRegistration:
+      type: object
+      additionalProperties: false
+      required: [ runnerId, scope, submittedAt, state, reviewDigest, keyFingerprint, host, preflight ]
+      properties:
+        runnerId: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerScope" }
+        submittedAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { type: string, enum: [ pending, approved, rejected ] }
+        reviewDigest: { $ref: "#/components/schemas/Digest" }
+        keyFingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        host: { $ref: "#/components/schemas/ServerRunnerHost" }
+        preflight: { $ref: "#/components/schemas/ServerRunnerPreflight" }
+        decisionAt: { $ref: "#/components/schemas/Timestamp" }
+        decisionBy: { $ref: "#/components/schemas/Id" }
+        reason: { type: string, minLength: 1, maxLength: 400 }
+    ServerRunnerRegistrationPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunnerRegistration" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServerRunnerRegistrationDecision:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ action, expectedDigest, keyFingerprint ]
+          properties:
+            action: { const: approve }
+            expectedDigest: { $ref: "#/components/schemas/Digest" }
+            keyFingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        - type: object
+          additionalProperties: false
+          required: [ action, expectedDigest, reason ]
+          properties:
+            action: { const: reject }
+            expectedDigest: { $ref: "#/components/schemas/Digest" }
+            reason: { type: string, minLength: 1, maxLength: 400 }
+    ServerRunnerRevocation:
+      type: object
+      additionalProperties: false
+      required: [ expectedBindingRevision, reason ]
+      properties:
+        expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        reason: { type: string, minLength: 1, maxLength: 400 }
+    ServerRunner:
+      type: object
+      additionalProperties: false
+      required: [ id, scope, keyFingerprint, host, bindingRevision, approvedAt, state, canLaunch, workspaceCount ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerScope" }
+        keyFingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        host: { $ref: "#/components/schemas/ServerRunnerHost" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        approvedAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { type: string, enum: [ checking, ready, offline, needs_attention, revoked ] }
+        canLaunch: { type: boolean }
+        workspaceCount: { type: integer, minimum: 0 }
+        workspaces:
+          type: array
+          maxItems: 100
+          description: Bounded sample of dependent workspaces for detail and revocation review. The count is authoritative.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, name, placementId ]
+            properties:
+              id: { $ref: "#/components/schemas/Id" }
+              name: { type: string, minLength: 1, maxLength: 100 }
+              placementId: { $ref: "#/components/schemas/Id" }
+        preflight: { $ref: "#/components/schemas/ServerRunnerPreflight" }
+        lastHeartbeatAt: { $ref: "#/components/schemas/Timestamp" }
+        revokedAt: { $ref: "#/components/schemas/Timestamp" }
+        blockers: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Issue" } }
+      allOf:
+        - if: { properties: { state: { const: ready } } }
+          then: { required: [ preflight, lastHeartbeatAt ] }
+          else: { properties: { canLaunch: { const: false } } }
+        - if: { properties: { state: { const: revoked } } }
+          then: { required: [ revokedAt ] }
+    ServerRunnerPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerRunner" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServerRunnerHeartbeat:
+      type: object
+      additionalProperties: false
+      required: [ expectedBindingRevision, host, preflight ]
+      properties:
+        expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        host: { $ref: "#/components/schemas/ServerRunnerHost" }
+        preflight: { $ref: "#/components/schemas/ServerRunnerPreflight" }
+    ServerRunnerHeartbeatReceipt:
+      type: object
+      additionalProperties: false
+      required: [ state, receivedAt, bindingRevision ]
+      properties:
+        state: { type: string, enum: [ ready, needs_attention ] }
+        receivedAt: { $ref: "#/components/schemas/Timestamp" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+    ServerSpokeOrigins:
+      type: object
+      additionalProperties: false
+      required: [ site, api, identity, registry ]
+      description: Exact private-workspace HTTPS origins assigned under the reviewed runner domain. The
+        runner verifies these locally. The hub presents these addresses without making network requests to them.
+      properties:
+        site: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        api: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        identity: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        registry: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+    ServerSpokePlacement:
+      type: object
+      additionalProperties: false
+      required: [ provider, runnerId, placementId, firstSignIn ]
+      properties:
+        provider: { const: server }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        placementId: { $ref: "#/components/schemas/Id" }
+        firstSignIn:
+          const: local_owner_setup
+          description: Bootstrap is created and revealed by the local installation. Hub reveal endpoints are unavailable for this placement.
+        rollbackRecoveryPointId:
+          $ref: "#/components/schemas/Id"
+          description: Latest verified compatible recovery point on this placement, when one is eligible.
+    ServerSpokePlanInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ action, name, packageReleaseId, runnerId, expectedBindingRevision ]
+          properties:
+            action: { const: launch }
+            name: { $ref: "#/components/schemas/Slug" }
+            packageReleaseId: { $ref: "#/components/schemas/Id" }
+            packageEvidenceDigest: { $ref: "#/components/schemas/Digest" }
+            runnerId: { $ref: "#/components/schemas/Id" }
+            expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        - type: object
+          additionalProperties: false
+          required: [ action, spokeId, expectedReleaseId, packageReleaseId ]
+          properties:
+            action: { const: update }
+            spokeId: { $ref: "#/components/schemas/Id" }
+            expectedReleaseId: { $ref: "#/components/schemas/Id" }
+            packageReleaseId: { $ref: "#/components/schemas/Id" }
+            packageEvidenceDigest: { $ref: "#/components/schemas/Digest" }
+        - type: object
+          additionalProperties: false
+          required: [ action, spokeId, expectedReleaseId, packageReleaseId, recoveryPointId ]
+          properties:
+            action: { const: rollback }
+            spokeId: { $ref: "#/components/schemas/Id" }
+            expectedReleaseId: { $ref: "#/components/schemas/Id" }
+            packageReleaseId: { $ref: "#/components/schemas/Id" }
+            packageEvidenceDigest: { $ref: "#/components/schemas/Digest" }
+            recoveryPointId: { $ref: "#/components/schemas/Id" }
+    ServerSpokeInstaller:
+      type: object
+      additionalProperties: false
+      required: [ packageReleaseId, artifact, installerDigest, profileDigest, pin ]
+      properties:
+        packageReleaseId: { $ref: "#/components/schemas/Id" }
+        artifact:
+          $ref: "#/components/schemas/ServerRunnerHttpsUrl"
+          description: Approved immutable installer artifact address. The runner validates its configured publisher
+            trust, signature and exact digest. Any registry access credentials come from the installation operator.
+        installerDigest: { $ref: "#/components/schemas/Digest" }
+        profileDigest: { $ref: "#/components/schemas/Digest" }
+        pin: { $ref: "#/components/schemas/Pin" }
+    ServerRunnerRecoveryPoint:
+      type: object
+      additionalProperties: false
+      required: [ id, evidenceDigest, sourceReleaseId, capturedAt, verifiedAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        evidenceDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Digest of the locally retained verified checkpoint evidence bound to the placement,
+            source release, volumes and data compatibility. The checkpoint and secrets stay on the host.
+        sourceReleaseId: { $ref: "#/components/schemas/Id" }
+        capturedAt: { $ref: "#/components/schemas/Timestamp" }
+        verifiedAt: { $ref: "#/components/schemas/Timestamp" }
+    ServerSpokePlanDetails:
+      type: object
+      additionalProperties: false
+      required: [ action, placement, bindingRevision, origins, installer, integrationDigest ]
+      properties:
+        action: { type: string, enum: [ launch, update, rollback ] }
+        placement: { $ref: "#/components/schemas/ServerSpokePlacement" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        origins: { $ref: "#/components/schemas/ServerSpokeOrigins" }
+        installer: { $ref: "#/components/schemas/ServerSpokeInstaller" }
+        integrationDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Exact runnable bundle digest of the approved Server installation adapter.
+        recoveryPoint: { $ref: "#/components/schemas/ServerRunnerRecoveryPoint" }
+      allOf:
+        - if: { properties: { action: { const: rollback } } }
+          then: { required: [ recoveryPoint ] }
+    ServerSpokePlan:
+      allOf:
+        - { $ref: "#/components/schemas/Plan" }
+        - required: [ serverSpoke, proposed, review ]
+          properties:
+            serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
+    ServerRunnerJob:
+      type: object
+      additionalProperties: false
+      required: [ id, scope, runnerId, operationId, spokeId, planDigest, approvalId, issuedAt, lease, reviewed ]
+      description: Exact JSON payload of the JWS. Launch provisions only the reviewed local Compose placement.
+        Update and rollback require previous-state readback and the exact expected release. Rollback uses the
+        saved recovery point and its verified evidence on the same placement. The job has no command or credential field.
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        scope: { $ref: "#/components/schemas/ServerRunnerScope" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        operationId: { $ref: "#/components/schemas/Id" }
+        spokeId: { $ref: "#/components/schemas/Id" }
+        planDigest: { $ref: "#/components/schemas/Digest" }
+        approvalId: { $ref: "#/components/schemas/Id" }
+        issuedAt: { $ref: "#/components/schemas/Timestamp" }
+        lease:
+          type: object
+          additionalProperties: false
+          required: [ revision, expiresAt, mode ]
+          properties:
+            revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            expiresAt: { $ref: "#/components/schemas/Timestamp" }
+            mode: { type: string, enum: [ execute, reconcile ] }
+        reviewed: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
+        expected: { $ref: "#/components/schemas/Pin" }
+      allOf:
+        - if:
+            properties:
+              reviewed:
+                properties:
+                  action: { enum: [ update, rollback ] }
+          then: { required: [ expected ] }
+    ServerRunnerClaim:
+      type: object
+      additionalProperties: false
+      required: [ signedJob ]
+      properties:
+        signedJob:
+          type: string
+          pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+          maxLength: 131072
+          x-payload-schema: '#/components/schemas/ServerRunnerJob'
+          description: Compact JWS carrying ServerRunnerJob as its JSON payload. Require the protected type
+            platfolio-server-runner-job+jwt, pinned hub signing key by kid, and Ed25519 algorithm. Never trust
+            a key from the job header. Check destination, binding and lease revisions, plan identity and expiry
+            before accepting the job. An expired job envelope cannot authorize new local work.
+    ServerRunnerJobReport:
+      type: object
+      additionalProperties: false
+      required: [ leaseRevision, sequence, phase ]
+      properties:
+        leaseRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        phase: { type: string, enum: [ started, applying, verifying, succeeded, failed, reconciled ] }
+        failure:
+          type: string
+          enum: [ artifact_verification_failed, provider_state_uncertain, checkpoint_unverified, service_unreachable, verification_required ]
+        observed:
+          type: object
+          additionalProperties: false
+          required: [ placementId, installerDigest, profileDigest, services ]
+          properties:
+            placementId: { $ref: "#/components/schemas/Id" }
+            installerDigest: { $ref: "#/components/schemas/Digest" }
+            profileDigest: { $ref: "#/components/schemas/Digest" }
+            services:
+              type: object
+              additionalProperties: false
+              required: [ site, api, identity, registry ]
+              properties:
+                site: { $ref: "#/components/schemas/ServerRunnerCheck" }
+                api: { $ref: "#/components/schemas/ServerRunnerCheck" }
+                identity: { $ref: "#/components/schemas/ServerRunnerCheck" }
+                registry: { $ref: "#/components/schemas/ServerRunnerCheck" }
+        recoveryPoint:
+          $ref: "#/components/schemas/ServerRunnerRecoveryPoint"
+          description: Verified checkpoint generated or read back on this placement. Before admitting rollback,
+            compare the candidate release and placement to this evidence and check it again locally at apply.
+        reconciled: { type: string, enum: [ no_effect, expected_release, candidate_release, uncertain ] }
+      allOf:
+        - if: { properties: { phase: { const: succeeded } } }
+          then:
+            required: [ observed ]
+            properties:
+              observed:
+                properties:
+                  services:
+                    properties:
+                      site: { const: passed }
+                      api: { const: passed }
+                      identity: { const: passed }
+                      registry: { const: passed }
+        - if: { properties: { phase: { const: failed } } }
+          then: { required: [ failure ] }
+        - if: { properties: { phase: { const: reconciled } } }
+          then: { required: [ reconciled ] }
+    ServerRunnerProgressReceipt:
+      type: object
+      additionalProperties: false
+      required: [ sequence, state ]
+      properties:
+        sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        state: { $ref: "#/components/schemas/OperationState" }
+        leaseExpiresAt:
+          $ref: "#/components/schemas/Timestamp"
+          description: Present for an accepted active-lease renewal. Terminal progress closes the lease.
     SpokePackage:
       type: object
       additionalProperties: false
@@ -11512,6 +12566,7 @@ components:
       additionalProperties: false
       required: [ id, name, state, packageReleaseId ]
       properties:
+        serverRunner: { $ref: "#/components/schemas/ServerSpokePlacement" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"
           description: The exact evidence recorded for a custom private Platfolio build.
@@ -13279,6 +14334,7 @@ components:
       additionalProperties: false
       required: [ id, digest, scope, action, approval, expiresAt, blockers, changes ]
       properties:
+        serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"
           description: The exact evidence recorded for a custom private Platfolio build.
@@ -13320,6 +14376,15 @@ components:
           items: { $ref: "#/components/schemas/Observation" }
         review: { $ref: "#/components/schemas/Link" }
       allOf:
+        - if: { required: [ serverSpoke ] }
+          then:
+            required: [ proposed, review ]
+            properties:
+              approval: { const: human_step_up }
+              scope:
+                required: [ teamId, spokeId, environment ]
+                properties:
+                  environment: { const: production }
         - if:
             required: [ stagingSchemaUpgrade ]
           then:
@@ -13370,6 +14435,7 @@ components:
       additionalProperties: false
       required: [ id, scope, action, state, createdAt, evidence, blockers, link ]
       properties:
+        serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"
           description: The exact evidence recorded for a custom private Platfolio build.
@@ -13401,6 +14467,14 @@ components:
           description: Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence.
           items: { $ref: "#/components/schemas/PreparedServiceImage" }
       allOf:
+        - if: { required: [ serverSpoke ] }
+          then:
+            required: [ planId ]
+            properties:
+              scope:
+                required: [ teamId, spokeId, environment ]
+                properties:
+                  environment: { const: production }
         - if: { required: [ workspaceUpdate ] }
           then:
             properties:

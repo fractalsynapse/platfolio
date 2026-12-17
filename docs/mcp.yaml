@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.22
+version: 0.1.23
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -73,14 +73,29 @@ bindings:
     delivery to the hub. Bridge intake and upload grants are installation-worker only.
     Spoke-initiated workspace update review, approval, apply, retry and local verification require an
     interactive local owner. The shared journal mutation tools cannot execute this action.
+    Server runner plans may be previewed and their authorized evidence read. Applying them, and retrying or
+    cancelling their operations, require an interactive hub team owner. Runner lifecycle decisions and job RPC never
+    enter the generic journal mutation tools.
   journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
     app access, payment, and account management plans and evidence out of product tool results. Use
     platfolio_get_workspace_updates for spoke update status. Omit managed workspace update plan and
     operation records from the generic journal tools.
   credentialPolicy: Agent API keys authenticate the HTTP transport only. Never accept them in tool arguments or
     return them in tool results. Never accept passwords, provider credentials, payment data, registry keys,
-    vault or recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP.
+    vault or recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP. Server
+    setup codes, runner key proofs and signed assignment envelopes stay off this surface.
+  serverRunnerProtocol:
+    audience: Registered Linux Server runners over the hub HTTP bridge
+    exposedToProductClients: false
+    authorization: Team setup codes for enrollment, registered key proof for the runner channel, and
+      signed target-bound leases for work. Product clients have no machine operation mapping.
   browserOnly:
+    - getServerRunnerSetup
+    - issueServerRunnerSetupCode
+    - listServerRunnerRegistrations
+    - getServerRunnerRegistration
+    - decideServerRunnerRegistration
+    - revokeServerRunner
     - planWorkspaceUpdate
     - verifyWorkspaceUpdate
     - approvePlan
@@ -2117,6 +2132,98 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: operation
+  platfolio_list_server_runners:
+    description: List approved and revoked Server destinations for one owned hub team
+    audience: product
+    operationId: listServerRunners
+    installation: hub
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerRunnerPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runners
+  platfolio_get_server_runner:
+    description: Read one owned team’s Server runner and current readiness
+    audience: product
+    operationId: getServerRunner
+    installation: hub
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, runnerId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        runnerId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, runnerId: path:runnerId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerRunner }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runner
+  platfolio_plan_server_spoke_change:
+    description: Preview a Server-hosted spoke launch, update or rollback. Return the immutable human review.
+    audience: product
+    operationId: planServerSpokeChange
+    installation: hub
+    policy: { scope: team, actor: owner, capability: spokes:plan, effect: preview }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ServerSpokePlanInput }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServerSpokePlan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: new-spoke
   platfolio_plan_spoke_change:
     description: Review launch, update, or removal for a pinned spoke. For custom packages, use the evidence
       digest from the team-scoped package read. An approved attempt resumes from that saved review.
