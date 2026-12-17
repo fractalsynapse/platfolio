@@ -188,7 +188,9 @@ export function registerManagedRunner(state: ManagedServerRunners, credential: s
   const transcript = challengeTranscript(target.target, issuance.profile.installProfileDigest, targetRevision(issuance), proof.challengeId, challenge);
   const bytes = Buffer.from(proof.signature, 'base64url');
   if (bytes.toString('base64url') !== proof.signature || !verify(null, transcript, runnerPublicKey(key), bytes)) return denied;
-  if (Object.values(state.runners).some(runner => runner.key === key && runner.receipt.state !== 'revoked' && runner.receipt.state !== 'rejected')) return conflict;
+  if (Object.values(state.runners).some(runner => !['revoked', 'rejected'].includes(runner.receipt.state) &&
+      (runner.key === key || runner.target.privateAddress === target.target.privateAddress ||
+        runner.target.workspaceDomain === target.target.workspaceDomain))) return conflict;
   const runnerId = randomUUID();
   const trusted = target.target.expectedHostKey === fingerprint;
   const receipt: Receipt = { scope: rollout.scope, targetId: target.target.targetId, runnerId, fingerprint,

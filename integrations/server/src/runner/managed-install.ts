@@ -176,6 +176,7 @@ export async function runManagedRunner(contract: SpecDocument) {
   const capacity = runnerCapacity('/var/lib', nvidiaRunnerGpus);
   let listener: Awaited<ReturnType<typeof openIngress>> | undefined;
   let active: X509Certificate | undefined;
+  let activeMaterial: CertificateMaterial | undefined;
   let nextRenewal = 0;
   let renewalBlocked = false;
   const destinations = Object.create(null);
@@ -201,10 +202,14 @@ export async function runManagedRunner(contract: SpecDocument) {
                 const staged = await stageCertificate(candidate, target);
                 if (listener) await listener.reload(staged);
                 else listener = await openIngress(staged, destinations);
-                return servesCertificate(target, leaf);
+                if (await servesCertificate(target, leaf)) return true;
+                if (activeMaterial) await listener.reload(await stageCertificate(activeMaterial, target));
+                else { listener.close(); listener = undefined; }
+                return false;
               });
               if (!changed) throw new Error('Managed certificate listener failed readback');
               active = new X509Certificate(candidate.certificate);
+              activeMaterial = candidate;
             }
             renewalBlocked = false;
             nextRenewal = Date.now() + 3600_000;

@@ -69,8 +69,6 @@ METADATA
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.service'
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.timer'
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'
-      echo '/usr/lib/systemd/system/platfolio-server-certificate.service'
-      echo '/usr/lib/systemd/system/platfolio-server-certificate.timer'
       echo '/usr/share/platfolio-server-runner/openapi.yaml'
     ) > "$work/rpm/SPECS/runner.spec"
     rpmbuild --define "_topdir $work/rpm" --define '__os_install_post %{nil}' --target "$rpmarch" -bb "$work/rpm/SPECS/runner.spec"

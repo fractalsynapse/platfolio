@@ -85,7 +85,7 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     await Promise.allSettled([...proofs.values()].map(proofId => dns({ action: 'remove', proofId })));
   }
   const candidate = { certificate, key: key.toString() };
-  check(candidate, target.workspaceDomain, now);
+  check(candidate, target.workspaceDomain, Date.now());
   return candidate;
 }
 

@@ -1,5 +1,8 @@
 [ "$#" -eq 0 ] || { printf '%s\n' 'Run this configured installer without arguments.' >&2; exit 2; }
 [ "$(id -u)" -eq 0 ] && [ -d /run/systemd/system ] || { printf '%s\n' 'Run with sudo on a booted Linux host.' >&2; exit 2; }
+[ ! -e /etc/platfolio-server-runner/config.json ] || {
+  printf '%s\n' 'Use a reviewed migration for the existing legacy runner.' >&2; exit 2;
+}
 . /etc/os-release
 case "$ID:${VERSION_ID%%.*}" in
   debian:12|debian:13) family=debian; format=deb ;;
