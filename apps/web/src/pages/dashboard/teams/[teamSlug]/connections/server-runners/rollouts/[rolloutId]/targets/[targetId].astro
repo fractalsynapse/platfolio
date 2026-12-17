@@ -6,6 +6,7 @@ import WorkspaceFacts from '../../../../../../../../../features/account/Workspac
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
+import { fetchNativeRunnerAsset } from '@platfolio/workspaces/server-runner-wire';
 import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
 import runnerContract from '../../../../../../../../../../../../docs/openapi.yaml?raw';
 
@@ -37,10 +38,7 @@ if (Astro.request.method === 'POST') {
       const settings = JSON.parse(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseOrigin: string; releaseKey: string; jobKey: string };
       const origin = new URL(settings.releaseOrigin);
       const launcher = new URL(target.target.package.launcher);
-      const directory = origin.pathname.replace(/\/$/, '') + '/';
-      if (origin.protocol !== 'https:' || launcher.origin !== origin.origin || !launcher.pathname.startsWith(directory) ||
-          launcher.username || launcher.password || launcher.search || launcher.hash) throw new Error('Launcher is outside the trusted release origin');
-      const response = await fetch(launcher, { redirect: 'error', signal: AbortSignal.timeout(7000) });
+      const response = await fetchNativeRunnerAsset(origin, launcher, AbortSignal.timeout(7000));
       if (!response.ok || Number(response.headers.get('Content-Length') ?? '0') > 65536) throw new Error('Launcher download failed');
       const reader = response.body?.getReader();
       if (!reader) throw new Error('Launcher download failed');

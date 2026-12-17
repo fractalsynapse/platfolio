@@ -1,7 +1,7 @@
 import { verify } from 'node:crypto';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import { effectiveIntegration, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
-import { runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { fetchNativeRunnerAsset, runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 
 export function serverNativeRelease(state: IntegrationState, publisher: string | undefined) {
   return async (scope: Model['ServerRunnerIssuerScope'], releaseId: string, platform: Model['ServerRunnerInstallerPlatform']) => {
@@ -41,7 +41,7 @@ export function verifyNativeDistribution(trust: NativeTrust, request: typeof fet
   const publicKey = runnerPublicKey(trust.key);
   if (scope.protocol !== 'https:' || scope.username || scope.password || scope.search || scope.hash) throw new Error('Invalid native release origin');
   async function bytes(url: URL, max: number) {
-    const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    const response = await fetchNativeRunnerAsset(scope, url, AbortSignal.timeout(30_000), request);
     if (!response.ok || !response.body || Number(response.headers.get('Content-Length') ?? '0') > max) return;
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];

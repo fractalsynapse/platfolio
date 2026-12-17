@@ -1,17 +1,30 @@
 # @platfolio/server
 
-Scoped Compose deployment adapter for an operator-owned server runner.
+Private workspace hosting on approved outbound runners and scoped Compose
+deployment for spoke app environments.
 
 The release build bundles this workspace and sets its npm version from the
-stable Platfolio repository tag. Install the matching package on the Linux host
-to provide `platfolio-compose-agent`. Restrict the dedicated SSH identity to
+stable Platfolio repository tag.
+
+## Enroll a hub Server runner
+
+Enable the approved Server release for the team. Open **Connections → Server
+runners → Server fabrics** in the hub and review a rollout for the private
+host. Download its configured installer and run it as root on that host without
+arguments. The download pins a signed Debian or RHEL package, the exact host
+profile, and one-use enrollment for that target. Compare the fingerprint reported
+by the local runner before approving it on the hub. Once its TLS and health
+checks pass, the runner can pull private workspace jobs over outbound HTTPS.
+
+## Authorize an app environment
+
+Install the matching npm package on the approved Linux host to provide
+`platfolio-compose-agent`. Restrict the dedicated SSH identity to
 that command, with no forwarding or interactive session. The user needs access
 to Docker Compose and to its provisioned project directories. The spoke
 verifies the host key fingerprint against the operator's grant before use.
 Use a dedicated key when possible. Password authentication is available for a
 dedicated account whose SSH configuration forces the same agent command.
-
-## Authorize an app environment
 
 In the spoke's OpenBao KV v2 mount, use these entries.
 

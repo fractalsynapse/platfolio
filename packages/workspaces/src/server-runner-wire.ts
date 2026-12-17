@@ -12,6 +12,26 @@ function canonicalJson(value: unknown) {
 export const runnerDocumentDigest = (value: unknown) => runnerDigest(canonicalJson(value));
 export const runnerFingerprint = (key: string) => 'SHA256:' + createHash('sha256').update(Buffer.from(key, 'base64url')).digest('base64url');
 
+export async function fetchNativeRunnerAsset(scope: URL, asset: URL, signal: AbortSignal, request: typeof fetch = fetch) {
+  const prefix = scope.pathname.replace(/\/$/, '') + '/';
+  if (scope.protocol !== 'https:' || scope.username || scope.password || scope.search || scope.hash ||
+      asset.origin !== scope.origin || !asset.pathname.startsWith(prefix) || asset.username || asset.password || asset.search || asset.hash) {
+    throw new Error('The native asset is outside the configured release origin');
+  }
+  const githubRelease = scope.origin === 'https://github.com' &&
+    prefix.startsWith('/fractalsynapse/platfolio/releases/download/');
+  const response = await request(asset, { redirect: githubRelease ? 'manual' : 'error', signal });
+  if (!githubRelease || response.status !== 302) return response;
+  const location = response.headers.get('location');
+  await response.body?.cancel();
+  const destination = location && URL.parse(location);
+  if (!destination || destination.origin !== 'https://release-assets.githubusercontent.com' ||
+      !destination.pathname.startsWith('/github-production-release-asset/') || destination.username || destination.password || destination.hash) {
+    throw new Error('The native release redirect is outside GitHub’s release asset service');
+  }
+  return request(destination, { redirect: 'error', signal });
+}
+
 export function runnerPublicKey(raw: string) {
   const bytes = Buffer.from(raw, 'base64url');
   if (bytes.length !== 32 || bytes.toString('base64url') !== raw) throw new Error('Invalid runner public key');

@@ -41,6 +41,9 @@ export async function packIntegration(integration: OfficialIntegration, version:
       if (integration !== 'server') throw new Error('Native runner distribution is supported by the Server packer');
       manifest.platfolioIntegration.nativeDistribution = serverNativeDistribution.parse(nativeDescriptor);
     }
+    if (integration === 'server' && stableIntegrationVersion.safeParse(version).success) {
+      serverNativeDistribution.parse(manifest.platfolioIntegration.nativeDistribution);
+    }
     await Promise.all([
       build({
         entryPoints: integration === 'server' ? { index: join(source, 'src/index.ts'), 'compose-agent': join(source, 'src/compose-agent.ts') }

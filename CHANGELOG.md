@@ -1067,6 +1067,15 @@ The route-based mockups cover the public site in light and dark, including anony
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
 
+## [0.13.2]
+
+### Added — Signed Server installers and scoped Cloudflare challenges
+
+`@platfolio/server` adds hub workspace placement and signed, configured
+Debian and RHEL installers for approved Server runners. `@platfolio/cloudflare`
+adds exact TXT record creation, readback and cleanup for DNS-01. This tag ships
+the two npm integrations through the integration-only release workflow.
+
 ## [0.13.1]
 
 ### Fixed — Deploy Starter Web with Railway project access
